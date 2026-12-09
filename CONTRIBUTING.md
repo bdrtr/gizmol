@@ -34,7 +34,7 @@ every public item in `gizmol-core` has a doc comment (`missing_docs` warns, CI r
 
 | | |
 |---|---|
-| `core/` (`gizmol-core`) | the model, no engine: `model.rs` (trajectories), `element.rs` (radii, colours), `formats/` (readers), `bonds.rs`, `style.rs` (what to draw), `samples.rs` |
+| `core/` (`gizmol-core`) | the model, no engine: `model.rs` (trajectories), `element.rs` (radii, colours), `formats/` (readers; `cif.rs` is the CIF syntax under `mmcif.rs`, `common.rs` what readers share), `bonds.rs`, `style.rs` (what to draw), `samples.rs` |
 | `app/` (`gizmol`) | the viewer on Gizmo: `view.rs` (state, the frame loop), `draw.rs` (shapes → entities), `controls.rs` (keys), `hud.rs` (text), `orbit.rs` (camera), `selftest.rs` (`--test`) |
 
 The line between them: anything that can be decided without a window — what a file says, which
@@ -47,7 +47,10 @@ decisions into entities and input into actions.
   `pub fn parse(text: &str) -> Result<Trajectory, ParseError>`, and a line in `FORMATS` in
   `core/src/formats/mod.rs`. Report bad input with the line number (`error(line, "…")`): a
   researcher has to be able to find what to fix. Test the format with small files written in
-  the test itself, including the errors.
+  the test itself, including the errors. Check it against real files with
+  `cargo run --release -p gizmol-core --example inspect -- FILE...`, which prints what was read
+  without opening a window. A real entry worth keeping as a test goes in `core/tests/data/`, with
+  its source and licence in that folder's README.
 - **A drawing style.** Add a variant to `Style` in `core/src/style.rs`, its line in `Style::ALL`,
   and its sizes in `ball_radius` and `stick_radius`. Give it a key in `app/src/controls.rs`.
 - **Element data.** `core/src/element.rs` lists its sources; a new value needs one too.

@@ -1,0 +1,448 @@
+//! PDBx/mmCIF: the wwPDB's archive format since 2014, and the only one for structures too large
+//! for PDB's fixed columns. What is read:
+//!
+//! - `_atom_site`: the atoms. The element is `type_symbol` (its letters: some writers append a
+//!   charge, `FE2+`), or, in a file that leaves it out, the first letter of `label_atom_id`; the
+//!   position `Cartn_x`, `Cartn_y`, `Cartn_z`.
+//! - Alternate locations (`label_alt_id`): the first the file uses is kept, the others are left
+//!   out, as for PDB.
+//! - `pdbx_PDB_model_num`: one frame per model, each holding the first model's atoms.
+//! - `_struct_conn`: the bonds the file states — covalent links, disulfides, metal coordination —
+//!   drawn with the ones distances show. Hydrogen bonds and mismatched base pairs are listed
+//!   there too and are not bonds; nor is a link to an atom of another copy of the asymmetric unit
+//!   (a symmetry other than `1_555`). Both are left out, as is a partner that names no atom read.
+//! - `_struct.title`: the frames' comment.
+//!
+//! Only the first data block is read. A small-molecule CIF, whose atoms are in fractional
+//! coordinates (`_atom_site_fract_x`), is refused by name: it is not read yet.
+
+use std::collections::HashMap;
+
+use super::cif::{Reader, Statement, Token};
+use super::common::{assemble, symbol, Model};
+use super::{error, ParseError};
+use crate::{Element, Trajectory};
+
+/// The `_struct_conn` types that are bonds.
+const BOND_TYPES: [&str; 6] = [
+    "covale",
+    "covale_base",
+    "covale_phosphate",
+    "covale_sugar",
+    "disulf",
+    "metalc",
+];
+
+/// The column of `category.item` among a loop's tags, in any case.
+fn column(tags: &[Token], category: &str, item: &str) -> Option<usize> {
+    tags.iter().position(|t| {
+        t.text
+            .split_once('.')
+            .is_some_and(|(c, i)| c.eq_ignore_ascii_case(category) && i.eq_ignore_ascii_case(item))
+    })
+}
+
+/// How `_struct_conn` names an atom: chain (`label_asym_id`), residue (`label_comp_id`), its
+/// number (`label_seq_id`, `.` for a ligand or a water), the author's residue number
+/// (`auth_seq_id`, which tells apart the sugars of one glycan, alike in the rest), and the atom's
+/// name (`label_atom_id`). Missing parts are empty.
+type Key<'a> = [&'a str; 5];
+
+/// The same without the author's number, for a file that does not give it on both sides.
+fn short<'a>(key: &Key<'a>) -> [&'a str; 4] {
+    [key[0], key[1], key[2], key[4]]
+}
+
+/// What `_atom_site` held, as it is read.
+#[derive(Default)]
+struct Atoms<'a> {
+    models: Vec<Model>,
+    model_names: Vec<&'a str>,
+    chosen_alt: Option<&'a str>,
+    /// Key → index in the first model; `None` once two atoms share a key, so that a link naming
+    /// it is not given to the wrong one.
+    by_key: HashMap<Key<'a>, Option<u32>>,
+    by_short_key: HashMap<[&'a str; 4], Option<u32>>,
+    has_auth_seq: bool,
+}
+
+/// One partner of a `_struct_conn` row.
+struct Partner<'a> {
+    key: Key<'a>,
+    alt: Option<&'a str>,
+    symmetry: Option<&'a str>,
+}
+
+impl<'a> Atoms<'a> {
+    /// The atom a link partner names, if it was read and is in the asymmetric unit drawn.
+    fn index(&self, partner: &Partner<'a>) -> Option<u32> {
+        if partner.symmetry.is_some_and(|s| s != "1_555") {
+            return None;
+        }
+        if let (Some(alt), Some(chosen)) = (partner.alt, self.chosen_alt) {
+            if alt != chosen {
+                return None;
+            }
+        }
+        let found = if self.has_auth_seq && !partner.key[3].is_empty() {
+            self.by_key.get(&partner.key)
+        } else {
+            self.by_short_key.get(&short(&partner.key))
+        };
+        found.copied().flatten()
+    }
+}
+
+fn element(
+    row: &[Token],
+    type_symbol: Option<usize>,
+    name: Option<usize>,
+) -> Result<Element, ParseError> {
+    if let Some(t) = type_symbol.map(|i| row[i]).filter(|t| t.value().is_some()) {
+        let letters = t.text.trim_end_matches(|c: char| !c.is_ascii_alphabetic());
+        return symbol(letters).ok_or_else(|| {
+            error(
+                t.line,
+                format!("type_symbol `{}` is not an element", t.text),
+            )
+        });
+    }
+    if let Some(t) = name.map(|i| row[i]).filter(|t| t.value().is_some()) {
+        let first = t.text.chars().find(|c| c.is_ascii_alphabetic());
+        return first
+            .and_then(|c| symbol(&c.to_string()))
+            .ok_or_else(|| error(t.line, format!("no element in the atom name `{}`", t.text)));
+    }
+    Err(error(
+        row[0].line,
+        "an atom with no type_symbol and no label_atom_id",
+    ))
+}
+
+fn coordinate(token: Token, item: &str) -> Result<f64, ParseError> {
+    let value = token.value().and_then(|v| v.parse::<f64>().ok());
+    value.filter(|v| v.is_finite()).ok_or_else(|| {
+        error(
+            token.line,
+            format!("{item} is `{}`, not a coordinate", token.text),
+        )
+    })
+}
+
+fn read_atoms<'a>(
+    reader: &mut Reader<'a>,
+    tags: &[Token<'a>],
+    atoms: &mut Atoms<'a>,
+) -> Result<(), ParseError> {
+    let col = |item: &str| column(tags, "_atom_site", item);
+    let axes = ["Cartn_x", "Cartn_y", "Cartn_z"];
+    let [Some(x), Some(y), Some(z)] = axes.map(col) else {
+        return Err(error(
+            tags[0].line,
+            "_atom_site has no Cartn_x, Cartn_y and Cartn_z columns",
+        ));
+    };
+    let (type_symbol, name) = (col("type_symbol"), col("label_atom_id"));
+    if type_symbol.is_none() && name.is_none() {
+        return Err(error(
+            tags[0].line,
+            "_atom_site has neither type_symbol nor label_atom_id: no elements",
+        ));
+    }
+    let alt = col("label_alt_id");
+    let model = col("pdbx_PDB_model_num");
+    let key_columns = [
+        col("label_asym_id"),
+        col("label_comp_id"),
+        col("label_seq_id"),
+        col("auth_seq_id"),
+        name,
+    ];
+    atoms.has_auth_seq = key_columns[3].is_some();
+
+    let mut row = Vec::new();
+    while reader.row(&mut row)? {
+        let get = |c: Option<usize>| c.and_then(|i| row[i].value());
+        if let Some(a) = get(alt) {
+            if *atoms.chosen_alt.get_or_insert(a) != a {
+                continue;
+            }
+        }
+        let element = element(&row, type_symbol, name)?;
+        let mut position = [0.0; 3];
+        for (k, c) in [x, y, z].into_iter().enumerate() {
+            position[k] = coordinate(row[c], axes[k])?;
+        }
+        let model_name = get(model).unwrap_or("1");
+        if atoms.model_names.last() != Some(&model_name) {
+            if atoms.model_names.contains(&model_name) {
+                return Err(error(
+                    row[0].line,
+                    format!("model {model_name}'s atoms go on after another model's"),
+                ));
+            }
+            atoms.model_names.push(model_name);
+            atoms
+                .models
+                .push(Model::new(Some(model_name.to_string()), row[0].line));
+        }
+        let first_model = atoms.models.len() == 1;
+        let model = atoms
+            .models
+            .last_mut()
+            .expect("a model was just found or made");
+        if first_model {
+            let index = model.elements.len() as u32;
+            let key = key_columns.map(|c| get(c).unwrap_or(""));
+            let ambiguous = |seen: &mut Option<u32>| *seen = None;
+            atoms
+                .by_key
+                .entry(key)
+                .and_modify(ambiguous)
+                .or_insert(Some(index));
+            atoms
+                .by_short_key
+                .entry(short(&key))
+                .and_modify(ambiguous)
+                .or_insert(Some(index));
+        }
+        model.elements.push(element);
+        model.positions.push(position);
+    }
+    Ok(())
+}
+
+fn read_links<'a>(
+    reader: &mut Reader<'a>,
+    tags: &[Token<'a>],
+    links: &mut Vec<[Partner<'a>; 2]>,
+) -> Result<(), ParseError> {
+    let col = |item: String| column(tags, "_struct_conn", &item);
+    let kind = col("conn_type_id".into());
+    let partner_columns = [1, 2].map(|p| {
+        let key = [
+            col(format!("ptnr{p}_label_asym_id")),
+            col(format!("ptnr{p}_label_comp_id")),
+            col(format!("ptnr{p}_label_seq_id")),
+            col(format!("ptnr{p}_auth_seq_id")),
+            col(format!("ptnr{p}_label_atom_id")),
+        ];
+        let alt = col(format!("pdbx_ptnr{p}_label_alt_id"));
+        let symmetry = col(format!("ptnr{p}_symmetry"));
+        (key, alt, symmetry)
+    });
+    // Without a chain and an atom name a partner cannot be found: these rows only add bonds, so
+    // the loop is passed over.
+    if partner_columns
+        .iter()
+        .any(|(key, _, _)| key[0].is_none() || key[4].is_none())
+    {
+        return Ok(());
+    }
+    let mut row = Vec::new();
+    while reader.row(&mut row)? {
+        let get = |c: Option<usize>| c.and_then(|i| row[i].value());
+        if let Some(k) = get(kind) {
+            if !BOND_TYPES.iter().any(|b| b.eq_ignore_ascii_case(k)) {
+                continue;
+            }
+        }
+        links.push(partner_columns.map(|(key, alt, symmetry)| Partner {
+            key: key.map(|c| get(c).unwrap_or("")),
+            alt: get(alt),
+            symmetry: get(symmetry),
+        }));
+    }
+    Ok(())
+}
+
+/// Reads an mmCIF file: its atoms, one frame per model, and its `_struct_conn` bonds.
+pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
+    let mut reader = Reader::new(text);
+    if !matches!(reader.statement(), Ok(Some(Statement::Data(_)))) {
+        return Err(error(
+            1,
+            "not a CIF file: it does not begin with a data_ block",
+        ));
+    }
+    let mut title = String::new();
+    let mut atoms = Atoms::default();
+    let mut links = Vec::new();
+    while let Some(statement) = reader.statement()? {
+        match statement {
+            Statement::Data(_) => break,
+            Statement::Item(tag, value) => {
+                if tag.text.eq_ignore_ascii_case("_struct.title") {
+                    let words: Vec<&str> = value.value().unwrap_or("").split_whitespace().collect();
+                    title = words.join(" ");
+                }
+            }
+            Statement::Loop(tags) => {
+                let category = tags[0]
+                    .text
+                    .split_once('.')
+                    .map_or(tags[0].text, |(c, _)| c);
+                if category.eq_ignore_ascii_case("_atom_site") {
+                    read_atoms(&mut reader, &tags, &mut atoms)?;
+                } else if category.eq_ignore_ascii_case("_struct_conn") {
+                    read_links(&mut reader, &tags, &mut links)?;
+                } else if tags
+                    .iter()
+                    .any(|t| t.text.eq_ignore_ascii_case("_atom_site_fract_x"))
+                {
+                    return Err(error(
+                        tags[0].line,
+                        "a small-molecule CIF (fractional coordinates, _atom_site_fract_x): not read yet",
+                    ));
+                }
+            }
+        }
+    }
+    let stated = links
+        .iter()
+        .filter_map(|[a, b]| Some((atoms.index(a)?, atoms.index(b)?)));
+    let stated: Vec<(u32, u32)> = stated.collect();
+    assemble(atoms.models, &title, stated, "_atom_site rows")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ATOM_SITE: &str = "\
+loop_
+_atom_site.group_PDB
+_atom_site.id
+_atom_site.type_symbol
+_atom_site.label_atom_id
+_atom_site.label_alt_id
+_atom_site.label_comp_id
+_atom_site.label_asym_id
+_atom_site.label_seq_id
+_atom_site.Cartn_x
+_atom_site.Cartn_y
+_atom_site.Cartn_z
+_atom_site.auth_seq_id
+_atom_site.pdbx_PDB_model_num
+";
+
+    /// A cysteine whose sulphur was modelled twice, a zinc beside it, and links to the zinc of
+    /// every kind the reader must tell apart.
+    fn zinc_site() -> String {
+        format!(
+            "data_TEST
+_struct.title
+;A cysteine
+   and a zinc
+;
+{ATOM_SITE}ATOM   1 N  N   . CYS A 1 0.000 0.000 0.000 1 1
+ATOM   2 C  CA  . CYS A 1 1.458 0.000 0.000 1 1
+ATOM   3 S  SG  A CYS A 1 2.000 1.500 0.000 1 1
+ATOM   4 S  SG  B CYS A 1 2.100 1.400 0.300 1 1
+HETATM 5 ZN ZN  . ZN  B . 2.000 5.000 0.000 101 1
+#
+loop_
+_struct_conn.id
+_struct_conn.conn_type_id
+_struct_conn.ptnr1_label_asym_id
+_struct_conn.ptnr1_label_comp_id
+_struct_conn.ptnr1_label_seq_id
+_struct_conn.ptnr1_label_atom_id
+_struct_conn.pdbx_ptnr1_label_alt_id
+_struct_conn.ptnr1_auth_seq_id
+_struct_conn.ptnr1_symmetry
+_struct_conn.ptnr2_label_asym_id
+_struct_conn.ptnr2_label_comp_id
+_struct_conn.ptnr2_label_seq_id
+_struct_conn.ptnr2_label_atom_id
+_struct_conn.pdbx_ptnr2_label_alt_id
+_struct_conn.ptnr2_auth_seq_id
+_struct_conn.ptnr2_symmetry
+metalc1 metalc A CYS 1 SG A 1 1_555 B ZN . ZN ? 101 1_555
+metalc2 metalc A CYS 1 SG B 1 1_555 B ZN . ZN ? 101 1_555
+hydrog1 hydrog A CYS 1 N  ? 1 1_555 B ZN . ZN ? 101 1_555
+covale1 covale A CYS 1 N  ? 1 1_555 B ZN . ZN ? 101 2_655
+metalc3 metalc A CYS 1 CA ? 1 1_555 C HOH . O  ? 9 1_555
+"
+        )
+    }
+
+    #[test]
+    fn atoms_the_first_alternate_location_the_title_and_the_bonds_stated() {
+        let t = parse(&zinc_site()).unwrap();
+        let symbols: Vec<&str> = t.elements.iter().map(|e| e.symbol()).collect();
+        assert_eq!(symbols, ["N", "C", "S", "Zn"]);
+        assert_eq!(t.frames[0].positions[2], [2.0, 1.5, 0.0]);
+        assert_eq!(t.frames[0].comment, "A cysteine and a zinc");
+        // Only metalc1: metalc2 is the other location, hydrog1 no bond, covale1 a symmetry mate,
+        // metalc3 names a water that is not there.
+        assert_eq!(t.bonds, [(2, 3)]);
+    }
+
+    #[test]
+    fn models_are_frames() {
+        let rows = "\
+ATOM 1 O O . HOH A . 0.0 0.0 0.0 1 1
+ATOM 2 H H1 . HOH A . 0.96 0.0 0.0 1 1
+ATOM 3 O O . HOH A . 0.5 0.0 0.0 1 2
+ATOM 4 H H1 . HOH A . 1.46 0.0 0.0 1 2
+";
+        let t = parse(&format!("data_x\n{ATOM_SITE}{rows}")).unwrap();
+        assert_eq!(t.frames.len(), 2);
+        assert_eq!(t.frames[1].comment, "model 2");
+        assert_eq!(t.frames[1].positions[1], [1.46, 0.0, 0.0]);
+
+        let other = rows.replace("ATOM 4 H H1", "ATOM 4 F F1");
+        let e = parse(&format!("data_x\n{ATOM_SITE}{other}")).unwrap_err();
+        assert_eq!(
+            (e.line, e.message.as_str()),
+            (18, "atom 2 of model 2 is F and H in the first model")
+        );
+        let resumed = format!("{rows}ATOM 5 O O . HOH A . 0.0 0.0 0.0 1 1\n");
+        let e = parse(&format!("data_x\n{ATOM_SITE}{resumed}")).unwrap_err();
+        assert_eq!(
+            (e.line, e.message.as_str()),
+            (20, "model 1's atoms go on after another model's")
+        );
+    }
+
+    #[test]
+    fn a_charge_after_the_symbol_is_not_part_of_it() {
+        let row = "HETATM 1 FE2+ FE . HEM C . 1.0 2.0 3.0 1 1\n";
+        let t = parse(&format!("data_x\n{ATOM_SITE}{row}")).unwrap();
+        assert_eq!(t.elements[0].symbol(), "Fe");
+    }
+
+    #[test]
+    fn errors_name_the_line() {
+        let bad_x = "ATOM 1 C CA . GLY A 1 1.0x 2.0 3.0 1 1\n";
+        let e = parse(&format!("data_x\n{ATOM_SITE}{bad_x}")).unwrap_err();
+        assert_eq!(
+            (e.line, e.message.as_str()),
+            (16, "Cartn_x is `1.0x`, not a coordinate")
+        );
+
+        let bad_symbol = "ATOM 1 Qq CA . GLY A 1 1.0 2.0 3.0 1 1\n";
+        let e = parse(&format!("data_x\n{ATOM_SITE}{bad_symbol}")).unwrap_err();
+        assert_eq!(e.message, "type_symbol `Qq` is not an element");
+
+        let e = parse("data_x\nloop_\n_atom_site.id\n_atom_site.type_symbol\n1 C\n").unwrap_err();
+        assert_eq!(
+            (e.line, e.message.as_str()),
+            (3, "_atom_site has no Cartn_x, Cartn_y and Cartn_z columns")
+        );
+
+        let small = "data_salt\nloop_\n_atom_site_label\n_atom_site_fract_x\nNa1 0.0\n";
+        assert!(parse(small)
+            .unwrap_err()
+            .message
+            .contains("small-molecule CIF"));
+
+        assert!(parse("HEADER    1ABC\n")
+            .unwrap_err()
+            .message
+            .starts_with("not a CIF file"));
+        let e = parse("data_x\n_struct.title nothing\n").unwrap_err();
+        assert_eq!(e.message, "no atoms: the file has no _atom_site rows");
+    }
+}

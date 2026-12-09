@@ -12,6 +12,9 @@ cargo run --release                            # benzene, built in
   like `C12` are read; extra columns are ignored.
 - **PDB**: `ATOM`/`HETATM` with the element from columns 77–78 (or, in older files, from the atom
   name), `MODEL`s as frames, `CONECT` bonds, the first alternate location of a disordered atom.
+- **mmCIF** (PDBx), the wwPDB's archive format and the only one for the largest structures:
+  `_atom_site` (models as frames, the first alternate location), `_struct_conn` bonds — covalent
+  links, disulfides, metal coordination — and the title. A 59,000-atom entry reads in 0.2 s.
 - **Bonds** from distances — closer than the covalent radii's sum plus 0.45 Å, the criterion Jmol
   and Open Babel use — and those the file states. Taken from the first frame and kept.
 - **Styles**: ball and stick, space filling, licorice (keys 1–3). CPK colours (Jmol's palette).

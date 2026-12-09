@@ -95,7 +95,9 @@ fn a_file_is_read_by_its_extension() {
     std::fs::write(&other, "").unwrap();
     let unknown = gizmol_core::read(&other).unwrap_err().to_string();
     assert!(
-        unknown.contains("not a format gizmol reads yet (XYZ: .xyz; PDB: .pdb, .ent)"),
+        unknown.contains(
+            "not a format gizmol reads yet (XYZ: .xyz; PDB: .pdb, .ent; mmCIF: .cif, .mmcif)"
+        ),
         "{unknown}"
     );
     let missing = gizmol_core::read(&dir.join("missing.xyz"))

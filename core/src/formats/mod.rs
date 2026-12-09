@@ -5,6 +5,9 @@
 //! readers share one rule: lenient where writers differ, strict where a mistake would be drawn as
 //! if it were data — a refused file names the line, so the person who wrote it can fix it.
 
+pub mod cif;
+mod common;
+pub mod mmcif;
 pub mod pdb;
 pub mod xyz;
 
@@ -35,6 +38,11 @@ pub const FORMATS: &[Format] = &[
         name: "PDB",
         extensions: &["pdb", "ent"],
         parse: pdb::parse,
+    },
+    Format {
+        name: "mmCIF",
+        extensions: &["cif", "mmcif"],
+        parse: mmcif::parse,
     },
 ];
 
@@ -145,6 +153,7 @@ mod tests {
         assert_eq!(name("a/b/benzene.xyz"), Some("XYZ"));
         assert_eq!(name("1CRN.PDB"), Some("PDB"));
         assert_eq!(name("pdb1crn.ent"), Some("PDB"));
+        assert_eq!(name("1crn.cif"), Some("mmCIF"));
         assert_eq!(name("benzene.mol2"), None);
         assert_eq!(name("xyz"), None);
     }

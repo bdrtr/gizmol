@@ -20,22 +20,15 @@
 
 use std::collections::HashMap;
 
+use super::common::{assemble, symbol, Model};
 use super::{error, ParseError};
-use crate::{Element, Frame, Trajectory};
+use crate::{Element, Trajectory};
 
 /// Columns `from..=to`, numbered from 1 as the specification numbers them; as much of them as the
 /// line has.
 fn columns(line: &str, from: usize, to: usize) -> &str {
     let end = to.min(line.len());
     line.get(from - 1..end).unwrap_or("")
-}
-
-fn symbol(letters: &str) -> Option<Element> {
-    match letters {
-        "D" | "d" | "T" | "t" => Some(Element::H),
-        s if !s.is_empty() && s.chars().all(|c| c.is_ascii_alphabetic()) => Element::parse(s),
-        _ => None,
-    }
 }
 
 fn element(line: &str, n: usize) -> Result<Element, ParseError> {
@@ -99,25 +92,6 @@ fn coordinates(line: &str, n: usize) -> Result<[f64; 3], ParseError> {
     Ok(xyz)
 }
 
-/// One model's atoms as they are read, before they are checked against the first model's.
-struct Model {
-    serial: Option<String>,
-    line: usize,
-    elements: Vec<Element>,
-    positions: Vec<[f64; 3]>,
-}
-
-impl Model {
-    fn new(serial: Option<String>, line: usize) -> Model {
-        Model {
-            serial,
-            line,
-            elements: Vec::new(),
-            positions: Vec::new(),
-        }
-    }
-}
-
 /// Reads a PDB file: its atoms, one frame per model, and its CONECT bonds.
 pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     let mut title = String::new();
@@ -127,7 +101,7 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     // Serial → index in the first model; `None` once a serial is seen twice (some programs
     // wrap the numbers past 99999), so that a CONECT naming it is not given to the wrong atom.
     let mut serials: HashMap<u32, Option<u32>> = HashMap::new();
-    let mut conect: Vec<(usize, &str)> = Vec::new();
+    let mut conect: Vec<&str> = Vec::new();
 
     for (i, line) in text.lines().enumerate() {
         let n = i + 1;
@@ -178,7 +152,7 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
                 model.elements.push(element);
                 model.positions.push(xyz);
             }
-            "CONECT" => conect.push((n, line)),
+            "CONECT" => conect.push(line),
             "END" => break,
             _ => {}
         }
@@ -188,71 +162,17 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
         models.push(model);
     }
 
-    let Some(first) = models.first() else {
-        return Err(error(1, "no atoms: the file has no ATOM or HETATM records"));
-    };
-    let elements = first.elements.clone();
-    let several = models.len() > 1;
-    let mut frames = Vec::with_capacity(models.len());
-    for (k, model) in models.into_iter().enumerate() {
-        let name = model.serial.clone().unwrap_or_else(|| (k + 1).to_string());
-        if model.elements.len() != elements.len() {
-            return Err(error(
-                model.line,
-                format!(
-                    "model {name} has {} atoms and the first model {}",
-                    model.elements.len(),
-                    elements.len()
-                ),
-            ));
-        }
-        if let Some(j) = (0..elements.len()).find(|&j| model.elements[j] != elements[j]) {
-            return Err(error(
-                model.line,
-                format!(
-                    "atom {} of model {name} is {} and {} in the first model",
-                    j + 1,
-                    model.elements[j].symbol(),
-                    elements[j].symbol()
-                ),
-            ));
-        }
-        let comment = match (several, title.is_empty()) {
-            (true, true) => format!("model {name}"),
-            (true, false) => format!("model {name} · {title}"),
-            (false, _) => title.clone(),
-        };
-        frames.push(Frame {
-            comment,
-            positions: model.positions,
-        });
-    }
-
     let index = |field: &str| {
         let serial = field.trim().parse::<u32>().ok()?;
         serials.get(&serial).copied().flatten()
     };
-    let mut bonds = Vec::new();
-    for (_, line) in conect {
-        let Some(a) = index(columns(line, 7, 11)) else {
-            continue;
-        };
-        for from in [12, 17, 22, 27] {
-            if let Some(b) = index(columns(line, from, from + 4)) {
-                if a != b {
-                    bonds.push((a.min(b), a.max(b)));
-                }
-            }
-        }
-    }
-    bonds.sort_unstable();
-    bonds.dedup();
-
-    Ok(Trajectory {
-        elements,
-        frames,
-        bonds,
-    })
+    let stated = conect.into_iter().flat_map(|line| {
+        let a = index(columns(line, 7, 11));
+        [12, 17, 22, 27]
+            .into_iter()
+            .filter_map(move |from| Some((a?, index(columns(line, from, from + 4))?)))
+    });
+    assemble(models, &title, stated, "ATOM or HETATM records")
 }
 
 #[cfg(test)]
