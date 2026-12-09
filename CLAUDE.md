@@ -24,4 +24,5 @@ cargo clippy --workspace --all-targets -- -D warnings
 
 Ekran görüntüsü: `GIZMO_SCREENSHOT=/yol.png GIZMO_SCREENSHOT_FRAME=40 GIZMO_SCREENSHOT_EXIT=1 ./target/release/gizmol dosya.pdb`.
 
-Derleme RAM sınırı `.cargo/config.toml`'da (jobs = 4). Uzak depo yok, push yok (henüz kararlaştırılmadı).
+Depoda derleme sınırı yok (sahibin kararı, 2026-12-10). Bu makinede (13 GB RAM) motor 16 paralel işle belleği taşırır:
+burada `CARGO_BUILD_JOBS=4` ile derle. Uzak depo yok, push yok (henüz kararlaştırılmadı).

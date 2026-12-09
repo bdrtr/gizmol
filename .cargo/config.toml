@@ -1,4 +1,0 @@
-# 16 parallel rustc processes overflow 13 GB of RAM while the engine builds; four fit. On a
-# larger machine, CARGO_BUILD_JOBS overrides this.
-[build]
-jobs = 4
