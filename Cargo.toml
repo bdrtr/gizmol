@@ -1,0 +1,44 @@
+[workspace]
+resolver = "2"
+members = ["core", "app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.96"
+authors = ["flickrz"]
+license = "MIT OR Apache-2.0"
+
+# The engine: the local Gizmo checkout beside this one, as Aevum takes it.
+[workspace.dependencies]
+gizmol-core = { path = "core" }
+gizmo-engine = { path = "../Gizmo/crates/gizmo", default-features = false, features = ["window", "render", "physics", "ui"] }
+
+# As Gizmo's: full DWARF swells target/ to hundreds of GB; this only touches debug info.
+[profile.dev]
+codegen-units = 4
+debug = "line-tables-only"
+split-debuginfo = "unpacked"
+
+[profile.dev.package.gizmol-core]
+opt-level = 2
+[profile.dev.package.naga]
+opt-level = 2
+[profile.dev.package.wgpu-core]
+opt-level = 2
+[profile.dev.package.wgpu-hal]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+
+# While developing: `cargo run --profile fast -p gizmol -- file.xyz`. Incremental, small code units.
+[profile.fast]
+inherits = "release"
+incremental = true
+codegen-units = 256
+
+# Gizmo's patched wgpu-hal (a device-wide framebuffer cache): a dependency's [patch] only takes
+# effect in the root workspace, so it is repeated here. See ../Gizmo/vendor/README.md.
+[patch.crates-io]
+wgpu-hal = { path = "../Gizmo/vendor/wgpu-hal" }

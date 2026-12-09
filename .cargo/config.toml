@@ -1,0 +1,3 @@
+# As in Gizmo and Aevum: 16 parallel rustc processes overflow 13 GB of RAM; four jobs fit.
+[build]
+jobs = 4
