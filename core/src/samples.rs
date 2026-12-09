@@ -6,13 +6,7 @@ use crate::{Element, Frame, Trajectory};
 
 fn one_frame(comment: &str, atoms: Vec<(Element, [f64; 3])>) -> Trajectory {
     let (elements, positions) = atoms.into_iter().unzip();
-    Trajectory {
-        elements,
-        frames: vec![Frame {
-            comment: comment.to_string(),
-            positions,
-        }],
-    }
+    Trajectory::single(comment, elements, positions)
 }
 
 fn water_at(r: f64, angle_deg: f64) -> Vec<(Element, [f64; 3])> {

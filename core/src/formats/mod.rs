@@ -1,0 +1,151 @@
+//! The file formats gizmol reads, one module each, all listed in [`FORMATS`].
+//!
+//! **Adding a format** is a module here with a `parse(&str) -> Result<Trajectory, ParseError>`
+//! and a line in [`FORMATS`]; [`read`] then opens it by extension and the viewer shows it. The
+//! readers share one rule: lenient where writers differ, strict where a mistake would be drawn as
+//! if it were data — a refused file names the line, so the person who wrote it can fix it.
+
+pub mod pdb;
+pub mod xyz;
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+
+use crate::Trajectory;
+
+/// A file format gizmol reads.
+#[derive(Clone, Copy, Debug)]
+pub struct Format {
+    /// Its name, as messages give it.
+    pub name: &'static str,
+    /// The file extensions that mean it, lower case, without the dot.
+    pub extensions: &'static [&'static str],
+    /// Reads a whole file's text.
+    pub parse: fn(&str) -> Result<Trajectory, ParseError>,
+}
+
+/// Every format gizmol reads.
+pub const FORMATS: &[Format] = &[
+    Format {
+        name: "XYZ",
+        extensions: &["xyz"],
+        parse: xyz::parse,
+    },
+    Format {
+        name: "PDB",
+        extensions: &["pdb", "ent"],
+        parse: pdb::parse,
+    },
+];
+
+/// The format a path's extension names, in any case.
+pub fn for_path(path: &Path) -> Option<&'static Format> {
+    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+    FORMATS
+        .iter()
+        .find(|f| f.extensions.contains(&extension.as_str()))
+}
+
+/// Why a file was refused, and where.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ParseError {
+    /// 1-based line number.
+    pub line: usize,
+    /// What was wrong there.
+    pub message: String,
+}
+
+impl fmt::Display for ParseError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "line {}: {}", self.line, self.message)
+    }
+}
+
+impl std::error::Error for ParseError {}
+
+/// A [`ParseError`] at `line`.
+pub(crate) fn error(line: usize, message: impl Into<String>) -> ParseError {
+    ParseError {
+        line,
+        message: message.into(),
+    }
+}
+
+/// Why [`read`] failed.
+#[derive(Debug)]
+pub enum ReadError {
+    /// No format in [`FORMATS`] has the file's extension.
+    UnknownFormat(PathBuf),
+    /// The file could not be read.
+    Io(PathBuf, std::io::Error),
+    /// The file was read and refused.
+    Parse(PathBuf, &'static Format, ParseError),
+}
+
+impl fmt::Display for ReadError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            ReadError::UnknownFormat(path) => {
+                let known: Vec<String> = FORMATS
+                    .iter()
+                    .map(|f| format!("{}: .{}", f.name, f.extensions.join(", .")))
+                    .collect();
+                write!(
+                    f,
+                    "{}: not a format gizmol reads yet ({})",
+                    path.display(),
+                    known.join("; ")
+                )
+            }
+            ReadError::Io(path, e) => write!(f, "{}: {e}", path.display()),
+            ReadError::Parse(path, format, e) => {
+                write!(f, "{} ({}): {e}", path.display(), format.name)
+            }
+        }
+    }
+}
+
+impl std::error::Error for ReadError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            ReadError::UnknownFormat(_) => None,
+            ReadError::Io(_, e) => Some(e),
+            ReadError::Parse(_, _, e) => Some(e),
+        }
+    }
+}
+
+/// Reads a structure or trajectory file, its format chosen by extension.
+pub fn read(path: &Path) -> Result<Trajectory, ReadError> {
+    let format = for_path(path).ok_or_else(|| ReadError::UnknownFormat(path.to_path_buf()))?;
+    let text = std::fs::read_to_string(path).map_err(|e| ReadError::Io(path.to_path_buf(), e))?;
+    (format.parse)(&text).map_err(|e| ReadError::Parse(path.to_path_buf(), format, e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_extension_names_one_format() {
+        let mut seen = Vec::new();
+        for format in FORMATS {
+            for &e in format.extensions {
+                assert_eq!(e, e.to_ascii_lowercase(), "{}", format.name);
+                assert!(!e.starts_with('.'), "{}", format.name);
+                assert!(!seen.contains(&e), ".{e} is claimed twice");
+                seen.push(e);
+            }
+        }
+    }
+
+    #[test]
+    fn the_extension_chooses_in_any_case() {
+        let name = |p: &str| for_path(Path::new(p)).map(|f| f.name);
+        assert_eq!(name("a/b/benzene.xyz"), Some("XYZ"));
+        assert_eq!(name("1CRN.PDB"), Some("PDB"));
+        assert_eq!(name("pdb1crn.ent"), Some("PDB"));
+        assert_eq!(name("benzene.mol2"), None);
+        assert_eq!(name("xyz"), None);
+    }
+}

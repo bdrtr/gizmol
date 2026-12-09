@@ -1,0 +1,105 @@
+//! The keys, in one table: what [`crate::view::update`] acts on and what the help line says come
+//! from the same place, so they cannot drift apart.
+
+use gizmo::prelude::KeyCode;
+use gizmol_core::style::Style;
+
+/// Something the viewer does on a key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// Plays or pauses the frames.
+    TogglePlay,
+    /// One frame on.
+    Next,
+    /// One frame back.
+    Previous,
+    /// To the first frame.
+    First,
+    /// To the last frame.
+    Last,
+    /// The camera back to where it framed the system.
+    ResetView,
+    /// Draws with a style.
+    Style(Style),
+}
+
+impl Action {
+    /// Whether the action only means something for a trajectory of several frames.
+    pub fn needs_frames(self) -> bool {
+        matches!(
+            self,
+            Action::TogglePlay | Action::Next | Action::Previous | Action::First | Action::Last
+        )
+    }
+}
+
+/// A key, the action it does, and how the help line names it.
+pub struct Binding {
+    /// The key.
+    pub key: KeyCode,
+    /// What it does.
+    pub action: Action,
+    /// The key as the help line writes it; `None` when an earlier binding's label covers it.
+    pub label: Option<&'static str>,
+}
+
+const fn bind(key: KeyCode, action: Action, label: Option<&'static str>) -> Binding {
+    Binding { key, action, label }
+}
+
+/// Every key the viewer answers.
+pub const BINDINGS: &[Binding] = &[
+    bind(
+        KeyCode::Digit1,
+        Action::Style(Style::ALL[0]),
+        Some("1–3: style"),
+    ),
+    bind(KeyCode::Digit2, Action::Style(Style::ALL[1]), None),
+    bind(KeyCode::Digit3, Action::Style(Style::ALL[2]), None),
+    bind(KeyCode::KeyR, Action::ResetView, Some("R: reset view")),
+    bind(KeyCode::Space, Action::TogglePlay, Some("space: play")),
+    bind(KeyCode::ArrowRight, Action::Next, Some("←/→: step")),
+    bind(KeyCode::ArrowLeft, Action::Previous, None),
+    bind(KeyCode::Home, Action::First, Some("Home/End")),
+    bind(KeyCode::End, Action::Last, None),
+];
+
+/// The help line: the mouse, then the keys that mean something for this many frames.
+pub fn help(frames: usize) -> String {
+    let mut parts = vec!["drag: turn", "wheel: zoom"];
+    parts.extend(
+        BINDINGS
+            .iter()
+            .filter(|b| frames > 1 || !b.action.needs_frames())
+            .filter_map(|b| b.label),
+    );
+    parts.join(" · ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_style_has_a_key_and_no_key_is_bound_twice() {
+        for style in Style::ALL {
+            assert!(
+                BINDINGS.iter().any(|b| b.action == Action::Style(style)),
+                "{}",
+                style.name()
+            );
+        }
+        for (i, a) in BINDINGS.iter().enumerate() {
+            assert!(BINDINGS[..i].iter().all(|b| b.key != a.key), "{:?}", a.key);
+        }
+    }
+
+    #[test]
+    fn a_single_structure_is_not_offered_playback() {
+        assert_eq!(
+            help(1),
+            "drag: turn · wheel: zoom · 1–3: style · R: reset view"
+        );
+        assert!(help(2).ends_with("space: play · ←/→: step · Home/End"));
+    }
+}

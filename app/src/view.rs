@@ -1,5 +1,9 @@
-//! The viewer: a trajectory drawn as balls and sticks, played frame by frame, and read again
-//! whenever its file changes — so a running simulation can be watched as it writes.
+//! The viewer's state and its frame: a trajectory drawn in a style, played frame by frame, and
+//! read again whenever its file changes — so a running simulation can be watched as it writes.
+//!
+//! Each frame [`update`] takes in what changed (a reloaded file, keys, the mouse), then
+//! [`refresh`] brings the drawing up to date: rebuilt when the atoms, bonds or style changed,
+//! moved when only the frame did.
 
 use std::path::{Path, PathBuf};
 
@@ -9,14 +13,14 @@ use gizmo::prelude::*;
 use gizmo::renderer::components::{Text, TextAnchor};
 use gizmo::renderer::text::FontId;
 use gizmo::simple::{sync_transforms, SimpleSceneState};
-use gizmol_core::{bonds, Element, Trajectory};
+use gizmol_core::style::Style;
+use gizmol_core::{bonds, Trajectory};
 
+use crate::controls::{Action, BINDINGS};
+use crate::draw::Drawing;
+use crate::hud;
 use crate::orbit::Orbit;
 
-/// A ball's radius as a fraction of its element's van der Waals radius.
-pub const BALL: f32 = 0.25;
-/// A stick's radius, Å.
-pub const STICK: f32 = 0.12;
 /// Frames played per second.
 pub const PLAY_FPS: f32 = 30.0;
 
@@ -35,14 +39,12 @@ pub struct View {
     pub name: String,
     /// What is drawn.
     pub trajectory: Trajectory,
-    /// Found in the first frame and kept for the others: a trajectory's topology does not change
-    /// when an atom strays, and a bond that flickered in and out from frame to frame would hide
-    /// what the atoms are doing.
+    /// The bonds drawn: [`bonds::of`] the trajectory.
     pub bonds: Vec<(u32, u32)>,
-    /// One ball per atom, in file order.
-    pub atoms: Vec<Entity>,
-    /// Two sticks per bond: the half at its first atom, then the half at its second.
-    pub sticks: Vec<Entity>,
+    /// How atoms and bonds are drawn.
+    pub style: Style,
+    /// The entities drawing them.
+    pub drawing: Drawing,
     /// The frame shown, from 0.
     pub frame: usize,
     /// Whether the frames advance by themselves.
@@ -51,164 +53,69 @@ pub struct View {
     pub orbit: Orbit,
     /// The camera.
     pub camera: Entity,
+    /// What is drawn at the origin: the centre of the trajectory's bounds.
     centre: [f64; 3],
+    /// The trajectory's bounding radius, Å: what [`Orbit::framing`] frames.
     radius: f32,
     clock: f32,
+    /// Whether the drawing must be made again: new atoms, bonds or style.
+    stale: bool,
+    /// The frame the drawing shows.
     placed: Option<usize>,
     sun: Entity,
     hud: Entity,
     watching: bool,
 }
 
-fn linear(c: f32) -> f32 {
-    if c <= 0.04045 {
-        c / 12.92
-    } else {
-        ((c + 0.055) / 1.055).powf(2.4)
+impl View {
+    /// Takes `trajectory` in: its bonds and bounds, and the drawing made again. The frame is
+    /// kept if the new trajectory has it.
+    fn load(&mut self, trajectory: Trajectory) {
+        self.bonds = bonds::of(&trajectory);
+        let (centre, radius) = trajectory.bounds();
+        (self.centre, self.radius) = (centre, radius as f32);
+        self.frame = self.frame.min(trajectory.frames.len() - 1);
+        self.trajectory = trajectory;
+        self.stale = true;
     }
-}
 
-/// An element's colour (sRGB in the table) as the linear albedo a material takes.
-fn material(element: Element) -> MaterialDesc {
-    let [r, g, b] = element.color().map(linear);
-    MaterialDesc::new().with_pbr(Vec4::new(r, g, b, 1.0), 0.45, 0.0)
-}
-
-fn shape(world: &mut World, mesh: &str, element: Element) -> Entity {
-    world.spawn_bundle((
-        Transform::new(Vec3::ZERO),
-        GlobalTransform::default(),
-        MeshSource(mesh.into()),
-        material(element),
-        MeshRenderer::new(),
-    ))
-}
-
-/// Spawns the balls and sticks of `view.trajectory`, despawning any from before.
-fn build(world: &mut World, view: &mut View) {
-    for entity in view.atoms.drain(..).chain(view.sticks.drain(..)) {
-        world.despawn(entity);
-    }
-    let t = &view.trajectory;
-    view.bonds = bonds::detect(&t.elements, &t.frames[0].positions);
-    let (centre, radius) = t.bounds();
-    (view.centre, view.radius) = (centre, radius as f32);
-    for &element in &t.elements {
-        view.atoms.push(shape(world, "sphere", element));
-    }
-    for &(i, j) in &view.bonds {
-        for k in [i, j] {
-            view.sticks
-                .push(shape(world, "cylinder", t.elements[k as usize]));
+    fn act(&mut self, action: Action) {
+        let last = self.trajectory.frames.len() - 1;
+        if action.needs_frames() && last == 0 {
+            return;
+        }
+        match action {
+            Action::TogglePlay => {
+                self.playing = !self.playing;
+                self.clock = 0.0;
+                return;
+            }
+            Action::Next => self.frame = (self.frame + 1).min(last),
+            Action::Previous => self.frame = self.frame.saturating_sub(1),
+            Action::First => self.frame = 0,
+            Action::Last => self.frame = last,
+            Action::ResetView => self.orbit = Orbit::framing(self.radius),
+            Action::Style(style) => {
+                self.stale |= style != self.style;
+                self.style = style;
+            }
+        }
+        if action.needs_frames() {
+            self.playing = false;
         }
     }
-    view.frame = view.frame.min(t.frames.len() - 1);
-    view.placed = None;
-}
 
-/// Moves the balls and sticks to the frame shown, if they are not there already.
-fn place(world: &mut World, view: &mut View) {
-    if view.placed == Some(view.frame) {
-        return;
-    }
-    let t = &view.trajectory;
-    let c = view.centre;
-    let positions: Vec<Vec3> = t.frames[view.frame]
-        .positions
-        .iter()
-        .map(|p| {
-            Vec3::new(
-                (p[0] - c[0]) as f32,
-                (p[1] - c[1]) as f32,
-                (p[2] - c[2]) as f32,
-            )
-        })
-        .collect();
-    let mut transforms = world.query_mut::<&mut Transform>();
-    for ((&entity, element), &p) in view.atoms.iter().zip(&t.elements).zip(&positions) {
-        if let Some(mut tr) = transforms.get_mut(entity) {
-            tr.position = p;
-            tr.scale = Vec3::splat(element.vdw_radius() as f32 * BALL);
+    fn play(&mut self, dt: f32) {
+        if !self.playing {
+            return;
+        }
+        self.clock += dt;
+        let period = 1.0 / PLAY_FPS;
+        while self.clock >= period {
+            self.clock -= period;
+            self.frame = (self.frame + 1) % self.trajectory.frames.len();
         }
     }
-    for (k, &(i, j)) in view.bonds.iter().enumerate() {
-        let (a, b) = (positions[i as usize], positions[j as usize]);
-        let mid = (a + b) * 0.5;
-        for (half, (from, to)) in [(a, mid), (mid, b)].into_iter().enumerate() {
-            let Some(mut tr) = transforms.get_mut(view.sticks[2 * k + half]) else {
-                continue;
-            };
-            // The cylinder is 2 long on +Y: centre it on the half, turn +Y along it, stretch it.
-            let along = to - from;
-            let length = along.length();
-            tr.position = (from + to) * 0.5;
-            tr.rotation = if length > 1e-6 {
-                Quat::from_rotation_arc(Vec3::Y, along / length)
-            } else {
-                Quat::IDENTITY
-            };
-            tr.scale = Vec3::new(STICK, length / 2.0, STICK);
-        }
-    }
-    view.placed = Some(view.frame);
-}
-
-/// Puts the camera on its orbit, and the light just above and beside it: what faces the viewer
-/// is lit, however the system is turned.
-fn aim(world: &mut World, view: &View) {
-    let rotation = view.orbit.rotation();
-    let mut transforms = world.query_mut::<&mut Transform>();
-    if let Some(mut t) = transforms.get_mut(view.camera) {
-        t.position = view.orbit.eye();
-        t.rotation = rotation;
-    }
-    if let Some(mut t) = transforms.get_mut(view.sun) {
-        t.rotation = rotation * Quat::from_rotation_y(0.35) * Quat::from_rotation_x(-0.45);
-    }
-}
-
-fn hud_text(world: &World, view: &View) -> String {
-    let t = &view.trajectory;
-    let n = t.frames.len();
-    let mut text = format!(
-        "{} · {} atoms · {} bonds",
-        view.name,
-        t.elements.len(),
-        view.bonds.len()
-    );
-    if n > 1 {
-        let playing = if view.playing { " (playing)" } else { "" };
-        text += &format!(" · frame {}/{n}{playing}", view.frame + 1);
-    }
-    let comment = &t.frames[view.frame].comment;
-    if !comment.is_empty() {
-        text += &format!("\n{comment}");
-    }
-    let mut missing: Vec<&str> = t
-        .elements
-        .iter()
-        .filter(|e| !e.has_data())
-        .map(|e| e.symbol())
-        .collect();
-    missing.sort_unstable();
-    missing.dedup();
-    if !missing.is_empty() {
-        text += &format!(
-            "\nno radii or colour for {} yet: drawn magenta",
-            missing.join(", ")
-        );
-    }
-    let refused = world
-        .get_resource::<HotData<Trajectory>>()
-        .and_then(|d| d.error().map(str::to_owned));
-    if let Some(error) = refused {
-        text += &format!("\nthe file was refused; showing what was last read:\n{error}");
-    }
-    text += "\ndrag: turn · wheel: zoom · R: reset view";
-    if n > 1 {
-        text += " · space: play · left/right: step · Home/End";
-    }
-    text
 }
 
 fn file_name(path: &Path) -> String {
@@ -225,7 +132,8 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         Source::File(path) => {
             let data = HotData::load([path.clone()], |paths: &[PathBuf]| {
                 gizmol_core::read(&paths[0])
-            })?;
+            })
+            .map_err(|e| e.to_string())?;
             let trajectory = data.get().clone();
             world.insert_resource(data);
             (file_name(&path), trajectory, true)
@@ -248,45 +156,34 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         TextAnchor::TopLeft,
         Vec2::new(16.0, 16.0),
     ),));
-    let (_, radius) = trajectory.bounds();
     let mut view = View {
         name,
-        trajectory,
+        trajectory: Trajectory::single("", Vec::new(), Vec::new()),
         bonds: Vec::new(),
-        atoms: Vec::new(),
-        sticks: Vec::new(),
+        style: Style::BallAndStick,
+        drawing: Drawing::default(),
         frame: 0,
         playing: false,
-        orbit: Orbit::framing(radius as f32),
+        orbit: Orbit::framing(0.0),
         camera,
         centre: [0.0; 3],
-        radius: radius as f32,
+        radius: 0.0,
         clock: 0.0,
+        stale: true,
         placed: None,
         sun,
         hud,
         watching,
     };
-    build(world, &mut view);
-    draw(world, &mut view);
+    view.load(trajectory);
+    view.orbit = Orbit::framing(view.radius);
+    refresh(world, &mut view);
     world.insert_resource(view);
     sync_transforms(world);
     Ok(())
 }
 
-/// Moves the drawing to the view: the frame shown, the camera, the text.
-fn draw(world: &mut World, view: &mut View) {
-    place(world, view);
-    aim(world, view);
-    let text = hud_text(world, view);
-    if let Some(mut hud) = world.query_mut::<&mut Text>().get_mut(view.hud) {
-        if hud.content != text {
-            hud.content = text;
-        }
-    }
-}
-
-/// One frame: a reloaded file, the keys, the mouse, the playback, then the drawing moved.
+/// One frame: a reloaded file, the keys, the mouse, the playback, then the drawing.
 pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: &Input) {
     let Some(mut view) = world.remove_resource::<View>() else {
         return;
@@ -299,43 +196,19 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
         if let Some(trajectory) = fresh {
             // At the last frame, stay at the last: a simulation appending frames is followed.
             let following = view.frame + 1 == view.trajectory.frames.len();
-            view.trajectory = trajectory;
+            view.load(trajectory);
             if following {
                 view.frame = view.trajectory.frames.len() - 1;
             }
-            build(world, &mut view);
         }
     }
 
-    let n = view.trajectory.frames.len();
-    let key = |k: KeyCode| input.is_key_just_pressed(k as u32);
-    if key(KeyCode::Space) && n > 1 {
-        view.playing = !view.playing;
-        view.clock = 0.0;
-    }
-    let step = [
-        (KeyCode::ArrowRight, (view.frame + 1).min(n - 1)),
-        (KeyCode::ArrowLeft, view.frame.saturating_sub(1)),
-        (KeyCode::Home, 0),
-        (KeyCode::End, n - 1),
-    ]
-    .into_iter()
-    .find(|&(k, _)| key(k));
-    if let Some((_, frame)) = step {
-        view.playing = false;
-        view.frame = frame;
-    }
-    if key(KeyCode::KeyR) {
-        view.orbit = Orbit::framing(view.radius);
-    }
-    if view.playing {
-        view.clock += dt;
-        let period = 1.0 / PLAY_FPS;
-        while view.clock >= period {
-            view.clock -= period;
-            view.frame = (view.frame + 1) % n;
+    for binding in BINDINGS {
+        if input.is_key_just_pressed(binding.key as u32) {
+            view.act(binding.action);
         }
     }
+    view.play(dt);
     if input.is_mouse_button_pressed(mouse::LEFT) {
         let (dx, dy) = input.mouse_delta();
         view.orbit.drag(dx, dy);
@@ -345,7 +218,40 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
         view.orbit.zoom(notches);
     }
 
-    draw(world, &mut view);
+    refresh(world, &mut view);
     world.insert_resource(view);
     sync_transforms(world);
+}
+
+/// Brings the drawing, the camera and the text up to the view.
+fn refresh(world: &mut World, view: &mut View) {
+    if view.stale || view.placed != Some(view.frame) {
+        let shapes = view
+            .style
+            .shapes(&view.trajectory, &view.bonds, view.frame, view.centre);
+        if view.stale {
+            view.drawing
+                .rebuild(world, &shapes, &view.trajectory.elements);
+        } else {
+            view.drawing.place(world, &shapes);
+        }
+        (view.stale, view.placed) = (false, Some(view.frame));
+    }
+    aim(world, view);
+    let text = hud::text(world, view);
+    hud::show(world, view.hud, text);
+}
+
+/// Puts the camera on its orbit, and the light just above and beside it: what faces the viewer
+/// is lit, however the system is turned.
+fn aim(world: &mut World, view: &View) {
+    let rotation = view.orbit.rotation();
+    let mut transforms = world.query_mut::<&mut Transform>();
+    if let Some(mut t) = transforms.get_mut(view.camera) {
+        t.position = view.orbit.eye();
+        t.rotation = rotation;
+    }
+    if let Some(mut t) = transforms.get_mut(view.sun) {
+        t.rotation = rotation * Quat::from_rotation_y(0.35) * Quat::from_rotation_x(-0.45);
+    }
 }

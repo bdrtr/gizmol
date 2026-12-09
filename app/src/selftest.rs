@@ -8,9 +8,12 @@ use gizmo::core::input::mouse;
 use gizmo::prelude::*;
 use gizmo::renderer::components::Text;
 use gizmo::simple::HeadlessFrames;
-use gizmol_core::{samples, xyz, Trajectory};
+use gizmol_core::formats::xyz;
+use gizmol_core::{samples, Trajectory};
 
-use crate::view::{self, Source, View, STICK};
+use gizmol_core::style::Style;
+
+use crate::view::{self, Source, View};
 
 /// Writes `text` and moves the file's time on by `tick` seconds from a fixed epoch, so a file
 /// system with a coarse clock still shows the change.
@@ -45,7 +48,11 @@ fn view(run: &HeadlessFrames) -> impl std::ops::Deref<Target = View> + '_ {
 /// Balls, bonds and sticks.
 fn counts(run: &HeadlessFrames) -> (usize, usize, usize) {
     let v = view(run);
-    (v.atoms.len(), v.bonds.len(), v.sticks.len())
+    (
+        v.drawing.balls().len(),
+        v.bonds.len(),
+        v.drawing.sticks().len(),
+    )
 }
 
 fn position(run: &HeadlessFrames, e: Entity) -> Vec3 {
@@ -62,7 +69,7 @@ fn stick_length(run: &HeadlessFrames, k: usize) -> f32 {
         .map(|h| {
             run.world
                 .query::<&Transform>()
-                .get(v.sticks[2 * k + h])
+                .get(v.drawing.sticks()[2 * k + h])
                 .map_or(f32::NAN, |t| t.scale.y * 2.0)
         })
         .sum()
@@ -103,7 +110,7 @@ pub fn run() -> bool {
     let mut checks: Vec<(&str, bool)> = Vec::new();
 
     // Loaded: 3 balls, 2 bonds of 2 halves, each drawn as long as the bond is.
-    let (framed, stick) = (view(&run).orbit, view(&run).sticks[0]);
+    let (framed, stick) = (view(&run).orbit, view(&run).drawing.sticks()[0]);
     checks.push(("3 atoms, 2 bonds, 4 sticks", counts(&run) == (3, 2, 4)));
     let oh = distance(&stretch, 0, 0, 1);
     checks.push((
@@ -111,11 +118,11 @@ pub fn run() -> bool {
         (stick_length(&run, 0) - oh).abs() < 1e-4,
     ));
     checks.push((
-        "the sticks are STICK thick",
+        "the sticks are as thick as the style says",
         run.world
             .query::<&Transform>()
             .get(stick)
-            .is_some_and(|t| t.scale.x == STICK),
+            .is_some_and(|t| Some(t.scale.x) == Style::BallAndStick.stick_radius()),
     ));
 
     // Space plays at PLAY_FPS: half a second is ~15 frames on, and the bond follows the frame.
@@ -163,8 +170,30 @@ pub fn run() -> bool {
     press(&mut run, KeyCode::KeyR);
     checks.push(("R reframes", view(&run).orbit == framed));
 
+    // 2 fills space: no sticks, balls at the van der Waals radius; 3 is licorice; 1 goes back.
+    let before_style = view(&run).drawing.balls()[0];
+    press(&mut run, KeyCode::Digit2);
+    let filled = run
+        .world
+        .query::<&Transform>()
+        .get(view(&run).drawing.balls()[0])
+        .map(|t| t.scale.x);
+    checks.push((
+        "2: space filling, no sticks, vdW balls",
+        counts(&run) == (3, 2, 0)
+            && filled == Some(gizmol_core::Element::O.vdw_radius() as f32)
+            && !run.world.is_alive(before_style)
+            && hud(&run).contains("space filling"),
+    ));
+    press(&mut run, KeyCode::Digit3);
+    press(&mut run, KeyCode::Digit1);
+    checks.push((
+        "3 then 1: licorice, then ball and stick again",
+        counts(&run) == (3, 2, 4) && hud(&run).contains("ball and stick"),
+    ));
+
     // The file becomes benzene: rebuilt, the old balls gone.
-    let old = view(&run).atoms[0];
+    let old = view(&run).drawing.balls()[0];
     write(&path, &xyz::write(&samples::benzene()), 1);
     seconds(&mut run, 1.5);
     checks.push((
@@ -178,13 +207,13 @@ pub fn run() -> bool {
     seconds(&mut run, 1.5);
     checks.push((
         "a broken file is refused, the last one kept",
-        view(&run).atoms.len() == 12 && hud(&run).contains("refused"),
+        view(&run).drawing.balls().len() == 12 && hud(&run).contains("refused"),
     ));
     write(&path, &xyz::write(&samples::water()), 3);
     seconds(&mut run, 1.5);
     checks.push((
         "mended, it is read again",
-        view(&run).atoms.len() == 3 && !hud(&run).contains("refused"),
+        view(&run).drawing.balls().len() == 3 && !hud(&run).contains("refused"),
     ));
     std::fs::remove_dir_all(&dir).ok();
 

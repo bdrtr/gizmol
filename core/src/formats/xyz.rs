@@ -9,33 +9,8 @@
 //! coordinate that is not a number, or a frame whose atoms differ from the first frame's is an
 //! error, with its line number.
 
-use std::fmt;
-
+use super::{error, ParseError};
 use crate::{Element, Frame, Trajectory};
-
-/// Why a file was refused, and where.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ParseError {
-    /// 1-based line number.
-    pub line: usize,
-    /// What was wrong there.
-    pub message: String,
-}
-
-impl fmt::Display for ParseError {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "line {}: {}", self.line, self.message)
-    }
-}
-
-impl std::error::Error for ParseError {}
-
-fn error(line: usize, message: impl Into<String>) -> ParseError {
-    ParseError {
-        line,
-        message: message.into(),
-    }
-}
 
 fn coordinate(token: &str, line: usize) -> Result<f64, ParseError> {
     let value: f64 = token
@@ -135,7 +110,11 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     if frames.is_empty() {
         return Err(error(1, "no frames: the file is empty"));
     }
-    Ok(Trajectory { elements, frames })
+    Ok(Trajectory {
+        elements,
+        frames,
+        bonds: Vec::new(),
+    })
 }
 
 /// Writes a trajectory as XYZ, ten decimals: [`parse`] reads it back to within 1e-10 Å.

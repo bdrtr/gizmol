@@ -9,7 +9,7 @@
 
 use std::collections::HashMap;
 
-use crate::Element;
+use crate::{Element, Trajectory};
 
 /// Added to the sum of two covalent radii, Å.
 pub const TOLERANCE: f64 = 0.45;
@@ -73,6 +73,18 @@ pub fn detect(elements: &[Element], positions: &[[f64; 3]]) -> Vec<(u32, u32)> {
     bonds
 }
 
+/// The bonds to draw for a trajectory: the ones its file states, and the ones the first frame's
+/// distances show, sorted, each once. Taken from the first frame and kept for the others: a
+/// trajectory's topology does not change when an atom strays, and a bond that flickered in and
+/// out from frame to frame would hide what the atoms are doing.
+pub fn of(trajectory: &Trajectory) -> Vec<(u32, u32)> {
+    let mut bonds = detect(&trajectory.elements, &trajectory.frames[0].positions);
+    bonds.extend_from_slice(&trajectory.bonds);
+    bonds.sort_unstable();
+    bonds.dedup();
+    bonds
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -132,6 +144,19 @@ mod tests {
     fn a_duplicate_atom_is_not_a_bond() {
         let bonds = detect(&[Element::C, Element::C], &[[0.0; 3], [0.1, 0.0, 0.0]]);
         assert!(bonds.is_empty());
+    }
+
+    #[test]
+    fn a_stated_bond_is_added_once() {
+        // Fe–O at 3.0 Å: too long for the distances, stated by the file; O–H found by both.
+        let mut t = Trajectory::single(
+            "",
+            vec![Element::from_number(26).unwrap(), Element::O, Element::H],
+            vec![[0.0; 3], [3.0, 0.0, 0.0], [3.96, 0.0, 0.0]],
+        );
+        assert_eq!(of(&t), [(1, 2)]);
+        t.bonds = vec![(0, 1), (1, 2)];
+        assert_eq!(of(&t), [(0, 1), (1, 2)]);
     }
 
     #[test]

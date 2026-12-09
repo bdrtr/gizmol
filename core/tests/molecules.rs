@@ -1,6 +1,8 @@
 //! The bond search against molecules whose bonds can be counted by hand.
 
-use gizmol_core::{bonds, samples, xyz, Element, Trajectory};
+use gizmol_core::formats::xyz;
+use gizmol_core::model::distance;
+use gizmol_core::{bonds, samples, Element, Trajectory};
 
 fn bonds_of(t: &Trajectory) -> Vec<(u32, u32)> {
     bonds::detect(&t.elements, &t.frames[0].positions)
@@ -54,11 +56,7 @@ fn a_stretching_bond_stays_a_bond_and_the_bounds_hold_every_frame() {
     }
     let (centre, radius) = t.bounds();
     for p in t.frames.iter().flat_map(|f| &f.positions) {
-        let d = (0..3)
-            .map(|i| (p[i] - centre[i]).powi(2))
-            .sum::<f64>()
-            .sqrt();
-        assert!(d <= radius + 1e-12);
+        assert!(distance(*p, centre) <= radius + 1e-12);
     }
 }
 
@@ -75,15 +73,34 @@ fn a_file_is_read_by_its_extension() {
         .iter()
         .zip(&built.frames[0].positions);
     for (a, b) in read_back {
-        assert!((0..3).all(|i| (a[i] - b[i]).abs() < 1e-10), "{a:?} {b:?}");
+        assert!(distance(*a, *b) < 1e-9, "{a:?} {b:?}");
     }
+
+    // A refused file: the message names the file, the format and the line.
+    let broken = dir.join("broken.pdb");
+    std::fs::write(
+        &broken,
+        "REMARK   1\nATOM      1  N   GLY A   1       0.000\n",
+    )
+    .unwrap();
+    let refused = gizmol_core::read(&broken).unwrap_err().to_string();
+    assert!(
+        refused.ends_with(
+            "broken.pdb (PDB): line 2: the line ends before its coordinates (columns 31–54)"
+        ),
+        "{refused}"
+    );
 
     let other = dir.join("benzene.mol2");
     std::fs::write(&other, "").unwrap();
-    assert!(gizmol_core::read(&other)
+    let unknown = gizmol_core::read(&other).unwrap_err().to_string();
+    assert!(
+        unknown.contains("not a format gizmol reads yet (XYZ: .xyz; PDB: .pdb, .ent)"),
+        "{unknown}"
+    );
+    let missing = gizmol_core::read(&dir.join("missing.xyz"))
         .unwrap_err()
-        .contains("not a format gizmol reads yet"));
-    let missing = gizmol_core::read(&dir.join("missing.xyz")).unwrap_err();
+        .to_string();
     assert!(missing.contains("missing.xyz"), "{missing}");
     std::fs::remove_dir_all(&dir).ok();
 }

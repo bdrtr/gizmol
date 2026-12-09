@@ -9,6 +9,9 @@
 //! gizmol --test      the viewer driven without a window: its own checks
 //! ```
 
+mod controls;
+mod draw;
+mod hud;
 mod orbit;
 mod selftest;
 mod view;
