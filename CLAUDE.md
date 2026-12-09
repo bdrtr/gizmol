@@ -1,25 +1,27 @@
 # gizmol
 
 Araştırmacılar için molekül görüntüleyici, Gizmo motorunda (sahibin yan projesi, 2026-12-10'da açıldı). Lisans
-MIT OR Apache-2.0. İlk hedef masaüstü.
+MIT OR Apache-2.0. İlk hedef masaüstü. Sahibin isteği (2026-12-10): temiz, büyümeye açık mimari, biçimli kod,
+herkesin rahatça katkı yapabileceği bir proje — yapı ve kurallar `CONTRIBUTING.md`'de (İngilizce, dışa dönük).
 
-- `core/` (`gizmol-core`): motordan bağımsız model. Element verisi (`element.rs`: kovalent yarıçap Cordero 2008, vdW
-  Bondi/Mantina, renk Jmol CPK; tablo Z 1–36 ve I, gerisi eflatun), XYZ okuyucu/yazıcı (`xyz.rs`: satır numaralı
-  hata), bağ bulma (`bonds.rs`: r₁+r₂+0.45 Å, 0.4 Å altı kopya sayılır; uzaysal kova), örnek moleküller
-  (`samples.rs`). Koordinatlar Å, `f64`; yalnız çizim `f32`'ye yuvarlar.
-- `app/` (`gizmol`): görüntüleyici. `view.rs` sahne (top-çubuk, oynatma, `HotData` ile canlı yeniden yükleme),
-  `orbit.rs` yörünge kamerası, `selftest.rs` pencere olmadan sürülen `--test`.
-- Motor kardeş klasördeki `../Gizmo` (path bağımlılığı). `gizmo::simple` için `physics` özelliği gerekiyor.
+- `core/` (`gizmol-core`): motordan bağımsız model; pencere olmadan karar verilebilen her şey burada ve burada
+  test edilir. `model.rs` (Trajectory/Frame), `element.rs` (118 element; tablo ASE 3.30 veri dosyalarından
+  üretildi, kaynaklar dosyada), `formats/` (`FORMATS` listesi: XYZ, PDB; hata satır numaralı), `bonds.rs`
+  (uzaklık + dosyanın CONECT'i), `style.rs` (gösterim biçimleri → Ball/Stick şekilleri), `samples.rs`.
+- `app/` (`gizmol`): `view.rs` durum ve kare döngüsü, `draw.rs` şekiller → varlıklar, `controls.rs` tuş tablosu
+  (yardım metni de buradan), `hud.rs`, `orbit.rs`, `selftest.rs` (`--test`, 15 denetim).
+- Motor GitHub'daki `v0.12.0` etiketinden (git bağımlılığı). Yanındaki `../Gizmo` ile birlikte geliştirmek için
+  `cargo build --config .cargo/local-gizmo.toml`; bu Cargo.lock'u değiştirir, o değişikliği commit etme.
 
 ## Testler
 
 ```bash
 cargo test --release --workspace   # çekirdek
-./target/release/gizmol --test     # görüntüleyici, 13 denetim
-cargo fmt                          # biçim (rustfmt varsayılanı, 100 sütun)
-cargo clippy --release --workspace --all-targets -- -D warnings
+./target/release/gizmol --test     # görüntüleyici, 15 denetim
+cargo fmt --all                    # biçim (rustfmt varsayılanı, 100 sütun)
+cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-Ekran görüntüsü: `GIZMO_SCREENSHOT=/yol.png GIZMO_SCREENSHOT_FRAME=40 GIZMO_SCREENSHOT_EXIT=1 ./target/release/gizmol dosya.xyz`.
+Ekran görüntüsü: `GIZMO_SCREENSHOT=/yol.png GIZMO_SCREENSHOT_FRAME=40 GIZMO_SCREENSHOT_EXIT=1 ./target/release/gizmol dosya.pdb`.
 
-Derleme RAM sınırı `.cargo/config.toml`'da (jobs = 4).
+Derleme RAM sınırı `.cargo/config.toml`'da (jobs = 4). Uzak depo yok, push yok (henüz kararlaştırılmadı).

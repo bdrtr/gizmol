@@ -1,0 +1,12 @@
+# Builds against the Gizmo checkout beside this repository (../Gizmo) instead of the released
+# tag, for changing the engine and gizmol together:
+#
+#     cargo build --config .cargo/local-gizmo.toml
+#
+# Cargo.lock then names the local crates: leave that change out of a commit
+# (`git checkout Cargo.lock`). Paths here are relative to the repository root.
+[patch."https://github.com/bdrtr/Gizmo"]
+gizmo-engine = { path = "../Gizmo/crates/gizmo" }
+
+[patch.crates-io]
+wgpu-hal = { path = "../Gizmo/vendor/wgpu-hal" }

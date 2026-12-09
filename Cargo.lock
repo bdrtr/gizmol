@@ -973,6 +973,7 @@ checksum = "1033caf0b349c518623b5396bfb2cf0bddf44f0306d543a250e5743297aafd10"
 [[package]]
 name = "gizmo-ai"
 version = "0.12.0"
+source = "git+https://github.com/bdrtr/Gizmo?tag=v0.12.0#a9f8eb6713d94d4386ebd79975b249ca3fc90cb0"
 dependencies = [
  "gizmo-core",
  "gizmo-math",
@@ -987,6 +988,7 @@ dependencies = [
 [[package]]
 name = "gizmo-animation"
 version = "0.12.0"
+source = "git+https://github.com/bdrtr/Gizmo?tag=v0.12.0#a9f8eb6713d94d4386ebd79975b249ca3fc90cb0"
 dependencies = [
  "gizmo-core",
  "gizmo-math",
@@ -998,6 +1000,7 @@ dependencies = [
 [[package]]
 name = "gizmo-app"
 version = "0.12.0"
+source = "git+https://github.com/bdrtr/Gizmo?tag=v0.12.0#a9f8eb6713d94d4386ebd79975b249ca3fc90cb0"
 dependencies = [
  "arboard",
  "backtrace",
@@ -1034,6 +1037,7 @@ dependencies = [
 [[package]]
 name = "gizmo-core"
 version = "0.12.0"
+source = "git+https://github.com/bdrtr/Gizmo?tag=v0.12.0#a9f8eb6713d94d4386ebd79975b249ca3fc90cb0"
 dependencies = [
  "crossbeam-queue",
  "jiff",
@@ -1051,6 +1055,7 @@ dependencies = [
 [[package]]
 name = "gizmo-engine"
 version = "0.12.0"
+source = "git+https://github.com/bdrtr/Gizmo?tag=v0.12.0#a9f8eb6713d94d4386ebd79975b249ca3fc90cb0"
 dependencies = [
  "bytemuck",
  "gizmo-ai",
@@ -1075,6 +1080,7 @@ dependencies = [
 [[package]]
 name = "gizmo-math"
 version = "0.12.0"
+source = "git+https://github.com/bdrtr/Gizmo?tag=v0.12.0#a9f8eb6713d94d4386ebd79975b249ca3fc90cb0"
 dependencies = [
  "glam",
  "serde",
@@ -1083,6 +1089,7 @@ dependencies = [
 [[package]]
 name = "gizmo-physics-core"
 version = "0.12.0"
+source = "git+https://github.com/bdrtr/Gizmo?tag=v0.12.0#a9f8eb6713d94d4386ebd79975b249ca3fc90cb0"
 dependencies = [
  "arrayvec",
  "gizmo-core",
@@ -1096,6 +1103,7 @@ dependencies = [
 [[package]]
 name = "gizmo-physics-dynamics"
 version = "0.12.0"
+source = "git+https://github.com/bdrtr/Gizmo?tag=v0.12.0#a9f8eb6713d94d4386ebd79975b249ca3fc90cb0"
 dependencies = [
  "gizmo-core",
  "gizmo-math",
@@ -1108,6 +1116,7 @@ dependencies = [
 [[package]]
 name = "gizmo-physics-rigid"
 version = "0.12.0"
+source = "git+https://github.com/bdrtr/Gizmo?tag=v0.12.0#a9f8eb6713d94d4386ebd79975b249ca3fc90cb0"
 dependencies = [
  "getrandom 0.4.4",
  "gizmo-core",
@@ -1125,6 +1134,7 @@ dependencies = [
 [[package]]
 name = "gizmo-renderer"
 version = "0.12.0"
+source = "git+https://github.com/bdrtr/Gizmo?tag=v0.12.0#a9f8eb6713d94d4386ebd79975b249ca3fc90cb0"
 dependencies = [
  "ab_glyph",
  "bytemuck",
@@ -1163,6 +1173,7 @@ dependencies = [
 [[package]]
 name = "gizmo-rts"
 version = "0.12.0"
+source = "git+https://github.com/bdrtr/Gizmo?tag=v0.12.0#a9f8eb6713d94d4386ebd79975b249ca3fc90cb0"
 dependencies = [
  "gizmo-core",
  "gizmo-math",
@@ -1172,6 +1183,7 @@ dependencies = [
 [[package]]
 name = "gizmo-terrain"
 version = "0.12.0"
+source = "git+https://github.com/bdrtr/Gizmo?tag=v0.12.0#a9f8eb6713d94d4386ebd79975b249ca3fc90cb0"
 dependencies = [
  "gizmo-math",
  "gizmo-physics-core",
@@ -1180,6 +1192,7 @@ dependencies = [
 [[package]]
 name = "gizmo-ui"
 version = "0.12.0"
+source = "git+https://github.com/bdrtr/Gizmo?tag=v0.12.0#a9f8eb6713d94d4386ebd79975b249ca3fc90cb0"
 dependencies = [
  "gizmo-app",
  "gizmo-core",
@@ -1192,6 +1205,7 @@ dependencies = [
 [[package]]
 name = "gizmo-window"
 version = "0.12.0"
+source = "git+https://github.com/bdrtr/Gizmo?tag=v0.12.0#a9f8eb6713d94d4386ebd79975b249ca3fc90cb0"
 dependencies = [
  "tracing",
  "winit",
@@ -4031,6 +4045,7 @@ dependencies = [
 [[package]]
 name = "wgpu-hal"
 version = "30.0.2"
+source = "git+https://github.com/bdrtr/Gizmo?tag=v0.12.0#a9f8eb6713d94d4386ebd79975b249ca3fc90cb0"
 dependencies = [
  "android_system_properties",
  "arrayvec",

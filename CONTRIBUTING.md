@@ -1,0 +1,65 @@
+# Contributing to gizmol
+
+Thank you for helping. gizmol is meant to be easy to extend: most contributions — a file format,
+a drawing style, element data — touch one module and one list.
+
+## Building
+
+```bash
+git clone https://github.com/bdrtr/gizmol && cd gizmol
+cargo run --release -- path/to/file.pdb
+```
+
+The engine, [Gizmo](https://github.com/bdrtr/Gizmo), comes from its released tag; nothing else
+needs to be checked out. On Linux, install `libasound2-dev libudev-dev pkg-config
+libwayland-dev libxkbcommon-dev` (Debian/Ubuntu names) first.
+
+Changing the engine at the same time? Clone Gizmo beside this repository and build with
+`cargo build --config .cargo/local-gizmo.toml`; leave the resulting `Cargo.lock` change out of
+your commit.
+
+## Before a pull request
+
+```bash
+cargo fmt --all
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --release --workspace
+cargo run --release -p gizmol -- --test
+```
+
+CI runs the same on Linux, macOS and Windows. Formatting is rustfmt's default (100 columns);
+every public item in `gizmol-core` has a doc comment (`missing_docs` warns, CI refuses warnings).
+
+## Where things are
+
+| | |
+|---|---|
+| `core/` (`gizmol-core`) | the model, no engine: `model.rs` (trajectories), `element.rs` (radii, colours), `formats/` (readers), `bonds.rs`, `style.rs` (what to draw), `samples.rs` |
+| `app/` (`gizmol`) | the viewer on Gizmo: `view.rs` (state, the frame loop), `draw.rs` (shapes → entities), `controls.rs` (keys), `hud.rs` (text), `orbit.rs` (camera), `selftest.rs` (`--test`) |
+
+The line between them: anything that can be decided without a window — what a file says, which
+atoms bond, how big a ball is — belongs in `gizmol-core` and is tested there. The app turns those
+decisions into entities and input into actions.
+
+## Common changes
+
+- **A file format.** Add `core/src/formats/<name>.rs` with
+  `pub fn parse(text: &str) -> Result<Trajectory, ParseError>`, and a line in `FORMATS` in
+  `core/src/formats/mod.rs`. Report bad input with the line number (`error(line, "…")`): a
+  researcher has to be able to find what to fix. Test the format with small files written in
+  the test itself, including the errors.
+- **A drawing style.** Add a variant to `Style` in `core/src/style.rs`, its line in `Style::ALL`,
+  and its sizes in `ball_radius` and `stick_radius`. Give it a key in `app/src/controls.rs`.
+- **Element data.** `core/src/element.rs` lists its sources; a new value needs one too.
+- **A key.** One line in `BINDINGS` in `app/src/controls.rs`; the help text follows from it.
+
+## Style of the code
+
+Names and comments say what a thing is for, in full words. A comment explains why, when the code
+cannot. Tests describe behaviour in their names (`a_duplicate_atom_is_not_a_bond`). Prefer a
+clear error to a guess when the input is ambiguous.
+
+## Licence
+
+By contributing you agree that your work is dual-licensed under MIT OR Apache-2.0, as the
+project is.

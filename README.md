@@ -3,42 +3,43 @@
 A molecular viewer for researchers, built on the [Gizmo](https://github.com/bdrtr/Gizmo) engine.
 
 ```bash
-cargo run --release -- path/to/structure.xyz   # a structure or a trajectory
+cargo run --release -- path/to/structure.pdb   # a structure or a trajectory
 cargo run --release                            # benzene, built in
 ```
 
-- **XYZ files**, single- or multi-frame: the format every quantum-chemistry and MD code can
-  write (ORCA, Gaussian via conversion, CP2K, ASE, GROMACS `trjconv`, LAMMPS `dump xyz`…).
-  Symbols, atomic numbers and labels like `C12` are read; extra columns are ignored.
-- **Ball-and-stick**, CPK colours (Jmol palette), balls a quarter of the van der Waals radius.
-- **Bonds from distances**: bonded when closer than the covalent radii's sum plus 0.45 Å, the
-  criterion Jmol and Open Babel use, found with a spatial hash (linear in atoms). They are taken
-  from the first frame and kept for the trajectory.
+- **XYZ**, single- or multi-frame: what every quantum-chemistry and MD code can write (ORCA,
+  xtb, CP2K, ASE, GROMACS `trjconv`, LAMMPS `dump xyz`…). Symbols, atomic numbers and labels
+  like `C12` are read; extra columns are ignored.
+- **PDB**: `ATOM`/`HETATM` with the element from columns 77–78 (or, in older files, from the atom
+  name), `MODEL`s as frames, `CONECT` bonds, the first alternate location of a disordered atom.
+- **Bonds** from distances — closer than the covalent radii's sum plus 0.45 Å, the criterion Jmol
+  and Open Babel use — and those the file states. Taken from the first frame and kept.
+- **Styles**: ball and stick, space filling, licorice (keys 1–3). CPK colours (Jmol's palette).
 - **Trajectories**: space plays at 30 frames/s, ←/→ step, Home/End jump.
-- **Live**: the file is watched. When it changes it is read again, and at the last frame the view
-  follows new frames — point gizmol at the output of a running simulation. A file that cannot be
-  read (half-written, broken) is refused with its line number and the last good one stays shown.
+- **Live**: the file is watched and read again when it changes; at the last frame the view
+  follows new ones — point gizmol at the output of a running simulation. A file that cannot be
+  read (half-written, broken) is refused with its line number, and the last good one stays.
 - Drag to turn, wheel to zoom, R to reset the view.
 
-## Layout
+Element data covers hydrogen to curium: covalent radii from Cordero et al. 2008; van der Waals
+radii from Bondi 1964, then Mantina et al. 2009, then Alvarez 2013; colours from Jmol. An element
+missing a value is drawn with a stand-in and named on screen.
 
-| crate | what |
-|---|---|
-| `core/` (`gizmol-core`) | elements and their data, file formats, bonds — no engine, tested on its own |
-| `app/` (`gizmol`) | the viewer on Gizmo: drawing, camera, playback, reload |
+## Building
 
-Element data: covalent radii from Cordero et al. 2008, van der Waals radii from Bondi 1964 and
-Mantina et al. 2009, colours from Jmol. Elements without data yet (Z > 36, except I) are drawn
-magenta and named on screen.
-
-## Tests
+Rust 1.96 or later. On Linux, first install `libasound2-dev libudev-dev pkg-config
+libwayland-dev libxkbcommon-dev` (Debian/Ubuntu names). The engine is fetched at its released
+tag.
 
 ```bash
-cargo test --release --workspace   # gizmol-core: parser, bonds, samples
-./target/release/gizmol --test     # the viewer driven without a window: 13 checks
+cargo test --release --workspace   # gizmol-core: elements, formats, bonds, styles
+cargo run --release -- --test      # the viewer driven without a window
 ```
 
-The engine is expected at `../Gizmo` (a path dependency).
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md): how the code is laid out, and how to add a file format,
+a drawing style or a key — usually one module and one line in a list.
 
 ## Licence
 
