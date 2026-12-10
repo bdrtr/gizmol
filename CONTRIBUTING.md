@@ -35,7 +35,7 @@ every public item in `gizmol-core` has a doc comment (`missing_docs` warns, CI r
 | | |
 |---|---|
 | `core/` (`gizmol-core`) | the model, no engine: `model.rs` (trajectories), `element.rs` (radii, colours), `formats/` (readers; `cif.rs` is the CIF syntax under `mmcif.rs`, `common.rs` what readers share), `bonds.rs`, `polymer.rs` (amino acids, nucleotides and unbroken chains), `secondary.rs` (helices and strands: stated or by DSSP's rules), `style.rs` (what to draw), `cartoon.rs` (ribbons, tubes and rungs as triangles), `colour.rs` (colourings), `pick.rs` (the ball a ray meets, what a click picks), `measure.rs` (distance, angle, dihedral; an atom described), `samples.rs` |
-| `app/` (`gizmol`) | the viewer on Gizmo: `view.rs` (state, the frame loop), `draw.rs` (shapes → two instance sets, ribbons → a mesh), `marks.rs` (the picked atoms' halos and numbers), `controls.rs` (keys), `hud.rs` (text), `orbit.rs` (camera), `still.rs` (`--image`: a frame without a window), `selftest.rs` (`--test`) |
+| `app/` (`gizmol`) | the viewer on Gizmo: `view.rs` (state, the frame loop), `draw.rs` (shapes → two instance sets, ribbons → a mesh), `marks.rs` (the picked atoms' halos and numbers), `controls.rs` (keys), `hud.rs` (text), `orbit.rs` (camera), `still.rs` (pictures without a window: `--image`, and P's on a thread of its own), `selftest.rs` (`--test`) |
 
 The line between them: anything that can be decided without a window — what a file says, which
 atoms bond, how big a ball is — belongs in `gizmol-core` and is tested there. The app turns those

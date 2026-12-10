@@ -107,6 +107,23 @@ impl Trajectory {
             .fold(0.0, f64::max);
         (centre, radius)
     }
+
+    /// The same atoms, bonds and structure with only the frames `kept`, in that order: a copy of
+    /// what is shown without the rest of a long trajectory.
+    ///
+    /// # Panics
+    ///
+    /// If `kept` is empty or names a frame the trajectory does not have.
+    pub fn with_frames(&self, kept: &[usize]) -> Trajectory {
+        assert!(!kept.is_empty(), "a trajectory has at least one frame");
+        Trajectory {
+            elements: self.elements.clone(),
+            labels: self.labels.clone(),
+            frames: kept.iter().map(|&k| self.frames[k].clone()).collect(),
+            bonds: self.bonds.clone(),
+            secondary: self.secondary.clone(),
+        }
+    }
 }
 
 /// The distance between two points, Å.
@@ -117,6 +134,17 @@ pub fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn with_frames_keeps_the_atoms_and_the_frames_asked_for() {
+        let t = crate::samples::water_stretch(10);
+        let copy = t.with_frames(&[0, 7]);
+        assert_eq!(copy.frames, [t.frames[0].clone(), t.frames[7].clone()]);
+        assert_eq!(
+            (copy.elements, copy.labels, copy.bonds, copy.secondary),
+            (t.elements, t.labels, t.bonds, t.secondary)
+        );
+    }
 
     #[test]
     fn a_label_shows_the_parts_the_file_gave() {

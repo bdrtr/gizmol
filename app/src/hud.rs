@@ -1,5 +1,5 @@
-//! The text in the corner: what is shown, where in the trajectory, the atoms picked and what they
-//! measure, what went wrong, the keys.
+//! The text in the corner: what is shown, where in the trajectory, a picture's progress, the atoms
+//! picked and what they measure, what went wrong, the keys.
 
 use gizmo::app::hot_data::HotData;
 use gizmo::prelude::*;
@@ -66,6 +66,10 @@ pub fn text(world: &World, view: &View) -> String {
             };
         }
         lines.push(line);
+    }
+    // A picture being drawn, or where the last one went.
+    if let Some(notice) = view.notice() {
+        lines.push(notice.to_string());
     }
     // The atoms picked, numbered as their marks are, and what is measured between them.
     let picked = view.picks.atoms();

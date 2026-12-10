@@ -117,7 +117,7 @@ fn source(file: Option<PathBuf>) -> view::Source {
             }
             view::Source::File(path)
         }
-        None => view::Source::Sample("benzene (built in)", gizmol_core::samples::benzene()),
+        None => view::Source::Memory("benzene (built in)".into(), gizmol_core::samples::benzene()),
     }
 }
 

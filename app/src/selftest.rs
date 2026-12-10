@@ -241,6 +241,30 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         seen == [(3, true), (1, true), (46, true)] && ribbon_colours(&run) == 3,
     ));
 
+    // P, the view turned: a picture of it beside the file, twice the window's size, and the HUD
+    // says where. Without a GPU (a CI machine) the HUD says why there is none.
+    if let Some(mut v) = run.world.get_resource_mut::<View>() {
+        v.orbit.yaw += 1.0;
+    }
+    press(&mut run, KeyCode::KeyP);
+    let drawing = hud(&run).contains("picture: drawing");
+    for _ in 0..600 {
+        if !hud(&run).contains("picture: drawing") {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        run.frame(1.0 / 60.0, view::update);
+    }
+    let out = dir.join("crambin-1.png");
+    let said = hud(&run);
+    let written = image::image_dimensions(&out).ok() == Some((2560, 1600))
+        && said.contains(&format!("picture: {}", out.display()));
+    let no_gpu = !out.exists() && said.contains("picture: not drawn: cannot draw without a window");
+    checks.push((
+        "P draws the view, turned, into a picture beside the file, twice the window's size",
+        drawing && (written || no_gpu),
+    ));
+
     // The file without its HELIX and SHEET records: the structure from hydrogen bonds.
     let stated = view(&run).structure.clone();
     let unstated: String = text
@@ -364,6 +388,26 @@ pub fn run() -> bool {
             && turned.pitch != before.pitch
             && turned.distance == before.distance
             && eye.distance(turned.eye()) < 1e-4,
+    ));
+
+    // What a picture (P) is drawn from, set up again as the picture's thread does, without a GPU:
+    // the last frame with the first, the camera where the window's is, the bond as long.
+    let (source, pose) = view(&run).snapshot();
+    let mut world = World::new();
+    let copied = view::setup(&mut world, HeadlessFrames::font(), source).is_ok();
+    if let Some(mut v) = world.get_resource_mut::<View>() {
+        v.set_pose(pose);
+    }
+    let mut copy = HeadlessFrames::new(world);
+    copy.frame(1.0 / 60.0, view::update);
+    let (here, there) = (view(&run).pose(), view(&copy).pose());
+    checks.push((
+        "a picture is drawn from the frame and camera the window shows",
+        copied
+            && view(&copy).trajectory.frames.len() == 2
+            && there == view::Pose { frame: 1, ..here }
+            && position(&copy, view(&copy).camera).distance(eye) < 1e-4
+            && (stick_length(&copy, 0) - stick_length(&run, 0)).abs() < 1e-6,
     ));
     run.input.on_mouse_scroll(2.0);
     run.frame(1.0 / 60.0, view::update);

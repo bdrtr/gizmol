@@ -4,7 +4,7 @@
 //! Each frame [`update`] takes in what changed (a reloaded file, keys, the mouse), then
 //! [`refresh`] brings the drawing up to date when the atoms, bonds, style or frame changed. A
 //! click picks the atom under the cursor; the picked atoms are marked ([`Marks`]) and measured in
-//! the HUD.
+//! the HUD. P draws what is shown into a picture ([`still::Picture`]) while the window goes on.
 
 use std::path::{Path, PathBuf};
 
@@ -26,6 +26,7 @@ use crate::draw::{self, Drawing};
 use crate::hud;
 use crate::marks::Marks;
 use crate::orbit::Orbit;
+use crate::still::{self, Picture};
 
 /// Frames played per second.
 pub const PLAY_FPS: f32 = 30.0;
@@ -33,6 +34,9 @@ pub const PLAY_FPS: f32 = 30.0;
 /// How far, in pixels, the mouse may move between a press and its release for them to be a click
 /// rather than a drag.
 const CLICK_TRAVEL: f32 = 4.0;
+
+/// How long the HUD says where a picture went, seconds.
+const NOTICE_SECONDS: f32 = 8.0;
 
 /// How a system is first shown, where the command line says: a style in place of the one chosen
 /// for it, and a colouring.
@@ -47,10 +51,24 @@ pub struct Look {
 /// Shows the view in `world` as `look` says, from the next frame.
 pub fn show_as(world: &mut World, look: Look) {
     if let Some(mut view) = world.get_resource_mut::<View>() {
-        view.style = look.style.unwrap_or(view.style);
-        view.colouring = look.colouring;
-        view.stale = true;
+        view.show(look);
     }
+}
+
+/// How the view shows what it shows, as a picture keeps it: the style and colouring, the frame,
+/// where the camera is and what it turns about.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Pose {
+    /// The style.
+    pub style: Style,
+    /// The colouring.
+    pub colouring: Colouring,
+    /// The frame.
+    pub frame: usize,
+    /// The camera.
+    pub orbit: Orbit,
+    /// The point drawn at the origin, which the camera turns about.
+    pub centre: [f64; 3],
 }
 
 /// What is shown.
@@ -58,8 +76,9 @@ pub fn show_as(world: &mut World, look: Look) {
 pub enum Source {
     /// A file, watched: read again when it changes.
     File(PathBuf),
-    /// A built-in molecule, under a name.
-    Sample(&'static str, Trajectory),
+    /// A trajectory held in memory, under a name: the built-in molecule, or a copy of what a
+    /// window shows, for its picture.
+    Memory(String, Trajectory),
 }
 
 /// The scene, kept as a resource.
@@ -108,6 +127,12 @@ pub struct View {
     /// Whether the text is shown: not in an image (`--image`).
     pub text: bool,
     watching: bool,
+    /// Where pictures are written: the file's folder, else the current one.
+    folder: PathBuf,
+    /// The picture being drawn, if one is.
+    picture: Option<Picture>,
+    /// What the HUD says of the last picture, and for how many seconds more.
+    notice: Option<(String, f32)>,
     /// How far the mouse has moved since the left button went down, pixels.
     travel: f32,
 }
@@ -155,10 +180,99 @@ impl View {
                 self.colouring = self.colouring.next();
                 self.stale = true;
             }
+            // Drawn by `start_picture`, which needs the world.
+            Action::Picture => {}
         }
         if action.needs_frames() {
             self.playing = false;
         }
+    }
+
+    /// Shows it as `look` says, from the next frame.
+    pub fn show(&mut self, look: Look) {
+        self.style = look.style.unwrap_or(self.style);
+        self.colouring = look.colouring;
+        self.stale = true;
+    }
+
+    /// How it shows what it shows now.
+    pub fn pose(&self) -> Pose {
+        Pose {
+            style: self.style,
+            colouring: self.colouring,
+            frame: self.frame,
+            orbit: self.orbit,
+            centre: self.centre,
+        }
+    }
+
+    /// Shows what it shows as `pose` says, from the next frame; the frame if the trajectory has
+    /// it, else the last.
+    pub fn set_pose(&mut self, pose: Pose) {
+        self.style = pose.style;
+        self.colouring = pose.colouring;
+        self.frame = pose.frame.min(self.trajectory.frames.len() - 1);
+        self.orbit = pose.orbit;
+        self.centre = pose.centre;
+        self.stale = true;
+    }
+
+    /// What a picture of it is drawn from: the atoms with the first frame, which bonds and chains
+    /// are found from, and the frame shown (not the rest of a long trajectory); and how they are
+    /// shown.
+    pub fn snapshot(&self) -> (Source, Pose) {
+        let kept: &[usize] = if self.frame == 0 {
+            &[0]
+        } else {
+            &[0, self.frame]
+        };
+        let copy = self.trajectory.with_frames(kept);
+        let pose = Pose {
+            frame: kept.len() - 1,
+            ..self.pose()
+        };
+        (Source::Memory(self.name.clone(), copy), pose)
+    }
+
+    /// What the HUD says of the picture being drawn, or of the last one, for a while.
+    pub fn notice(&self) -> Option<&str> {
+        if self.picture.is_some() {
+            return Some("picture: drawing…");
+        }
+        self.notice.as_ref().map(|(text, _)| text.as_str())
+    }
+
+    /// Starts a picture of what is shown, at twice the window's size, unless one is being drawn.
+    fn start_picture(&mut self, world: &World) {
+        if self.picture.is_some() {
+            return;
+        }
+        let window = world
+            .get_resource::<gizmo::core::window::WindowInfo>()
+            .map_or((1280.0, 800.0), |w| (w.width, w.height));
+        let size = still::picture_size(window);
+        self.picture = Some(Picture::start(self, &self.folder, size));
+    }
+
+    /// Takes in a finished picture, and lets the HUD's word on the last one lapse.
+    fn follow_picture(&mut self, dt: f32) {
+        if let Some((_, left)) = &mut self.notice {
+            *left -= dt;
+            if *left <= 0.0 {
+                self.notice = None;
+            }
+        }
+        if !self.picture.as_ref().is_some_and(Picture::is_done) {
+            return;
+        }
+        let Some(picture) = self.picture.take() else {
+            return;
+        };
+        let text = match picture.finish() {
+            Ok(path) => format!("picture: {}", path.display()),
+            Err(e) => format!("picture: not drawn: {e}"),
+        };
+        self.notice = Some((text, NOTICE_SECONDS));
     }
 
     /// Atom `atom`'s ball as it is drawn now: this frame, this style.
@@ -206,7 +320,8 @@ fn file_name(path: &Path) -> String {
 /// Builds the scene for `source`. A file that cannot be read is an error; once read, it is
 /// watched, and a later version that cannot be read leaves the last one shown.
 pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), String> {
-    let (name, trajectory, watching) = match source {
+    let here = PathBuf::from(".");
+    let (name, trajectory, watching, folder) = match source {
         Source::File(path) => {
             let data = HotData::load([path.clone()], |paths: &[PathBuf]| {
                 gizmol_core::read(&paths[0])
@@ -214,9 +329,13 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
             .map_err(|e| e.to_string())?;
             let trajectory = data.get().clone();
             world.insert_resource(data);
-            (file_name(&path), trajectory, true)
+            let folder = path
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+                .map_or(here, Path::to_path_buf);
+            (file_name(&path), trajectory, true, folder)
         }
-        Source::Sample(name, trajectory) => (name.to_string(), trajectory, false),
+        Source::Memory(name, trajectory) => (name, trajectory, false, here),
     };
     let camera = world.spawn_bundle(CameraBundle {
         primary: true,
@@ -261,6 +380,9 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         hud,
         text: true,
         watching,
+        folder,
+        picture: None,
+        notice: None,
         travel: 0.0,
     };
     view.load(trajectory);
@@ -294,9 +416,13 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
 
     for binding in BINDINGS {
         if input.is_key_just_pressed(binding.key as u32) {
-            view.act(binding.action);
+            match binding.action {
+                Action::Picture => view.start_picture(world),
+                action => view.act(action),
+            }
         }
     }
+    view.follow_picture(dt);
     view.play(dt);
     if input.is_mouse_button_just_pressed(mouse::LEFT) {
         view.travel = 0.0;

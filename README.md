@@ -54,6 +54,10 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
   position. Two atoms give their distance, three the angle at the second, four the dihedral
   angle (IUPAC's sign), each in the frame shown, so a trajectory's measurement is followed as it
   plays. A picked atom clicked again is let go; a click on nothing or Esc lets them all go.
+- **Pictures**: P draws what the window shows — turned, zoomed, the frame, style and colours as
+  they are — into a PNG beside the file (`1crn-1.png`, `1crn-2.png`…), at twice the window's
+  size and without the text, while the window goes on; the HUD says where it went. For many
+  pictures from a script, `--image` (above).
 - Drag to turn, wheel to zoom, R to reset the view.
 
 Element data covers hydrogen to curium: covalent radii from Cordero et al. 2008; van der Waals
