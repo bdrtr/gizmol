@@ -1,5 +1,6 @@
 //! The text in the corner: what is shown, where in the trajectory, a picture's progress, the atoms
-//! picked and what they measure, what went wrong, the keys.
+//! picked and what they measure, the residue under the pointer in the sequence panel, what went
+//! wrong, the keys.
 
 use gizmo::app::hot_data::HotData;
 use gizmo::prelude::*;
@@ -9,6 +10,7 @@ use gizmol_core::style::Style;
 use gizmol_core::Trajectory;
 
 use crate::controls;
+use crate::sequence;
 use crate::view::View;
 
 /// The text for `view`.
@@ -113,6 +115,10 @@ pub fn text(world: &World, view: &View) -> String {
         .collect();
     if let Some(measured) = Measure::of(&points) {
         lines.push(measured.to_string());
+    }
+    // The residue under the pointer in the sequence panel.
+    if let Some(residue) = sequence::hovered(world, view) {
+        lines.push(format!("sequence: {residue} · click to pick"));
     }
     let mut missing: Vec<&str> = t
         .elements

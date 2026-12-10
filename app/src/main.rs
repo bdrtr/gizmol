@@ -23,6 +23,7 @@ mod marks;
 mod open;
 mod orbit;
 mod selftest;
+mod sequence;
 mod still;
 mod view;
 
@@ -150,11 +151,13 @@ fn main() {
     };
     let source = source(file);
     App::<SimpleSceneState>::new("gizmol", 1280, 800)
+        .add_plugin(gizmo::ui::UiPlugin)
         .with_simple_scene(move |scene, _state| {
             let font = load_font(scene.renderer);
             if let Err(e) = view::setup(scene.world, font, source.clone()) {
                 tracing::error!("{e}");
             }
+            sequence::setup(scene.world, font);
             view::show_as(scene.world, look);
         })
         .replace_update(view::update)

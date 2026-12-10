@@ -9,6 +9,7 @@
 //! - [`dictionary`]: the standard residues' double bonds, for a file that states none.
 //! - [`polymer`]: proteins as chains of amino acids, and where each chain runs unbroken.
 //! - [`secondary`]: helices and strands, as the file states them or as hydrogen bonds show them.
+//! - [`sequence`]: each chain's amino acids and nucleotides as one-letter codes.
 //! - [`style`]: how atoms and bonds become balls and sticks to draw.
 //! - [`cartoon`]: proteins drawn as ribbons, helices and arrows through their alpha carbons.
 //! - [`colour`]: colourings — by element and structure, by chain, or a rainbow along each chain.
@@ -32,6 +33,7 @@ pub mod pick;
 pub mod polymer;
 pub mod samples;
 pub mod secondary;
+pub mod sequence;
 pub mod site;
 pub mod style;
 mod vector;

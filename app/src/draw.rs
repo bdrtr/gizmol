@@ -283,9 +283,15 @@ fn linear(c: f32) -> f32 {
 }
 
 /// An sRGB colour, linear (what a material takes), opaque.
-fn opaque(colour: [f32; 3]) -> Vec4 {
+pub(crate) fn opaque(colour: [f32; 3]) -> Vec4 {
     let [r, g, b] = colour.map(linear);
     Vec4::new(r, g, b, 1.0)
+}
+
+/// An sRGB colour with an alpha, linear: what the UI's fills and text take.
+pub(crate) fn translucent([r, g, b, a]: [f32; 4]) -> Vec4 {
+    let [r, g, b] = [r, g, b].map(linear);
+    Vec4::new(r, g, b, a)
 }
 
 #[cfg(test)]

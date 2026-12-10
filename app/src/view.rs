@@ -30,6 +30,7 @@ use crate::hud;
 use crate::marks::Marks;
 use crate::open::Choosing;
 use crate::orbit::Orbit;
+use crate::sequence;
 use crate::still::{self, Picture};
 
 /// Frames played per second.
@@ -120,6 +121,12 @@ pub struct View {
     pub site: Option<Site>,
     /// The chains hidden (H), sorted, as the file names them.
     pub hidden: Vec<String>,
+    /// How many times a trajectory has been loaded: what the sequence panel watches to read its
+    /// chains again.
+    pub loaded: u64,
+    /// Whether the left button went down on the sequence panel: the gesture is the panel's, and
+    /// turns and picks nothing here.
+    on_panel: bool,
     /// Whether each atom is hidden: in one of the chains hidden.
     hidden_atoms: Vec<bool>,
     /// Their halos and numbers.
@@ -181,6 +188,7 @@ impl View {
         }
         self.frame = self.frame.min(trajectory.frames.len() - 1);
         self.trajectory = trajectory;
+        self.loaded += 1;
         self.stale = true;
     }
 
@@ -250,8 +258,8 @@ impl View {
                 self.colouring = self.colouring.next();
                 self.stale = true;
             }
-            // Done by `start_picture` and `start_choosing`, which need the world.
-            Action::Picture | Action::Open => {}
+            // Done by `start_picture`, `start_choosing` and the panel, which need the world.
+            Action::Picture | Action::Open | Action::Sequence => {}
         }
         if action.needs_frames() {
             self.playing = false;
@@ -501,6 +509,8 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         site: None,
         hidden: Vec::new(),
         hidden_atoms: Vec::new(),
+        loaded: 0,
+        on_panel: false,
         marks: Marks::new(world, font),
         frame: 0,
         playing: false,
@@ -555,6 +565,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
             match binding.action {
                 Action::Picture => view.start_picture(world),
                 Action::Open => view.start_choosing(),
+                Action::Sequence => sequence::toggle(world),
                 action => view.act(action),
             }
         }
@@ -562,24 +573,29 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     view.follow_picture(dt);
     view.follow_choosing(world);
     view.play(dt);
+    // A gesture begun on the sequence panel is the panel's: it neither turns the camera nor picks.
+    let over_panel = sequence::covers(world, input.mouse_position());
     if input.is_mouse_button_just_pressed(mouse::LEFT) {
         view.travel = 0.0;
+        view.on_panel = over_panel;
     }
-    if input.is_mouse_button_pressed(mouse::LEFT) {
+    if input.is_mouse_button_pressed(mouse::LEFT) && !view.on_panel {
         let (dx, dy) = input.mouse_delta();
         view.orbit.drag(dx, dy);
         view.travel += dx.abs() + dy.abs();
     }
     // A press let go about where it began is a click: it picks the atom under the cursor, or,
     // on nothing, lets the picked ones go.
-    if input.is_mouse_button_just_released(mouse::LEFT) && view.travel < CLICK_TRAVEL {
+    let released = input.is_mouse_button_just_released(mouse::LEFT);
+    if released && !view.on_panel && view.travel < CLICK_TRAVEL {
         let atom = pointed(world, &view);
         view.picks.click(atom);
     }
     let notches = input.mouse_scroll();
-    if notches != 0.0 {
+    if notches != 0.0 && !over_panel {
         view.orbit.zoom(notches);
     }
+    sequence::update(world, &mut view);
 
     refresh(world, &mut view);
     world.insert_resource(view);

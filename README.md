@@ -66,6 +66,11 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
   stick over the cartoon (in other styles, the site alone), and turns the camera about it; the
   ribbons in front of it are clipped away, as PyMOL and Mol* clip. N again, or R, shows
   everything. The site is found in the frame shown and kept as a trajectory plays.
+- **Sequence**: along the bottom of the window, a chain's amino acids and nucleotides as
+  one-letter codes, coloured as the cartoon is, in tens, a gap where residues are missing from
+  the model; a tab for each chain above them, S to hide them. A click on a letter picks its
+  residue (its alpha carbon or C4′); the pointer on one names it. Letters of picked residues are
+  marked, and picking an atom of another chain on the molecule shows that chain, scrolled to it.
 - **Hiding chains**: H hides the chains of the picked atoms — ribbons, ligands and all — to
   see past them; H with nothing picked shows them all again.
 - **Pictures**: P draws what the window shows — turned, zoomed, the frame, style and colours as

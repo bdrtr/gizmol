@@ -16,6 +16,7 @@ use gizmol_core::{samples, Trajectory};
 
 use gizmol_core::style::Style;
 
+use crate::sequence;
 use crate::view::{self, Source, View};
 
 /// Writes `text` and moves the file's time on by `tick` seconds from a fixed epoch, so a file
@@ -417,6 +418,149 @@ fn dna(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     ));
 }
 
+/// The middle of a UI node, window pixels.
+fn node_centre(run: &HeadlessFrames, node: Entity) -> Vec2 {
+    let nodes = run.world.query::<&gizmo::ui::Node>();
+    let n = nodes.get(node).expect("a laid-out node");
+    n.position + n.size / 2.0
+}
+
+/// Whether a UI node is drawn.
+fn node_shown(run: &HeadlessFrames, node: Entity) -> bool {
+    let nodes = run.world.query::<&gizmo::ui::Node>();
+    nodes.get(node).is_some_and(|n| n.visible && n.size.x > 0.0)
+}
+
+/// A UI node's fill and its label's colour.
+fn node_colours(run: &HeadlessFrames, node: Entity) -> (Vec4, Vec4) {
+    let fill = run
+        .world
+        .query::<&gizmo::ui::BackgroundColor>()
+        .get(node)
+        .map(|f| f.0);
+    let text = run.world.query::<&Text>().get(node).map(|t| t.color);
+    (fill.unwrap_or(Vec4::ZERO), text.unwrap_or(Vec4::ZERO))
+}
+
+/// The sequence panel (S), in a window of its own: crambin's letters, clicks on them and on the
+/// panel, the wheel over it, then 1BNA's two strands.
+fn sequence_panel(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
+    let path = dir.join("panel-crambin.pdb");
+    write(&path, include_str!("../../core/tests/data/1crn.pdb"), 0);
+    let mut world = World::new();
+    let font = HeadlessFrames::font();
+    if view::setup(&mut world, font, Source::File(path)).is_err() {
+        checks.push(("crambin is read for the sequence panel", false));
+        return;
+    }
+    sequence::setup(&mut world, font);
+    world.insert_resource(gizmo::core::window::WindowInfo {
+        width: 1280.0,
+        height: 800.0,
+    });
+    let mut run = HeadlessFrames::new(world).add_plugin(gizmo::ui::UiPlugin);
+    seconds(&mut run, 0.25);
+    let panel = |run: &HeadlessFrames| sequence::shown(&run.world).expect("the panel");
+
+    // Crambin's 46 letters along the bottom, Ile 7 in the helix's colour; S hides them and shows
+    // them again.
+    let sequence::Shown {
+        chains,
+        cells,
+        root,
+        ..
+    } = panel(&run);
+    let letters: String = cells
+        .iter()
+        .filter_map(|&c| run.world.query::<&Text>().get(c).map(|t| t.content.clone()))
+        .collect();
+    let bottom = {
+        let nodes = run.world.query::<&gizmo::ui::Node>();
+        nodes.get(root).map(|n| n.position.y + n.size.y)
+    };
+    let helix = crate::draw::opaque(Secondary::Helix.colour());
+    let listed = chains.len() == 1
+        && letters == chains[0].letters()
+        && letters.len() == 46
+        && bottom == Some(800.0)
+        && node_colours(&run, cells[6]).1 == helix;
+    press(&mut run, KeyCode::KeyS);
+    run.frame(1.0 / 60.0, view::update);
+    let hidden = !node_shown(&run, root);
+    press(&mut run, KeyCode::KeyS);
+    run.frame(1.0 / 60.0, view::update);
+    checks.push((
+        "the sequence panel lists crambin's 46 letters, coloured as the cartoon; S hides it",
+        listed && hidden && node_shown(&run, root),
+    ));
+
+    // A click on Tyr 29's letter picks its alpha carbon, marks the letter and names the residue;
+    // a click on the panel beside the letters lets nothing go, and the wheel over the panel does
+    // not zoom.
+    let tyrosine = view(&run).polymer.backbones[0].residues[28].ca;
+    let letter = node_centre(&run, cells[28]);
+    click(&mut run, letter);
+    let picked = view(&run).picks.atoms() == [tyrosine];
+    let marked =
+        node_colours(&run, cells[28]).0.w > 0.3 && node_colours(&run, cells[27]).0.w == 0.0;
+    let named = hud(&run).contains("sequence: TYR 29, chain A");
+    let beside = {
+        let nodes = run.world.query::<&gizmo::ui::Node>();
+        let n = nodes.get(root).expect("the panel's box");
+        Vec2::new(n.position.x + n.size.x - 4.0, n.position.y + 4.0)
+    };
+    click(&mut run, beside);
+    let kept = view(&run).picks.atoms() == [tyrosine];
+    let distance = view(&run).orbit.distance;
+    run.input.on_mouse_scroll(3.0);
+    run.frame(1.0 / 60.0, view::update);
+    checks.push((
+        "a click on a letter picks its residue, marked and named; the panel is no click on nothing",
+        picked && marked && named && kept && view(&run).orbit.distance == distance,
+    ));
+
+    // 1BNA opened in its place: a tab for each strand. A click on B lists strand B; a C4' of
+    // strand A picked on the molecule brings strand A back, its letter marked.
+    let dodecamer = dir.join("panel-1bna.pdb");
+    write(
+        &dodecamer,
+        include_str!("../../core/tests/data/1bna.pdb"),
+        0,
+    );
+    let mut v = run.world.remove_resource::<View>().expect("the view");
+    let opened = v.open(&mut run.world, &dodecamer).is_ok();
+    run.world.insert_resource(v);
+    seconds(&mut run, 0.1);
+    let tabs = panel(&run).tabs;
+    let tab = node_centre(&run, tabs[1]);
+    click(&mut run, tab);
+    let sequence::Shown {
+        chains,
+        chosen,
+        cells,
+        ..
+    } = panel(&run);
+    let chain_of = |run: &HeadlessFrames, k: usize| {
+        let trace = chains[chosen].monomers[k].trace;
+        view(run).trajectory.labels[trace as usize].chain.clone()
+    };
+    let strand_b = chosen == 1 && cells.len() == 12 && chain_of(&run, 0) == "B";
+    let c4 = view(&run).polymer.nucleic[0].nucleotides[5].c4;
+    if let Some(mut v) = run.world.get_resource_mut::<View>() {
+        v.picks.click(Some(c4));
+    }
+    seconds(&mut run, 0.05);
+    let sequence::Shown { chosen, cells, .. } = panel(&run);
+    checks.push((
+        "a tab for each strand of 1BNA; a tab shows its strand, a pick on the molecule its own",
+        opened
+            && tabs.len() == 2
+            && strand_b
+            && chosen == 0
+            && node_colours(&run, cells[5]).0.w > 0.3,
+    ));
+}
+
 pub fn run() -> bool {
     let dir = std::env::temp_dir().join(format!("gizmol-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a temporary directory");
@@ -621,6 +765,7 @@ pub fn run() -> bool {
     ));
     protein(&dir, &mut checks);
     dna(&dir, &mut checks);
+    sequence_panel(&dir, &mut checks);
     std::fs::remove_dir_all(&dir).ok();
 
     let ok = checks.iter().all(|c| c.1);

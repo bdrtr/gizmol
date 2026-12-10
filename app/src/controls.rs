@@ -33,6 +33,8 @@ pub enum Action {
     Open,
     /// Hides the picked atoms' chains; with none picked, shows every chain again.
     Hide,
+    /// Shows the sequence panel, or hides it.
+    Sequence,
 }
 
 impl Action {
@@ -73,6 +75,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(KeyCode::KeyR, Action::ResetView, Some("R: reset view")),
     bind(KeyCode::KeyN, Action::Site, Some("N: site")),
     bind(KeyCode::KeyH, Action::Hide, Some("H: hide chain")),
+    bind(KeyCode::KeyS, Action::Sequence, Some("S: sequence")),
     bind(KeyCode::KeyP, Action::Picture, Some("P: picture")),
     bind(KeyCode::KeyO, Action::Open, Some("O: open")),
     bind(KeyCode::Escape, Action::ClearPicks, Some("Esc: unpick")),
@@ -117,7 +120,7 @@ mod tests {
     fn a_single_structure_is_not_offered_playback() {
         assert_eq!(
             help(1),
-            "drag: turn · wheel: zoom · click: pick (up to 4) · 1–4: style · C: colour · R: reset view · N: site · H: hide chain · P: picture · O: open · Esc: unpick"
+            "drag: turn · wheel: zoom · click: pick (up to 4) · 1–4: style · C: colour · R: reset view · N: site · H: hide chain · S: sequence · P: picture · O: open · Esc: unpick"
         );
         assert!(help(2).ends_with("space: play · ←/→: step · Home/End"));
     }
