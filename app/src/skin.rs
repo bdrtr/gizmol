@@ -76,6 +76,17 @@ impl Skins {
         }
         self.made.as_ref().filter(|skin| skin.of == *of)
     }
+
+    /// Returns once the surface being made, if one is, is done: the next [`get`](Self::get) has it.
+    pub fn wait(&self) {
+        while self
+            .making
+            .as_ref()
+            .is_some_and(|m| !m.thread.is_finished())
+        {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
 }
 
 #[cfg(test)]

@@ -54,12 +54,13 @@ fn draw(
     if let Some(e) = failed {
         return Err(e);
     }
-    // A surface is made on a thread of its own: until it is, the frames do not show it.
-    while run
-        .world
-        .get_resource::<View>()
-        .is_some_and(|v| v.is_behind())
-    {
+    // A surface is made on a thread of its own: until it is, the frames do not show it. Waited for
+    // between frames, not through them: edges are smoothed over frames, a little differently in
+    // each, so a picture is the same every time only after the same number of them.
+    while run.world.get_resource::<View>().is_some_and(|v| {
+        v.wait_for_surface();
+        v.is_behind()
+    }) {
         run.frame(1.0 / 60.0, view::update);
     }
     for _ in 0..SETTLE {

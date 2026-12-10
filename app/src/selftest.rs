@@ -46,14 +46,14 @@ fn press(run: &mut HeadlessFrames, key: KeyCode) {
     run.input.on_key_released(key as u32);
 }
 
-/// Frames until what is on the screen is what the view asks for: a surface is made on a thread of
-/// its own, in real time.
+/// Frames until what is on the screen is what the view asks for: at most one once the surface
+/// being made is done, and two where that was another's.
 fn settle(run: &mut HeadlessFrames) {
-    for _ in 0..10_000 {
+    for _ in 0..3 {
+        view(run).wait_for_surface();
         if !view(run).is_behind() {
             return;
         }
-        std::thread::sleep(std::time::Duration::from_millis(1));
         run.frame(1.0 / 60.0, view::update);
     }
 }

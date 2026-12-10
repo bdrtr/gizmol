@@ -433,6 +433,12 @@ impl View {
         self.stale || self.placed.is_none_or(|p| p.frame != self.frame)
     }
 
+    /// Waits for the surface being made, if one is: the next frame shows it. For where no one
+    /// watches meanwhile, and how many frames pass must not hang on how long it takes.
+    pub fn wait_for_surface(&self) {
+        self.skins.wait();
+    }
+
     /// What the view asks to be drawn.
     fn wanted(&self) -> Placed {
         Placed {
