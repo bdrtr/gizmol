@@ -9,6 +9,7 @@
 //! window goes on; O opens another file ([`Choosing`], [`View::open`]).
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use gizmo::app::hot_data::{poll_resource, HotData};
 use gizmo::core::input::{mouse, Input};
@@ -32,7 +33,7 @@ use crate::marks::Marks;
 use crate::open::Choosing;
 use crate::orbit::Orbit;
 use crate::sequence;
-use crate::skin::{Of, Skins};
+use crate::skin::{Of, Paint, Skin, Skins};
 use crate::still::{self, Picture};
 
 /// Frames played per second.
@@ -114,7 +115,7 @@ pub struct View {
     /// The molecular surface last made, and the one being made.
     skins: Skins,
     /// What of it is drawn, as it is drawn: what a click can meet. None in other styles.
-    pub surface: Option<TriMesh>,
+    pub surface: Option<Arc<TriMesh>>,
     /// How atoms and bonds are drawn.
     pub style: Style,
     /// How they are coloured.
@@ -483,25 +484,28 @@ impl View {
         )
     }
 
-    /// The molecular surface of this frame, relative to what is drawn at the origin; with a site,
-    /// the part of it that is the site's. None while it is being made, which this begins.
-    fn surface_drawn(&mut self) -> Option<TriMesh> {
+    /// The molecular surface of this frame, about what is drawn at the origin, in this colouring;
+    /// with a site, the part of it that is the site's. None while it is being made, which this
+    /// begins.
+    fn surface_drawn(&mut self) -> Option<Skin> {
         let of = Of {
             loaded: self.loaded,
             frame: self.frame,
             hidden: self.hidden_atoms.clone(),
         };
+        let paint = Paint {
+            colouring: self.colouring,
+            site: self.site.as_ref().map(|s| s.atoms.clone()),
+            centre: self.centre,
+        };
         let (t, polymer) = (&self.trajectory, &self.polymer);
-        let skin = self.skins.get(
+        self.skins.get(
             &of,
+            &paint,
             || surface::spheres(t, polymer, &of.hidden, of.frame),
-            self.centre,
+            || paint.colouring.atoms(t, polymer),
             draw::spacing_for(t.elements.len()),
-        )?;
-        let by = [0, 1, 2].map(|k| skin.origin[k] - self.centre[k]);
-        let site = self.site.as_ref();
-        let drawn = |atom: u32| site.is_none_or(|s| s.atoms[atom as usize]);
-        Some(skin.mesh.part(drawn, by))
+        )
     }
 
     /// The text in the corner.
@@ -732,11 +736,13 @@ fn redraw(world: &mut World, view: &mut View) {
             resolution,
         );
         let colours = view.colouring.residues(t, &view.polymer, &view.structure);
-        view.drawing.show_mesh(world, Some(&ribbons), &colours);
+        let mesh = draw::mesh_data(&ribbons, &colours);
+        view.drawing.show_mesh(world, Some(mesh));
     } else {
-        view.drawing.show_mesh(world, surface.as_ref(), &colours);
+        let mesh = surface.as_ref().map(|s| s.data.clone());
+        view.drawing.show_mesh(world, mesh);
     }
-    view.surface = surface;
+    view.surface = surface.map(|s| s.mesh);
     (view.stale, view.placed) = (false, Some(wanted));
 }
 

@@ -24,6 +24,7 @@
 //! solver wrote them, and only the drawing rounds them to `f32`.
 
 pub mod bonds;
+pub mod borders;
 pub mod cartoon;
 mod cells;
 pub mod colour;
@@ -33,6 +34,7 @@ pub mod formats;
 pub mod measure;
 pub mod mesh;
 pub mod model;
+mod parallel;
 pub mod pick;
 pub mod polymer;
 pub mod samples;

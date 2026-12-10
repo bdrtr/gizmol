@@ -68,25 +68,16 @@ impl Drawing {
         self.mesh
     }
 
-    /// Draws `mesh`, or, with `None` or one of no triangles, none.
-    ///
-    /// Uploaded as it is (`MeshData::changing`), each vertex once: the analysis the engine gives a
-    /// lasting mesh — a coarser copy for the distance, whether it closes — took 0.55 s for 1AON's
-    /// 516 000 triangles and would be redone whenever a trajectory's frame changes. Nor is it a flat
-    /// list of triangles, with six of each vertex: that took three times as long to upload.
-    ///
-    /// `colours` are its owners', sRGB, in the order [`TriMesh::owner`] numbers them.
-    pub fn show_mesh(&mut self, world: &mut World, mesh: Option<&TriMesh>, colours: &[[f32; 3]]) {
-        let Some(m) = mesh.filter(|m| !m.triangles.is_empty()) else {
-            if self.mesh_shown {
-                world.remove_component::<MeshData>(self.mesh);
-                world.remove_component::<Mesh>(self.mesh);
-                self.mesh_shown = false;
-            }
-            return;
-        };
-        world.add_component(self.mesh, mesh_data(m, colours));
-        self.mesh_shown = true;
+    /// Draws `mesh` ([`mesh_data`]), or, with `None` or one of no triangles, none.
+    pub fn show_mesh(&mut self, world: &mut World, mesh: Option<MeshData>) {
+        if let Some(mesh) = mesh.filter(|m| !m.is_empty()) {
+            world.add_component(self.mesh, mesh);
+            self.mesh_shown = true;
+        } else if self.mesh_shown {
+            world.remove_component::<MeshData>(self.mesh);
+            world.remove_component::<Mesh>(self.mesh);
+            self.mesh_shown = false;
+        }
     }
 
     /// The spheres' set: a copy per atom.
@@ -253,9 +244,14 @@ pub fn spacing_for(atoms: usize) -> f64 {
         .clamp(finest, coarsest)
 }
 
-/// `mesh` as the engine takes it: its vertices, each in its owner's colour of `colours` (sRGB), and
-/// its triangles as places among them.
-fn mesh_data(mesh: &TriMesh, colours: &[[f32; 3]]) -> MeshData {
+/// `mesh` as the engine takes it: its vertices, each in its owner's colour of `colours` (sRGB, in
+/// the order [`TriMesh::owner`] numbers them), and its triangles as places among them.
+///
+/// Uploaded as it is (`MeshData::changing`), each vertex once: the analysis the engine gives a
+/// lasting mesh — a coarser copy for the distance, whether it closes — took 0.55 s for 1AON's
+/// 516 000 triangles and would be redone whenever a trajectory's frame changes. Nor is it a flat
+/// list of triangles, with six of each vertex: that took three times as long to upload.
+pub fn mesh_data(mesh: &TriMesh, colours: &[[f32; 3]]) -> MeshData {
     // Converted once for each owner, not for each of its vertices.
     let colours: Vec<[f32; 3]> = colours.iter().map(|c| c.map(linear)).collect();
     // Made in place: a list of known length, shared as it is, not copied into an `Arc` after.

@@ -22,11 +22,11 @@
 
 use std::f64::consts::TAU;
 use std::ops::Range;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use crate::cells::Cells;
 use crate::mesh::TriMesh;
+use crate::parallel::{in_parallel, threads};
 use crate::polymer::{is_water, Polymer};
 use crate::vector::{add, any_across, cross, dot, length, scale, sub};
 use crate::Trajectory;
@@ -81,6 +81,20 @@ pub fn spheres(
             radius: trajectory.elements[atom as usize].vdw_radius(),
         })
         .collect()
+}
+
+/// How far a point, relative to `origin`, is from the sphere of one of the atoms of `spheres`, Å,
+/// below 0 inside it. A spot of the surface is the atom's for which this is least.
+pub fn reach(spheres: &[Sphere], origin: [f64; 3]) -> impl Fn(u32, [f64; 3]) -> f64 {
+    let count = spheres.iter().map(|s| s.atom as usize + 1).max();
+    let mut of = vec![([f64::NAN; 3], 0.0); count.unwrap_or(0)];
+    for sphere in spheres {
+        of[sphere.atom as usize] = (sub(sphere.centre, origin), sphere.radius);
+    }
+    move |atom, at| {
+        let (centre, radius) = of[atom as usize];
+        length(sub(at, centre)) - radius
+    }
 }
 
 /// The surface a water molecule rolled over `spheres` touches, relative to `origin`, from a grid of
@@ -183,40 +197,6 @@ fn neighbours(balls: &[Sphere]) -> Vec<Vec<u32>> {
         near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
         near.into_iter().map(|(_, j)| j).collect()
     })
-}
-
-/// `work` of each of `0..count`, in order, shared among the machine's threads: each takes the next
-/// few when it is done with its last.
-fn in_parallel<T: Send>(count: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
-    let few = (count / (threads() * 8)).max(1);
-    let next = AtomicUsize::new(0);
-    let take = || {
-        let mut done = Vec::new();
-        loop {
-            let first = next.fetch_add(few, Ordering::Relaxed);
-            if first >= count {
-                return done;
-            }
-            let made: Vec<T> = (first..(first + few).min(count)).map(&work).collect();
-            done.push((first, made));
-        }
-    };
-    let mut parts: Vec<(usize, Vec<T>)> = std::thread::scope(|scope| {
-        let threads: Vec<_> = (0..threads()).map(|_| scope.spawn(take)).collect();
-        threads
-            .into_iter()
-            .flat_map(|thread| match thread.join() {
-                Ok(done) => done,
-                Err(panic) => std::panic::resume_unwind(panic),
-            })
-            .collect()
-    });
-    parts.sort_by_key(|&(first, _)| first);
-    parts.into_iter().flat_map(|(_, made)| made).collect()
-}
-
-fn threads() -> usize {
-    std::thread::available_parallelism().map_or(1, usize::from)
 }
 
 /// The circle where two balls' skins meet: where the probe touches both atoms at once.
@@ -944,8 +924,10 @@ mod tests {
             let to = |i: usize| length(sub(p, places[i])) - t.elements[i].vdw_radius();
             (0..places.len()).map(to).fold(f64::INFINITY, f64::min)
         };
+        let reach = reach(&spheres(&t, &Polymer::of(&t), &[], 0), origin);
         let mut overlapping = 0;
         for ((p, n), &atom) in mesh.positions.iter().zip(&mesh.normals).zip(&mesh.owner) {
+            let reached = reach(atom, p.map(f64::from));
             let p = add(p.map(f64::from), origin);
             let open = gap(p);
             assert!(open > -0.06, "an atom is {open} Å through {p:?}");
@@ -956,6 +938,7 @@ mod tests {
                 "{p:?} is {} Å nearer another atom than {atom}",
                 own - open
             );
+            assert!((reached - own).abs() < 1e-9, "{reached} and {own}");
             let probe = add(p, scale(n.map(f64::from), PROBE));
             overlapping += usize::from(gap(probe) < PROBE - 0.1);
         }

@@ -9,6 +9,7 @@ use gizmo::prelude::*;
 use gizmo::renderer::components::Text;
 use gizmo::renderer::Vertex;
 use gizmo::simple::HeadlessFrames;
+use gizmol_core::colour::Colouring;
 use gizmol_core::formats::xyz;
 use gizmol_core::measure::Measure;
 use gizmol_core::secondary::Secondary;
@@ -609,6 +610,18 @@ fn surface_lies_on(run: &HeadlessFrames, which: impl Fn(u32) -> bool) -> bool {
     })
 }
 
+/// Whether every triangle drawn of the surface has its three corners in one colour.
+fn surface_is_cut(run: &HeadlessFrames) -> bool {
+    let v = view(run);
+    let colours = v.colouring.atoms(&v.trajectory, &v.polymer);
+    v.surface.as_ref().is_some_and(|surface| {
+        surface.triangles.iter().all(|tri| {
+            let [a, b, c] = tri.map(|k| colours[surface.owner[k as usize] as usize]);
+            a == b && b == c
+        })
+    })
+}
+
 /// The molecular surface (5): crambin's, clicked and cut to a site; then a strand of 1BNA's hidden,
 /// and a molecule that moves.
 fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
@@ -646,14 +659,37 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         drawn && view(&run).picks.atoms() == [atom],
     ));
 
+    // C: the old colours stay until the new are ready. Along the chain each amino acid has its own,
+    // and more borders to cut; in either colouring no triangle is of two.
+    let clean = surface_is_cut(&run);
+    press(&mut run, KeyCode::KeyC);
+    let kept = view(&run).is_behind() && mesh_vertices(&run) == whole;
+    settle(&mut run);
+    while view(&run).colouring != Colouring::Rainbow {
+        press(&mut run, KeyCode::KeyC);
+        settle(&mut run);
+    }
+    let coloured = mesh_colours(&run) > 40
+        && mesh_vertices(&run) > whole
+        && surface_is_cut(&run)
+        && surface_lies_on(&run, |_| true);
+    press(&mut run, KeyCode::KeyC);
+    settle(&mut run);
+    checks.push((
+        "C colours the surface again once it is ready, every triangle in one colour",
+        clean && kept && coloured && mesh_vertices(&run) == whole,
+    ));
+
     // N: the part of it that is the site's, about its atoms as they are drawn now, the camera
     // turned about them; N again, all of it. Then the cartoon, and no surface to click.
     let residues = Site::around(&view(&run).trajectory, &[atom], 0, site::REACH);
     let in_site = residues.map_or_else(Vec::new, |s| s.atoms);
     press(&mut run, KeyCode::KeyN);
+    settle(&mut run);
     let part = mesh_vertices(&run);
     let cut = part > 0 && part < whole && surface_lies_on(&run, |a| in_site[a as usize]);
     press(&mut run, KeyCode::KeyN);
+    settle(&mut run);
     let again = mesh_vertices(&run) == whole && surface_lies_on(&run, |_| true);
     press(&mut run, KeyCode::Digit4);
     checks.push((
@@ -701,6 +737,7 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         && (waiting.1 - whole_view).length() > 20.0
         && (waiting.1 - place(&run)).length() < 0.5;
     press(&mut run, KeyCode::KeyN);
+    settle(&mut run);
     let both = surface_lies_on(&run, |_| true);
     press(&mut run, KeyCode::KeyH);
     settle(&mut run);

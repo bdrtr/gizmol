@@ -1,0 +1,38 @@
+//! Work shared among the machine's threads.
+
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// `work` of each of `0..count`, in order, shared among the machine's threads: each takes the next
+/// few when it is done with its last.
+pub(crate) fn in_parallel<T: Send>(count: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
+    let few = (count / (threads() * 8)).max(1);
+    let next = AtomicUsize::new(0);
+    let take = || {
+        let mut done = Vec::new();
+        loop {
+            let first = next.fetch_add(few, Ordering::Relaxed);
+            if first >= count {
+                return done;
+            }
+            let made: Vec<T> = (first..(first + few).min(count)).map(&work).collect();
+            done.push((first, made));
+        }
+    };
+    let mut parts: Vec<(usize, Vec<T>)> = std::thread::scope(|scope| {
+        let threads: Vec<_> = (0..threads()).map(|_| scope.spawn(take)).collect();
+        threads
+            .into_iter()
+            .flat_map(|thread| match thread.join() {
+                Ok(done) => done,
+                Err(panic) => std::panic::resume_unwind(panic),
+            })
+            .collect()
+    });
+    parts.sort_by_key(|&(first, _)| first);
+    parts.into_iter().flat_map(|(_, made)| made).collect()
+}
+
+/// How many threads the machine runs at once.
+pub(crate) fn threads() -> usize {
+    std::thread::available_parallelism().map_or(1, usize::from)
+}

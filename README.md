@@ -55,8 +55,9 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
   distances on a grid 0.3 Å apart for small proteins, wider for large ones (0.44 Å for hemoglobin,
   1.4 Å for GroEL–GroES, to keep to about half a million triangles), while the window goes on
   with what it showed: 0.2 s for hemoglobin, a second or so for GroEL–GroES's 59,000 atoms.
-  A trajectory plays at its own pace, leaving out the frames there is no time for. A click on
-  the surface picks the atom whose it is there.
+  A trajectory plays at its own pace, leaving out the frames there is no time for. Colours, and a
+  site's part of it, end where two atoms are equally near, not along the grid. A click on the
+  surface picks the atom whose it is there.
 - **Trajectories**: space plays at 30 frames/s, ←/→ step, Home/End jump.
 - **Live**: the file is watched and read again when it changes; at the last frame the view
   follows new ones — point gizmol at the output of a running simulation. A file that cannot be
