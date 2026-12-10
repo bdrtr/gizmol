@@ -16,7 +16,8 @@
 //! - `_chem_comp_bond`: the double and triple bonds of each kind of residue (`value_order` `doub`,
 //!   `trip`), between atoms it names (`comp_id`, `atom_id_1`, `atom_id_2`), given to every residue
 //!   of that kind by its atoms' `label_comp_id` and `label_atom_id`. The wwPDB's files list there
-//!   every kind of residue in the entry, from the Chemical Component Dictionary.
+//!   every kind of residue in the entry, from the Chemical Component Dictionary. A file without
+//!   the category has the standard residues' from [`crate::dictionary`], as a PDB file does.
 //! - `_struct_conf` and `_struct_sheet_range`: the helices (`conf_type_id` `HELX…`) and strands
 //!   (`STRN`, and every sheet range), from their first residue to their last: `beg_auth_asym_id`,
 //!   `beg_auth_seq_id` and `pdbx_beg_PDB_ins_code`, then the same for `end` — the authors'
@@ -33,6 +34,7 @@ use std::collections::{BTreeMap, HashMap};
 use super::cif::{Reader, Statement, Token};
 use super::common::{assemble, symbol, Model};
 use super::{error, ParseError};
+use crate::dictionary;
 use crate::secondary::{Secondary, Span};
 use crate::{AtomLabel, Element, Trajectory};
 
@@ -472,9 +474,9 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
             spans.extend(span(category, get));
         }
     }
-    let orders = atoms.orders(&templates);
+    let stated_orders = (!templates.is_empty()).then(|| atoms.orders(&templates));
     let mut trajectory = assemble(atoms.models, &title, stated, spans, "_atom_site rows")?;
-    trajectory.orders = orders;
+    trajectory.orders = stated_orders.unwrap_or_else(|| dictionary::orders(&trajectory.labels));
     Ok(trajectory)
 }
 

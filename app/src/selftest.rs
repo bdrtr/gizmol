@@ -387,28 +387,33 @@ fn dna(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         opened && refused && hud(&run).contains("helices and strands as the file states"),
     ));
 
-    // Bond orders: crambin's mmCIF in ball and stick draws each of its 62 double bonds (its
-    // carbonyls, its rings in their Kekulé form) as two thinner sticks; its PDB file states none.
+    // Bond orders: crambin in ball and stick draws each of its 62 double bonds (its carbonyls,
+    // its rings in their Kekulé form) as two thinner sticks — from its mmCIF file, which states
+    // them, and from its PDB file, which does not, from the dictionary's table.
+    let thin_sticks = |run: &HeadlessFrames| {
+        let thickness: Vec<f32> = copies(run, sets(run).1)
+            .iter()
+            .map(|c| scale_of(c).0)
+            .collect();
+        let thickest = thickness.iter().copied().fold(0.0, f32::max);
+        thickness.iter().filter(|&&s| s < 0.8 * thickest).count()
+    };
     press(&mut run, KeyCode::Digit1);
     let (_, pdb_bonds, pdb_sticks) = counts(&run);
+    let pdb_thin = thin_sticks(&run);
     let cif = dir.join("crambin.cif");
     write(&cif, include_str!("../../core/tests/data/1crn.cif"), 0);
     let opened = open(&mut run, &cif).is_ok();
     press(&mut run, KeyCode::Digit1);
     let (_, bonds, sticks) = counts(&run);
-    let thickness: Vec<f32> = copies(&run, sets(&run).1)
-        .iter()
-        .map(|c| scale_of(c).0)
-        .collect();
-    let thickest = thickness.iter().copied().fold(0.0, f32::max);
-    let thin = thickness.iter().filter(|&&s| s < 0.8 * thickest).count();
     checks.push((
-        "a double bond an mmCIF file states is two thinner sticks; a PDB file's are single",
+        "a double bond is two thinner sticks, from an mmCIF file's orders or the dictionary's",
         opened
-            && pdb_sticks == 2 * pdb_bonds
             && bonds == pdb_bonds
+            && sticks == pdb_sticks
             && sticks == 2 * (bonds + 62)
-            && thin == 4 * 62,
+            && pdb_thin == 4 * 62
+            && thin_sticks(&run) == 4 * 62,
     ));
 }
 

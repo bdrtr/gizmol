@@ -18,6 +18,9 @@
 //!   34–38 of a strand). A record whose ends are in two chains is passed over.
 //! - `TITLE`: the frames' comment.
 //!
+//! The format states no bond orders: the standard residues' double bonds are the dictionary's
+//! ([`crate::dictionary`]), and a ligand's bonds are single.
+//!
 //! Everything else (`HEADER`, `REMARK`, `CRYST1`, `TER`, …) is passed over, and `END` ends the
 //! file. A coordinate that is not a number, or a line too short to hold the coordinates, is an
 //! error with its line number.
@@ -26,6 +29,7 @@ use std::collections::HashMap;
 
 use super::common::{assemble, symbol, Model};
 use super::{error, ParseError};
+use crate::dictionary;
 use crate::secondary::{Secondary, Span};
 use crate::{AtomLabel, Element, Trajectory};
 
@@ -219,7 +223,9 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
             .into_iter()
             .filter_map(move |from| Some((a?, index(columns(line, from, from + 4))?)))
     });
-    assemble(models, &title, stated, secondary, "ATOM or HETATM records")
+    let mut trajectory = assemble(models, &title, stated, secondary, "ATOM or HETATM records")?;
+    trajectory.orders = dictionary::orders(&trajectory.labels);
+    Ok(trajectory)
 }
 
 #[cfg(test)]

@@ -6,6 +6,7 @@
 //! - [`element`]: the elements and their radii and colours, with sources.
 //! - [`formats`]: the readers and writers, chosen by extension; [`read`] opens a file.
 //! - [`bonds`]: bonds from distances, and the file's own.
+//! - [`dictionary`]: the standard residues' double bonds, for a file that states none.
 //! - [`polymer`]: proteins as chains of amino acids, and where each chain runs unbroken.
 //! - [`secondary`]: helices and strands, as the file states them or as hydrogen bonds show them.
 //! - [`style`]: how atoms and bonds become balls and sticks to draw.
@@ -22,6 +23,7 @@
 pub mod bonds;
 pub mod cartoon;
 pub mod colour;
+pub mod dictionary;
 pub mod element;
 pub mod formats;
 pub mod measure;

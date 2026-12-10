@@ -29,7 +29,10 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
 - **Styles**: ball and stick, space filling, licorice, cartoon (keys 1–4). In ball and stick, and
   for the cartoon's ligands, a double or triple bond the file states is two or three thinner
   sticks side by side, in the plane of the ring or group it is in; aromatic rings in their Kekulé
-  form, as the dictionary writes them. A PDB or XYZ file states no orders: its bonds are single.
+  form, as the dictionary writes them. A file that states no orders (PDB, or an mmCIF file
+  without `_chem_comp_bond`) has the standard amino acids' and nucleotides' from a table of the
+  dictionary's, so a protein, DNA or RNA looks the same from either; its ligands' bonds are
+  single, as are an XYZ file's.
 - **Colours** (key C): standard — atoms by element (CPK, Jmol's palette), the cartoon by
   structure; by chain — the cartoon and each chain's carbons, ten colours told apart at a glance
   (Tableau 10), other elements still by element; rainbow — each chain blue at its first amino

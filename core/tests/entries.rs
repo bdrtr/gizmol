@@ -41,7 +41,8 @@ fn crambin_s_disulfides_join_its_six_sulphurs() {
 #[test]
 fn crambin_s_double_bonds_from_the_mmcif_dictionary() {
     let (pdb, cif) = (entry("1crn.pdb"), entry("1crn.cif"));
-    assert!(pdb.orders.is_empty(), "a PDB file states no orders");
+    // A PDB file states none: its standard residues' come from the dictionary, the same.
+    assert_eq!(pdb.orders, cif.orders);
     let found = bonds::of(&cif);
     let name = |i: u32| {
         let l = &cif.labels[i as usize];

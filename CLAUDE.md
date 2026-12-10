@@ -18,8 +18,9 @@ herkesin rahatça katkı yapabileceği bir proje — yapı ve kurallar `CONTRIBU
   renkleri), `site.rs` (N: seçilenlerin kalıntılarına 5 Å içindeki bütün kalıntılar, su dahil; basıldığı karede bulunur,
   sabit kalır). `style::Scope` = site + gizli atomlar (H: seçilenlerin zincirleri; `Trajectory::in_chains`); her stile ve
   `cartoon::ribbons`'a (gizli omurgalar atlanır, numaralama korunur) verilir. Bağ dereceleri: `Trajectory::orders`
-  (yalnız 2/3; mmCIF'in `_chem_comp_bond`'undan, kalıntı türü + atom adıyla `by_key` üzerinden; PDB/XYZ'de boş, ağ ya
-  da gömülü sözlük yok), `Style::shows_orders` (ball and stick + cartoon'un ligandları): ince çubuklar (×0,6, merkezler 3
+  (yalnız 2/3; mmCIF'in `_chem_comp_bond`'undan, kalıntı türü + atom adıyla `by_key` üzerinden; dosya hiç bildirmiyorsa
+  — PDB, ya da 1EHZ gibi o kategorisi olmayan mmCIF — `dictionary.rs`: 20 amino asit + 8 nükleotidin CCD'deki ikili
+  bağları, eski `O1P`/`O2P` adları da; ligandlar tek bağ kalır, ağ yok. 4HHB/1AON/1BNA'da PDB = mmCIF birebir), `Style::shows_orders` (ball and stick + cartoon'un ligandları): ince çubuklar (×0,6, merkezler 3
   yarıçap arayla) üçüncü bir komşunun düzleminde, yoksa herhangi dik yönde. `vector.rs` ortak vektör işlemleri, `samples.rs`. `formats::read` `.gz`'yi açar (flate2, saf Rust; Gizmo'da zaten vardı).
 - `app/` (`gizmol`): `view.rs` durum ve kare döngüsü, `draw.rs` şekiller → varlıklar ve şerit → `MeshData::changing`
   (analizsiz: 1AON'da açılışa 0,55 s kazandırıyor), `still.rs` resimler (pencere açmadan PNG, `GpuFrames`: `--image` ve P; P
@@ -28,7 +29,7 @@ herkesin rahatça katkı yapabileceği bir proje — yapı ve kurallar `CONTRIBU
   onu diyalogsuz sınar. Sürükle-bırak yok: winit 0.30 Wayland'de `DroppedFile` vermiyor), `marks.rs` seçilen atomların
   haleleri (her şeyin üstünde) ve numaraları, `controls.rs` tuş tablosu (yardım metni de buradan), `hud.rs`, `orbit.rs`,
   `selftest.rs` (`--test`, 31 denetim; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
-  krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açıp bağ derecelerini sayar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
+  krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Motor GitHub'daki `v0.13.0` etiketinden (git bağımlılığı). Yanındaki `../Gizmo` ile birlikte geliştirmek için
   `cargo build --config .cargo/local-gizmo.toml`; bu Cargo.lock'u değiştirir, o değişikliği commit etme.
 

@@ -61,10 +61,12 @@ pub struct Trajectory {
     /// The bonds the file states, `(i, j)` with `i < j`, sorted, such as PDB's CONECT records.
     /// Empty for a format that states none. [`crate::bonds::of`] adds the ones distances show.
     pub bonds: Vec<(u32, u32)>,
-    /// The orders the file states for bonds that are not single: `(i, j)` with `i < j` → 2 for a
-    /// double bond, 3 for a triple, as mmCIF's `_chem_comp_bond` gives them for each kind of
-    /// residue. A bond not listed is single, or its order is not stated. Aromatic rings are in
-    /// their Kekulé form, as the Chemical Component Dictionary writes them.
+    /// The orders of bonds that are not single: `(i, j)` with `i < j` → 2 for a double bond, 3
+    /// for a triple. As the file states them for each kind of residue (mmCIF's
+    /// `_chem_comp_bond`); for a file that states none, the standard amino acids' and
+    /// nucleotides' from [`crate::dictionary`]. A bond not listed is single, or its order is not
+    /// known. Aromatic rings are in their Kekulé form, as the Chemical Component Dictionary writes
+    /// them.
     pub orders: BTreeMap<(u32, u32), u8>,
     /// The helices and strands the file states, such as PDB's HELIX and SHEET records; empty for
     /// one that states none, whose structure [`crate::secondary::assign`] works out.

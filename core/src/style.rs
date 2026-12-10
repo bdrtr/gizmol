@@ -476,7 +476,15 @@ mod tests {
             .iter()
             .filter(|(i, j)| last.contains(i) && last.contains(j))
             .count();
-        assert_eq!(ligand.sticks.len(), 2 * inside);
+        // A pair of halves for each line: two for each of Asn 46's double bonds (its carbonyl
+        // and its amide's), from the dictionary.
+        let doubles = t
+            .orders
+            .keys()
+            .filter(|(i, j)| last.contains(i) && last.contains(j))
+            .count();
+        assert_eq!(doubles, 2);
+        assert_eq!(ligand.sticks.len(), 2 * (inside + doubles));
         assert_eq!(ligand.pickable().count(), atoms.len() + 45);
         for i in last {
             t.labels[i as usize].residue = "HOH".into();
