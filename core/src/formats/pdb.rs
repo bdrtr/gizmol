@@ -13,6 +13,9 @@
 //! - `CONECT`: bonds the file states, drawn with the ones found from distances. A serial number
 //!   that names no atom (one left out above, or a number past 99999 written in hybrid-36) is
 //!   skipped: these records only add bonds.
+//! - `HELIX` and `SHEET`: the helices and strands, from their first residue to their last (chain,
+//!   number and insertion code: columns 20, 22–26 and 32, 34–38 of a helix; 22, 23–27 and 33,
+//!   34–38 of a strand). A record whose ends are in two chains is passed over.
 //! - `TITLE`: the frames' comment.
 //!
 //! Everything else (`HEADER`, `REMARK`, `CRYST1`, `TER`, …) is passed over, and `END` ends the
@@ -23,10 +26,9 @@ use std::collections::HashMap;
 
 use super::common::{assemble, symbol, Model};
 use super::{error, ParseError};
+use crate::secondary::{Secondary, Span};
 use crate::{AtomLabel, Element, Trajectory};
 
-/// Columns `from..=to`, numbered from 1 as the specification numbers them; as much of them as the
-/// line has.
 /// Who an `ATOM` or `HETATM` record's atom is: its name (columns 13–16), its residue's name
 /// (18–20), chain (22), number (23–26) and insertion code (27).
 fn label(line: &str) -> AtomLabel {
@@ -39,6 +41,24 @@ fn label(line: &str) -> AtomLabel {
     }
 }
 
+/// A HELIX or SHEET record's helix or strand. `first` and `last` are where its ends are written:
+/// each `[chain, number from, number to, insertion code]`, in the specification's columns.
+fn span(line: &str, kind: Secondary, first: [usize; 4], last: [usize; 4]) -> Option<Span> {
+    let residue = |[chain, from, to, code]: [usize; 4]| {
+        let number = columns(line, from, to).trim().to_string() + columns(line, code, code).trim();
+        (columns(line, chain, chain).trim().to_string(), number)
+    };
+    let ((chain, first), (end_chain, last)) = (residue(first), residue(last));
+    (!first.is_empty() && !last.is_empty() && chain == end_chain).then_some(Span {
+        kind,
+        chain,
+        first,
+        last,
+    })
+}
+
+/// Columns `from..=to`, numbered from 1 as the specification numbers them; as much of them as the
+/// line has.
 fn columns(line: &str, from: usize, to: usize) -> &str {
     let end = to.min(line.len());
     line.get(from - 1..end).unwrap_or("")
@@ -115,6 +135,7 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     // wrap the numbers past 99999), so that a CONECT naming it is not given to the wrong atom.
     let mut serials: HashMap<u32, Option<u32>> = HashMap::new();
     let mut conect: Vec<&str> = Vec::new();
+    let mut secondary = Vec::new();
 
     for (i, line) in text.lines().enumerate() {
         let n = i + 1;
@@ -167,6 +188,18 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
                 model.positions.push(xyz);
             }
             "CONECT" => conect.push(line),
+            "HELIX" => secondary.extend(span(
+                line,
+                Secondary::Helix,
+                [20, 22, 25, 26],
+                [32, 34, 37, 38],
+            )),
+            "SHEET" => secondary.extend(span(
+                line,
+                Secondary::Sheet,
+                [22, 23, 26, 27],
+                [33, 34, 37, 38],
+            )),
             "END" => break,
             _ => {}
         }
@@ -186,7 +219,7 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
             .into_iter()
             .filter_map(move |from| Some((a?, index(columns(line, from, from + 4))?)))
     });
-    assemble(models, &title, stated, "ATOM or HETATM records")
+    assemble(models, &title, stated, secondary, "ATOM or HETATM records")
 }
 
 #[cfg(test)]
@@ -210,6 +243,36 @@ mod tests {
             occ = 1.0,
             b = 10.0,
         )
+    }
+
+    #[test]
+    fn helices_and_strands_are_read_from_their_columns() {
+        // As the specification places them, with an insertion code on a strand's first residue.
+        let helix = format!(
+            "HELIX  {:>3} {:>3} {:>3} {} {:>4}{} {:>3} {} {:>4}{}{:>2}",
+            1, "H1", "ILE", "A", 7, " ", "PRO", "A", 19, " ", 1
+        );
+        let sheet = format!(
+            "SHEET  {:>3} {:>3}{:>2} {:>3} {}{:>4}{} {:>3} {}{:>4}{}{:>2}",
+            1, "S1", 2, "THR", "B", 52, "A", "CYS", "B", 60, " ", 0
+        );
+        // A helix from one chain into another is no helix.
+        let across = helix.replacen("PRO A", "PRO B", 1);
+        let atom = atom("ATOM", 1, " CA ", ' ', "GLY", [0.0; 3], "C");
+        let t = parse(&[helix, sheet, across, atom].join("\n")).expect("it reads");
+        let span = |kind, chain: &str, first: &str, last: &str| Span {
+            kind,
+            chain: chain.into(),
+            first: first.into(),
+            last: last.into(),
+        };
+        assert_eq!(
+            t.secondary,
+            [
+                span(Secondary::Helix, "A", "7", "19"),
+                span(Secondary::Sheet, "B", "52A", "60")
+            ]
+        );
     }
 
     #[test]

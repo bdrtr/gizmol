@@ -1,0 +1,479 @@
+//! Secondary structure: which amino acids are in a helix, which in a strand of a sheet, and which
+//! in neither — as the file states it, or, for a file that states none (a simulation's, a
+//! predicted model), as the backbone's hydrogen bonds show it in the frame drawn.
+//!
+//! The hydrogen bonds are found as DSSP finds them (Kabsch and Sander, *Biopolymers* 22, 2577,
+//! 1983): an electrostatic energy between each carbonyl and each amide group near it, a bond below
+//! −0.5 kcal/mol. From the bonds, simplified from DSSP's eight classes to the three a cartoon
+//! draws:
+//!
+//! - **helix**: two consecutive turns, `i - 1 → i + 3` and `i → i + 4`, make residues `i` to
+//!   `i + 3` helical (DSSP's α-helix, `H`; its 3₁₀ and π helices are left as coil);
+//! - **strand**: a residue bridged to another chain or a distant part of its own, as a parallel or
+//!   an antiparallel pair, whose neighbour along the chain is bridged too (DSSP's ladders, `E`, less
+//!   its bulges; an isolated bridge stays coil);
+//! - a helix wins where both apply.
+
+use std::collections::{HashMap, HashSet};
+
+use crate::model::distance;
+use crate::polymer::Polymer;
+use crate::Trajectory;
+
+/// What an amino acid's stretch of backbone is folded into.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Secondary {
+    /// A helix.
+    Helix,
+    /// A strand of a β sheet.
+    Sheet,
+    /// Neither: loops, turns, and the ends of chains.
+    Coil,
+}
+
+impl Secondary {
+    /// Its name, for a viewer to show.
+    pub fn name(self) -> &'static str {
+        match self {
+            Secondary::Helix => "helix",
+            Secondary::Sheet => "sheet",
+            Secondary::Coil => "coil",
+        }
+    }
+
+    /// Its colour, sRGB 0–1: Jmol's `structure` scheme (helix, sheet, and its white for the rest),
+    /// as the elements' colours are Jmol's.
+    pub fn colour(self) -> [f32; 3] {
+        match self {
+            Secondary::Helix => [1.0, 0.0, 128.0 / 255.0],
+            Secondary::Sheet => [1.0, 200.0 / 255.0, 0.0],
+            Secondary::Coil => [1.0, 1.0, 1.0],
+        }
+    }
+}
+
+/// A helix or a strand as a file states it: residues `first` to `last` of chain `chain`, numbered
+/// as [`AtomLabel::number`](crate::AtomLabel::number) numbers them (the authors' numbers, with
+/// insertion codes).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Span {
+    /// [`Secondary::Helix`] or [`Secondary::Sheet`].
+    pub kind: Secondary,
+    /// The chain.
+    pub chain: String,
+    /// The first residue's number.
+    pub first: String,
+    /// The last residue's number.
+    pub last: String,
+}
+
+/// Each amino acid's structure in frame `frame`, backbone by backbone in `polymer`'s order: as
+/// the trajectory's file states it, if it states any ([`Trajectory::secondary`]), else from the
+/// hydrogen bonds.
+pub fn assign(trajectory: &Trajectory, polymer: &Polymer, frame: usize) -> Vec<Vec<Secondary>> {
+    if trajectory.secondary.is_empty() {
+        from_hydrogen_bonds(trajectory, polymer, frame)
+    } else {
+        from_spans(trajectory, polymer, &trajectory.secondary)
+    }
+}
+
+/// Each amino acid's structure as `spans` state it. A span whose first or last residue is not in
+/// one chain of `polymer`, in that order, is passed over.
+pub fn from_spans(
+    trajectory: &Trajectory,
+    polymer: &Polymer,
+    spans: &[Span],
+) -> Vec<Vec<Secondary>> {
+    let mut out = coil(polymer);
+    // Every amino acid in order, by backbone and place, and who it is.
+    let order: Vec<(usize, usize)> = polymer
+        .backbones
+        .iter()
+        .enumerate()
+        .flat_map(|(b, backbone)| (0..backbone.residues.len()).map(move |r| (b, r)))
+        .collect();
+    let who = |(b, r): (usize, usize)| {
+        let label = &trajectory.labels[polymer.backbones[b].residues[r].ca as usize];
+        (label.chain.as_str(), label.number.as_str())
+    };
+    let mut place: HashMap<(&str, &str), usize> = HashMap::new();
+    for (k, &at) in order.iter().enumerate() {
+        place.entry(who(at)).or_insert(k);
+    }
+    for span in spans {
+        let Some(&from) = place.get(&(span.chain.as_str(), span.first.as_str())) else {
+            continue;
+        };
+        let Some(to) = (from..order.len())
+            .take_while(|&k| who(order[k]).0 == span.chain)
+            .find(|&k| who(order[k]).1 == span.last)
+        else {
+            continue;
+        };
+        for &(b, r) in &order[from..=to] {
+            out[b][r] = span.kind;
+        }
+    }
+    out
+}
+
+/// Every amino acid coil.
+fn coil(polymer: &Polymer) -> Vec<Vec<Secondary>> {
+    polymer
+        .backbones
+        .iter()
+        .map(|b| vec![Secondary::Coil; b.residues.len()])
+        .collect()
+}
+
+/// Below this energy, kcal/mol, an amide and a carbonyl are hydrogen-bonded (DSSP's cut-off).
+const BOND_ENERGY: f64 = -0.5;
+/// DSSP's constant: the partial charges (0.42 e on C and O, 0.20 e on N and H) times 332, the
+/// Coulomb factor in kcal Å / mol e².
+const COULOMB: f64 = 0.084 * 332.0;
+/// The amide hydrogen's distance from its nitrogen, Å, where a file gives no hydrogens.
+const N_H: f64 = 1.0;
+/// Amino acids whose alpha carbons are farther apart than this, Å, are not looked at for a bond
+/// (DSSP's cut-off).
+const NEAR: f64 = 9.0;
+
+/// One amino acid's backbone, where the hydrogen bonds are found.
+struct Amide {
+    n: [f64; 3],
+    ca: [f64; 3],
+    c: [f64; 3],
+    o: Option<[f64; 3]>,
+    /// The amide hydrogen, placed opposite the previous carbonyl's oxygen; none for a chain's first
+    /// amino acid and for prolines.
+    h: Option<[f64; 3]>,
+}
+
+/// The energy, kcal/mol, of the bond from `donor`'s N–H to `acceptor`'s C=O.
+fn energy(acceptor: &Amide, donor: &Amide) -> Option<f64> {
+    let (o, h) = (acceptor.o?, donor.h?);
+    let (c, n) = (acceptor.c, donor.n);
+    let inverse = |a, b| 1.0 / distance(a, b).max(0.5);
+    Some(COULOMB * (inverse(o, n) + inverse(c, h) - inverse(o, h) - inverse(c, n)))
+}
+
+/// Each amino acid's structure from the hydrogen bonds in frame `frame`, as this module's
+/// description says.
+pub fn from_hydrogen_bonds(
+    trajectory: &Trajectory,
+    polymer: &Polymer,
+    frame: usize,
+) -> Vec<Vec<Secondary>> {
+    let p = &trajectory.frames[frame].positions;
+    let at = |i: u32| p[i as usize];
+    // Every amino acid, backbone after backbone; `start[b]` is backbone `b`'s first.
+    let mut amides: Vec<Amide> = Vec::new();
+    let mut start = Vec::new();
+    let mut backbone_of = Vec::new();
+    for (b, backbone) in polymer.backbones.iter().enumerate() {
+        start.push(amides.len());
+        for (r, residue) in backbone.residues.iter().enumerate() {
+            let previous = r.checked_sub(1).map(|q| &backbone.residues[q]);
+            let h = previous.filter(|_| !residue.proline).and_then(|q| {
+                let (c, o) = (at(q.c), at(q.o?));
+                let away = [0, 1, 2].map(|k| c[k] - o[k]);
+                let length = distance(c, o);
+                let n = at(residue.n);
+                (length > 0.0).then(|| [0, 1, 2].map(|k| n[k] + away[k] / length * N_H))
+            });
+            amides.push(Amide {
+                n: at(residue.n),
+                ca: at(residue.ca),
+                c: at(residue.c),
+                o: residue.o.map(at),
+                h,
+            });
+            backbone_of.push(b);
+        }
+    }
+    let count = amides.len();
+    // `i`'s neighbour `step` places along its own backbone, if it has one there.
+    let along = |i: usize, step: isize| -> Option<usize> {
+        let j = i.checked_add_signed(step)?;
+        (j < count && backbone_of[j] == backbone_of[i]).then_some(j)
+    };
+
+    // Pairs of amino acids whose alpha carbons are near, from a grid of cells that wide.
+    let cell = |x: [f64; 3]| x.map(|v| (v / NEAR).floor() as i64);
+    let mut grid: HashMap<[i64; 3], Vec<usize>> = HashMap::new();
+    for (i, a) in amides.iter().enumerate() {
+        grid.entry(cell(a.ca)).or_default().push(i);
+    }
+    let mut near: Vec<(usize, usize)> = Vec::new();
+    for (i, a) in amides.iter().enumerate() {
+        let [x, y, z] = cell(a.ca);
+        for key in (-1..=1).flat_map(|dx| {
+            (-1..=1).flat_map(move |dy| (-1..=1).map(move |dz| [x + dx, y + dy, z + dz]))
+        }) {
+            for &j in grid.get(&key).into_iter().flatten() {
+                if j > i && distance(a.ca, amides[j].ca) < NEAR {
+                    near.push((i, j));
+                }
+            }
+        }
+    }
+
+    // `(i, j)`: `i`'s C=O is bonded to `j`'s N–H — DSSP's Hbond(i, j). Not between neighbours.
+    let mut bonded: HashSet<(usize, usize)> = HashSet::new();
+    for &(i, j) in &near {
+        if along(i, 1) == Some(j) {
+            continue;
+        }
+        for (acceptor, donor) in [(i, j), (j, i)] {
+            if energy(&amides[acceptor], &amides[donor]).is_some_and(|e| e < BOND_ENERGY) {
+                bonded.insert((acceptor, donor));
+            }
+        }
+    }
+    let hb = |i: Option<usize>, j: Option<usize>| match (i, j) {
+        (Some(i), Some(j)) => bonded.contains(&(i, j)),
+        _ => false,
+    };
+
+    let mut kind = vec![Secondary::Coil; count];
+    // Bridges, then the strands: bridged amino acids with a bridged neighbour.
+    let mut bridged = vec![false; count];
+    for &(i, j) in &near {
+        if along(i, 1) == Some(j) || along(i, 2) == Some(j) {
+            continue;
+        }
+        let (i_, j_) = (Some(i), Some(j));
+        let parallel = (hb(along(i, -1), j_) && hb(j_, along(i, 1)))
+            || (hb(along(j, -1), i_) && hb(i_, along(j, 1)));
+        let antiparallel = (hb(i_, j_) && hb(j_, i_))
+            || (hb(along(i, -1), along(j, 1)) && hb(along(j, -1), along(i, 1)));
+        if parallel || antiparallel {
+            bridged[i] = true;
+            bridged[j] = true;
+        }
+    }
+    for i in 0..count {
+        let neighbour_bridged = [-1, 1]
+            .into_iter()
+            .any(|s| along(i, s).is_some_and(|n| bridged[n]));
+        if bridged[i] && neighbour_bridged {
+            kind[i] = Secondary::Sheet;
+        }
+    }
+    // Helices: turns `i → i + 4` at two consecutive amino acids.
+    let turn = |i: usize| along(i, 4).is_some_and(|j| bonded.contains(&(i, j)));
+    for i in 1..count {
+        if along(i, -1).is_some() && turn(i - 1) && turn(i) {
+            kind[i..=i + 3].fill(Secondary::Helix);
+        }
+    }
+
+    polymer
+        .backbones
+        .iter()
+        .zip(&start)
+        .map(|(backbone, &s)| kind[s..s + backbone.residues.len()].to_vec())
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::formats::{mmcif, pdb};
+    use crate::measure::Measure;
+    use crate::{AtomLabel, Element};
+
+    fn crambin() -> Trajectory {
+        pdb::parse(include_str!("../tests/data/1crn.pdb")).expect("crambin reads")
+    }
+
+    /// Each backbone's structure as one line: `H` helix, `E` strand, `-` coil.
+    fn line(kinds: &[Vec<Secondary>]) -> Vec<String> {
+        let code = |k: &Secondary| match k {
+            Secondary::Helix => 'H',
+            Secondary::Sheet => 'E',
+            Secondary::Coil => '-',
+        };
+        kinds.iter().map(|b| b.iter().map(code).collect()).collect()
+    }
+
+    fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+        [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+    }
+
+    fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
+        [
+            a[1] * b[2] - a[2] * b[1],
+            a[2] * b[0] - a[0] * b[2],
+            a[0] * b[1] - a[1] * b[0],
+        ]
+    }
+
+    fn unit(a: [f64; 3]) -> [f64; 3] {
+        let l = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
+        a.map(|v| v / l)
+    }
+
+    /// The atom `bond` Å from `c`, at `angle` degrees b–c–new, with the torsion a–b–c–new
+    /// `torsion` degrees (NeRF: Parsons et al., *J. Comput. Chem.* 26, 1063, 2005).
+    fn place(
+        a: [f64; 3],
+        b: [f64; 3],
+        c: [f64; 3],
+        bond: f64,
+        angle: f64,
+        torsion: f64,
+    ) -> [f64; 3] {
+        let bc = unit(sub(c, b));
+        let n = unit(cross(sub(b, a), bc));
+        let m = cross(n, bc);
+        let (angle, torsion) = (angle.to_radians(), torsion.to_radians());
+        let d = [
+            -bond * angle.cos(),
+            bond * angle.sin() * torsion.cos(),
+            bond * angle.sin() * torsion.sin(),
+        ];
+        [0, 1, 2].map(|k| c[k] + bc[k] * d[0] + m[k] * d[1] + n[k] * d[2])
+    }
+
+    /// Poly-alanine's backbone (N, CA, C, O), `n` amino acids with every φ and ψ the same, from
+    /// Engh and Huber's bond lengths and angles, the peptide bonds trans.
+    fn peptide(n: usize, phi: f64, psi: f64) -> Trajectory {
+        let mut atoms: Vec<(Element, &str, [f64; 3])> = Vec::new();
+        let (mut nn, mut ca) = ([0.0, 0.0, 0.0], [1.458, 0.0, 0.0]);
+        let mut c = place([0.0, 1.0, 0.0], nn, ca, 1.525, 111.2, -60.0);
+        for k in 0..n {
+            let next_n = place(nn, ca, c, 1.329, 116.2, psi);
+            let o = place(nn, ca, c, 1.231, 120.5, psi + 180.0);
+            atoms.extend([
+                (Element::N, "N", nn),
+                (Element::C, "CA", ca),
+                (Element::C, "C", c),
+                (Element::O, "O", o),
+            ]);
+            if k + 1 < n {
+                let next_ca = place(ca, c, next_n, 1.458, 121.7, 180.0);
+                let next_c = place(c, next_n, next_ca, 1.525, 111.2, phi);
+                (nn, ca, c) = (next_n, next_ca, next_c);
+            }
+        }
+        let mut t = Trajectory::single(
+            "",
+            atoms.iter().map(|a| a.0).collect(),
+            atoms.iter().map(|a| a.2).collect(),
+        );
+        t.labels = atoms
+            .iter()
+            .enumerate()
+            .map(|(i, a)| AtomLabel {
+                name: a.1.into(),
+                residue: "ALA".into(),
+                number: (i / 4 + 1).to_string(),
+                chain: "A".into(),
+            })
+            .collect();
+        t
+    }
+
+    #[test]
+    fn the_peptide_builder_gives_the_torsions_asked_for() {
+        let t = peptide(4, -57.0, -47.0);
+        let p = &t.frames[0].positions;
+        // C(1)–N(2)–CA(2)–C(2) is φ; N(1)–CA(1)–C(1)–N(2) is ψ.
+        let phi = Measure::of(&[p[2], p[4], p[5], p[6]]);
+        let psi = Measure::of(&[p[0], p[1], p[2], p[4]]);
+        assert!(
+            matches!(phi, Some(Measure::Dihedral(a)) if (a + 57.0).abs() < 1e-6),
+            "{phi:?}"
+        );
+        assert!(
+            matches!(psi, Some(Measure::Dihedral(a)) if (a + 47.0).abs() < 1e-6),
+            "{psi:?}"
+        );
+    }
+
+    #[test]
+    fn an_ideal_alpha_helix_is_helix_but_at_its_ends() {
+        let t = peptide(14, -57.0, -47.0);
+        let polymer = Polymer::of(&t);
+        assert_eq!(
+            line(&from_hydrogen_bonds(&t, &polymer, 0)),
+            ["-HHHHHHHHHHHH-"]
+        );
+        // The same chain stretched out has no bonds along it: coil.
+        let strand = peptide(14, -120.0, 130.0);
+        let polymer = Polymer::of(&strand);
+        assert_eq!(
+            line(&from_hydrogen_bonds(&strand, &polymer, 0)),
+            ["-".repeat(14)]
+        );
+    }
+
+    #[test]
+    fn crambin_s_helices_and_strands_as_its_files_state_them() {
+        let want = [
+            ("H", "A", "7", "19"),
+            ("H", "A", "23", "30"),
+            ("E", "A", "1", "4"),
+            ("E", "A", "32", "35"),
+        ];
+        let from_cif = mmcif::parse(include_str!("../tests/data/1crn.cif")).expect("crambin reads");
+        for t in [crambin(), from_cif] {
+            let spans: Vec<_> = t
+                .secondary
+                .iter()
+                .map(|s| {
+                    let kind = if s.kind == Secondary::Helix { "H" } else { "E" };
+                    (kind, s.chain.as_str(), s.first.as_str(), s.last.as_str())
+                })
+                .collect();
+            assert_eq!(spans, want);
+            let polymer = Polymer::of(&t);
+            assert_eq!(
+                line(&assign(&t, &polymer, 0)),
+                ["EEEE--HHHHHHHHHHHHH---HHHHHHHH-EEEE-----------"]
+            );
+        }
+    }
+
+    #[test]
+    fn crambin_s_hydrogen_bonds_find_what_its_file_states() {
+        let t = crambin();
+        let polymer = Polymer::of(&t);
+        let stated = from_spans(&t, &polymer, &t.secondary);
+        let found = from_hydrogen_bonds(&t, &polymer, 0);
+        // Both helices and the two strands of its little sheet, give or take a residue at the
+        // ends: DSSP's own result for 1CRN.
+        assert_eq!(
+            line(&found),
+            ["-EEE--HHHHHHHHHHH-----HHHHHHHH--EE------------"]
+        );
+        let agree = stated[0]
+            .iter()
+            .zip(&found[0])
+            .filter(|(a, b)| a == b)
+            .count();
+        assert!(agree >= 41, "{agree} of 46");
+    }
+
+    #[test]
+    fn a_span_the_chain_does_not_have_is_passed_over() {
+        let t = crambin();
+        let polymer = Polymer::of(&t);
+        let span = |chain: &str, first: &str, last: &str| Span {
+            kind: Secondary::Helix,
+            chain: chain.into(),
+            first: first.into(),
+            last: last.into(),
+        };
+        let spans = [
+            span("B", "7", "19"),
+            span("A", "7", "99"),
+            span("A", "40", "42"),
+        ];
+        assert_eq!(
+            line(&from_spans(&t, &polymer, &spans)),
+            ["-".repeat(39) + "HHH----"]
+        );
+    }
+}

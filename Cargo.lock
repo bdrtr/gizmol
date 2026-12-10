@@ -1217,6 +1217,7 @@ version = "0.1.0"
 dependencies = [
  "gizmo-engine",
  "gizmol-core",
+ "image",
  "tracing",
 ]
 

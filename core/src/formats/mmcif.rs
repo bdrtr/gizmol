@@ -13,6 +13,12 @@
 //!   drawn with the ones distances show. Hydrogen bonds and mismatched base pairs are listed
 //!   there too and are not bonds; nor is a link to an atom of another copy of the asymmetric unit
 //!   (a symmetry other than `1_555`). Both are left out, as is a partner that names no atom read.
+//! - `_struct_conf` and `_struct_sheet_range`: the helices (`conf_type_id` `HELX…`) and strands
+//!   (`STRN`, and every sheet range), from their first residue to their last: `beg_auth_asym_id`,
+//!   `beg_auth_seq_id` and `pdbx_beg_PDB_ins_code`, then the same for `end` — the authors'
+//!   numbers, as the atoms' labels have them, else the archive's. Turns are passed over, and so
+//!   is a span whose ends are in two chains. A category written as one row of items, as a file
+//!   with a single helix writes it, is read too.
 //! - `_struct.title`: the frames' comment.
 //!
 //! Only the first data block is read. A small-molecule CIF, whose atoms are in fractional
@@ -23,6 +29,7 @@ use std::collections::HashMap;
 use super::cif::{Reader, Statement, Token};
 use super::common::{assemble, symbol, Model};
 use super::{error, ParseError};
+use crate::secondary::{Secondary, Span};
 use crate::{AtomLabel, Element, Trajectory};
 
 /// The `_struct_conn` types that are bonds.
@@ -34,6 +41,10 @@ const BOND_TYPES: [&str; 6] = [
     "disulf",
     "metalc",
 ];
+
+/// The categories that state helices and strands.
+const CONF: &str = "_struct_conf";
+const SHEET_RANGE: &str = "_struct_sheet_range";
 
 /// The column of `category.item` among a loop's tags, in any case.
 fn column(tags: &[Token], category: &str, item: &str) -> Option<usize> {
@@ -273,7 +284,57 @@ fn read_links<'a>(
     Ok(())
 }
 
-/// Reads an mmCIF file: its atoms, one frame per model, and its `_struct_conn` bonds.
+/// The helices and strands of a `_struct_conf` or `_struct_sheet_range` loop.
+fn read_spans(
+    reader: &mut Reader<'_>,
+    tags: &[Token<'_>],
+    category: &str,
+    spans: &mut Vec<Span>,
+) -> Result<(), ParseError> {
+    let mut row = Vec::new();
+    while reader.row(&mut row)? {
+        let get = |item: &str| column(tags, category, item).and_then(|i| row[i].value());
+        spans.extend(span(category, get));
+    }
+    Ok(())
+}
+
+/// A `_struct_conf` row's helix or strand, or a `_struct_sheet_range` row's strand; `get` reads the
+/// row's items by name.
+fn span<'a>(category: &str, get: impl Fn(&str) -> Option<&'a str>) -> Option<Span> {
+    let kind = if category.eq_ignore_ascii_case(SHEET_RANGE) {
+        Secondary::Sheet
+    } else {
+        let conf = get("conf_type_id")?.to_ascii_uppercase();
+        if conf.starts_with("HELX") {
+            Secondary::Helix
+        } else if conf.starts_with("STRN") {
+            Secondary::Sheet
+        } else {
+            return None;
+        }
+    };
+    let end = |side: &str| -> Option<(String, String)> {
+        let item = |name: &str| {
+            get(&format!("{side}_auth_{name}")).or_else(|| get(&format!("{side}_label_{name}")))
+        };
+        let code = get(&format!("pdbx_{side}_PDB_ins_code")).unwrap_or("");
+        Some((
+            item("asym_id")?.to_string(),
+            format!("{}{code}", item("seq_id")?),
+        ))
+    };
+    let ((chain, first), (end_chain, last)) = (end("beg")?, end("end")?);
+    (chain == end_chain).then_some(Span {
+        kind,
+        chain,
+        first,
+        last,
+    })
+}
+
+/// Reads an mmCIF file: its atoms, one frame per model, its `_struct_conn` bonds, and its helices
+/// and strands.
 pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     let mut reader = Reader::new(text);
     if !matches!(reader.statement(), Ok(Some(Statement::Data(_)))) {
@@ -285,6 +346,10 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     let mut title = String::new();
     let mut atoms = Atoms::default();
     let mut links = Vec::new();
+    let mut spans = Vec::new();
+    // The span categories' items, where one is written as a single row: `category.item`, lower case.
+    let mut single: HashMap<String, &str> = HashMap::new();
+    let category_of = |tag: &str| tag.split_once('.').map_or(tag, |(c, _)| c).to_string();
     while let Some(statement) = reader.statement()? {
         match statement {
             Statement::Data(_) => break,
@@ -292,6 +357,15 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
                 if tag.text.eq_ignore_ascii_case("_struct.title") {
                     let words: Vec<&str> = value.value().unwrap_or("").split_whitespace().collect();
                     title = words.join(" ");
+                }
+                let category = category_of(tag.text);
+                if [CONF, SHEET_RANGE]
+                    .iter()
+                    .any(|c| c.eq_ignore_ascii_case(&category))
+                {
+                    if let Some(v) = value.value() {
+                        single.insert(tag.text.to_ascii_lowercase(), v);
+                    }
                 }
             }
             Statement::Loop(tags) => {
@@ -303,6 +377,11 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
                     read_atoms(&mut reader, &tags, &mut atoms)?;
                 } else if category.eq_ignore_ascii_case("_struct_conn") {
                     read_links(&mut reader, &tags, &mut links)?;
+                } else if let Some(c) = [CONF, SHEET_RANGE]
+                    .into_iter()
+                    .find(|c| c.eq_ignore_ascii_case(category))
+                {
+                    read_spans(&mut reader, &tags, c, &mut spans)?;
                 } else if tags
                     .iter()
                     .any(|t| t.text.eq_ignore_ascii_case("_atom_site_fract_x"))
@@ -319,12 +398,89 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
         .iter()
         .filter_map(|[a, b]| Some((atoms.index(a)?, atoms.index(b)?)));
     let stated: Vec<(u32, u32)> = stated.collect();
-    assemble(atoms.models, &title, stated, "_atom_site rows")
+    for category in [CONF, SHEET_RANGE] {
+        let prefix = format!("{category}.");
+        if single.keys().any(|k| k.starts_with(&prefix)) {
+            let get = |item: &str| {
+                single
+                    .get(&format!("{prefix}{item}").to_ascii_lowercase())
+                    .copied()
+            };
+            spans.extend(span(category, get));
+        }
+    }
+    assemble(atoms.models, &title, stated, spans, "_atom_site rows")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn helices_and_strands_from_a_loop_or_a_single_row() {
+        let atom = "ATOM 1 C CA . GLY A 1 0 0 0 1 1\n";
+        let span = |kind, chain: &str, first: &str, last: &str| Span {
+            kind,
+            chain: chain.into(),
+            first: first.into(),
+            last: last.into(),
+        };
+        // One helix, written as items: the authors' chain and numbers, an insertion code at its
+        // end. Strands in a loop, the archive's numbers only; one spans two chains.
+        let single = format!(
+            "data_x
+_struct_conf.conf_type_id HELX_P
+_struct_conf.beg_label_asym_id A
+_struct_conf.beg_label_seq_id 2
+_struct_conf.beg_auth_asym_id B
+_struct_conf.beg_auth_seq_id 12
+_struct_conf.pdbx_beg_PDB_ins_code ?
+_struct_conf.end_label_asym_id A
+_struct_conf.end_label_seq_id 10
+_struct_conf.end_auth_asym_id B
+_struct_conf.end_auth_seq_id 20
+_struct_conf.pdbx_end_PDB_ins_code A
+loop_
+_struct_sheet_range.sheet_id
+_struct_sheet_range.beg_label_asym_id
+_struct_sheet_range.beg_label_seq_id
+_struct_sheet_range.end_label_asym_id
+_struct_sheet_range.end_label_seq_id
+S1 A 1 A 4
+S1 A 5 C 9
+{ATOM_SITE}{atom}"
+        );
+        let t = parse(&single).expect("it reads");
+        assert_eq!(
+            t.secondary,
+            [
+                span(Secondary::Sheet, "A", "1", "4"),
+                span(Secondary::Helix, "B", "12", "20A")
+            ]
+        );
+        // In a loop, a turn is passed over and a strand listed with the helices is one.
+        let looped = format!(
+            "data_x
+loop_
+_struct_conf.conf_type_id
+_struct_conf.beg_auth_asym_id
+_struct_conf.beg_auth_seq_id
+_struct_conf.end_auth_asym_id
+_struct_conf.end_auth_seq_id
+HELX_RH_AL_P A 3 A 9
+TURN_P A 10 A 12
+STRN A 14 A 17
+{ATOM_SITE}{atom}"
+        );
+        let t = parse(&looped).expect("it reads");
+        assert_eq!(
+            t.secondary,
+            [
+                span(Secondary::Helix, "A", "3", "9"),
+                span(Secondary::Sheet, "A", "14", "17")
+            ]
+        );
+    }
 
     const ATOM_SITE: &str = "\
 loop_

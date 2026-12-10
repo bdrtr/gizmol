@@ -33,6 +33,24 @@ pub fn text(world: &World, view: &View) -> String {
     if !comment.is_empty() {
         lines.push(comment.clone());
     }
+    // What the cartoon shows, and where its helices and strands come from.
+    if !view.structure.is_empty() {
+        let source = if t.secondary.is_empty() {
+            "from hydrogen bonds (DSSP)"
+        } else {
+            "as the file states"
+        };
+        lines.push(format!(
+            "cartoon: {} amino acids in {} {} · helices and strands {source}",
+            view.polymer.residue_count(),
+            view.polymer.backbones.len(),
+            if view.polymer.backbones.len() == 1 {
+                "chain"
+            } else {
+                "chains"
+            }
+        ));
+    }
     // The atoms picked, numbered as their marks are, and what is measured between them.
     let picked = view.picks.atoms();
     for (k, &atom) in picked.iter().enumerate() {

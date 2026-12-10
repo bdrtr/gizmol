@@ -34,8 +34,8 @@ every public item in `gizmol-core` has a doc comment (`missing_docs` warns, CI r
 
 | | |
 |---|---|
-| `core/` (`gizmol-core`) | the model, no engine: `model.rs` (trajectories), `element.rs` (radii, colours), `formats/` (readers; `cif.rs` is the CIF syntax under `mmcif.rs`, `common.rs` what readers share), `bonds.rs`, `style.rs` (what to draw), `pick.rs` (the ball a ray meets, what a click picks), `measure.rs` (distance, angle, dihedral; an atom described), `samples.rs` |
-| `app/` (`gizmol`) | the viewer on Gizmo: `view.rs` (state, the frame loop), `draw.rs` (shapes → two instance sets), `marks.rs` (the picked atoms' halos and numbers), `controls.rs` (keys), `hud.rs` (text), `orbit.rs` (camera), `selftest.rs` (`--test`) |
+| `core/` (`gizmol-core`) | the model, no engine: `model.rs` (trajectories), `element.rs` (radii, colours), `formats/` (readers; `cif.rs` is the CIF syntax under `mmcif.rs`, `common.rs` what readers share), `bonds.rs`, `polymer.rs` (amino acids and unbroken chains), `secondary.rs` (helices and strands: stated or by DSSP's rules), `style.rs` (what to draw), `cartoon.rs` (ribbons as triangles), `pick.rs` (the ball a ray meets, what a click picks), `measure.rs` (distance, angle, dihedral; an atom described), `samples.rs` |
+| `app/` (`gizmol`) | the viewer on Gizmo: `view.rs` (state, the frame loop), `draw.rs` (shapes → two instance sets, ribbons → a mesh), `marks.rs` (the picked atoms' halos and numbers), `controls.rs` (keys), `hud.rs` (text), `orbit.rs` (camera), `still.rs` (`--image`: a frame without a window), `selftest.rs` (`--test`) |
 
 The line between them: anything that can be decided without a window — what a file says, which
 atoms bond, how big a ball is — belongs in `gizmol-core` and is tested there. The app turns those
@@ -52,7 +52,12 @@ decisions into entities and input into actions.
   without opening a window. A real entry worth keeping as a test goes in `core/tests/data/`, with
   its source and licence in that folder's README.
 - **A drawing style.** Add a variant to `Style` in `core/src/style.rs`, its line in `Style::ALL`,
-  and its sizes in `ball_radius` and `stick_radius`. Give it a key in `app/src/controls.rs`.
+  and its sizes in `ball_radius` and `stick_radius`; `draws_atom` says which atoms it leaves to
+  something else (the cartoon its proteins). Give it a key in `app/src/controls.rs`.
+- **The cartoon's look.** The ring shapes (`COIL`, `HELIX`, `SHEET`, `ARROW`) are at the top of
+  `core/src/cartoon.rs`, the colours in `Secondary::colour`; its tests check that the band stays
+  a closed surface through every alpha carbon. To see a change without a window:
+  `cargo run --release -- FILE --image out.png`.
 - **Element data.** `core/src/element.rs` lists its sources; a new value needs one too.
 - **A key.** One line in `BINDINGS` in `app/src/controls.rs`; the help text follows from it.
 - **A measurement.** `Measure` in `core/src/measure.rs`: the geometry is there, tested against

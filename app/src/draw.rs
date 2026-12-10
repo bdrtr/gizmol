@@ -1,5 +1,6 @@
 //! The engine side of drawing: a style's [`Shapes`] as two Gizmo instance sets — a sphere per
-//! ball, a cylinder per stick, each in its atom's colour.
+//! ball, a cylinder per stick, each in its atom's colour — and a cartoon's [`Ribbons`] as one
+//! mesh, coloured by structure.
 //!
 //! A set ([`MeshInstances`]) is one entity drawn as one draw, however many copies it holds: a
 //! protein's hundred thousand balls and sticks as an entity each cost the engine more per frame
@@ -11,16 +12,21 @@
 //! across when all of them are in view.
 
 use gizmo::prelude::*;
+use gizmo::renderer::Vertex;
+use gizmol_core::cartoon::{Resolution, Ribbons};
 use gizmol_core::style::{Ball, Shapes, Stick};
 use gizmol_core::Element;
 
-/// The two sets that draw a style's shapes, in the shapes' order: `balls` copy `i` is atom `i`,
-/// `sticks` copies `2k` and `2k + 1` are bond `k`'s halves.
+/// The two sets that draw a style's shapes, in the shapes' order — `balls` copy `i` is the shapes'
+/// ball `i`, `sticks` copies `2k` and `2k + 1` are its bond `k`'s halves — and the cartoon's mesh.
 pub struct Drawing {
     balls: Entity,
     sticks: Entity,
-    /// What their meshes are made with.
+    ribbons: Entity,
+    /// What the sets' meshes are made with.
     detail: Detail,
+    /// Whether the ribbons' entity has a mesh to draw.
+    ribbons_shown: bool,
 }
 
 impl Drawing {
@@ -38,11 +44,58 @@ impl Drawing {
                 MeshInstances::default(),
             ))
         };
+        let (balls, sticks) = (set(detail.sphere()), set(detail.cylinder()));
+        let ribbons = world.spawn_bundle((
+            Transform::new(Vec3::ZERO),
+            GlobalTransform::default(),
+            // White: each vertex's colour multiplies it.
+            MaterialDesc::new().with_pbr(Vec4::ONE, 0.5, 0.0),
+            MeshRenderer::new(),
+        ));
         Self {
-            balls: set(detail.sphere()),
-            sticks: set(detail.cylinder()),
+            balls,
+            sticks,
+            ribbons,
             detail,
+            ribbons_shown: false,
         }
+    }
+
+    /// The cartoon's mesh: a `MeshData` while ribbons are drawn.
+    pub fn ribbons(&self) -> Entity {
+        self.ribbons
+    }
+
+    /// Draws `ribbons`, or, with `None` or ribbons of no triangles, none.
+    ///
+    /// Uploaded as they are, a flat list of triangles (`MeshData::changing`): the analysis the
+    /// engine gives a lasting mesh — shared corners joined, a coarser copy for the distance — took
+    /// 0.55 s for 1AON's 516 000 triangles, which open in 2.0 s without it, and is redone whenever
+    /// a trajectory's frame changes. Measured 2026-12-10 (RTX 3050 laptop): no slower to draw, at
+    /// three times the vertices.
+    pub fn show_ribbons(&mut self, world: &mut World, ribbons: Option<&Ribbons>) {
+        let Some(r) = ribbons.filter(|r| !r.triangles.is_empty()) else {
+            if self.ribbons_shown {
+                world.remove_component::<MeshData>(self.ribbons);
+                world.remove_component::<Mesh>(self.ribbons);
+                self.ribbons_shown = false;
+            }
+            return;
+        };
+        // The engine takes a flat triangle list, and joins shared corners itself.
+        let vertex = |v: u32| {
+            let v = v as usize;
+            let [red, green, blue] = r.structure[v].colour().map(linear);
+            Vertex {
+                position: r.positions[v],
+                normal: r.normals[v],
+                color: [red, green, blue, 1.0],
+                ..Vertex::default()
+            }
+        };
+        let vertices: Vec<Vertex> = r.triangles.iter().flatten().map(|&v| vertex(v)).collect();
+        world.add_component(self.ribbons, MeshData::changing(vertices));
+        self.ribbons_shown = true;
     }
 
     /// The spheres' set: a copy per atom.
@@ -154,6 +207,38 @@ impl Detail {
     }
 }
 
+/// How finely ribbons are made, from finest to coarsest.
+const RESOLUTIONS: [Resolution; 4] = [
+    Resolution {
+        sections: 8,
+        sides: 16,
+    },
+    Resolution {
+        sections: 6,
+        sides: 12,
+    },
+    Resolution {
+        sections: 4,
+        sides: 8,
+    },
+    Resolution {
+        sections: 3,
+        sides: 6,
+    },
+];
+
+/// Triangles of a cartoon, at most, unless even the coarsest is more.
+const RIBBON_BUDGET: u64 = 1_000_000;
+
+/// The finest resolution whose ribbons for `residues` amino acids fit the budget; the coarsest
+/// when none does.
+pub fn resolution_for(residues: usize) -> Resolution {
+    RESOLUTIONS
+        .into_iter()
+        .find(|r| r.triangles(residues) <= RIBBON_BUDGET)
+        .unwrap_or(RESOLUTIONS[RESOLUTIONS.len() - 1])
+}
+
 /// The engine's sphere has radius 1.
 fn ball_transform(ball: &Ball) -> Mat4 {
     Mat4::from_scale_rotation_translation(
@@ -231,6 +316,15 @@ mod tests {
         assert!(between.triangles(20_000, 40_000) <= TRIANGLE_BUDGET);
         let finer = DETAILS[DETAILS.iter().position(|d| *d == between).unwrap() - 1];
         assert!(finer.triangles(20_000, 40_000) > TRIANGLE_BUDGET);
+    }
+
+    #[test]
+    fn ribbons_are_as_fine_as_the_budget_allows() {
+        // Crambin: the finest; GroEL–GroES, 8 015 amino acids: coarser, within the budget.
+        assert_eq!(resolution_for(46), RESOLUTIONS[0]);
+        let large = resolution_for(8_015);
+        assert!(large.triangles(8_015) <= RIBBON_BUDGET && large != RESOLUTIONS[0]);
+        assert_eq!(resolution_for(10_000_000), RESOLUTIONS[3]);
     }
 
     #[test]

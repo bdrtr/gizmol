@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use crate::secondary::Span;
 use crate::Element;
 
 /// Who an atom is in a biomolecule, as PDB and mmCIF name it: which atom of which residue of
@@ -59,6 +60,9 @@ pub struct Trajectory {
     /// The bonds the file states, `(i, j)` with `i < j`, sorted, such as PDB's CONECT records.
     /// Empty for a format that states none. [`crate::bonds::of`] adds the ones distances show.
     pub bonds: Vec<(u32, u32)>,
+    /// The helices and strands the file states, such as PDB's HELIX and SHEET records; empty for
+    /// one that states none, whose structure [`crate::secondary::assign`] works out.
+    pub secondary: Vec<Span>,
 }
 
 impl Trajectory {
@@ -76,6 +80,7 @@ impl Trajectory {
                 positions,
             }],
             bonds: Vec::new(),
+            secondary: Vec::new(),
         }
     }
 

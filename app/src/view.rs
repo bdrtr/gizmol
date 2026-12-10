@@ -15,11 +15,13 @@ use gizmo::renderer::components::{Text, TextAnchor};
 use gizmo::renderer::text::FontId;
 use gizmo::simple::{sync_transforms, SimpleSceneState};
 use gizmol_core::pick::{self, Picks};
+use gizmol_core::polymer::Polymer;
+use gizmol_core::secondary::{self, Secondary};
 use gizmol_core::style::{Ball, Style};
-use gizmol_core::{bonds, Trajectory};
+use gizmol_core::{bonds, cartoon, Trajectory};
 
 use crate::controls::{Action, BINDINGS};
-use crate::draw::Drawing;
+use crate::draw::{self, Drawing};
 use crate::hud;
 use crate::marks::Marks;
 use crate::orbit::Orbit;
@@ -48,6 +50,11 @@ pub struct View {
     pub trajectory: Trajectory,
     /// The bonds drawn: [`bonds::of`] the trajectory.
     pub bonds: Vec<(u32, u32)>,
+    /// Its proteins.
+    pub polymer: Polymer,
+    /// Their amino acids' structure in the frame drawn, while the cartoon is: as the file states
+    /// it, else from hydrogen bonds. Empty in other styles.
+    pub structure: Vec<Vec<Secondary>>,
     /// How atoms and bonds are drawn.
     pub style: Style,
     /// The instance sets drawing them.
@@ -76,6 +83,8 @@ pub struct View {
     /// The light, turned with the camera so the side in view is always lit.
     light: Entity,
     hud: Entity,
+    /// Whether the text is shown: not in an image (`--image`).
+    pub text: bool,
     watching: bool,
     /// How far the mouse has moved since the left button went down, pixels.
     travel: f32,
@@ -91,6 +100,7 @@ impl View {
             self.picks.clear();
         }
         self.bonds = bonds::of(&trajectory);
+        self.polymer = Polymer::of(&trajectory);
         let (centre, radius) = trajectory.bounds();
         (self.centre, self.radius) = (centre, radius as f32);
         self.frame = self.frame.min(trajectory.frames.len() - 1);
@@ -129,6 +139,17 @@ impl View {
     pub fn ball(&self, atom: u32) -> Ball {
         self.style
             .ball(&self.trajectory, self.frame, self.centre, atom)
+    }
+
+    /// What the style draws of this frame as balls and sticks, and the atoms it lets be picked.
+    pub fn shapes(&self) -> gizmol_core::style::Shapes {
+        self.style.shapes(
+            &self.trajectory,
+            &self.bonds,
+            &self.polymer,
+            self.frame,
+            self.centre,
+        )
     }
 
     /// The text in the corner.
@@ -194,6 +215,8 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         name,
         trajectory: Trajectory::single("", Vec::new(), Vec::new()),
         bonds: Vec::new(),
+        polymer: Polymer::default(),
+        structure: Vec::new(),
         style: Style::BallAndStick,
         drawing: Drawing::new(world),
         picks: Picks::default(),
@@ -209,10 +232,12 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         placed: None,
         light,
         hud,
+        text: true,
         watching,
         travel: 0.0,
     };
     view.load(trajectory);
+    view.style = Style::default_for(&view.polymer);
     view.orbit = Orbit::framing(view.radius);
     refresh(world, &mut view);
     world.insert_resource(view);
@@ -273,25 +298,49 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
 /// Brings the drawing, the camera and the text up to the view.
 fn refresh(world: &mut World, view: &mut View) {
     if view.stale || view.placed != Some(view.frame) {
-        let shapes = view
-            .style
-            .shapes(&view.trajectory, &view.bonds, view.frame, view.centre);
+        let shapes = view.shapes();
         view.drawing.show(world, &shapes, &view.trajectory.elements);
+        if view.style == Style::Cartoon {
+            let t = &view.trajectory;
+            view.structure = secondary::assign(t, &view.polymer, view.frame);
+            let resolution = draw::resolution_for(view.polymer.residue_count());
+            let ribbons = cartoon::ribbons(
+                t,
+                &view.polymer,
+                &view.structure,
+                view.frame,
+                view.centre,
+                resolution,
+            );
+            view.drawing.show_ribbons(world, Some(&ribbons));
+        } else {
+            view.structure.clear();
+            view.drawing.show_ribbons(world, None);
+        }
         (view.stale, view.placed) = (false, Some(view.frame));
     }
     aim(world, view);
     let picked: Vec<Ball> = view.picks.atoms().iter().map(|&a| view.ball(a)).collect();
     view.marks
         .show(world, &picked, view.orbit.rotation() * Vec3::X);
-    let text = hud::text(world, view);
+    let text = if view.text {
+        hud::text(world, view)
+    } else {
+        String::new()
+    };
     hud::show(world, view.hud, text);
 }
 
-/// The atom under the cursor, as drawn: the first ball the ray from the camera through it meets.
+/// The atom under the cursor, as drawn: the first ball the ray from the camera through it meets,
+/// or, in a cartoon, the alpha carbon its ribbon passes through there.
 fn pointed(world: &World, view: &View) -> Option<u32> {
     let ray = gizmo::pointer::cursor_ray(world)?;
-    let balls = (0..view.trajectory.elements.len() as u32).map(|atom| view.ball(atom));
-    pick::first_hit(balls, ray.origin.to_array(), ray.direction.to_array())
+    let shapes = view.shapes();
+    pick::first_hit(
+        shapes.pickable(),
+        ray.origin.to_array(),
+        ray.direction.to_array(),
+    )
 }
 
 /// Puts the camera on its orbit, and the light just above and beside it: what faces the viewer

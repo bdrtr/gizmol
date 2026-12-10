@@ -2,6 +2,7 @@
 //! frames, and the bonds a file states made into sorted pairs.
 
 use super::{error, ParseError};
+use crate::secondary::Span;
 use crate::{AtomLabel, Element, Frame, Trajectory};
 
 /// An element as a structure file writes its symbol, in any case: deuterium and tritium (`D`,
@@ -39,12 +40,14 @@ impl Model {
 }
 
 /// A trajectory from a file's models — one frame each, every one holding the first model's atoms
-/// — its title, and the bonds it states, as index pairs in any order and repeated as files repeat
-/// them. `what` names the records atoms come from, for the error when there are none.
+/// — its title, the bonds it states, as index pairs in any order and repeated as files repeat
+/// them, and the helices and strands it states. `what` names the records atoms come from, for the
+/// error when there are none.
 pub(crate) fn assemble(
     models: Vec<Model>,
     title: &str,
     stated: impl IntoIterator<Item = (u32, u32)>,
+    secondary: Vec<Span>,
     what: &str,
 ) -> Result<Trajectory, ParseError> {
     let Some(first) = models.first() else {
@@ -103,5 +106,6 @@ pub(crate) fn assemble(
         labels,
         frames,
         bonds,
+        secondary,
     })
 }

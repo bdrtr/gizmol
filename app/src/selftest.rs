@@ -1,6 +1,6 @@
 //! `gizmol --test`: the viewer driven without a window, through a watched file in a temporary
 //! directory — loaded, played, stepped, turned, zoomed, its atoms picked and measured, replaced by
-//! another molecule, refused when broken, and recovered.
+//! another molecule, refused when broken, and recovered — then a protein in a cartoon.
 
 use std::path::Path;
 
@@ -10,6 +10,7 @@ use gizmo::renderer::components::Text;
 use gizmo::simple::HeadlessFrames;
 use gizmol_core::formats::xyz;
 use gizmol_core::measure::Measure;
+use gizmol_core::secondary::Secondary;
 use gizmol_core::{samples, Trajectory};
 
 use gizmol_core::style::Style;
@@ -148,6 +149,87 @@ fn measured(t: &Trajectory, frame: usize, atoms: &[usize]) -> String {
         .map(|&a| t.frames[frame].positions[a])
         .collect();
     Measure::of(&points).map_or_else(String::new, |m| m.to_string())
+}
+
+/// The vertices of the cartoon's mesh: none while no ribbons are drawn.
+fn ribbon_vertices(run: &HeadlessFrames) -> usize {
+    let ribbons = view(run).drawing.ribbons();
+    run.world
+        .query::<&MeshData>()
+        .get(ribbons)
+        .map_or(0, |d| d.vertices().len())
+}
+
+/// Crambin from its PDB file, in a view of its own: opened as a cartoon, picked on its ribbon,
+/// shown in another style and back, and its helices and strands worked out once the file no
+/// longer states them.
+fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
+    let path = dir.join("crambin.pdb");
+    let text = include_str!("../../core/tests/data/1crn.pdb");
+    write(&path, text, 0);
+    let mut world = World::new();
+    if view::setup(
+        &mut world,
+        HeadlessFrames::font(),
+        Source::File(path.clone()),
+    )
+    .is_err()
+    {
+        checks.push(("crambin is read", false));
+        return;
+    }
+    world.insert_resource(gizmo::core::window::WindowInfo {
+        width: 1280.0,
+        height: 800.0,
+    });
+    let mut run = HeadlessFrames::new(world);
+    seconds(&mut run, 0.25);
+    let balls = |run: &HeadlessFrames| copies(run, sets(run).0).len();
+    checks.push((
+        "a protein opens as a cartoon: ribbons, no balls, its structure as the file states",
+        view(&run).style == Style::Cartoon
+            && ribbon_vertices(&run) > 0
+            && balls(&run) == 0
+            && hud(&run).contains(
+                "cartoon: 46 amino acids in 1 chain · helices and strands as the file states",
+            ),
+    ));
+
+    // A click on the ribbon where it passes an alpha carbon picks one.
+    let ca = view(&run).polymer.backbones[0].residues[9].ca;
+    click_atom(&mut run, ca);
+    let picked = view(&run).picks.atoms().to_vec();
+    let name = |a: &u32| view(&run).trajectory.labels[*a as usize].name.clone();
+    checks.push((
+        "a click on the ribbon picks an alpha carbon",
+        picked.len() == 1 && name(&picked[0]) == "CA" && hud(&run).contains("\n1  C  CA "),
+    ));
+
+    press(&mut run, KeyCode::Digit1);
+    let as_balls = (ribbon_vertices(&run), balls(&run));
+    press(&mut run, KeyCode::Digit4);
+    checks.push((
+        "1 draws its 327 atoms and no ribbons; 4 the cartoon again",
+        as_balls == (0, 327) && ribbon_vertices(&run) > 0 && balls(&run) == 0,
+    ));
+
+    // The file without its HELIX and SHEET records: the structure from hydrogen bonds.
+    let stated = view(&run).structure.clone();
+    let unstated: String = text
+        .lines()
+        .filter(|l| !l.starts_with("HELIX") && !l.starts_with("SHEET"))
+        .map(|l| format!("{l}\n"))
+        .collect();
+    write(&path, &unstated, 1);
+    seconds(&mut run, 1.5);
+    let found = view(&run).structure.clone();
+    checks.push((
+        "a file that states no helices: found from hydrogen bonds",
+        hud(&run).contains("helices and strands from hydrogen bonds")
+            && found.len() == 1
+            && found != stated
+            && found[0].iter().filter(|&&k| k == Secondary::Helix).count() >= 15,
+    ));
 }
 
 pub fn run() -> bool {
@@ -332,6 +414,7 @@ pub fn run() -> bool {
         "mended, it is read again",
         counts(&run).0 == 3 && !hud(&run).contains("refused"),
     ));
+    protein(&dir, &mut checks);
     std::fs::remove_dir_all(&dir).ok();
 
     let ok = checks.iter().all(|c| c.1);

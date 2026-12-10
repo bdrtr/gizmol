@@ -6,7 +6,10 @@
 //! - [`element`]: the elements and their radii and colours, with sources.
 //! - [`formats`]: the readers and writers, chosen by extension; [`read`] opens a file.
 //! - [`bonds`]: bonds from distances, and the file's own.
+//! - [`polymer`]: proteins as chains of amino acids, and where each chain runs unbroken.
+//! - [`secondary`]: helices and strands, as the file states them or as hydrogen bonds show them.
 //! - [`style`]: how atoms and bonds become balls and sticks to draw.
+//! - [`cartoon`]: proteins drawn as ribbons, helices and arrows through their alpha carbons.
 //! - [`pick`]: which ball the pointer is on, and the atoms a click picks.
 //! - [`measure`]: who a picked atom is, and the distance, angle or dihedral angle between them.
 //! - [`samples`]: small molecules built from textbook geometry.
@@ -15,12 +18,15 @@
 //! solver wrote them, and only the drawing rounds them to `f32`.
 
 pub mod bonds;
+pub mod cartoon;
 pub mod element;
 pub mod formats;
 pub mod measure;
 pub mod model;
 pub mod pick;
+pub mod polymer;
 pub mod samples;
+pub mod secondary;
 pub mod style;
 
 pub use element::Element;

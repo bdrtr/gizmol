@@ -1,12 +1,14 @@
 //! Representations: how a trajectory's atoms and bonds become the balls and sticks a viewer
 //! draws. A style decides sizes and which shapes there are; colour is the atom's, looked up by
 //! the index each shape carries, so how atoms are coloured can change apart from how they are
-//! drawn.
+//! drawn. The cartoon draws proteins as ribbons ([`crate::cartoon`]) and the rest as balls and
+//! sticks.
 //!
 //! **Adding a style** is a variant of [`Style`], its line in [`Style::ALL`], and its sizes in
 //! [`Style::ball_radius`] and [`Style::stick_radius`].
 
 use crate::model::distance;
+use crate::polymer::{is_water, Polymer};
 use crate::{Element, Trajectory};
 
 /// How atoms and bonds are drawn.
@@ -18,11 +20,29 @@ pub enum Style {
     SpaceFilling,
     /// Sticks, and balls as thick as the sticks to round their joints: the bonds, uncluttered.
     Licorice,
+    /// Proteins as ribbons through their alpha carbons, coiled along helices and ending in arrows
+    /// along strands; ligands, ions and anything else not a protein in ball and stick; water left
+    /// out. The default for a system with a protein.
+    Cartoon,
 }
 
 impl Style {
     /// Every style, in the order a viewer offers them.
-    pub const ALL: [Style; 3] = [Style::BallAndStick, Style::SpaceFilling, Style::Licorice];
+    pub const ALL: [Style; 4] = [
+        Style::BallAndStick,
+        Style::SpaceFilling,
+        Style::Licorice,
+        Style::Cartoon,
+    ];
+
+    /// What a system is first shown in: a cartoon if it has a protein, else ball and stick.
+    pub fn default_for(polymer: &Polymer) -> Style {
+        if polymer.backbones.is_empty() {
+            Style::BallAndStick
+        } else {
+            Style::Cartoon
+        }
+    }
 
     /// The style's name, for a viewer to show.
     pub fn name(self) -> &'static str {
@@ -30,6 +50,7 @@ impl Style {
             Style::BallAndStick => "ball and stick",
             Style::SpaceFilling => "space filling",
             Style::Licorice => "licorice",
+            Style::Cartoon => "cartoon",
         }
     }
 
@@ -37,7 +58,7 @@ impl Style {
     pub fn ball_radius(self, element: Element) -> f32 {
         let vdw = element.vdw_radius() as f32;
         match self {
-            Style::BallAndStick => 0.25 * vdw,
+            Style::BallAndStick | Style::Cartoon => 0.25 * vdw,
             Style::SpaceFilling => vdw,
             Style::Licorice => LICORICE,
         }
@@ -46,33 +67,60 @@ impl Style {
     /// A bond's stick, Å; `None` when the style draws no sticks.
     pub fn stick_radius(self) -> Option<f32> {
         match self {
-            Style::BallAndStick => Some(0.12),
+            Style::BallAndStick | Style::Cartoon => Some(0.12),
             Style::SpaceFilling => None,
             Style::Licorice => Some(LICORICE),
         }
     }
 
-    /// The shapes for frame `frame`, positions relative to `origin` (Å).
+    /// Whether the style draws atom `atom` as a ball: every atom, but for the cartoon's, which
+    /// leaves out its proteins' (`polymer`'s) and water.
+    pub fn draws_atom(self, trajectory: &Trajectory, polymer: &Polymer, atom: u32) -> bool {
+        let i = atom as usize;
+        self != Style::Cartoon
+            || !(polymer.members[i]
+                || trajectory
+                    .labels
+                    .get(i)
+                    .is_some_and(|l| is_water(&l.residue)))
+    }
+
+    /// The shapes for frame `frame`, positions relative to `origin` (Å); `polymer` is the
+    /// trajectory's proteins.
     ///
-    /// Their order is fixed: `balls[i]` is atom `i`; `sticks[2k]` and `sticks[2k + 1]` are bond
-    /// `k`'s halves, from its first atom to the middle and from the middle to its second atom.
-    /// How many there are and which atom each belongs to depend on the atoms, the bonds and the
-    /// style, never on the frame: a viewer makes its shapes once and moves them frame by frame.
+    /// Their order is fixed: `balls` are the atoms drawn, in their order; `sticks[2k]` and
+    /// `sticks[2k + 1]` are the halves of the `k`-th bond between two of them, from its first atom
+    /// to the middle and from the middle to its second atom. Which atoms and bonds they are depends
+    /// on the atoms, the bonds and the style, never on the frame: a viewer makes its shapes once
+    /// and moves them frame by frame.
     pub fn shapes(
         self,
         trajectory: &Trajectory,
         bonds: &[(u32, u32)],
+        polymer: &Polymer,
         frame: usize,
         origin: [f64; 3],
     ) -> Shapes {
         let at = |i: u32| relative(trajectory.frames[frame].positions[i as usize], origin);
+        let drawn = |atom: u32| self.draws_atom(trajectory, polymer, atom);
         let balls = (0..trajectory.elements.len() as u32)
+            .filter(|&atom| drawn(atom))
             .map(|atom| self.ball(trajectory, frame, origin, atom))
             .collect();
+        let mut handles = Vec::new();
+        if self == Style::Cartoon {
+            for residue in polymer.backbones.iter().flat_map(|b| &b.residues) {
+                handles.push(Ball {
+                    atom: residue.ca,
+                    centre: at(residue.ca),
+                    radius: HANDLE,
+                });
+            }
+        }
         let mut sticks = Vec::new();
         if let Some(radius) = self.stick_radius() {
             sticks.reserve(bonds.len() * 2);
-            for &(i, j) in bonds {
+            for &(i, j) in bonds.iter().filter(|&&(i, j)| drawn(i) && drawn(j)) {
                 let (a, b) = (at(i), at(j));
                 let middle = [0, 1, 2].map(|k| (a[k] + b[k]) / 2.0);
                 for (atom, from, to) in [(i, a, middle), (j, middle, b)] {
@@ -85,7 +133,11 @@ impl Style {
                 }
             }
         }
-        Shapes { balls, sticks }
+        Shapes {
+            balls,
+            sticks,
+            handles,
+        }
     }
 }
 
@@ -108,6 +160,9 @@ fn relative(p: [f64; 3], origin: [f64; 3]) -> [f32; 3] {
 
 /// The radius of licorice's sticks and balls, Å.
 const LICORICE: f32 = 0.2;
+
+/// How far from an alpha carbon a click on the cartoon picks it, Å: about the ribbon's half-width.
+const HANDLE: f32 = 1.2;
 
 /// An atom, drawn as a sphere.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -143,15 +198,26 @@ impl Stick {
 /// What one frame draws, in the order [`Style::shapes`] gives.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Shapes {
-    /// One per atom.
+    /// One per atom drawn.
     pub balls: Vec<Ball>,
-    /// Two per bond, or none.
+    /// Two per bond drawn, or none.
     pub sticks: Vec<Stick>,
+    /// Atoms that can be picked though no ball is drawn for them: in a cartoon, each amino acid's
+    /// alpha carbon, where its ribbon passes. Not drawn.
+    pub handles: Vec<Ball>,
+}
+
+impl Shapes {
+    /// Every ball a click can pick: those drawn, then the handles.
+    pub fn pickable(&self) -> impl Iterator<Item = Ball> + '_ {
+        self.balls.iter().chain(&self.handles).copied()
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::formats::pdb;
     use crate::{bonds, samples};
 
     #[test]
@@ -159,7 +225,8 @@ mod tests {
         let water = samples::water();
         let bonds = bonds::of(&water);
         let o = Element::O.vdw_radius() as f32;
-        let shapes = |style: Style| style.shapes(&water, &bonds, 0, [0.0; 3]);
+        let polymer = Polymer::of(&water);
+        let shapes = |style: Style| style.shapes(&water, &bonds, &polymer, 0, [0.0; 3]);
 
         let ball_and_stick = shapes(Style::BallAndStick);
         assert_eq!(
@@ -176,6 +243,54 @@ mod tests {
         assert_eq!(licorice.sticks.len(), 4);
         let stick = licorice.sticks[0].radius;
         assert!(licorice.balls.iter().all(|b| b.radius == stick));
+
+        // With no protein, the cartoon is ball and stick, and nothing to pick but the balls.
+        let cartoon = shapes(Style::Cartoon);
+        assert_eq!(
+            (cartoon.balls, cartoon.sticks),
+            (ball_and_stick.balls, ball_and_stick.sticks)
+        );
+        assert!(cartoon.handles.is_empty());
+        assert_eq!(Style::default_for(&polymer), Style::BallAndStick);
+    }
+
+    #[test]
+    fn a_cartoon_leaves_out_its_proteins_and_water_and_keeps_the_rest() {
+        let mut t = pdb::parse(include_str!("../tests/data/1crn.pdb")).expect("crambin reads");
+        let protein = Polymer::of(&t);
+        assert_eq!(Style::default_for(&protein), Style::Cartoon);
+        // Crambin is all protein: no balls, no sticks, a handle on each alpha carbon.
+        let bonds = bonds::of(&t);
+        let all = Style::Cartoon.shapes(&t, &bonds, &protein, 0, [0.0; 3]);
+        assert_eq!(
+            (all.balls.len(), all.sticks.len(), all.handles.len()),
+            (0, 0, 46)
+        );
+        let ca = |i: usize| protein.backbones[0].residues[i].ca;
+        assert_eq!(all.handles[3].atom, ca(3));
+        assert_eq!(all.pickable().count(), 46);
+        // Its last residue in a chain of its own is not a protein (one amino acid is no chain):
+        // drawn in ball and stick, its bonds but not the peptide bond to the chain. Named water,
+        // it is left out.
+        let last = protein.backbones[0].residues[45].atoms.clone();
+        for i in last.clone() {
+            t.labels[i as usize].chain = "B".into();
+        }
+        let polymer = Polymer::of(&t);
+        let ligand = Style::Cartoon.shapes(&t, &bonds, &polymer, 0, [0.0; 3]);
+        let atoms: Vec<u32> = ligand.balls.iter().map(|b| b.atom).collect();
+        assert_eq!(atoms, last.clone().collect::<Vec<_>>());
+        let inside = bonds
+            .iter()
+            .filter(|(i, j)| last.contains(i) && last.contains(j))
+            .count();
+        assert_eq!(ligand.sticks.len(), 2 * inside);
+        assert_eq!(ligand.pickable().count(), atoms.len() + 45);
+        for i in last {
+            t.labels[i as usize].residue = "HOH".into();
+        }
+        let water = Style::Cartoon.shapes(&t, &bonds, &Polymer::of(&t), 0, [0.0; 3]);
+        assert!(water.balls.is_empty());
     }
 
     #[test]
@@ -183,7 +298,7 @@ mod tests {
         let water = samples::water();
         let bonds = bonds::of(&water);
         let origin = [0.5, -1.0, 2.0];
-        let shapes = Style::BallAndStick.shapes(&water, &bonds, 0, origin);
+        let shapes = Style::BallAndStick.shapes(&water, &bonds, &Polymer::of(&water), 0, origin);
         for (k, &(i, j)) in bonds.iter().enumerate() {
             let (first, second) = (shapes.sticks[2 * k], shapes.sticks[2 * k + 1]);
             assert_eq!((first.atom, second.atom), (i, j));
@@ -202,9 +317,10 @@ mod tests {
     fn the_frame_moves_shapes_and_changes_nothing_else() {
         let t = samples::water_stretch(8);
         let bonds = bonds::of(&t);
+        let polymer = Polymer::of(&t);
         for style in Style::ALL {
-            let first = style.shapes(&t, &bonds, 0, [0.0; 3]);
-            let later = style.shapes(&t, &bonds, 3, [0.0; 3]);
+            let first = style.shapes(&t, &bonds, &polymer, 0, [0.0; 3]);
+            let later = style.shapes(&t, &bonds, &polymer, 3, [0.0; 3]);
             assert_ne!(first, later, "{}", style.name());
             let who = |s: &Shapes| {
                 let balls: Vec<_> = s.balls.iter().map(|b| (b.atom, b.radius)).collect();

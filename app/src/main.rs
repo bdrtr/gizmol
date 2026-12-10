@@ -3,10 +3,13 @@
 //! A molecular viewer for researchers, on the Gizmo engine.
 //!
 //! ```text
-//! gizmol FILE.xyz    view a structure or a trajectory; the file is watched and read again
-//!                    when it changes, so a running simulation can be followed
-//! gizmol             benzene, built in
-//! gizmol --test      the viewer driven without a window: its own checks
+//! gizmol FILE                  view a structure or a trajectory (XYZ, PDB, mmCIF); the file is
+//!                              watched and read again when it changes, so a running simulation
+//!                              can be followed
+//! gizmol                       benzene, built in
+//! gizmol FILE --image OUT.png  draw FILE without a window into OUT.png, as the viewer first shows
+//!   [--size WIDTHxHEIGHT]      it but with no text, then exit (1600x1000 unless given)
+//! gizmol --test                the viewer driven without a window: its own checks
 //! ```
 
 mod controls;
@@ -15,6 +18,7 @@ mod hud;
 mod marks;
 mod orbit;
 mod selftest;
+mod still;
 mod view;
 
 use std::path::PathBuf;
@@ -22,21 +26,69 @@ use std::path::PathBuf;
 use gizmo::prelude::*;
 use gizmo::simple::{SimpleAppExt, SimpleSceneState};
 
-const USAGE: &str = "usage: gizmol [FILE.xyz] | --test";
+const USAGE: &str =
+    "usage: gizmol [FILE] [--image OUT.png [--size WIDTHxHEIGHT]] | --test | --help";
 
-fn main() {
-    let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a == "--test") {
-        gizmo::simple::run_self_test(selftest::run);
+/// An image's size when `--size` does not give one, pixels.
+const IMAGE_SIZE: (u32, u32) = (1600, 1000);
+
+/// What the command line asks for.
+#[derive(Debug, PartialEq)]
+enum Command {
+    Help,
+    Test,
+    /// A window on a file, or the built-in molecule.
+    View(Option<PathBuf>),
+    /// A file, or the built-in molecule, drawn into an image of this many pixels.
+    Image {
+        file: Option<PathBuf>,
+        out: PathBuf,
+        size: (u32, u32),
+    },
+}
+
+/// Reads the command line, the program's name left out.
+fn parse(args: &[String]) -> Result<Command, String> {
+    let mut file = None;
+    let mut out = None;
+    let mut size = None;
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        let mut value = |option: &str| args.next().ok_or_else(|| format!("{option} needs a value"));
+        match arg.as_str() {
+            "--test" => return Ok(Command::Test),
+            "--help" | "-h" => return Ok(Command::Help),
+            "--image" => out = Some(PathBuf::from(value("--image")?)),
+            "--size" => size = Some(pixels(value("--size")?)?),
+            option if option.starts_with('-') => return Err(format!("no option {option}")),
+            path if file.is_none() => file = Some(PathBuf::from(path)),
+            extra => return Err(format!("one file at a time: {extra} is a second")),
+        }
     }
-    if args.iter().any(|a| a == "--help" || a == "-h") || args.len() > 1 {
-        println!("{USAGE}");
-        return;
+    match (out, size) {
+        (Some(out), size) => Ok(Command::Image {
+            file,
+            out,
+            size: size.unwrap_or(IMAGE_SIZE),
+        }),
+        (None, Some(_)) => Err("--size is for --image".into()),
+        (None, None) => Ok(Command::View(file)),
     }
-    let source = match args.first() {
+}
+
+/// `WIDTHxHEIGHT`, each 16 to 8192 pixels.
+fn pixels(text: &str) -> Result<(u32, u32), String> {
+    let bad = || format!("--size {text}: give WIDTHxHEIGHT, each 16 to 8192, as 1600x1000");
+    let (w, h) = text.split_once(['x', 'X']).ok_or_else(bad)?;
+    let side = |s: &str| s.parse::<u32>().ok().filter(|v| (16..=8192).contains(v));
+    Ok((side(w).ok_or_else(bad)?, side(h).ok_or_else(bad)?))
+}
+
+/// What a file names, refused here with its line if it cannot be read, rather than in a window
+/// with nothing in it; the built-in molecule without one.
+fn source(file: Option<PathBuf>) -> view::Source {
+    match file {
         Some(path) => {
-            let path = PathBuf::from(path);
-            // Refused here, with the line, rather than in a window with nothing in it.
             if let Err(e) = gizmol_core::read(&path) {
                 eprintln!("gizmol: {e}");
                 std::process::exit(1);
@@ -44,7 +96,31 @@ fn main() {
             view::Source::File(path)
         }
         None => view::Source::Sample("benzene (built in)", gizmol_core::samples::benzene()),
+    }
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let command = parse(&args).unwrap_or_else(|e| {
+        eprintln!("gizmol: {e}\n{USAGE}");
+        std::process::exit(2);
+    });
+    let file = match command {
+        Command::Help => {
+            println!("{USAGE}");
+            return;
+        }
+        Command::Test => gizmo::simple::run_self_test(selftest::run),
+        Command::Image { file, out, size } => {
+            if let Err(e) = still::write(source(file), &out, size) {
+                eprintln!("gizmol: {e}");
+                std::process::exit(1);
+            }
+            return;
+        }
+        Command::View(file) => file,
     };
+    let source = source(file);
     App::<SimpleSceneState>::new("gizmol", 1280, 800)
         .with_simple_scene(move |scene, _state| {
             let font = load_font(scene.renderer);
@@ -57,10 +133,60 @@ fn main() {
         .expect("the window could not be opened");
 }
 
+/// The system's font, or the engine's own where there is none.
 fn load_font(renderer: &mut gizmo::renderer::Renderer) -> gizmo::renderer::text::FontId {
     renderer.load_system_font().unwrap_or_else(|_| {
         renderer
             .load_font(gizmo::renderer::text::synthetic::synthetic_face())
             .expect("the synthetic face always parses")
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parsed(line: &str) -> Result<Command, String> {
+        let args: Vec<String> = line.split_whitespace().map(String::from).collect();
+        parse(&args)
+    }
+
+    #[test]
+    fn the_command_line_is_read_as_the_usage_says() {
+        assert_eq!(parsed(""), Ok(Command::View(None)));
+        assert_eq!(parsed("a.pdb"), Ok(Command::View(Some("a.pdb".into()))));
+        assert_eq!(parsed("a.pdb --test"), Ok(Command::Test));
+        assert_eq!(parsed("-h"), Ok(Command::Help));
+        assert_eq!(
+            parsed("a.pdb --image out.png"),
+            Ok(Command::Image {
+                file: Some("a.pdb".into()),
+                out: "out.png".into(),
+                size: IMAGE_SIZE
+            })
+        );
+        assert_eq!(
+            parsed("--size 800x600 --image o.png"),
+            Ok(Command::Image {
+                file: None,
+                out: "o.png".into(),
+                size: (800, 600)
+            })
+        );
+    }
+
+    #[test]
+    fn a_wrong_command_line_says_what_is_wrong() {
+        for (line, says) in [
+            ("a.pdb b.pdb", "second"),
+            ("--image", "needs a value"),
+            ("--size 800x600", "for --image"),
+            ("--image o.png --size 800", "WIDTHxHEIGHT"),
+            ("--image o.png --size 0x600", "16 to 8192"),
+            ("--colour red", "no option --colour"),
+        ] {
+            let error = parsed(line).expect_err(line);
+            assert!(error.contains(says), "{line}: {error}");
+        }
+    }
 }

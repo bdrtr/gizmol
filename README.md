@@ -5,19 +5,31 @@ A molecular viewer for researchers, built on the [Gizmo](https://github.com/bdrt
 ```bash
 cargo run --release -- path/to/structure.pdb   # a structure or a trajectory
 cargo run --release                            # benzene, built in
+cargo run --release -- 1crn.pdb --image crambin.png --size 1600x1000
+                                               # no window: the first view, as a PNG, for figures
 ```
 
 - **XYZ**, single- or multi-frame: what every quantum-chemistry and MD code can write (ORCA,
   xtb, CP2K, ASE, GROMACS `trjconv`, LAMMPS `dump xyz`…). Symbols, atomic numbers and labels
   like `C12` are read; extra columns are ignored.
 - **PDB**: `ATOM`/`HETATM` with the element from columns 77–78 (or, in older files, from the atom
-  name), `MODEL`s as frames, `CONECT` bonds, the first alternate location of a disordered atom.
+  name), `MODEL`s as frames, `CONECT` bonds, the first alternate location of a disordered atom,
+  `HELIX` and `SHEET`.
 - **mmCIF** (PDBx), the wwPDB's archive format and the only one for the largest structures:
   `_atom_site` (models as frames, the first alternate location), `_struct_conn` bonds — covalent
-  links, disulfides, metal coordination — and the title. A 59,000-atom entry reads in 0.2 s.
+  links, disulfides, metal coordination — helices and strands (`_struct_conf`,
+  `_struct_sheet_range`), and the title. A 59,000-atom entry reads in 0.2 s.
 - **Bonds** from distances — closer than the covalent radii's sum plus 0.45 Å, the criterion Jmol
   and Open Babel use — and those the file states. Taken from the first frame and kept.
-- **Styles**: ball and stick, space filling, licorice (keys 1–3). CPK colours (Jmol's palette).
+- **Styles**: ball and stick, space filling, licorice, cartoon (keys 1–4). CPK colours (Jmol's
+  palette).
+- **Cartoon**, the first view of anything with a protein: each chain a smooth band through its
+  alpha carbons — a ribbon coiled along each helix, a broad one ending in an arrow along each
+  strand, a tube between — coloured by structure (Jmol's scheme); ligands, ions and cofactors in
+  ball and stick, water left out. Helices and strands are the file's when it states them, else
+  worked out from the backbone's hydrogen bonds by DSSP's rules (Kabsch and Sander 1983), frame
+  by frame: on GroEL–GroES (1AON) 95 % of residues agree with the deposited assignment, and the
+  HUD says which it is. A click on the band picks the alpha carbon there.
 - **Trajectories**: space plays at 30 frames/s, ←/→ step, Home/End jump.
 - **Live**: the file is watched and read again when it changes; at the last frame the view
   follows new ones — point gizmol at the output of a running simulation. A file that cannot be
@@ -25,7 +37,7 @@ cargo run --release                            # benzene, built in
 - **Large structures**: every ball and every stick is a copy in one of two instance sets, so a
   frame costs the GPU's triangles and nothing per atom; their meshes get coarser past a triangle
   budget. A 59,000-atom entry (1AON) opens in under 2 s and turns at ~75 frames/s on a laptop
-  (RTX 3050).
+  (RTX 3050); as a cartoon, 8,000 amino acids in half a million triangles, in the same time.
 - **Picking and measuring**: a click picks the atom under the cursor — marked with a halo drawn
   over everything and a number — and the HUD names it: element, atom, residue, number and chain
   as the PDB or mmCIF file has them (the authors' numbering), its number in the file and its
@@ -45,7 +57,7 @@ libwayland-dev libxkbcommon-dev` (Debian/Ubuntu names). The engine is fetched at
 tag.
 
 ```bash
-cargo test --release --workspace   # gizmol-core: elements, formats, bonds, styles
+cargo test --release --workspace   # gizmol-core: elements, formats, bonds, styles, cartoons
 cargo run --release -- --test      # the viewer driven without a window
 ```
 
