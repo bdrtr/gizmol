@@ -1,5 +1,5 @@
 //! The engine side of drawing: a style's [`Shapes`] as two Gizmo instance sets — a sphere per
-//! ball, a cylinder per stick, each in its atom's colour — and a cartoon's or a
+//! ball, a cylinder per stick, each in its atom's colour — and a cartoon's and a
 //! surface's [`TriMesh`], each vertex in its amino acid's or its atom's. The colours are a [`gizmol_core::colour::Colouring`]'s.
 //!
 //! A set ([`MeshInstances`]) is one entity drawn as one draw, however many copies it holds: a
@@ -20,15 +20,32 @@ use gizmol_core::mesh::TriMesh;
 use gizmol_core::style::{Ball, Shapes, Stick};
 
 /// The two sets that draw a style's shapes, in the shapes' order — `balls` copy `i` is the shapes'
-/// ball `i`, `sticks` copies `2k` and `2k + 1` are its bond `k`'s halves — and the cartoon's mesh.
+/// ball `i`, `sticks` copies `2k` and `2k + 1` are its bond `k`'s halves — and the cartoon's and the
+/// surface's meshes.
 pub struct Drawing {
     balls: Entity,
     sticks: Entity,
-    mesh: Entity,
+    ribbons: Entity,
+    surface: Entity,
     /// What the sets' meshes are made with.
     detail: Detail,
-    /// Whether the mesh's entity has triangles to draw.
-    mesh_shown: bool,
+}
+
+/// How much of what is inside a see-through surface it hides.
+const VEIL: f32 = 0.4;
+
+/// The surface's material, white: each vertex's colour multiplies it.
+///
+/// See-through, its nearest layer alone is drawn over what is inside: its far side and its inner
+/// walls would cover that up again, and the triangles of one mesh come in no order to blend.
+fn surface_material(see_through: bool) -> MaterialDesc {
+    let opacity = if see_through { VEIL } else { 1.0 };
+    MaterialDesc {
+        is_transparent: see_through,
+        ..MaterialDesc::new()
+            .with_pbr(Vec4::new(1.0, 1.0, 1.0, opacity), 0.5, 0.0)
+            .with_single_layer(see_through)
+    }
 }
 
 impl Drawing {
@@ -47,37 +64,45 @@ impl Drawing {
             ))
         };
         let (balls, sticks) = (set(detail.sphere()), set(detail.cylinder()));
-        let mesh = world.spawn_bundle((
-            Transform::new(Vec3::ZERO),
-            GlobalTransform::default(),
-            // White: each vertex's colour multiplies it.
-            MaterialDesc::new().with_pbr(Vec4::ONE, 0.5, 0.0),
-            MeshRenderer::new(),
-        ));
+        // The ribbons' material is the surface's when that is not seen through.
+        let mut mesh = || {
+            world.spawn_bundle((
+                Transform::new(Vec3::ZERO),
+                GlobalTransform::default(),
+                surface_material(false),
+                MeshRenderer::new(),
+            ))
+        };
+        let (ribbons, surface) = (mesh(), mesh());
         Self {
             balls,
             sticks,
-            mesh,
+            ribbons,
+            surface,
             detail,
-            mesh_shown: false,
         }
     }
 
-    /// The cartoon's or the surface's mesh: a `MeshData` while one is drawn.
-    pub fn mesh(&self) -> Entity {
-        self.mesh
+    /// The cartoon's mesh: a `MeshData` while it is drawn.
+    pub fn ribbons(&self) -> Entity {
+        self.ribbons
     }
 
-    /// Draws `mesh` ([`mesh_data`]), or, with `None` or one of no triangles, none.
-    pub fn show_mesh(&mut self, world: &mut World, mesh: Option<MeshData>) {
-        if let Some(mesh) = mesh.filter(|m| !m.is_empty()) {
-            world.add_component(self.mesh, mesh);
-            self.mesh_shown = true;
-        } else if self.mesh_shown {
-            world.remove_component::<MeshData>(self.mesh);
-            world.remove_component::<Mesh>(self.mesh);
-            self.mesh_shown = false;
-        }
+    /// The surface's mesh: a `MeshData` while it is drawn.
+    pub fn surface(&self) -> Entity {
+        self.surface
+    }
+
+    /// Draws the cartoon's `mesh` ([`mesh_data`]), or, with `None` or one of no triangles, none.
+    pub fn show_ribbons(&self, world: &mut World, mesh: Option<MeshData>) {
+        show_mesh(world, self.ribbons, mesh);
+    }
+
+    /// Draws the surface's `mesh`, or none, as [`show_ribbons`](Self::show_ribbons); `see_through`,
+    /// over what is inside it.
+    pub fn show_surface(&self, world: &mut World, mesh: Option<MeshData>, see_through: bool) {
+        world.add_component(self.surface, surface_material(see_through));
+        show_mesh(world, self.surface, mesh);
     }
 
     /// The spheres' set: a copy per atom.
@@ -119,6 +144,16 @@ impl Drawing {
             .collect();
         world.add_component(self.balls, MeshInstances::new(balls));
         world.add_component(self.sticks, MeshInstances::new(sticks));
+    }
+}
+
+/// Draws `mesh` as `entity`, or, with `None` or one of no triangles, nothing.
+fn show_mesh(world: &mut World, entity: Entity, mesh: Option<MeshData>) {
+    if let Some(mesh) = mesh.filter(|m| !m.is_empty()) {
+        world.add_component(entity, mesh);
+    } else {
+        world.remove_component::<MeshData>(entity);
+        world.remove_component::<Mesh>(entity);
     }
 }
 

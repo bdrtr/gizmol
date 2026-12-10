@@ -53,7 +53,7 @@ decisions into entities and input into actions.
   its source and licence in that folder's README.
 - **A drawing style.** Add a variant to `Style` in `core/src/style.rs`, its line in `Style::ALL`,
   and its sizes in `ball_radius` and `stick_radius`; `draws_atom` says which atoms it leaves to
-  something else (the cartoon its proteins). What of the system is drawn apart from the style —
+  something else (the cartoon its proteins), `has_ribbons` and `has_surface` whether it draws those. What of the system is drawn apart from the style —
   a site, hidden chains — is the `Scope` every style is given; `shows_orders` whether it draws a
   double bond as two sticks. Give it a key in `app/src/controls.rs`.
 - **The cartoon's look.** The ring shapes (`COIL`, `HELIX`, `SHEET`, `ARROW`) are at the top of

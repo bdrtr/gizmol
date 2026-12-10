@@ -7,7 +7,8 @@ herkesin rahatça katkı yapabileceği bir proje — yapı ve kurallar `CONTRIBU
 - `core/` (`gizmol-core`): motordan bağımsız model; pencere olmadan karar verilebilen her şey burada ve burada
   test edilir. `model.rs` (Trajectory/Frame; PDB/mmCIF'te atomların kimliği `AtomLabel`, yazarların numarası), `element.rs` (118 element; tablo ASE 3.30 veri dosyalarından
   üretildi, kaynaklar dosyada), `formats/` (`FORMATS` listesi: XYZ, PDB, mmCIF; `cif.rs` akış hâlinde CIF sözdizimi, `common.rs` okuyucuların ortağı; hata satır numaralı), `bonds.rs`
-  (uzaklık + dosyanın CONECT'i), `style.rs` (gösterim biçimleri → Ball/Stick şekilleri), `pick.rs` (ışının ilk
+  (uzaklık + dosyanın CONECT'i), `style.rs` (gösterim biçimleri → Ball/Stick şekilleri; `SeeThrough` = şeridin çizdiği
+  her şey + üstünde içi görünen yüzey, N'de şeritsiz, yalnız sitenin atomları), `pick.rs` (ışının ilk
   çarptığı top, tıklamanın seçime etkisi; en çok 4), `measure.rs` (uzaklık, açı, IUPAC işaretli dihedral; atomun
   tanımı), `polymer.rs` (amino asitler: N/CA/C'si olan kalıntı, peptit bağı > 2 Å zinciri böler; nükleotitler: C1′+C4′ ve
   P ya da O3′, O3′–P > 2 Å böler, O2′ varsa RNA), `secondary.rs`
@@ -33,7 +34,8 @@ herkesin rahatça katkı yapabileceği bir proje — yapı ve kurallar `CONTRIBU
   — PDB, ya da 1EHZ gibi o kategorisi olmayan mmCIF — `dictionary.rs`: 20 amino asit + 8 nükleotidin CCD'deki ikili
   bağları, eski `O1P`/`O2P` adları da; ligandlar tek bağ kalır, ağ yok. 4HHB/1AON/1BNA'da PDB = mmCIF birebir), `Style::shows_orders` (ball and stick + cartoon'un ligandları): ince çubuklar (×0,6, merkezler 3
   yarıçap arayla) üçüncü bir komşunun düzleminde, yoksa herhangi dik yönde. `vector.rs` ortak vektör işlemleri, `samples.rs`. `formats::read` `.gz`'yi açar (flate2, saf Rust; Gizmo'da zaten vardı).
-- `app/` (`gizmol`): `view.rs` durum ve kare döngüsü, `draw.rs` şekiller → varlıklar ve şerit → `MeshData::changing`
+- `app/` (`gizmol`): `view.rs` durum ve kare döngüsü, `draw.rs` şekiller → varlıklar, şerit ve yüzey (iki ayrı varlık;
+  yüzeyin malzemesi 6'da saydam + `with_single_layer`: yalnız en yakın katman) → `MeshData::changing`
   (analizsiz: 1AON'da açılışa 0,55 s kazandırıyor), `still.rs` resimler (pencere açmadan PNG, `GpuFrames`: `--image` ve P; P
   `View::snapshot` ile ilk kare + gösterilen kare ve `Pose`'u kendi iş parçacığına alır, pencere donmaz), `open.rs` (O:
   `rfd` dosya diyaloğu ayrı iş parçacığında; macOS'ta rfd ana iş parçacığına taşır; açmanın kendisi `View::open`, öz-test
@@ -44,9 +46,9 @@ herkesin rahatça katkı yapabileceği bir proje — yapı ve kurallar `CONTRIBU
   molekülün üstünü kapatırdı. UI'nin `BackgroundColor`'ı ve `Text` rengi doğrusal: sRGB'ler `draw::translucent`/`opaque`'tan
   geçer; `View::loaded` yükleme sayacı paneli tetikler), `marks.rs` seçilen atomların
   haleleri (her şeyin üstünde) ve numaraları, `controls.rs` tuş tablosu (yardım metni de buradan), `hud.rs`, `orbit.rs`,
-  `selftest.rs` (`--test`, 39 denetim; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
+  `selftest.rs` (`--test`, 40 denetim; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
-  `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son beşi yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
+  `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son altısı yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Motor GitHub'dan, `Cargo.toml`'da iki yerde yazan commit'ten (`rev`): gizmol için motorda yapılan bir değişiklik
   sürüm beklemez, Gizmo'nun `main`'ine push edilmesi yeter (sahibin kararı, 2026-12-11). Yanındaki `../Gizmo` ile birlikte geliştirmek için
   `cargo build --config .cargo/local-gizmo.toml`; bu Cargo.lock'u değiştirir, o değişikliği commit etme.
@@ -63,7 +65,7 @@ Işık `Generic`: gölge yok, bilerek (derinliği SSAO veriyor).
 
 ```bash
 cargo test --release --workspace   # çekirdek
-./target/release/gizmol --test     # görüntüleyici, 39 denetim
+./target/release/gizmol --test     # görüntüleyici, 40 denetim
 cargo fmt --all                    # biçim (rustfmt varsayılanı, 100 sütun)
 cargo clippy --workspace --all-targets -- -D warnings
 ```

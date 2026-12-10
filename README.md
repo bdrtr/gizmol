@@ -26,8 +26,8 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
   helices and strands (`_struct_conf`, `_struct_sheet_range`), and the title. A 59,000-atom entry reads in 0.2 s.
 - **Bonds** from distances — closer than the covalent radii's sum plus 0.45 Å, the criterion Jmol
   and Open Babel use — and those the file states. Taken from the first frame and kept.
-- **Styles**: ball and stick, space filling, licorice, cartoon, surface (keys 1–5). In ball and
-  stick, and for the cartoon's and the surface's ligands, a double or triple bond the file states is two or three thinner
+- **Styles**: ball and stick, space filling, licorice, cartoon, surface, see-through surface (keys
+  1–6). In ball and stick, and for the ligands of the last three, a double or triple bond the file states is two or three thinner
   sticks side by side, in the plane of the ring or group it is in; aromatic rings in their Kekulé
   form, as the dictionary writes them. A file that states no orders (PDB, or an mmCIF file
   without `_chem_comp_bond`) has the standard amino acids' and nucleotides' from a table of the
@@ -58,6 +58,9 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
   A trajectory plays at its own pace, leaving out the frames there is no time for. Colours, and a
   site's part of it, end where two atoms are equally near, not along the grid. A click on the
   surface picks the atom whose it is there.
+- **See-through surface**: the cartoon and the ligands inside that surface, which hides less than
+  half of them: its nearest layer alone is drawn, not its far side over it. A click goes to what
+  is inside, and where there is nothing, to the surface.
 - **Trajectories**: space plays at 30 frames/s, ←/→ step, Home/End jump.
 - **Live**: the file is watched and read again when it changes; at the last frame the view
   follows new ones — point gizmol at the output of a running simulation. A file that cannot be
@@ -77,7 +80,8 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
   stick over the cartoon (in other styles, the site alone), and turns the camera about it; the
   ribbons in front of it are clipped away, as PyMOL and Mol* clip. In the surface style it is the
   pocket: the part of the surface that is the site's, with the ligand in it; walls seen
-  from behind are not drawn, so one looks in through the near one. N again, or R, shows
+  from behind are not drawn, so one looks in through the near one. In the see-through surface
+  it is that, with the residues lining the pocket behind its walls. N again, or R, shows
   everything. The site is found in the frame shown and kept as a trajectory plays.
 - **Sequence**: along the bottom of the window, a chain's amino acids and nucleotides as
   one-letter codes, coloured as the cartoon is, in tens, a gap where residues are missing from

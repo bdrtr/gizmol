@@ -24,7 +24,7 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 # The platform's file dialog, for O: Gizmo's window depends on it already (its crash dialog), with
 # the same features, so it adds nothing to build.
 rfd = "0.17.2"
-gizmo-engine = { git = "https://github.com/bdrtr/Gizmo", rev = "ae3be12167848e32db70427abb9a7c766cc79742", default-features = false, features = ["window", "render", "physics", "ui"] }
+gizmo-engine = { git = "https://github.com/bdrtr/Gizmo", rev = "09ffbb36df7d7b22a05af55fe69ae6cd07a25ca7", default-features = false, features = ["window", "render", "physics", "ui"] }
 
 [workspace.lints.rust]
 missing_docs = "warn"
@@ -57,4 +57,4 @@ codegen-units = 256
 # Gizmo's patched wgpu-hal (a device-wide framebuffer cache): a dependency's [patch] only takes
 # effect in the root workspace, so it is repeated here. See Gizmo's vendor/README.md.
 [patch.crates-io]
-wgpu-hal = { git = "https://github.com/bdrtr/Gizmo", rev = "ae3be12167848e32db70427abb9a7c766cc79742" }
+wgpu-hal = { git = "https://github.com/bdrtr/Gizmo", rev = "09ffbb36df7d7b22a05af55fe69ae6cd07a25ca7" }

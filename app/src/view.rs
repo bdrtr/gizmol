@@ -508,6 +508,32 @@ impl View {
         )
     }
 
+    /// Whether it draws proteins, DNA and RNA as ribbons.
+    pub fn has_ribbons(&self) -> bool {
+        self.style.has_ribbons(self.site.is_some())
+    }
+
+    /// The cartoon's ribbons and tubes of this frame, about what is drawn at the origin, in this
+    /// colouring; notes their helices and strands, which the HUD names.
+    fn ribbons_drawn(&mut self) -> MeshData {
+        let (t, polymer) = (&self.trajectory, &self.polymer);
+        self.structure = secondary::assign(t, polymer, self.frame);
+        // A nucleotide counted twice: its stretch of tube, and its rung, which is at most as
+        // many triangles again.
+        let monomers = polymer.residue_count() + 2 * polymer.nucleotide_count();
+        let ribbons = cartoon::ribbons(
+            t,
+            polymer,
+            &self.structure,
+            &self.hidden_atoms,
+            self.frame,
+            self.centre,
+            draw::resolution_for(monomers),
+        );
+        let colours = self.colouring.residues(t, polymer, &self.structure);
+        draw::mesh_data(&ribbons, &colours)
+    }
+
     /// The text in the corner.
     pub fn hud(&self) -> Entity {
         self.hud
@@ -708,7 +734,7 @@ fn refresh(world: &mut World, view: &mut View) {
 /// that as it is, all of it, until it is.
 fn redraw(world: &mut World, view: &mut View) {
     let mut surface = None;
-    if view.style == Style::Surface {
+    if view.style.has_surface() {
         surface = view.surface_drawn();
         if surface.is_none() {
             return;
@@ -716,39 +742,21 @@ fn redraw(world: &mut World, view: &mut View) {
     }
     let wanted = view.wanted();
     let shapes = view.shapes(wanted);
-    let t = &view.trajectory;
-    let colours = view.colouring.atoms(t, &view.polymer);
+    let colours = view.colouring.atoms(&view.trajectory, &view.polymer);
     view.drawing.show(world, &shapes, &colours);
     view.structure.clear();
-    if view.style == Style::Cartoon {
-        view.structure = secondary::assign(t, &view.polymer, view.frame);
-        // A nucleotide counted twice: its stretch of tube, and its rung, which is at most as
-        // many triangles again.
-        let monomers = view.polymer.residue_count() + 2 * view.polymer.nucleotide_count();
-        let resolution = draw::resolution_for(monomers);
-        let ribbons = cartoon::ribbons(
-            t,
-            &view.polymer,
-            &view.structure,
-            &view.hidden_atoms,
-            view.frame,
-            view.centre,
-            resolution,
-        );
-        let colours = view.colouring.residues(t, &view.polymer, &view.structure);
-        let mesh = draw::mesh_data(&ribbons, &colours);
-        view.drawing.show_mesh(world, Some(mesh));
-    } else {
-        let mesh = surface.as_ref().map(|s| s.data.clone());
-        view.drawing.show_mesh(world, mesh);
-    }
+    let ribbons = view.has_ribbons().then(|| view.ribbons_drawn());
+    view.drawing.show_ribbons(world, ribbons);
+    let mesh = surface.as_ref().map(|s| s.data.clone());
+    let see_through = view.style == Style::SeeThrough;
+    view.drawing.show_surface(world, mesh, see_through);
     view.surface = surface.map(|s| s.mesh);
     (view.stale, view.placed) = (false, Some(wanted));
 }
 
 /// The atom under the cursor, as drawn: the first ball the ray from the camera through it meets,
 /// or, in a cartoon, the alpha carbon its ribbon passes through there; on a surface, the atom
-/// whose surface it is there.
+/// whose surface it is there — on a see-through one, if there is nothing inside it there.
 fn pointed(world: &World, view: &View) -> Option<u32> {
     let ray = gizmo::pointer::cursor_ray(world)?;
     let (origin, direction) = (ray.origin.to_array(), ray.direction.to_array());
@@ -757,11 +765,12 @@ fn pointed(world: &World, view: &View) -> Option<u32> {
         .surface
         .as_ref()
         .and_then(|s| s.first_hit(origin, direction));
-    let nearest = match (ball, skin) {
+    let seen = match (ball, skin) {
+        (Some(_), Some(_)) if view.on_screen().style == Style::SeeThrough => ball,
         (Some(ball), Some(skin)) if skin.distance < ball.distance => Some(skin),
         (ball, skin) => ball.or(skin),
     };
-    nearest.map(|hit| hit.atom)
+    seen.map(|hit| hit.atom)
 }
 
 /// Puts the camera on its orbit, and the light just above and beside it: what faces the viewer

@@ -2,7 +2,8 @@
 //! draws. A style decides sizes and which shapes there are; colour is the atom's, looked up by
 //! the index each shape carries, so how atoms are coloured can change apart from how they are
 //! drawn. The cartoon draws proteins as ribbons ([`crate::cartoon`]), the surface as what water can
-//! touch of them ([`crate::surface`]), and both the rest as balls and sticks. What is drawn of the system, apart from how, is its [`Scope`]: a [`Site`] narrows any
+//! touch of them ([`crate::surface`]), and both the rest as balls and sticks; the see-through
+//! surface is the one inside the other. What is drawn of the system, apart from how, is its [`Scope`]: a [`Site`] narrows any
 //! style to its atoms, and adds them to the cartoon's; hidden atoms are drawn in none. Ball and
 //! stick, and the cartoon's ligands, draw a double or triple bond the file states
 //! ([`Trajectory::orders`]) as two or three thinner sticks side by side.
@@ -52,16 +53,21 @@ pub enum Style {
     /// ([`crate::surface`]); what is not one of them as in the cartoon. With none of them, the
     /// surface of everything but water.
     Surface,
+    /// The cartoon, all it draws, inside the surface, which a viewer draws see-through: how the
+    /// chain runs under its surface, and what its pockets hold. Narrowed to a site, its atoms
+    /// alone: the ribbons would stand before the pocket.
+    SeeThrough,
 }
 
 impl Style {
     /// Every style, in the order a viewer offers them.
-    pub const ALL: [Style; 5] = [
+    pub const ALL: [Style; 6] = [
         Style::BallAndStick,
         Style::SpaceFilling,
         Style::Licorice,
         Style::Cartoon,
         Style::Surface,
+        Style::SeeThrough,
     ];
 
     /// What a system is first shown in: a cartoon if it has a protein, DNA or RNA, else ball and
@@ -82,14 +88,26 @@ impl Style {
             Style::Licorice => "licorice",
             Style::Cartoon => "cartoon",
             Style::Surface => "surface",
+            Style::SeeThrough => "see-through surface",
         }
+    }
+
+    /// Whether the style draws the proteins, DNA and RNA as ribbons ([`crate::cartoon`]), drawn all
+    /// or narrowed to a site (`in_site`).
+    pub fn has_ribbons(self, in_site: bool) -> bool {
+        self == Style::Cartoon || self == Style::SeeThrough && !in_site
+    }
+
+    /// Whether the style draws the molecular surface ([`crate::surface`]).
+    pub fn has_surface(self) -> bool {
+        matches!(self, Style::Surface | Style::SeeThrough)
     }
 
     /// An atom's ball, Å.
     pub fn ball_radius(self, element: Element) -> f32 {
         let vdw = element.vdw_radius() as f32;
         match self {
-            Style::BallAndStick | Style::Cartoon | Style::Surface => 0.25 * vdw,
+            Style::BallAndStick | Style::Cartoon | Style::Surface | Style::SeeThrough => 0.25 * vdw,
             Style::SpaceFilling => vdw,
             Style::Licorice => LICORICE,
         }
@@ -98,7 +116,7 @@ impl Style {
     /// A bond's stick, Å; `None` when the style draws no sticks.
     pub fn stick_radius(self) -> Option<f32> {
         match self {
-            Style::BallAndStick | Style::Cartoon | Style::Surface => Some(0.12),
+            Style::BallAndStick | Style::Cartoon | Style::Surface | Style::SeeThrough => Some(0.12),
             Style::SpaceFilling => None,
             Style::Licorice => Some(LICORICE),
         }
@@ -106,15 +124,16 @@ impl Style {
 
     /// Whether the style draws a double or triple bond as two or three sticks side by side, each
     /// [`MULTIPLE`] as thick as a single bond's: not licorice, whose sticks are as thick as its
-    /// balls.
+    /// balls, nor space filling, which has none.
     pub fn shows_orders(self) -> bool {
-        matches!(self, Style::BallAndStick | Style::Cartoon | Style::Surface)
+        !matches!(self, Style::SpaceFilling | Style::Licorice)
     }
 
     /// Whether the style draws atom `atom` as a ball: every atom, but for the cartoon's, which
     /// leaves out its proteins' (`polymer`'s) and water. With a site in `scope`, the site's atoms
     /// only — and, for the cartoon, the site's atoms besides its own. The surface's are what it
-    /// does not enclose. A hidden atom never.
+    /// does not enclose; the see-through surface's are the cartoon's, or the site's only. A hidden
+    /// atom never.
     pub fn draws_atom(
         self,
         trajectory: &Trajectory,
@@ -133,6 +152,7 @@ impl Style {
             .is_some_and(|l| is_water(&l.residue));
         match self {
             Style::Cartoon => in_site == Some(true) || !(polymer.members[i] || water),
+            Style::SeeThrough => in_site.unwrap_or(!(polymer.members[i] || water)),
             Style::Surface => {
                 !surface::encloses(trajectory, polymer, atom) && in_site.unwrap_or(!water)
             }
@@ -165,7 +185,7 @@ impl Style {
             .map(|atom| self.ball(trajectory, frame, origin, atom))
             .collect();
         let mut handles = Vec::new();
-        if self == Style::Cartoon {
+        if self.has_ribbons(scope.site.is_some()) {
             for (_, trace) in polymer.monomers().filter(|&(_, trace)| !scope.hides(trace)) {
                 handles.push(Ball {
                     atom: trace,
@@ -397,6 +417,39 @@ mod tests {
         );
         assert!(cartoon.handles.is_empty());
         assert_eq!(Style::default_for(&polymer), Style::BallAndStick);
+    }
+
+    #[test]
+    fn the_see_through_surface_holds_all_the_cartoon_draws() {
+        let t = pdb::parse(include_str!("../tests/data/1bna.pdb")).expect("1BNA");
+        let (bonds, polymer) = (crate::bonds::of(&t), Polymer::of(&t));
+        let c4 = polymer.nucleic[0].nucleotides[5].c4;
+        let site = Site::around(&t, &[c4], 0, crate::site::REACH);
+        let shapes = |style: Style, site: Option<&Site>| {
+            let scope = Scope {
+                site,
+                ..Scope::default()
+            };
+            style.shapes(&t, &bonds, &polymer, scope, 0, [0.0; 3])
+        };
+        let (cartoon, inside) = (
+            shapes(Style::Cartoon, None),
+            shapes(Style::SeeThrough, None),
+        );
+        assert_eq!(inside, cartoon);
+        assert_eq!(inside.handles.len(), polymer.nucleotide_count());
+        // Of a site, its atoms alone: as ball and stick has them, and no ribbon to pick.
+        let (plain, inside) = (
+            shapes(Style::BallAndStick, site.as_ref()),
+            shapes(Style::SeeThrough, site.as_ref()),
+        );
+        assert!(!inside.balls.is_empty());
+        assert_eq!(inside, plain);
+        for style in Style::ALL {
+            let ribbons = (style.has_ribbons(false), style.has_ribbons(true));
+            assert_eq!(ribbons.1, style == Style::Cartoon);
+            assert_eq!(ribbons.0 && style.has_surface(), style == Style::SeeThrough);
+        }
     }
 
     #[test]

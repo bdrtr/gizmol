@@ -6,7 +6,6 @@ use gizmo::app::hot_data::HotData;
 use gizmo::prelude::*;
 use gizmo::renderer::components::Text;
 use gizmol_core::measure::{self, Measure};
-use gizmol_core::style::Style;
 use gizmol_core::Trajectory;
 
 use crate::controls;
@@ -39,7 +38,7 @@ pub fn text(world: &World, view: &View) -> String {
     }
     // What the cartoon shows, and where its helices and strands come from.
     let polymer = &view.polymer;
-    if view.style == Style::Cartoon && !polymer.is_empty() {
+    if view.has_ribbons() && !polymer.is_empty() {
         let count = |n: usize, what: &str, stretches: usize| {
             let chains = if stretches == 1 { "chain" } else { "chains" };
             format!("{n} {what} in {stretches} {chains}")
@@ -69,7 +68,7 @@ pub fn text(world: &World, view: &View) -> String {
         }
         lines.push(line);
     }
-    if view.style == Style::Surface {
+    if view.style.has_surface() {
         lines.push(if view.is_behind() {
             "surface: being made…".to_string()
         } else {
