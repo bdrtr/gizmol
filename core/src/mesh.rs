@@ -26,17 +26,28 @@ impl TriMesh {
     }
 
     /// The mesh with every vertex moved by `by`, and of its triangles those whose three corners
-    /// are drawn for what `keep` says.
+    /// are drawn for what `keep` says, with no vertex but theirs.
     pub fn part(&self, keep: impl Fn(u32) -> bool, by: [f64; 3]) -> TriMesh {
         let by = by.map(|v| v as f32);
-        let moved = |p: &[f32; 3]| [0, 1, 2].map(|k| p[k] + by[k]);
-        let kept = |tri: &&[u32; 3]| tri.iter().all(|&v| keep(self.owner[v as usize]));
-        TriMesh {
-            positions: self.positions.iter().map(moved).collect(),
-            normals: self.normals.clone(),
-            owner: self.owner.clone(),
-            triangles: self.triangles.iter().filter(kept).copied().collect(),
+        let mut part = TriMesh::default();
+        // Where each vertex is in the part, once one of its triangles has been met.
+        let mut places: Vec<Option<u32>> = vec![None; self.positions.len()];
+        for tri in &self.triangles {
+            if !tri.iter().all(|&v| keep(self.owner[v as usize])) {
+                continue;
+            }
+            part.triangles.push(tri.map(|v| {
+                let v = v as usize;
+                *places[v].get_or_insert_with(|| {
+                    part.positions
+                        .push([0, 1, 2].map(|k| self.positions[v][k] + by[k]));
+                    part.normals.push(self.normals[v]);
+                    part.owner.push(self.owner[v]);
+                    part.positions.len() as u32 - 1
+                })
+            }));
         }
+        part
     }
 
     /// Where a ray first meets the mesh from outside, from `origin` along `direction` (any length
@@ -161,8 +172,12 @@ mod tests {
     fn a_part_is_the_triangles_wholly_of_what_is_kept() {
         let mesh = squares();
         let lower = mesh.part(|owner| owner >= 2, [0.0, 0.0, 5.0]);
-        assert_eq!(lower.triangles, mesh.triangles[2..]);
-        assert_eq!(lower.positions[4], [-1.0, -1.0, 4.0]);
+        // The second square alone: its four vertices, moved, and its triangles of them.
+        assert_eq!(lower.triangles, [[0, 1, 2], [0, 2, 3]]);
+        assert_eq!(lower.positions.len(), 4);
+        assert_eq!(lower.positions[0], [-1.0, -1.0, 4.0]);
+        assert_eq!(lower.normals, mesh.normals[4..]);
+        assert_eq!(lower.owner, mesh.owner[4..]);
         // Each triangle has corners on both sides.
         assert!(mesh.part(|owner| owner == 1, [0.0; 3]).triangles.is_empty());
     }

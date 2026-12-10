@@ -10,7 +10,7 @@ git clone https://github.com/bdrtr/gizmol && cd gizmol
 cargo run --release -- path/to/file.pdb
 ```
 
-The engine, [Gizmo](https://github.com/bdrtr/Gizmo), comes from its released tag; nothing else
+The engine, [Gizmo](https://github.com/bdrtr/Gizmo), comes from GitHub, at the commit `Cargo.toml` names; nothing else
 needs to be checked out. On Linux, install `libasound2-dev libudev-dev pkg-config
 libwayland-dev libxkbcommon-dev` (Debian/Ubuntu names) first.
 

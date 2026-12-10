@@ -44,7 +44,8 @@ herkesin rahatça katkı yapabileceği bir proje — yapı ve kurallar `CONTRIBU
   `selftest.rs` (`--test`, 38 denetim; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
   `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son dördü yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
-- Motor GitHub'daki `v0.13.0` etiketinden (git bağımlılığı). Yanındaki `../Gizmo` ile birlikte geliştirmek için
+- Motor GitHub'dan, `Cargo.toml`'da iki yerde yazan commit'ten (`rev`): gizmol için motorda yapılan bir değişiklik
+  sürüm beklemez, Gizmo'nun `main`'ine push edilmesi yeter (sahibin kararı, 2026-12-11). Yanındaki `../Gizmo` ile birlikte geliştirmek için
   `cargo build --config .cargo/local-gizmo.toml`; bu Cargo.lock'u değiştirir, o değişikliği commit etme.
 
 `cargo run --release -p gizmol-core --example inspect -- DOSYA...` bir dosyadan ne okunduğunu pencere açmadan döker.

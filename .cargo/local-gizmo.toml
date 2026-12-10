@@ -1,5 +1,5 @@
-# Builds against the Gizmo checkout beside this repository (../Gizmo) instead of the released
-# tag, for changing the engine and gizmol together:
+# Builds against the Gizmo checkout beside this repository (../Gizmo) instead of the
+# commit in Cargo.toml, for changing the engine and gizmol together:
 #
 #     cargo build --config .cargo/local-gizmo.toml
 #
