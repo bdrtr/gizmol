@@ -154,7 +154,7 @@ fn main() {
     App::<SimpleSceneState>::new("gizmol", 1280, 800)
         .add_plugin(gizmo::ui::UiPlugin)
         .with_simple_scene(move |scene, _state| {
-            let font = load_font(scene.renderer);
+            let font = prepare(scene.renderer);
             if let Err(e) = view::setup(scene.world, font, source.clone()) {
                 tracing::error!("{e}");
             }
@@ -166,8 +166,13 @@ fn main() {
         .expect("the window could not be opened");
 }
 
-/// The system's font, or the engine's own where there is none.
-fn load_font(renderer: &mut gizmo::renderer::Renderer) -> gizmo::renderer::text::FontId {
+/// Readies the engine's renderer, for a window or a picture, and gives the font to write with: the
+/// system's, or the engine's own where there is none.
+///
+/// No fog: the engine's own is a landscape's, thicker the lower one is, and hid a molecule seen
+/// from below in a pale grey.
+fn prepare(renderer: &mut gizmo::renderer::Renderer) -> gizmo::renderer::text::FontId {
+    renderer.fog = Some(gizmo::renderer::Fog::new([0.0; 3], 0.0));
     renderer.load_system_font().unwrap_or_else(|_| {
         renderer
             .load_font(gizmo::renderer::text::synthetic::synthetic_face())

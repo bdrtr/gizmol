@@ -39,7 +39,7 @@ fn draw(
 ) -> Result<image::RgbaImage, String> {
     let mut failed = None;
     let mut run = GpuFrames::new(size.0, size.1, |scene, _state| {
-        let font = crate::load_font(scene.renderer);
+        let font = crate::prepare(scene.renderer);
         match view::setup(scene.world, font, source) {
             Ok(()) => {
                 if let Some(mut view) = scene.world.get_resource_mut::<View>() {
@@ -130,6 +130,33 @@ pub fn free_path(folder: &Path, shown: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gizmol_core::style::Style;
+
+    /// An oxygen far from the camera, seen from above and from below: the light goes with the
+    /// camera, so it is as red from either. Needs a GPU, and passes without one, saying so.
+    #[test]
+    fn a_molecule_is_as_clear_from_below_as_from_above() {
+        let oxygen = gizmol_core::formats::xyz::parse("1\n\nO 0 0 0\n").expect("one atom");
+        let seen_from = |pitch: f32| {
+            let source = Source::Memory("oxygen".into(), oxygen.clone());
+            let adjust = |view: &mut View| {
+                view.show(view::Look {
+                    style: Some(Style::SpaceFilling),
+                    colouring: Default::default(),
+                });
+                (view.orbit.pitch, view.orbit.distance) = (pitch, 60.0);
+            };
+            draw(source, adjust, (320, 240)).map(|picture| picture.get_pixel(160, 120).0)
+        };
+        let (above, below) = match (seen_from(1.0), seen_from(-1.0)) {
+            (Ok(above), Ok(below)) => (above, below),
+            (Err(e), _) | (_, Err(e)) => return eprintln!("skipped: {e}"),
+        };
+        assert!(above[0] > 2 * above[2], "an oxygen is red: {above:?}");
+        for (a, b) in above.iter().zip(below) {
+            assert!(a.abs_diff(b) < 12, "above {above:?}, below {below:?}");
+        }
+    }
 
     #[test]
     fn a_picture_is_twice_the_window_within_the_longest_side() {
