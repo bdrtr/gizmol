@@ -62,7 +62,8 @@ pub struct View {
     stale: bool,
     /// The frame the drawing shows.
     placed: Option<usize>,
-    sun: Entity,
+    /// The light, turned with the camera so the side in view is always lit.
+    light: Entity,
     hud: Entity,
     watching: bool,
 }
@@ -144,10 +145,13 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         primary: true,
         ..Default::default()
     });
-    let sun = world.spawn_bundle((
+    // Not the engine's sun: a molecule is read better without cast shadows, which darken the atoms
+    // behind others without saying anything about where they are (the engine's ambient occlusion
+    // does that). A `Generic` light casts none, so the shadow passes are not drawn at all.
+    let light = world.spawn_bundle((
         Transform::new(Vec3::ZERO),
         GlobalTransform::default(),
-        DirectionalLight::new(Vec3::ONE, 3.0, LightRole::Sun),
+        DirectionalLight::new(Vec3::ONE, 3.0, LightRole::Generic),
     ));
     let hud = world.spawn_bundle((Text::pinned(
         "",
@@ -171,7 +175,7 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         clock: 0.0,
         stale: true,
         placed: None,
-        sun,
+        light,
         hud,
         watching,
     };
@@ -251,7 +255,7 @@ fn aim(world: &mut World, view: &View) {
         t.position = view.orbit.eye();
         t.rotation = rotation;
     }
-    if let Some(mut t) = transforms.get_mut(view.sun) {
+    if let Some(mut t) = transforms.get_mut(view.light) {
         t.rotation = rotation * Quat::from_rotation_y(0.35) * Quat::from_rotation_x(-0.45);
     }
 }
