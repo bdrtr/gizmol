@@ -260,6 +260,36 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     ));
 }
 
+/// The Drew–Dickerson dodecamer, in a view of its own: opened as a cartoon of two strands, its
+/// water hidden, a click on the tube picking a sugar's C4′.
+fn dna(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
+    let path = dir.join("dodecamer.pdb");
+    write(&path, include_str!("../../core/tests/data/1bna.pdb"), 0);
+    let mut world = World::new();
+    if view::setup(&mut world, HeadlessFrames::font(), Source::File(path)).is_err() {
+        checks.push(("1BNA is read", false));
+        return;
+    }
+    world.insert_resource(gizmo::core::window::WindowInfo {
+        width: 1280.0,
+        height: 800.0,
+    });
+    let mut run = HeadlessFrames::new(world);
+    seconds(&mut run, 0.25);
+    let shown = view(&run).style == Style::Cartoon
+        && ribbon_vertices(&run) > 0
+        && copies(&run, sets(&run).0).is_empty()
+        && hud(&run).contains("cartoon: 24 nucleotides in 2 chains\n");
+    let c4 = view(&run).polymer.nucleic[0].nucleotides[5].c4;
+    click_atom(&mut run, c4);
+    let picked = view(&run).picks.atoms().to_vec();
+    let name = |a: u32| view(&run).trajectory.labels[a as usize].name.clone();
+    checks.push((
+        "DNA opens as a cartoon, its water hidden; a click on the tube picks a C4'",
+        shown && picked.len() == 1 && name(picked[0]) == "C4'",
+    ));
+}
+
 pub fn run() -> bool {
     let dir = std::env::temp_dir().join(format!("gizmol-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a temporary directory");
@@ -443,6 +473,7 @@ pub fn run() -> bool {
         counts(&run).0 == 3 && !hud(&run).contains("refused"),
     ));
     protein(&dir, &mut checks);
+    dna(&dir, &mut checks);
     std::fs::remove_dir_all(&dir).ok();
 
     let ok = checks.iter().all(|c| c.1);

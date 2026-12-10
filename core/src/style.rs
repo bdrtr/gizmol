@@ -35,9 +35,10 @@ impl Style {
         Style::Cartoon,
     ];
 
-    /// What a system is first shown in: a cartoon if it has a protein, else ball and stick.
+    /// What a system is first shown in: a cartoon if it has a protein, DNA or RNA, else ball and
+    /// stick.
     pub fn default_for(polymer: &Polymer) -> Style {
-        if polymer.backbones.is_empty() {
+        if polymer.is_empty() {
             Style::BallAndStick
         } else {
             Style::Cartoon
@@ -109,10 +110,10 @@ impl Style {
             .collect();
         let mut handles = Vec::new();
         if self == Style::Cartoon {
-            for residue in polymer.backbones.iter().flat_map(|b| &b.residues) {
+            for (_, trace) in polymer.monomers() {
                 handles.push(Ball {
-                    atom: residue.ca,
-                    centre: at(residue.ca),
+                    atom: trace,
+                    centre: at(trace),
                     radius: HANDLE,
                 });
             }
@@ -161,7 +162,8 @@ fn relative(p: [f64; 3], origin: [f64; 3]) -> [f32; 3] {
 /// The radius of licorice's sticks and balls, Å.
 const LICORICE: f32 = 0.2;
 
-/// How far from an alpha carbon a click on the cartoon picks it, Å: about the ribbon's half-width.
+/// How far from an alpha carbon or a C4′ a click on the cartoon picks it, Å: about the ribbon's
+/// half-width.
 const HANDLE: f32 = 1.2;
 
 /// An atom, drawn as a sphere.
@@ -203,7 +205,7 @@ pub struct Shapes {
     /// Two per bond drawn, or none.
     pub sticks: Vec<Stick>,
     /// Atoms that can be picked though no ball is drawn for them: in a cartoon, each amino acid's
-    /// alpha carbon, where its ribbon passes. Not drawn.
+    /// alpha carbon and each nucleotide's C4′, where the band passes. Not drawn.
     pub handles: Vec<Ball>,
 }
 

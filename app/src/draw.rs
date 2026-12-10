@@ -237,8 +237,8 @@ const RESOLUTIONS: [Resolution; 4] = [
 /// Triangles of a cartoon, at most, unless even the coarsest is more.
 const RIBBON_BUDGET: u64 = 1_000_000;
 
-/// The finest resolution whose ribbons for `residues` amino acids fit the budget; the coarsest
-/// when none does.
+/// The finest resolution whose ribbons for `residues` amino acids (or as many triangles' worth of
+/// nucleotides) fit the budget; the coarsest when none does.
 pub fn resolution_for(residues: usize) -> Resolution {
     RESOLUTIONS
         .into_iter()

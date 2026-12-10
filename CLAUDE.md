@@ -9,16 +9,18 @@ herkesin rahatça katkı yapabileceği bir proje — yapı ve kurallar `CONTRIBU
   üretildi, kaynaklar dosyada), `formats/` (`FORMATS` listesi: XYZ, PDB, mmCIF; `cif.rs` akış hâlinde CIF sözdizimi, `common.rs` okuyucuların ortağı; hata satır numaralı), `bonds.rs`
   (uzaklık + dosyanın CONECT'i), `style.rs` (gösterim biçimleri → Ball/Stick şekilleri), `pick.rs` (ışının ilk
   çarptığı top, tıklamanın seçime etkisi; en çok 4), `measure.rs` (uzaklık, açı, IUPAC işaretli dihedral; atomun
-  tanımı), `polymer.rs` (amino asitler: N/CA/C'si olan kalıntı; peptit bağı > 2 Å zinciri böler), `secondary.rs`
+  tanımı), `polymer.rs` (amino asitler: N/CA/C'si olan kalıntı, peptit bağı > 2 Å zinciri böler; nükleotitler: C1′+C4′ ve
+  P ya da O3′, O3′–P > 2 Å böler, O2′ varsa RNA), `secondary.rs`
   (sarmal/iplik: dosyanın HELIX/SHEET ya da `_struct_conf`/`_struct_sheet_range` kaydı, yoksa sadeleştirilmiş DSSP;
   1AON'da yatırılanla %95 aynı, 11 ms), `cartoon.rs` (Catmull–Rom şerit, peptit düzleminden yön, kapalı yüzey; her
-  köşe kendi amino asidinin sırasını taşır), `colour.rs` (standart / zincir / gökkuşağı: atomların ve amino asitlerin
+  köşe kendi amino asidinin/nükleotidinin sırasını taşır: önce bütün amino asitler, sonra nükleotitler, `Polymer::monomers`
+  sırası; DNA/RNA: C4′'ten geçen burulmasız tüp + baza basamak, pürinde N1, pirimidinde N3), `colour.rs` (standart / zincir / gökkuşağı: atomların ve amino asitlerin
   renkleri), `samples.rs`. `formats::read` `.gz`'yi açar (flate2, saf Rust; Gizmo'da zaten vardı).
 - `app/` (`gizmol`): `view.rs` durum ve kare döngüsü, `draw.rs` şekiller → varlıklar ve şerit → `MeshData::changing`
   (analizsiz: 1AON'da açılışa 0,55 s kazandırıyor), `still.rs` `--image` (pencere açmadan PNG; `GpuFrames`), `marks.rs` seçilen atomların
   haleleri (her şeyin üstünde) ve numaraları, `controls.rs` tuş tablosu (yardım metni de buradan), `hud.rs`, `orbit.rs`,
-  `selftest.rs` (`--test`, 24 denetim; tıklamayı `world_to_screen` + fare konumuyla yapar; son beşi krambin, kendi
-  görünümünde).
+  `selftest.rs` (`--test`, 25 denetim; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan bir önceki beşi
+  krambin, sonuncusu 1BNA, her biri kendi görünümünde).
 - Motor GitHub'daki `v0.13.0` etiketinden (git bağımlılığı). Yanındaki `../Gizmo` ile birlikte geliştirmek için
   `cargo build --config .cargo/local-gizmo.toml`; bu Cargo.lock'u değiştirir, o değişikliği commit etme.
 
@@ -34,7 +36,7 @@ Işık `Generic`: gölge yok, bilerek (derinliği SSAO veriyor).
 
 ```bash
 cargo test --release --workspace   # çekirdek
-./target/release/gizmol --test     # görüntüleyici, 24 denetim
+./target/release/gizmol --test     # görüntüleyici, 25 denetim
 cargo fmt --all                    # biçim (rustfmt varsayılanı, 100 sütun)
 cargo clippy --workspace --all-targets -- -D warnings
 ```

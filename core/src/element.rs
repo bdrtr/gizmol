@@ -174,6 +174,8 @@ impl Element {
     pub const N: Element = Element(7);
     /// Oxygen.
     pub const O: Element = Element(8);
+    /// Phosphorus.
+    pub const P: Element = Element(15);
 
     /// The element with atomic number `z`, if there is one.
     pub fn from_number(z: u32) -> Option<Element> {

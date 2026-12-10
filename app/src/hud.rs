@@ -5,6 +5,7 @@ use gizmo::app::hot_data::HotData;
 use gizmo::prelude::*;
 use gizmo::renderer::components::Text;
 use gizmol_core::measure::{self, Measure};
+use gizmol_core::style::Style;
 use gizmol_core::Trajectory;
 
 use crate::controls;
@@ -35,22 +36,36 @@ pub fn text(world: &World, view: &View) -> String {
         lines.push(comment.clone());
     }
     // What the cartoon shows, and where its helices and strands come from.
-    if !view.structure.is_empty() {
-        let source = if t.secondary.is_empty() {
-            "from hydrogen bonds (DSSP)"
-        } else {
-            "as the file states"
+    let polymer = &view.polymer;
+    if view.style == Style::Cartoon && !polymer.is_empty() {
+        let count = |n: usize, what: &str, stretches: usize| {
+            let chains = if stretches == 1 { "chain" } else { "chains" };
+            format!("{n} {what} in {stretches} {chains}")
         };
-        lines.push(format!(
-            "cartoon: {} amino acids in {} {} · helices and strands {source}",
-            view.polymer.residue_count(),
-            view.polymer.backbones.len(),
-            if view.polymer.backbones.len() == 1 {
-                "chain"
+        let mut shown = Vec::new();
+        if !polymer.backbones.is_empty() {
+            shown.push(count(
+                polymer.residue_count(),
+                "amino acids",
+                polymer.backbones.len(),
+            ));
+        }
+        if !polymer.nucleic.is_empty() {
+            shown.push(count(
+                polymer.nucleotide_count(),
+                "nucleotides",
+                polymer.nucleic.len(),
+            ));
+        }
+        let mut line = format!("cartoon: {}", shown.join(", "));
+        if !polymer.backbones.is_empty() {
+            line += if t.secondary.is_empty() {
+                " · helices and strands from hydrogen bonds (DSSP)"
             } else {
-                "chains"
-            }
-        ));
+                " · helices and strands as the file states"
+            };
+        }
+        lines.push(line);
     }
     // The atoms picked, numbered as their marks are, and what is measured between them.
     let picked = view.picks.atoms();

@@ -331,7 +331,10 @@ fn refresh(world: &mut World, view: &mut View) {
         view.drawing.show(world, &shapes, &colours);
         if view.style == Style::Cartoon {
             view.structure = secondary::assign(t, &view.polymer, view.frame);
-            let resolution = draw::resolution_for(view.polymer.residue_count());
+            // A nucleotide counted twice: its stretch of tube, and its rung, which is at most as
+            // many triangles again.
+            let monomers = view.polymer.residue_count() + 2 * view.polymer.nucleotide_count();
+            let resolution = draw::resolution_for(monomers);
             let ribbons = cartoon::ribbons(
                 t,
                 &view.polymer,

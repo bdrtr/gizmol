@@ -13,8 +13,13 @@
 //! boxy slab for a strand — and the change between two kinds is drawn over the residue between
 //! them. A strand's arrowhead begins at its last amino acid with a step out, and narrows to the
 //! coil's width at the next. Each backbone's tube is closed at its ends.
+//!
+//! DNA and RNA are a round tube through their sugars' C4′ atoms, thicker than a protein's coil,
+//! with a rung from each sugar to where its base pairs (a purine's N1, a pyrimidine's N3): two
+//! paired bases' rungs meet across the double helix, a hydrogen bond apart. The tube's rings are
+//! carried along it without turning about it, so it does not twist.
 
-use crate::polymer::{Backbone, Polymer};
+use crate::polymer::{Backbone, NucleicBackbone, Polymer};
 use crate::secondary::Secondary;
 use crate::Trajectory;
 
@@ -47,6 +52,18 @@ const ARROW: Profile = Profile {
     width: 1.8,
     thickness: 0.35,
     square: 6.0,
+};
+/// DNA's and RNA's backbone.
+const NUCLEIC: Profile = Profile {
+    width: 0.5,
+    thickness: 0.5,
+    square: 2.0,
+};
+/// A nucleotide's rung, out to its base.
+const RUNG: Profile = Profile {
+    width: 0.3,
+    thickness: 0.3,
+    square: 2.0,
 };
 
 impl Profile {
@@ -125,12 +142,12 @@ struct Ring {
     /// The band's broad side, across the tangent.
     side: [f64; 3],
     profile: Profile,
-    /// The amino acid it is drawn for, by its place in the backbone.
+    /// The amino acid or nucleotide it is drawn for, by its place in the backbone.
     owner: usize,
 }
 
 /// The cartoon of `polymer`'s backbones in frame `frame`, relative to `origin`, each amino acid
-/// drawn as `structure` says (as [`crate::secondary::assign`] gives it).
+/// drawn as `structure` says (as [`crate::secondary::assign`] gives it), then its DNA and RNA.
 pub fn ribbons(
     trajectory: &Trajectory,
     polymer: &Polymer,
@@ -141,11 +158,34 @@ pub fn ribbons(
 ) -> Ribbons {
     let mut out = Ribbons::default();
     let mut first = 0;
+    let (sections, sides) = (resolution.sections.max(1), resolution.sides.max(3));
     for (backbone, kinds) in polymer.backbones.iter().zip(structure) {
-        let (points, sides) = guide(trajectory, backbone, frame, origin);
-        let rings = rings(&points, &sides, kinds, resolution.sections.max(1));
-        tube(&rings, resolution.sides.max(3), first, &mut out);
+        let (points, across) = guide(trajectory, backbone, frame, origin);
+        let rings = protein_rings(&points, &across, kinds, sections);
+        tube(&rings, sides, first, &mut out);
         first += backbone.residues.len() as u32;
+    }
+    for backbone in &polymer.nucleic {
+        let (points, rungs) = nucleic_guide(trajectory, backbone, frame, origin);
+        let profiles = vec![NUCLEIC; points.len()];
+        let arrows = vec![false; points.len() - 1];
+        let rings = rings(&points, &transported(&points), &profiles, &arrows, sections);
+        tube(&rings, sides, first, &mut out);
+        for (owner, (&from, to)) in points.iter().zip(rungs).enumerate() {
+            let Some(to) = to.filter(|&to| length(sub(to, from)) > 1e-3) else {
+                continue;
+            };
+            let tangent = normalised(sub(to, from));
+            let ring = |centre| Ring {
+                centre,
+                tangent,
+                side: any_across(tangent),
+                profile: RUNG,
+                owner,
+            };
+            tube(&[ring(from), ring(to)], sides, first, &mut out);
+        }
+        first += backbone.nucleotides.len() as u32;
     }
     out
 }
@@ -189,19 +229,76 @@ fn guide(
     (points, sides)
 }
 
-/// The rings along one backbone, with the arrowheads' steps doubled: the step's two rings stand at
-/// the same place.
-fn rings(points: &[[f64; 3]], sides: &[[f64; 3]], kinds: &[Secondary], sections: u32) -> Vec<Ring> {
+/// What a DNA or RNA backbone's tube is drawn along: its sugars' C4′ relative to `origin`, and
+/// where each nucleotide's rung ends, at its base.
+fn nucleic_guide(
+    trajectory: &Trajectory,
+    backbone: &NucleicBackbone,
+    frame: usize,
+    origin: [f64; 3],
+) -> (Vec<[f64; 3]>, Vec<Option<[f64; 3]>>) {
+    let positions = &trajectory.frames[frame].positions;
+    let at = |i: u32| sub(positions[i as usize], origin);
+    let nucleotides = &backbone.nucleotides;
+    let points = nucleotides.iter().map(|n| at(n.c4)).collect();
+    let rungs = nucleotides.iter().map(|n| n.base.map(at)).collect();
+    (points, rungs)
+}
+
+/// A side across the chain at each of `points` that turns as little as the chain lets it: the
+/// first any, each next the last carried over to the chain's new direction (a rotation-minimising
+/// frame, near enough). What a round tube needs: its rings' points stay in line, the tube untwisted.
+fn transported(points: &[[f64; 3]]) -> Vec<[f64; 3]> {
+    let n = points.len();
+    let direction =
+        |i: usize| normalised(sub(points[(i + 1).min(n - 1)], points[i.saturating_sub(1)]));
+    let mut sides: Vec<[f64; 3]> = Vec::with_capacity(n);
+    for i in 0..n {
+        let along = direction(i);
+        let carried = sides
+            .last()
+            .map(|&last| across(last, along))
+            .filter(|v| length(*v) > 1e-6);
+        sides.push(normalised(carried.unwrap_or_else(|| any_across(along))));
+    }
+    sides
+}
+
+/// The rings along a protein backbone, each amino acid in its structure's shape and each strand
+/// ending in an arrow.
+fn protein_rings(
+    points: &[[f64; 3]],
+    sides: &[[f64; 3]],
+    kinds: &[Secondary],
+    sections: u32,
+) -> Vec<Ring> {
     let n = points.len();
     // Each strand's last amino acid, and the segment its arrowhead takes: from it to the next, or,
     // at the chain's end, from the one before.
     let is_sheet = |i: usize| kinds[i] == Secondary::Sheet;
-    let head_of = |segment: usize| -> bool {
-        let (i, j) = (segment, segment + 1);
-        (is_sheet(i) && !is_sheet(j)) || (j == n - 1 && is_sheet(j) && is_sheet(i))
-    };
+    let arrows: Vec<bool> = (0..n - 1)
+        .map(|i| {
+            (is_sheet(i) && !is_sheet(i + 1)) || (i + 1 == n - 1 && is_sheet(i) && is_sheet(i + 1))
+        })
+        .collect();
+    let profiles: Vec<Profile> = kinds.iter().map(|&k| Profile::of(k)).collect();
+    rings(points, sides, &profiles, &arrows, sections)
+}
+
+/// The rings along a backbone through `points`, its broad side turned to `sides` at each, the
+/// shape changing from `profiles[i]` to `profiles[i + 1]` between them — or, where `arrows[i]`,
+/// an arrowhead from point `i` to `i + 1`, its step doubled: the step's two rings stand at the
+/// same place.
+fn rings(
+    points: &[[f64; 3]],
+    sides: &[[f64; 3]],
+    profiles: &[Profile],
+    arrows: &[bool],
+    sections: u32,
+) -> Vec<Ring> {
+    let n = points.len();
     let mut rings = Vec::new();
-    for segment in 0..n - 1 {
+    for (segment, &head) in arrows.iter().enumerate().take(n - 1) {
         let (i, j) = (segment, segment + 1);
         let p0 = points[i.saturating_sub(1)];
         let p3 = points[(j + 1).min(n - 1)];
@@ -217,13 +314,12 @@ fn rings(points: &[[f64; 3]], sides: &[[f64; 3]], kinds: &[Secondary], sections:
             p3
         };
         let (p1, p2) = (points[i], points[j]);
-        let head = head_of(segment);
         let last = segment == n - 2;
         let count = if last { sections + 1 } else { sections };
         for k in 0..count {
             let t = f64::from(k) / f64::from(sections);
             let (centre, tangent) = catmull_rom(p0, p1, p2, p3, t);
-            // The spline ends on the last alpha carbon; exactly, not to within rounding.
+            // The spline ends on the last point; exactly, not to within rounding.
             let centre = if k == sections { p2 } else { centre };
             let tangent = normalised(tangent);
             let side = normalised(add(scale(sides[i], 1.0 - t), scale(sides[j], t)));
@@ -233,10 +329,7 @@ fn rings(points: &[[f64; 3]], sides: &[[f64; 3]], kinds: &[Secondary], sections:
             } else {
                 let eased = t * t * (3.0 - 2.0 * t);
                 let owner = if t < 0.5 { i } else { j };
-                (
-                    Profile::of(kinds[i]).lerp(Profile::of(kinds[j]), eased),
-                    owner,
-                )
+                (profiles[i].lerp(profiles[j], eased), owner)
             };
             if head && k == 0 {
                 // The step out: the strand's own width first, at the same place.
@@ -244,7 +337,7 @@ fn rings(points: &[[f64; 3]], sides: &[[f64; 3]], kinds: &[Secondary], sections:
                     centre,
                     tangent,
                     side,
-                    profile: SHEET,
+                    profile: profiles[i],
                     owner,
                 });
             }
@@ -443,7 +536,7 @@ mod tests {
         let (t, polymer, structure) = crambin();
         let (points, sides) = guide(&t, &polymer.backbones[0], 0, [0.0; 3]);
         let kinds = &structure[0];
-        let rings = rings(&points, &sides, kinds, FINE.sections);
+        let rings = protein_rings(&points, &sides, kinds, FINE.sections);
         for (i, point) in points.iter().enumerate() {
             let here: Vec<&Ring> = rings.iter().filter(|r| r.centre == *point).collect();
             assert!(!here.is_empty(), "no ring at alpha carbon {i}");
@@ -462,7 +555,7 @@ mod tests {
     fn a_strand_ends_in_an_arrow_that_steps_out_and_narrows_to_the_coil() {
         let (t, polymer, structure) = crambin();
         let (points, sides) = guide(&t, &polymer.backbones[0], 0, [0.0; 3]);
-        let rings = rings(&points, &sides, &structure[0], FINE.sections);
+        let rings = protein_rings(&points, &sides, &structure[0], FINE.sections);
         // Crambin's strands end at its 4th and 35th amino acids: a step at each, from the strand's
         // own width out to the arrow's.
         let steps: Vec<usize> = rings
@@ -578,5 +671,72 @@ mod tests {
             r.triangles.len() - split.triangles.len(),
             2 * sections * sides - 2 * sides
         );
+    }
+
+    fn dodecamer() -> (Trajectory, Polymer) {
+        let t = pdb::parse(include_str!("../tests/data/1bna.pdb")).expect("1BNA reads");
+        let polymer = Polymer::of(&t);
+        (t, polymer)
+    }
+
+    #[test]
+    fn dna_is_a_tube_through_its_sugars_with_a_rung_to_each_base() {
+        let (t, polymer) = dodecamer();
+        let r = ribbons(&t, &polymer, &[], 0, [0.0; 3], FINE);
+        assert_closed(&r);
+        let drawn: std::collections::BTreeSet<u32> = r.residue.iter().copied().collect();
+        assert_eq!(drawn, (0..24).collect());
+        // Each rung ends on its base's pairing atom, drawn for its own nucleotide.
+        let at = |i: u32| t.frames[0].positions[i as usize];
+        let nucleotides: Vec<_> = polymer
+            .nucleic
+            .iter()
+            .flat_map(|b| &b.nucleotides)
+            .collect();
+        for (k, n) in nucleotides.iter().enumerate() {
+            let base = at(n.base.expect("each base pairs")).map(|v| v as f32);
+            let ends = r
+                .positions
+                .iter()
+                .zip(&r.residue)
+                .filter(|&(p, &q)| *p == base && q == k as u32);
+            assert_eq!(ends.count(), 1, "nucleotide {k}");
+        }
+        // Paired bases' rungs meet across the helix, a hydrogen bond apart: C1 of one strand and
+        // G24, the other's last; G12 and C13.
+        let apart = |a: &crate::polymer::Nucleotide, b: &crate::polymer::Nucleotide| {
+            crate::model::distance(at(a.base.unwrap()), at(b.base.unwrap()))
+        };
+        for (a, b) in [(0, 23), (11, 12)] {
+            let d = apart(nucleotides[a], nucleotides[b]);
+            assert!((2.6..3.2).contains(&d), "{a}–{b}: {d} Å");
+        }
+    }
+
+    #[test]
+    fn the_nucleic_tube_passes_each_sugar_untwisted() {
+        let (t, polymer) = dodecamer();
+        let (points, _) = nucleic_guide(&t, &polymer.nucleic[0], 0, [0.0; 3]);
+        let sides = transported(&points);
+        let profiles = vec![NUCLEIC; points.len()];
+        let rings = rings(
+            &points,
+            &sides,
+            &profiles,
+            &vec![false; points.len() - 1],
+            FINE.sections,
+        );
+        for (i, point) in points.iter().enumerate() {
+            let here: Vec<&Ring> = rings.iter().filter(|r| r.centre == *point).collect();
+            assert_eq!(here.len(), 1, "C4' {i}");
+            assert_eq!(here[0].profile, NUCLEIC);
+        }
+        // Across the chain at each sugar, and never turned back on itself.
+        for (i, side) in sides.iter().enumerate() {
+            let along = sub(points[(i + 1).min(11)], points[i.saturating_sub(1)]);
+            assert!(dot(*side, normalised(along)).abs() < 1e-9, "C4' {i}");
+            assert!((length(*side) - 1.0).abs() < 1e-9);
+        }
+        assert!(sides.windows(2).all(|w| dot(w[0], w[1]) > 0.5));
     }
 }

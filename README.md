@@ -30,13 +30,16 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
   structure; by chain — the cartoon and each chain's carbons, ten colours told apart at a glance
   (Tableau 10), other elements still by element; rainbow — each chain blue at its first amino
   acid to red at its last, to see how it folds.
-- **Cartoon**, the first view of anything with a protein: each chain a smooth band through its
-  alpha carbons — a ribbon coiled along each helix, a broad one ending in an arrow along each
-  strand, a tube between — by default coloured by structure (Jmol's scheme); ligands, ions and
-  cofactors in ball and stick, water left out. Helices and strands are the file's when it states
-  them, else worked out from the backbone's hydrogen bonds by DSSP's rules (Kabsch and Sander
-  1983), frame by frame: on GroEL–GroES (1AON) 95 % of residues agree with the deposited
-  assignment, and the HUD says which it is. A click on the band picks the alpha carbon there.
+- **Cartoon**, the first view of anything with a protein, DNA or RNA: each protein chain a
+  smooth band through its alpha carbons — a ribbon coiled along each helix, a broad one ending
+  in an arrow along each strand, a tube between — by default coloured by structure (Jmol's
+  scheme); ligands, ions and cofactors in ball and stick, water left out. Helices and strands
+  are the file's when it states them, else worked out from the backbone's hydrogen bonds by
+  DSSP's rules (Kabsch and Sander 1983), frame by frame: on GroEL–GroES (1AON) 95 % of residues
+  agree with the deposited assignment, and the HUD says which it is. DNA and RNA are a tube
+  through their sugars with a rung out to each base, where it pairs — the rungs of a base pair
+  meet across the double helix — violet for DNA and magenta for RNA. A click on the band picks
+  the alpha carbon there, or the sugar's C4′.
 - **Trajectories**: space plays at 30 frames/s, ←/→ step, Home/End jump.
 - **Live**: the file is watched and read again when it changes; at the last frame the view
   follows new ones — point gizmol at the output of a running simulation. A file that cannot be
