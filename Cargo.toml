@@ -15,7 +15,7 @@ repository = "https://github.com/bdrtr/gizmol"
 # a Gizmo checkout beside this one instead: `cargo build --config .cargo/local-gizmo.toml`.
 [workspace.dependencies]
 gizmol-core = { path = "core" }
-gizmo-engine = { git = "https://github.com/bdrtr/Gizmo", tag = "v0.12.0", default-features = false, features = ["window", "render", "physics", "ui"] }
+gizmo-engine = { git = "https://github.com/bdrtr/Gizmo", tag = "v0.13.0", default-features = false, features = ["window", "render", "physics", "ui"] }
 
 [workspace.lints.rust]
 missing_docs = "warn"
@@ -48,4 +48,4 @@ codegen-units = 256
 # Gizmo's patched wgpu-hal (a device-wide framebuffer cache): a dependency's [patch] only takes
 # effect in the root workspace, so it is repeated here. See Gizmo's vendor/README.md.
 [patch.crates-io]
-wgpu-hal = { git = "https://github.com/bdrtr/Gizmo", tag = "v0.12.0" }
+wgpu-hal = { git = "https://github.com/bdrtr/Gizmo", tag = "v0.13.0" }

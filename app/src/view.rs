@@ -2,8 +2,7 @@
 //! read again whenever its file changes — so a running simulation can be watched as it writes.
 //!
 //! Each frame [`update`] takes in what changed (a reloaded file, keys, the mouse), then
-//! [`refresh`] brings the drawing up to date: rebuilt when the atoms, bonds or style changed,
-//! moved when only the frame did.
+//! [`refresh`] brings the drawing up to date when the atoms, bonds, style or frame changed.
 
 use std::path::{Path, PathBuf};
 
@@ -43,7 +42,7 @@ pub struct View {
     pub bonds: Vec<(u32, u32)>,
     /// How atoms and bonds are drawn.
     pub style: Style,
-    /// The entities drawing them.
+    /// The instance sets drawing them.
     pub drawing: Drawing,
     /// The frame shown, from 0.
     pub frame: usize,
@@ -165,7 +164,7 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         trajectory: Trajectory::single("", Vec::new(), Vec::new()),
         bonds: Vec::new(),
         style: Style::BallAndStick,
-        drawing: Drawing::default(),
+        drawing: Drawing::new(world),
         frame: 0,
         playing: false,
         orbit: Orbit::framing(0.0),
@@ -233,12 +232,7 @@ fn refresh(world: &mut World, view: &mut View) {
         let shapes = view
             .style
             .shapes(&view.trajectory, &view.bonds, view.frame, view.centre);
-        if view.stale {
-            view.drawing
-                .rebuild(world, &shapes, &view.trajectory.elements);
-        } else {
-            view.drawing.place(world, &shapes);
-        }
+        view.drawing.show(world, &shapes, &view.trajectory.elements);
         (view.stale, view.placed) = (false, Some(view.frame));
     }
     aim(world, view);

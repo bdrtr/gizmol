@@ -45,13 +45,33 @@ fn view(run: &HeadlessFrames) -> impl std::ops::Deref<Target = View> + '_ {
     run.world.get_resource::<View>().expect("the view")
 }
 
+/// The copies a set draws.
+fn copies(run: &HeadlessFrames, set: Entity) -> Vec<MeshInstance> {
+    run.world
+        .query::<&MeshInstances>()
+        .get(set)
+        .map(|s| s.instances().to_vec())
+        .unwrap_or_default()
+}
+
+/// The balls' and the sticks' sets.
+fn sets(run: &HeadlessFrames) -> (Entity, Entity) {
+    let v = view(run);
+    (v.drawing.balls(), v.drawing.sticks())
+}
+
 /// Balls, bonds and sticks.
 fn counts(run: &HeadlessFrames) -> (usize, usize, usize) {
-    let v = view(run);
+    let (balls, sticks) = sets(run);
+    let bonds = view(run).bonds.len();
+    (copies(run, balls).len(), bonds, copies(run, sticks).len())
+}
+
+/// How far a copy's transform scales its mesh's X and Y.
+fn scale_of(copy: &MeshInstance) -> (f32, f32) {
     (
-        v.drawing.balls().len(),
-        v.bonds.len(),
-        v.drawing.sticks().len(),
+        copy.transform.x_axis.truncate().length(),
+        copy.transform.y_axis.truncate().length(),
     )
 }
 
@@ -64,13 +84,12 @@ fn position(run: &HeadlessFrames, e: Entity) -> Vec3 {
 
 /// The two halves of bond `k`, end to end: the bond's drawn length.
 fn stick_length(run: &HeadlessFrames, k: usize) -> f32 {
-    let v = view(run);
+    let sticks = copies(run, sets(run).1);
     (0..2)
         .map(|h| {
-            run.world
-                .query::<&Transform>()
-                .get(v.drawing.sticks()[2 * k + h])
-                .map_or(f32::NAN, |t| t.scale.y * 2.0)
+            sticks
+                .get(2 * k + h)
+                .map_or(f32::NAN, |c| scale_of(c).1 * 2.0)
         })
         .sum()
 }
@@ -110,7 +129,8 @@ pub fn run() -> bool {
     let mut checks: Vec<(&str, bool)> = Vec::new();
 
     // Loaded: 3 balls, 2 bonds of 2 halves, each drawn as long as the bond is.
-    let (framed, stick) = (view(&run).orbit, view(&run).drawing.sticks()[0]);
+    let framed = view(&run).orbit;
+    let stick = copies(&run, sets(&run).1).first().copied();
     checks.push(("3 atoms, 2 bonds, 4 sticks", counts(&run) == (3, 2, 4)));
     let oh = distance(&stretch, 0, 0, 1);
     checks.push((
@@ -119,10 +139,9 @@ pub fn run() -> bool {
     ));
     checks.push((
         "the sticks are as thick as the style says",
-        run.world
-            .query::<&Transform>()
-            .get(stick)
-            .is_some_and(|t| Some(t.scale.x) == Style::BallAndStick.stick_radius()),
+        stick
+            .zip(Style::BallAndStick.stick_radius())
+            .is_some_and(|(c, r)| (scale_of(&c).0 - r).abs() < 1e-6),
     ));
 
     // Space plays at PLAY_FPS: half a second is ~15 frames on, and the bond follows the frame.
@@ -171,18 +190,13 @@ pub fn run() -> bool {
     checks.push(("R reframes", view(&run).orbit == framed));
 
     // 2 fills space: no sticks, balls at the van der Waals radius; 3 is licorice; 1 goes back.
-    let before_style = view(&run).drawing.balls()[0];
     press(&mut run, KeyCode::Digit2);
-    let filled = run
-        .world
-        .query::<&Transform>()
-        .get(view(&run).drawing.balls()[0])
-        .map(|t| t.scale.x);
+    let filled = copies(&run, sets(&run).0).first().map(|c| scale_of(c).0);
+    let vdw = gizmol_core::Element::O.vdw_radius() as f32;
     checks.push((
         "2: space filling, no sticks, vdW balls",
         counts(&run) == (3, 2, 0)
-            && filled == Some(gizmol_core::Element::O.vdw_radius() as f32)
-            && !run.world.is_alive(before_style)
+            && filled.is_some_and(|r| (r - vdw).abs() < 1e-5)
             && hud(&run).contains("space filling"),
     ));
     press(&mut run, KeyCode::Digit3);
@@ -192,28 +206,30 @@ pub fn run() -> bool {
         counts(&run) == (3, 2, 4) && hud(&run).contains("ball and stick"),
     ));
 
-    // The file becomes benzene: rebuilt, the old balls gone.
-    let old = view(&run).drawing.balls()[0];
+    // The file becomes benzene: drawn again, by the same two sets.
     write(&path, &xyz::write(&samples::benzene()), 1);
     seconds(&mut run, 1.5);
     checks.push((
         "the file changed: benzene, 12 atoms, 12 bonds",
         counts(&run) == (12, 12, 24),
     ));
-    checks.push(("the old balls are despawned", !run.world.is_alive(old)));
+    checks.push((
+        "two sets draw it all",
+        run.world.query::<&MeshInstances>().iter().count() == 2,
+    ));
 
     // A broken file is refused: benzene stays, and the HUD says why.
     write(&path, "12\nbenzene, cut short\nC 0 0 0\n", 2);
     seconds(&mut run, 1.5);
     checks.push((
         "a broken file is refused, the last one kept",
-        view(&run).drawing.balls().len() == 12 && hud(&run).contains("refused"),
+        counts(&run).0 == 12 && hud(&run).contains("refused"),
     ));
     write(&path, &xyz::write(&samples::water()), 3);
     seconds(&mut run, 1.5);
     checks.push((
         "mended, it is read again",
-        view(&run).drawing.balls().len() == 3 && !hud(&run).contains("refused"),
+        counts(&run).0 == 3 && !hud(&run).contains("refused"),
     ));
     std::fs::remove_dir_all(&dir).ok();
 

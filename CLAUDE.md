@@ -10,14 +10,16 @@ herkesin rahatça katkı yapabileceği bir proje — yapı ve kurallar `CONTRIBU
   (uzaklık + dosyanın CONECT'i), `style.rs` (gösterim biçimleri → Ball/Stick şekilleri), `samples.rs`.
 - `app/` (`gizmol`): `view.rs` durum ve kare döngüsü, `draw.rs` şekiller → varlıklar, `controls.rs` tuş tablosu
   (yardım metni de buradan), `hud.rs`, `orbit.rs`, `selftest.rs` (`--test`, 15 denetim).
-- Motor GitHub'daki `v0.12.0` etiketinden (git bağımlılığı). Yanındaki `../Gizmo` ile birlikte geliştirmek için
+- Motor GitHub'daki `v0.13.0` etiketinden (git bağımlılığı). Yanındaki `../Gizmo` ile birlikte geliştirmek için
   `cargo build --config .cargo/local-gizmo.toml`; bu Cargo.lock'u değiştirir, o değişikliği commit etme.
 
 `cargo run --release -p gizmol-core --example inspect -- DOSYA...` bir dosyadan ne okunduğunu pencere açmadan döker.
 `core/tests/data/`: gerçek PDB girdileri (CC0), kaynakları README'de; `tests/entries.rs` krambini iki biçimde karşılaştırır.
 
-Bilinen sınır (2026-12-10): her top ve yarım bağ ayrı varlık. 4,8 bin atom 60 FPS, ama 1AON (59 bin atom, ~177 bin
-varlık) açılışta ~20 s, sonra ~340 ms/kare. Sıradaki başarım işi örneklemeli (instanced) çizim.
+Büyük yapılar: toplar ve yarım bağlar iki örnek kümesi (Gizmo'nun `MeshInstances`'ı, `draw.rs`), varlık başına iş yok.
+Kare GPU'nun üçgenlerine bağlı (bu dizüstünde 1,1–1,6 ms / milyon üçgen); `Detail` mesh'leri 8 milyon üçgen bütçesine göre
+kabalaştırır. 1AON (59 bin atom): açılış ~1,7 s, ~13 ms/kare (önce ~20 s ve 70–340 ms/kare: varlık başına CPU işi).
+Işık `Generic`: gölge yok, bilerek (derinliği SSAO veriyor).
 
 ## Testler
 

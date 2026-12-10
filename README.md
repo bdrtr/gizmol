@@ -22,6 +22,10 @@ cargo run --release                            # benzene, built in
 - **Live**: the file is watched and read again when it changes; at the last frame the view
   follows new ones — point gizmol at the output of a running simulation. A file that cannot be
   read (half-written, broken) is refused with its line number, and the last good one stays.
+- **Large structures**: every ball and every stick is a copy in one of two instance sets, so a
+  frame costs the GPU's triangles and nothing per atom; their meshes get coarser past a triangle
+  budget. A 59,000-atom entry (1AON) opens in under 2 s and turns at ~75 frames/s on a laptop
+  (RTX 3050).
 - Drag to turn, wheel to zoom, R to reset the view.
 
 Element data covers hydrogen to curium: covalent radii from Cordero et al. 2008; van der Waals
