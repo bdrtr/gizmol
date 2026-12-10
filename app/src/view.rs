@@ -32,6 +32,7 @@ use crate::marks::Marks;
 use crate::open::Choosing;
 use crate::orbit::Orbit;
 use crate::sequence;
+use crate::skin::{Of, Skins};
 use crate::still::{self, Picture};
 
 /// Frames played per second.
@@ -110,9 +111,8 @@ pub struct View {
     /// Their amino acids' structure in the frame drawn, while the cartoon is: as the file states
     /// it, else from hydrogen bonds. Empty in other styles.
     pub structure: Vec<Vec<Secondary>>,
-    /// The molecular surface last made, kept while its atoms are where they were: a colouring, a
-    /// site or another style and back does not make it again.
-    skin: Option<Skin>,
+    /// The molecular surface last made, and the one being made.
+    skins: Skins,
     /// What of it is drawn, as it is drawn: what a click can meet. None in other styles.
     pub surface: Option<TriMesh>,
     /// How atoms and bonds are drawn.
@@ -152,8 +152,8 @@ pub struct View {
     clock: f32,
     /// Whether the drawing must be made again: new atoms, bonds or style.
     stale: bool,
-    /// The frame the drawing shows.
-    placed: Option<usize>,
+    /// What the drawing shows; none before the first.
+    placed: Option<Placed>,
     /// The light, turned with the camera so the side in view is always lit.
     light: Entity,
     hud: Entity,
@@ -172,15 +172,15 @@ pub struct View {
     travel: f32,
 }
 
-/// A molecular surface, and what it was made of.
-struct Skin {
-    /// The trajectory, by its [`View::loaded`], and the frame.
-    of: (u64, usize),
-    /// The atoms it was made without.
-    hidden: Vec<bool>,
-    /// What its positions are relative to.
-    origin: [f64; 3],
-    mesh: TriMesh,
+/// What the drawing on the screen shows: what the view asks for, but for the moments a surface is
+/// being made, when the last drawing stays ([`View::is_behind`]). The camera, the picked atoms'
+/// marks and a click go by this, so all on the screen is of one frame and one style.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Placed {
+    style: Style,
+    frame: usize,
+    /// What is drawn at the origin.
+    centre: [f64; 3],
 }
 
 impl View {
@@ -193,6 +193,8 @@ impl View {
             self.picks.clear();
             self.site = None;
             self.hidden.clear();
+            // A surface still on the screen is of atoms that are gone: nothing to click.
+            self.surface = None;
         }
         self.hidden_atoms = trajectory.in_chains(&self.hidden);
         self.bonds = bonds::of(&trajectory);
@@ -426,15 +428,43 @@ impl View {
         self.notice = Some((text, NOTICE_SECONDS));
     }
 
-    /// Atom `atom`'s ball as it is drawn now: this frame, this style.
-    pub fn ball(&self, atom: u32) -> Ball {
-        self.style
-            .ball(&self.trajectory, self.frame, self.centre, atom)
+    /// Whether what is on the screen is not yet what the view asks for: a surface is being made.
+    pub fn is_behind(&self) -> bool {
+        self.stale || self.placed.is_none_or(|p| p.frame != self.frame)
     }
 
-    /// What the style draws of this frame as balls and sticks, and the atoms it lets be picked.
-    pub fn shapes(&self) -> gizmol_core::style::Shapes {
-        self.style.shapes(
+    /// What the view asks to be drawn.
+    fn wanted(&self) -> Placed {
+        Placed {
+            style: self.style,
+            frame: self.frame,
+            centre: self.centre,
+        }
+    }
+
+    /// What is on the screen: as drawn, its frame one the trajectory has, should it have been read
+    /// again with fewer since.
+    fn on_screen(&self) -> Placed {
+        let drawn = self.placed.unwrap_or(self.wanted());
+        Placed {
+            frame: drawn.frame.min(self.trajectory.frames.len() - 1),
+            ..drawn
+        }
+    }
+
+    /// Atom `atom`'s ball where it is on the screen.
+    pub fn ball(&self, atom: u32) -> Ball {
+        let Placed {
+            style,
+            frame,
+            centre,
+        } = self.on_screen();
+        style.ball(&self.trajectory, frame, centre, atom)
+    }
+
+    /// What is drawn as `placed` says as balls and sticks, and the atoms that lets be picked.
+    fn shapes(&self, placed: Placed) -> gizmol_core::style::Shapes {
+        placed.style.shapes(
             &self.trajectory,
             &self.bonds,
             &self.polymer,
@@ -442,39 +472,30 @@ impl View {
                 site: self.site.as_ref(),
                 hidden: &self.hidden_atoms,
             },
-            self.frame,
-            self.centre,
+            placed.frame,
+            placed.centre,
         )
     }
 
     /// The molecular surface of this frame, relative to what is drawn at the origin; with a site,
-    /// the part of it that is the site's.
-    fn surface_drawn(&mut self) -> TriMesh {
-        let of = (self.loaded, self.frame);
-        let kept = self.skin.take();
-        let skin = match kept.filter(|s| s.of == of && s.hidden == self.hidden_atoms) {
-            Some(skin) => skin,
-            None => Skin {
-                of,
-                hidden: self.hidden_atoms.clone(),
-                origin: self.centre,
-                mesh: surface::of(
-                    &self.trajectory,
-                    &self.polymer,
-                    &self.hidden_atoms,
-                    self.frame,
-                    self.centre,
-                    draw::spacing_for(self.trajectory.elements.len()),
-                ),
-            },
+    /// the part of it that is the site's. None while it is being made, which this begins.
+    fn surface_drawn(&mut self) -> Option<TriMesh> {
+        let of = Of {
+            loaded: self.loaded,
+            frame: self.frame,
+            hidden: self.hidden_atoms.clone(),
         };
+        let (t, polymer) = (&self.trajectory, &self.polymer);
+        let skin = self.skins.get(
+            &of,
+            || surface::spheres(t, polymer, &of.hidden, of.frame),
+            self.centre,
+            draw::spacing_for(t.elements.len()),
+        )?;
         let by = [0, 1, 2].map(|k| skin.origin[k] - self.centre[k]);
         let site = self.site.as_ref();
-        let part = skin
-            .mesh
-            .part(|atom| site.is_none_or(|s| s.atoms[atom as usize]), by);
-        self.skin = Some(skin);
-        part
+        let drawn = |atom: u32| site.is_none_or(|s| s.atoms[atom as usize]);
+        Some(skin.mesh.part(drawn, by))
     }
 
     /// The text in the corner.
@@ -487,6 +508,11 @@ impl View {
             return;
         }
         self.clock += dt;
+        // Where each frame's surface takes longer to make than the frame lasts, the frames that
+        // pass meanwhile are left out: played at its pace, and none drawn half.
+        if self.is_behind() {
+            return;
+        }
         let period = 1.0 / PLAY_FPS;
         while self.clock >= period {
             self.clock -= period;
@@ -549,7 +575,7 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         bonds: Vec::new(),
         polymer: Polymer::default(),
         structure: Vec::new(),
-        skin: None,
+        skins: Skins::default(),
         surface: None,
         style: Style::BallAndStick,
         colouring: Colouring::Standard,
@@ -653,39 +679,8 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
 
 /// Brings the drawing, the camera and the text up to the view.
 fn refresh(world: &mut World, view: &mut View) {
-    if view.stale || view.placed != Some(view.frame) {
-        let shapes = view.shapes();
-        let t = &view.trajectory;
-        let colours = view.colouring.atoms(t, &view.polymer);
-        view.drawing.show(world, &shapes, &colours);
-        view.surface = None;
-        if view.style == Style::Surface {
-            view.structure.clear();
-            let part = view.surface_drawn();
-            view.drawing.show_mesh(world, Some(&part), &colours);
-            view.surface = Some(part);
-        } else if view.style == Style::Cartoon {
-            view.structure = secondary::assign(t, &view.polymer, view.frame);
-            // A nucleotide counted twice: its stretch of tube, and its rung, which is at most as
-            // many triangles again.
-            let monomers = view.polymer.residue_count() + 2 * view.polymer.nucleotide_count();
-            let resolution = draw::resolution_for(monomers);
-            let ribbons = cartoon::ribbons(
-                t,
-                &view.polymer,
-                &view.structure,
-                &view.hidden_atoms,
-                view.frame,
-                view.centre,
-                resolution,
-            );
-            let colours = view.colouring.residues(t, &view.polymer, &view.structure);
-            view.drawing.show_mesh(world, Some(&ribbons), &colours);
-        } else {
-            view.structure.clear();
-            view.drawing.show_mesh(world, None, &[]);
-        }
-        (view.stale, view.placed) = (false, Some(view.frame));
+    if view.is_behind() {
+        redraw(world, view);
     }
     aim(world, view);
     let picked: Vec<Ball> = view.picks.atoms().iter().map(|&a| view.ball(a)).collect();
@@ -699,13 +694,53 @@ fn refresh(world: &mut World, view: &mut View) {
     hud::show(world, view.hud, text);
 }
 
+/// Draws what the view asks for in place of what is on the screen. A surface not made yet leaves
+/// that as it is, all of it, until it is.
+fn redraw(world: &mut World, view: &mut View) {
+    let mut surface = None;
+    if view.style == Style::Surface {
+        surface = view.surface_drawn();
+        if surface.is_none() {
+            return;
+        }
+    }
+    let wanted = view.wanted();
+    let shapes = view.shapes(wanted);
+    let t = &view.trajectory;
+    let colours = view.colouring.atoms(t, &view.polymer);
+    view.drawing.show(world, &shapes, &colours);
+    view.structure.clear();
+    if view.style == Style::Cartoon {
+        view.structure = secondary::assign(t, &view.polymer, view.frame);
+        // A nucleotide counted twice: its stretch of tube, and its rung, which is at most as
+        // many triangles again.
+        let monomers = view.polymer.residue_count() + 2 * view.polymer.nucleotide_count();
+        let resolution = draw::resolution_for(monomers);
+        let ribbons = cartoon::ribbons(
+            t,
+            &view.polymer,
+            &view.structure,
+            &view.hidden_atoms,
+            view.frame,
+            view.centre,
+            resolution,
+        );
+        let colours = view.colouring.residues(t, &view.polymer, &view.structure);
+        view.drawing.show_mesh(world, Some(&ribbons), &colours);
+    } else {
+        view.drawing.show_mesh(world, surface.as_ref(), &colours);
+    }
+    view.surface = surface;
+    (view.stale, view.placed) = (false, Some(wanted));
+}
+
 /// The atom under the cursor, as drawn: the first ball the ray from the camera through it meets,
 /// or, in a cartoon, the alpha carbon its ribbon passes through there; on a surface, the atom
 /// whose surface it is there.
 fn pointed(world: &World, view: &View) -> Option<u32> {
     let ray = gizmo::pointer::cursor_ray(world)?;
     let (origin, direction) = (ray.origin.to_array(), ray.direction.to_array());
-    let ball = pick::first_hit(view.shapes().pickable(), origin, direction);
+    let ball = pick::first_hit(view.shapes(view.on_screen()).pickable(), origin, direction);
     let skin = view
         .surface
         .as_ref()
@@ -721,10 +756,13 @@ fn pointed(world: &World, view: &View) -> Option<u32> {
 /// is lit, however the system is turned.
 fn aim(world: &mut World, view: &View) {
     let rotation = view.orbit.rotation();
+    // About the point the view is centred on, wherever that is in the drawing on the screen.
+    let drawn = view.on_screen().centre;
+    let about = Vec3::from([0, 1, 2].map(|k| (view.centre[k] - drawn[k]) as f32));
     {
         let mut transforms = world.query_mut::<&mut Transform>();
         if let Some(mut t) = transforms.get_mut(view.camera) {
-            t.position = view.orbit.eye();
+            t.position = about + view.orbit.eye();
             t.rotation = rotation;
         }
         if let Some(mut t) = transforms.get_mut(view.light) {

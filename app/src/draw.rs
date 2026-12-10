@@ -11,6 +11,8 @@
 //! engine's own sphere for thousands of atoms, coarser ones for tens of thousands — a few pixels
 //! across when all of them are in view.
 
+use std::sync::Arc;
+
 use gizmo::prelude::*;
 use gizmo::renderer::Vertex;
 use gizmol_core::cartoon::Resolution;
@@ -84,19 +86,7 @@ impl Drawing {
             }
             return;
         };
-        // The engine takes a flat triangle list, and joins shared corners itself.
-        let vertex = |v: u32| {
-            let v = v as usize;
-            let [red, green, blue] = colours[m.owner[v] as usize].map(linear);
-            Vertex {
-                position: m.positions[v],
-                normal: m.normals[v],
-                color: [red, green, blue, 1.0],
-                ..Vertex::default()
-            }
-        };
-        let vertices: Vec<Vertex> = m.triangles.iter().flatten().map(|&v| vertex(v)).collect();
-        world.add_component(self.mesh, MeshData::changing(vertices));
+        world.add_component(self.mesh, triangle_list(m, colours));
         self.mesh_shown = true;
     }
 
@@ -243,7 +233,11 @@ pub fn resolution_for(residues: usize) -> Resolution {
 }
 
 /// Triangles of a molecular surface, at most, unless even the coarsest is more.
-const SURFACE_BUDGET: f64 = 1_000_000.0;
+///
+/// What a surface costs the window once it is made is the list of its triangles and the engine's
+/// upload of it, a tenth of a second for this many; with twice as many it was no smoother to the
+/// eye (4HHB and 1AON side by side, 2026-12-10).
+const SURFACE_BUDGET: f64 = 500_000.0;
 
 /// How far apart the points of a surface's grid are, Å: the finest and the coarsest. A water
 /// molecule is 2.8 Å across, and no dent it makes is narrower than what is left of that between
@@ -258,6 +252,27 @@ pub fn spacing_for(atoms: usize) -> f64 {
     (22.0 * atoms as f64 / SURFACE_BUDGET)
         .sqrt()
         .clamp(finest, coarsest)
+}
+
+/// `mesh` as the engine takes it, a flat list of triangles, each vertex in its owner's colour of
+/// `colours`, sRGB.
+fn triangle_list(mesh: &TriMesh, colours: &[[f32; 3]]) -> MeshData {
+    // Converted once for each owner, not for each of its vertices.
+    let colours: Vec<[f32; 3]> = colours.iter().map(|c| c.map(linear)).collect();
+    // Made in place: a list of known length, shared as it is, not copied into an `Arc` after.
+    let vertices: Arc<[Vertex]> = (0..3 * mesh.triangles.len())
+        .map(|i| {
+            let v = mesh.triangles[i / 3][i % 3] as usize;
+            let [red, green, blue] = colours[mesh.owner[v] as usize];
+            Vertex {
+                position: mesh.positions[v],
+                normal: mesh.normals[v],
+                color: [red, green, blue, 1.0],
+                ..Vertex::default()
+            }
+        })
+        .collect();
+    MeshData::changing(vertices)
 }
 
 /// The engine's sphere has radius 1.
@@ -349,9 +364,8 @@ mod tests {
     fn surfaces_are_as_fine_as_the_budget_allows() {
         // Crambin, hemoglobin, GroEL.
         assert_eq!(spacing_for(327), SPACINGS.0);
-        assert!((0.3..0.4).contains(&spacing_for(4384)));
-        assert!((1.0..1.2).contains(&spacing_for(58_870)));
-        assert_eq!(spacing_for(1_000_000), SPACINGS.1);
+        assert!((0.4..0.5).contains(&spacing_for(4384)));
+        assert_eq!(spacing_for(58_870), SPACINGS.1);
     }
 
     #[test]

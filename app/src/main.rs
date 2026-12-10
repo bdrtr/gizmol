@@ -24,6 +24,7 @@ mod open;
 mod orbit;
 mod selftest;
 mod sequence;
+mod skin;
 mod still;
 mod view;
 

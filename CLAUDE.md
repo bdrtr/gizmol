@@ -17,8 +17,10 @@ herkesin rahatça katkı yapabileceği bir proje — yapı ve kurallar `CONTRIBU
   sırası; DNA/RNA: C4′'ten geçen burulmasız tüp + baza basamak, pürinde N1, pirimidinde N3), `surface.rs` (moleküler
   yüzey, 1,4 Å su: atom+su yarıçaplı toplar; ızgara noktasının topların birleşim kabuğuna uzaklığı kesin hesaplanır —
   en derinde olduğu topun açık yaması ya da iki topun kesişim çemberinin açık yayı — ve yüzey bunun 1,4 olduğu yer;
-  üçgenler surface net. Testi: kabuğu nokta bulutuyla kaba kuvvet, krambinde her köşeye su sığar. View'de `Skin` olarak
-  saklanır: anahtar yükleme + kare + gizli atomlar; renk ve site yeniden hesaplatmaz. N'de yalnız sitenin yaması çizilir:
+  üçgenler surface net. Testi: kabuğu nokta bulutuyla kaba kuvvet, krambinde her köşeye su sığar. `app/src/skin.rs` onu kendi iş
+  parçacığında yaptırır ve saklar: anahtar yükleme + kare + gizli atomlar; renk ve site yeniden hesaplatmaz. Hazır
+  olana kadar ekrandaki çizim bütünüyle kalır (`View::is_behind`); kamera, haleler ve tıklama istenene değil
+  ekrandakine bakar (`Placed`), oynatma bekler. Testte 5/H/kare sonrası `settle`. N'de yalnız sitenin yaması çizilir:
   motor arka yüzleri çizmediği için öndeki duvar kendiliğinden açık), `mesh.rs` (`TriMesh`: şerit ve yüzeyin ortak örgüsü,
   `owner` = amino asit ya da atom), `cells.rs` (27 hücrelik komşu arama: bağlar, DSSP, yüzey), `colour.rs` (standart / zincir / gökkuşağı: atomların ve amino asitlerin
   renkleri), `site.rs` (N: seçilenlerin kalıntılarına 5 Å içindeki bütün kalıntılar, su dahil; basıldığı karede bulunur,
@@ -39,9 +41,9 @@ herkesin rahatça katkı yapabileceği bir proje — yapı ve kurallar `CONTRIBU
   molekülün üstünü kapatırdı. UI'nin `BackgroundColor`'ı ve `Text` rengi doğrusal: sRGB'ler `draw::translucent`/`opaque`'tan
   geçer; `View::loaded` yükleme sayacı paneli tetikler), `marks.rs` seçilen atomların
   haleleri (her şeyin üstünde) ve numaraları, `controls.rs` tuş tablosu (yardım metni de buradan), `hud.rs`, `orbit.rs`,
-  `selftest.rs` (`--test`, 37 denetim; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
+  `selftest.rs` (`--test`, 38 denetim; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
-  `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son üçü yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
+  `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son dördü yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Motor GitHub'daki `v0.13.0` etiketinden (git bağımlılığı). Yanındaki `../Gizmo` ile birlikte geliştirmek için
   `cargo build --config .cargo/local-gizmo.toml`; bu Cargo.lock'u değiştirir, o değişikliği commit etme.
 
@@ -57,7 +59,7 @@ Işık `Generic`: gölge yok, bilerek (derinliği SSAO veriyor).
 
 ```bash
 cargo test --release --workspace   # çekirdek
-./target/release/gizmol --test     # görüntüleyici, 37 denetim
+./target/release/gizmol --test     # görüntüleyici, 38 denetim
 cargo fmt --all                    # biçim (rustfmt varsayılanı, 100 sütun)
 cargo clippy --workspace --all-targets -- -D warnings
 ```

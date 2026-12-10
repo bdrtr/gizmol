@@ -70,10 +70,14 @@ pub fn text(world: &World, view: &View) -> String {
         lines.push(line);
     }
     if view.style == Style::Surface {
-        lines.push(format!(
-            "surface: what water can touch (solvent-excluded, {} Å probe)",
-            gizmol_core::surface::PROBE
-        ));
+        lines.push(if view.is_behind() {
+            "surface: being made…".to_string()
+        } else {
+            format!(
+                "surface: what water can touch (solvent-excluded, {} Å probe)",
+                gizmol_core::surface::PROBE
+            )
+        });
     }
     // What the drawing is narrowed to.
     if let Some(site) = &view.site {

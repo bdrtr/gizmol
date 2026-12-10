@@ -51,49 +51,51 @@ pub fn encloses(trajectory: &Trajectory, polymer: &Polymer, atom: u32) -> bool {
     !label.is_some_and(|l| is_water(&l.residue))
 }
 
-/// The surface of the atoms [`encloses`] says, less the `hidden` ones (empty: none is), in frame
-/// `frame`, relative to `origin`, from a grid of points `spacing` Å apart — or farther, where that
-/// would be too many for memory. Each vertex's [`owner`](TriMesh::owner) is an atom's index.
-///
-/// Hidden atoms are as if they were not there: the surface closes over where they touched the
-/// rest, so hiding a chain shows the face it was bound to.
-pub fn of(
+/// An atom's van der Waals sphere.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sphere {
+    /// The atom's index.
+    pub atom: u32,
+    /// Its place, Å.
+    pub centre: [f64; 3],
+    /// Its van der Waals radius, Å.
+    pub radius: f64,
+}
+
+/// What a system's surface is drawn round in frame `frame`: the atoms [`encloses`] says, less the
+/// `hidden` ones (empty: none is). These are as if they were not there: the surface closes over
+/// where they touched the rest, so hiding a chain shows the face it was bound to.
+pub fn spheres(
     trajectory: &Trajectory,
     polymer: &Polymer,
     hidden: &[bool],
     frame: usize,
-    origin: [f64; 3],
-    spacing: f64,
-) -> TriMesh {
+) -> Vec<Sphere> {
     let hides = |atom: u32| hidden.get(atom as usize).copied().unwrap_or(false);
     let atoms = (0..trajectory.elements.len() as u32)
         .filter(|&atom| !hides(atom) && encloses(trajectory, polymer, atom));
-    let spheres: Vec<Sphere> = atoms
+    atoms
         .map(|atom| Sphere {
             atom,
             centre: trajectory.frames[frame].positions[atom as usize],
             radius: trajectory.elements[atom as usize].vdw_radius(),
         })
-        .collect();
-    around(&spheres, PROBE, origin, spacing)
+        .collect()
 }
 
-/// An atom's van der Waals sphere.
-#[derive(Clone, Copy, Debug)]
-struct Sphere {
-    atom: u32,
-    centre: [f64; 3],
-    radius: f64,
-}
-
-/// The surface a probe of radius `probe` rolled over `spheres` touches.
-fn around(spheres: &[Sphere], probe: f64, origin: [f64; 3], spacing: f64) -> TriMesh {
+/// The surface a water molecule rolled over `spheres` touches, relative to `origin`, from a grid of
+/// points `spacing` Å apart — or farther, where that would be too many for memory. Each vertex's
+/// [`owner`](TriMesh::owner) is the atom of the sphere nearest to it.
+///
+/// Shared among the machine's threads; a large system still takes a second (GroEL–GroES, 59 000
+/// atoms), so a viewer does well to ask for it on a thread of its own.
+pub fn around(spheres: &[Sphere], origin: [f64; 3], spacing: f64) -> TriMesh {
     // From here on each sphere is its ball: as far as the probe's centre is kept from its own.
     let balls: Vec<Sphere> = spheres
         .iter()
         .filter(|s| s.centre.iter().all(|v| v.is_finite()))
         .map(|s| Sphere {
-            radius: s.radius + probe,
+            radius: s.radius + PROBE,
             ..*s
         })
         .collect();
@@ -103,8 +105,8 @@ fn around(spheres: &[Sphere], probe: f64, origin: [f64; 3], spacing: f64) -> Tri
     let grid = Grid::around(&balls, spacing);
     let near = neighbours(&balls);
     let arcs = exposed_arcs(&balls, &near);
-    let field = Field::of(&grid, &balls, &near, &arcs, probe);
-    net(&grid, &field, &balls, probe, origin)
+    let field = Field::of(&grid, &balls, &near, &arcs);
+    net(&grid, &field, &balls, origin)
 }
 
 /// The points the distance is worked out at.
@@ -413,7 +415,7 @@ struct Field {
 }
 
 impl Field {
-    fn of(grid: &Grid, balls: &[Sphere], near: &[Vec<u32>], arcs: &[Arc], probe: f64) -> Field {
+    fn of(grid: &Grid, balls: &[Sphere], near: &[Vec<u32>], arcs: &[Arc]) -> Field {
         let points = grid.layer() * grid.size[2];
         let mut field = Field {
             depth: vec![0.0; points],
@@ -421,7 +423,7 @@ impl Field {
         };
         // A vertex's slope is taken half a spacing to its sides, between points at most a cell's
         // diagonal farther: what is deeper than that need not be told apart.
-        let deepest = probe + grid.spacing * (0.5 + 3f64.sqrt());
+        let deepest = PROBE + grid.spacing * (0.5 + 3f64.sqrt());
         let slab = grid.layer() * LAYERS;
         let slabs = Mutex::new(
             field
@@ -620,12 +622,11 @@ fn layer_of_net(
     grid: &Grid,
     field: &Field,
     balls: &[Sphere],
-    probe: f64,
     origin: [f64; 3],
     z: usize,
 ) -> Vec<Vertex> {
     let [nx, ny, _] = grid.size;
-    let level = probe as f32;
+    let level = PROBE as f32;
     let mut made = Vec::new();
     for y in 0..ny - 1 {
         for x in 0..nx - 1 {
@@ -638,7 +639,7 @@ fn layer_of_net(
             if inside == 0 || inside == 8 {
                 continue;
             }
-            let middle = crossing(&corner, probe);
+            let middle = crossing(&corner);
             let at = [
                 x as f64 + middle[0],
                 y as f64 + middle[1],
@@ -647,7 +648,7 @@ fn layer_of_net(
             let normal = field.out_at(grid, at);
             // Onto the surface: out by as much as it is too deep, a distance changing by as much
             // as one moves.
-            let off = (field.depth_at(grid, at) - probe) / grid.spacing;
+            let off = (field.depth_at(grid, at) - PROBE) / grid.spacing;
             let at = add(at, scale(normal, off.clamp(-0.5, 0.5)));
             let position = add(grid.low, scale(at, grid.spacing));
             // The atom's whose ball it is deepest in, of the cell's corners' balls.
@@ -671,11 +672,11 @@ fn layer_of_net(
     made
 }
 
-/// The surface net where `field` crosses `probe`.
-fn net(grid: &Grid, field: &Field, balls: &[Sphere], probe: f64, origin: [f64; 3]) -> TriMesh {
+/// The surface net where `field` crosses the probe's radius.
+fn net(grid: &Grid, field: &Field, balls: &[Sphere], origin: [f64; 3]) -> TriMesh {
     let nx = grid.size[0];
     let layers = in_parallel(grid.size[2] - 1, |z| {
-        layer_of_net(grid, field, balls, probe, origin, z)
+        layer_of_net(grid, field, balls, origin, z)
     });
     let mut mesh = TriMesh::default();
     // Each cell's vertex, in the layer of cells before and in this one. What a cell without one
@@ -712,17 +713,17 @@ fn net(grid: &Grid, field: &Field, balls: &[Sphere], probe: f64, origin: [f64; 3
 
 /// The middle of where the surface crosses the edges of a cell whose corners are `corner` deep, in
 /// cell widths from its first corner.
-fn crossing(corner: &[f32; 8], probe: f64) -> [f64; 3] {
+fn crossing(corner: &[f32; 8]) -> [f64; 3] {
     let mut sum = [0.0; 3];
     let mut crossings = 0.0;
     for axis in 0..3 {
         for a in (0..8).filter(|c| c >> axis & 1 == 0) {
             let (from, to) = (f64::from(corner[a]), f64::from(corner[a | 1 << axis]));
-            if (from > probe) == (to > probe) {
+            if (from > PROBE) == (to > PROBE) {
                 continue;
             }
             let mut crossing = [0, 1, 2].map(|k| (a >> k & 1) as f64);
-            crossing[axis] = (probe - from) / (to - from);
+            crossing[axis] = (PROBE - from) / (to - from);
             sum = add(sum, crossing);
             crossings += 1.0;
         }
@@ -755,6 +756,11 @@ mod tests {
     use super::*;
     use crate::formats::pdb;
 
+    /// The surface of what is shown of a system.
+    fn of(t: &Trajectory, hidden: &[bool], origin: [f64; 3], spacing: f64) -> TriMesh {
+        around(&spheres(t, &Polymer::of(t), hidden, 0), origin, spacing)
+    }
+
     fn sphere(atom: u32, centre: [f64; 3], radius: f64) -> Sphere {
         Sphere {
             atom,
@@ -783,7 +789,7 @@ mod tests {
     #[test]
     fn a_lone_atom_s_surface_is_its_van_der_waals_sphere() {
         let centre = [0.3, -0.2, 5.1];
-        let mesh = around(&[sphere(7, centre, 1.7)], PROBE, centre, 0.25);
+        let mesh = around(&[sphere(7, centre, 1.7)], centre, 0.25);
         assert_closed(&mesh);
         for (p, n) in mesh.positions.iter().zip(&mesh.normals) {
             let (p, n) = (p.map(f64::from), n.map(f64::from));
@@ -809,7 +815,6 @@ mod tests {
         let ends = [[-half, 0.0, 0.0], [half, 0.0, 0.0]];
         let mesh = around(
             &[sphere(0, ends[0], r), sphere(1, ends[1], r)],
-            PROBE,
             [0.0; 3],
             0.2,
         );
@@ -888,7 +893,7 @@ mod tests {
         let near = neighbours(&balls);
         let arcs = exposed_arcs(&balls, &near);
         assert!(arcs.len() > 10, "{} arcs", arcs.len());
-        let field = Field::of(&grid, &balls, &near, &arcs, PROBE);
+        let field = Field::of(&grid, &balls, &near, &arcs);
         let deepest = PROBE + 0.6 * (0.5 + 3f64.sqrt());
         let (mut checked, mut on_arcs) = (0, 0);
         for (i, (&depth, &ball)) in field.depth.iter().zip(&field.ball).enumerate() {
@@ -931,9 +936,8 @@ mod tests {
     #[test]
     fn a_probe_fits_on_every_spot_of_crambin_s_surface() {
         let t = pdb::parse(include_str!("../tests/data/1crn.pdb")).expect("crambin reads");
-        let polymer = Polymer::of(&t);
         let origin = t.bounds().0;
-        let mesh = of(&t, &polymer, &[], 0, origin, 0.4);
+        let mesh = of(&t, &[], origin, 0.4);
         assert_closed(&mesh);
         let places = &t.frames[0].positions;
         let gap = |p: [f64; 3]| {
@@ -969,10 +973,9 @@ mod tests {
     #[test]
     fn a_hidden_strand_s_place_is_closed_over() {
         let t = pdb::parse(include_str!("../tests/data/1bna.pdb")).expect("1BNA reads");
-        let polymer = Polymer::of(&t);
         let hidden = t.in_chains(&["B".to_string()]);
-        let both = of(&t, &polymer, &[], 0, [0.0; 3], 0.6);
-        let alone = of(&t, &polymer, &hidden, 0, [0.0; 3], 0.6);
+        let both = of(&t, &[], [0.0; 3], 0.6);
+        let alone = of(&t, &hidden, [0.0; 3], 0.6);
         assert_closed(&both);
         assert_closed(&alone);
         assert!(alone.owner.iter().all(|&a| !hidden[a as usize]));
@@ -1008,13 +1011,13 @@ HETATM    2  O   HOH A   2       8.000   0.000   0.000  1.00  0.00           O
     #[test]
     fn atoms_in_one_place_and_none_at_all_are_no_trouble() {
         let one = sphere(0, [0.0; 3], 1.7);
-        let twice = around(&[one, sphere(1, [0.0; 3], 1.7)], PROBE, [0.0; 3], 0.4);
-        let once = around(&[one], PROBE, [0.0; 3], 0.4);
+        let twice = around(&[one, sphere(1, [0.0; 3], 1.7)], [0.0; 3], 0.4);
+        let once = around(&[one], [0.0; 3], 0.4);
         assert_eq!(twice.positions, once.positions);
         // One inside another, too, and one nowhere.
         let inside = sphere(1, [0.1, 0.0, 0.0], 1.1);
         let nowhere = sphere(2, [f64::NAN, 0.0, 0.0], 1.7);
-        assert_eq!(around(&[one, inside, nowhere], PROBE, [0.0; 3], 0.4), once);
-        assert_eq!(around(&[nowhere], PROBE, [0.0; 3], 0.4), TriMesh::default());
+        assert_eq!(around(&[one, inside, nowhere], [0.0; 3], 0.4), once);
+        assert_eq!(around(&[nowhere], [0.0; 3], 0.4), TriMesh::default());
     }
 }

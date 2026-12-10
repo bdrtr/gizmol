@@ -7,6 +7,7 @@ use std::path::Path;
 use gizmo::core::input::mouse;
 use gizmo::prelude::*;
 use gizmo::renderer::components::Text;
+use gizmo::renderer::Vertex;
 use gizmo::simple::HeadlessFrames;
 use gizmol_core::formats::xyz;
 use gizmol_core::measure::Measure;
@@ -43,6 +44,18 @@ fn press(run: &mut HeadlessFrames, key: KeyCode) {
     run.input.on_key_pressed(key as u32);
     run.frame(1.0 / 60.0, view::update);
     run.input.on_key_released(key as u32);
+}
+
+/// Frames until what is on the screen is what the view asks for: a surface is made on a thread of
+/// its own, in real time.
+fn settle(run: &mut HeadlessFrames) {
+    for _ in 0..10_000 {
+        if !view(run).is_behind() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        run.frame(1.0 / 60.0, view::update);
+    }
 }
 
 fn view(run: &HeadlessFrames) -> impl std::ops::Deref<Target = View> + '_ {
@@ -612,10 +625,16 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     });
     let mut run = HeadlessFrames::new(world);
     run.frame(1.0 / 60.0, view::update);
+    // While it is being made the cartoon stays, and the HUD says why.
     let ribbons = mesh_vertices(&run);
     press(&mut run, KeyCode::Digit5);
+    let waited = view(&run).is_behind()
+        && mesh_vertices(&run) == ribbons
+        && hud(&run).contains("surface: being made");
+    settle(&mut run);
     let whole = mesh_vertices(&run);
-    let drawn = whole > ribbons
+    let drawn = waited
+        && whole > ribbons
         && counts(&run).0 == 0
         && mesh_colours(&run) == 4
         && surface_lies_on(&run, |_| true)
@@ -623,7 +642,7 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let (at, atom) = front_of_surface(&run);
     click(&mut run, at);
     checks.push((
-        "5 draws crambin's surface in its 4 elements' colours; a click on it picks the atom there",
+        "5 draws crambin's surface once it is made; a click on it picks the atom there",
         drawn && view(&run).picks.atoms() == [atom],
     ));
 
@@ -653,27 +672,89 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let mut v = run.world.remove_resource::<View>().expect("the view");
     let opened = v.open(&mut run.world, &dodecamer).is_ok();
     run.world.insert_resource(v);
-    press(&mut run, KeyCode::Digit5);
-    let both = surface_lies_on(&run, |_| true);
+    run.frame(1.0 / 60.0, view::update);
+
+    // N while the surface is being made: the camera turns to the site at once, in the cartoon still
+    // there, and nothing moves when the surface comes.
     let c4 = view(&run).polymer.nucleic[0].nucleotides[5].c4;
     if let Some(mut v) = run.world.get_resource_mut::<View>() {
         v.picks.click(Some(c4));
     }
+    let place = |run: &HeadlessFrames| {
+        let centre = Vec3::from(view(run).ball(c4).centre);
+        gizmo::pointer::world_to_screen(&run.world, centre).unwrap_or(Vec2::NAN)
+    };
+    let whole_view = place(&run);
+    press(&mut run, KeyCode::Digit5);
+    press(&mut run, KeyCode::KeyN);
+    // The tube on the screen passes the C4' where the view says it is.
+    let passed = {
+        let (mesh, centre) = (view(&run).drawing.mesh(), view(&run).ball(c4).centre);
+        run.world.query::<&MeshData>().get(mesh).is_some_and(|d| {
+            let away = |v: &Vertex| (Vec3::from(v.position) - Vec3::from(centre)).length();
+            d.vertices().iter().any(|v| away(v) < 0.7)
+        })
+    };
+    let waiting = (view(&run).is_behind() && passed, place(&run));
+    settle(&mut run);
+    let still = waiting.0
+        && (waiting.1 - whole_view).length() > 20.0
+        && (waiting.1 - place(&run)).length() < 0.5;
+    press(&mut run, KeyCode::KeyN);
+    let both = surface_lies_on(&run, |_| true);
     press(&mut run, KeyCode::KeyH);
+    settle(&mut run);
     let labels = view(&run).trajectory.labels.clone();
     let alone = surface_lies_on(&run, |a| labels[a as usize].chain == "B");
+    checks.push((
+        "N while a surface is made moves the camera alone; H closes a strand's over the other's place",
+        opened && still && both && alone,
+    ));
+
+    // A molecule of three atoms that moves, played: each frame's surface on its atoms, whichever
+    // frames there was time for. Then its file written again with fewer frames than the one on the
+    // screen, an atom picked: the view goes to the last there is.
     let moving = dir.join("surface-water.xyz");
-    write(&moving, &xyz::write(&samples::water_stretch(8)), 0);
+    write(&moving, &xyz::write(&samples::water_stretch(600)), 0);
     let mut v = run.world.remove_resource::<View>().expect("the view");
-    let opened = opened && v.open(&mut run.world, &moving).is_ok();
+    let opened = v.open(&mut run.world, &moving).is_ok();
     run.world.insert_resource(v);
     press(&mut run, KeyCode::Digit5);
-    let first = view(&run).surface.clone();
-    press(&mut run, KeyCode::ArrowRight);
-    let next = view(&run).surface.clone();
+    settle(&mut run);
+    press(&mut run, KeyCode::Space);
+    let mut seen = std::collections::BTreeSet::new();
+    let mut on_atoms = true;
+    // As fast as the frames go, so that several pass while each surface is made.
+    let begun = std::time::Instant::now();
+    while seen.len() <= 5 && begun.elapsed().as_secs() < 5 {
+        run.frame(1.0 / 60.0, view::update);
+        on_atoms &= surface_lies_on(&run, |_| true);
+        if !view(&run).is_behind() {
+            let spot = view(&run).surface.as_ref().map(|s| s.positions.clone());
+            seen.insert(format!("{spot:?}"));
+        }
+    }
+    press(&mut run, KeyCode::End);
+    settle(&mut run);
+    if let Some(mut v) = run.world.get_resource_mut::<View>() {
+        v.picks.click(Some(1));
+    }
+    write(&moving, &xyz::write(&samples::water_stretch(4)), 1);
+    let mut shorter = false;
+    for _ in 0..240 {
+        run.frame(1.0 / 60.0, view::update);
+        shorter |= view(&run).trajectory.frames.len() == 4;
+    }
+    settle(&mut run);
     checks.push((
-        "H hides a strand of 1BNA's surface; a moving molecule's surface moves with it",
-        opened && both && alone && first.is_some() && next.is_some() && first != next,
+        "a molecule that moves is played with its surface on it, and followed when its file shrinks",
+        opened
+            && on_atoms
+            && seen.len() > 5
+            && shorter
+            && view(&run).frame == 3
+            && picked(&run).0 == [1]
+            && surface_lies_on(&run, |_| true),
     ));
 }
 

@@ -12,7 +12,7 @@ pub struct TriMesh {
     /// Unit normals, one per vertex.
     pub normals: Vec<[f32; 3]>,
     /// What each vertex is drawn for, and takes its colour from: in a cartoon, an amino acid or
-    /// nucleotide ([`crate::cartoon::ribbons`]); in a surface, an atom ([`crate::surface::of`]).
+    /// nucleotide ([`crate::cartoon::ribbons`]); in a surface, an atom ([`crate::surface::around`]).
     pub owner: Vec<u32>,
     /// Triangles as vertex indices, counter-clockwise seen from outside.
     pub triangles: Vec<[u32; 3]>,
