@@ -5,7 +5,7 @@
 //! [`refresh`] brings the drawing up to date when the atoms, bonds, style or frame changed. A
 //! click picks the atom under the cursor; the picked atoms are marked ([`Marks`]) and measured in
 //! the HUD. N narrows the drawing to the residues around the picked ones ([`Site`]) and turns
-//! the camera about them. P draws what is shown into a picture ([`still::Picture`]) while the
+//! the camera about them; H hides the picked atoms' chains. P draws what is shown into a picture ([`still::Picture`]) while the
 //! window goes on; O opens another file ([`Choosing`], [`View::open`]).
 
 use std::path::{Path, PathBuf};
@@ -21,7 +21,7 @@ use gizmol_core::pick::{self, Picks};
 use gizmol_core::polymer::Polymer;
 use gizmol_core::secondary::{self, Secondary};
 use gizmol_core::site::{self, Site};
-use gizmol_core::style::{Ball, Style};
+use gizmol_core::style::{Ball, Scope, Style};
 use gizmol_core::{bonds, cartoon, Trajectory};
 
 use crate::controls::{Action, BINDINGS};
@@ -75,6 +75,8 @@ pub struct Pose {
     pub colouring: Colouring,
     /// What the drawing is narrowed to, if anything.
     pub site: Option<Site>,
+    /// The chains hidden.
+    pub hidden: Vec<String>,
     /// The frame.
     pub frame: usize,
     /// The camera.
@@ -116,6 +118,10 @@ pub struct View {
     pub picks: Picks,
     /// The residues around the picked ones the drawing is narrowed to (N), if it is.
     pub site: Option<Site>,
+    /// The chains hidden (H), sorted, as the file names them.
+    pub hidden: Vec<String>,
+    /// Whether each atom is hidden: in one of the chains hidden.
+    hidden_atoms: Vec<bool>,
     /// Their halos and numbers.
     pub marks: Marks,
     /// The frame shown, from 0.
@@ -162,7 +168,9 @@ impl View {
         if trajectory.elements != self.trajectory.elements {
             self.picks.clear();
             self.site = None;
+            self.hidden.clear();
         }
+        self.hidden_atoms = trajectory.in_chains(&self.hidden);
         self.bonds = bonds::of(&trajectory);
         self.polymer = Polymer::of(&trajectory);
         let (centre, radius) = trajectory.bounds();
@@ -197,6 +205,22 @@ impl View {
                     self.stale = true;
                 }
                 self.orbit = Orbit::framing(self.radius);
+            }
+            // The picked atoms' chains hidden too, and the picks let go; with none picked, every
+            // chain shown again.
+            Action::Hide => {
+                let labels = &self.trajectory.labels;
+                let picked = self
+                    .picks
+                    .atoms()
+                    .iter()
+                    .filter_map(|&a| labels.get(a as usize));
+                let mut chains: Vec<String> = picked.map(|l| l.chain.clone()).collect();
+                if !chains.is_empty() {
+                    chains.extend(self.hidden.iter().cloned());
+                }
+                self.picks.clear();
+                self.hide(chains);
             }
             Action::Site => {
                 self.site = match self.site.take() {
@@ -241,12 +265,22 @@ impl View {
         self.stale = true;
     }
 
+    /// Hides `chains`, and shows every other.
+    fn hide(&mut self, mut chains: Vec<String>) {
+        chains.sort();
+        chains.dedup();
+        self.hidden_atoms = self.trajectory.in_chains(&chains);
+        self.hidden = chains;
+        self.stale = true;
+    }
+
     /// How it shows what it shows now.
     pub fn pose(&self) -> Pose {
         Pose {
             style: self.style,
             colouring: self.colouring,
             site: self.site.clone(),
+            hidden: self.hidden.clone(),
             frame: self.frame,
             orbit: self.orbit,
             centre: self.centre,
@@ -259,6 +293,7 @@ impl View {
         self.style = pose.style;
         self.colouring = pose.colouring;
         self.site = pose.site;
+        self.hide(pose.hidden);
         self.frame = pose.frame.min(self.trajectory.frames.len() - 1);
         self.orbit = pose.orbit;
         self.centre = pose.centre;
@@ -296,6 +331,7 @@ impl View {
         (self.watching, self.playing, self.frame) = (true, false, 0);
         self.picks.clear();
         self.site = None;
+        self.hidden.clear();
         self.load(trajectory);
         self.style = Style::default_for(&self.polymer);
         self.orbit = Orbit::framing(self.radius);
@@ -377,7 +413,10 @@ impl View {
             &self.trajectory,
             &self.bonds,
             &self.polymer,
-            self.site.as_ref(),
+            Scope {
+                site: self.site.as_ref(),
+                hidden: &self.hidden_atoms,
+            },
             self.frame,
             self.centre,
         )
@@ -460,6 +499,8 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         drawing: Drawing::new(world),
         picks: Picks::default(),
         site: None,
+        hidden: Vec::new(),
+        hidden_atoms: Vec::new(),
         marks: Marks::new(world, font),
         frame: 0,
         playing: false,
@@ -562,6 +603,7 @@ fn refresh(world: &mut World, view: &mut View) {
                 t,
                 &view.polymer,
                 &view.structure,
+                &view.hidden_atoms,
                 view.frame,
                 view.centre,
                 resolution,

@@ -75,6 +75,25 @@ pub fn text(world: &World, view: &View) -> String {
             gizmol_core::site::REACH
         ));
     }
+    // The chains hidden.
+    if !view.hidden.is_empty() {
+        let names: Vec<&str> = view
+            .hidden
+            .iter()
+            .map(|c| {
+                if c.is_empty() {
+                    "(unnamed)"
+                } else {
+                    c.as_str()
+                }
+            })
+            .collect();
+        let chains = if names.len() == 1 { "chain" } else { "chains" };
+        lines.push(format!(
+            "hidden: {chains} {} · H with nothing picked: all",
+            names.join(", ")
+        ));
+    }
     // A picture being drawn, or where the last one went.
     if let Some(notice) = view.notice() {
         lines.push(notice.to_string());

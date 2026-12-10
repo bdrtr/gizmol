@@ -2,7 +2,8 @@
 //! draws. A style decides sizes and which shapes there are; colour is the atom's, looked up by
 //! the index each shape carries, so how atoms are coloured can change apart from how they are
 //! drawn. The cartoon draws proteins as ribbons ([`crate::cartoon`]) and the rest as balls and
-//! sticks. A [`Site`] narrows any style to its atoms, and adds them to the cartoon's.
+//! sticks. What is drawn of the system, apart from how, is its [`Scope`]: a [`Site`] narrows any
+//! style to its atoms, and adds them to the cartoon's; hidden atoms are drawn in none.
 //!
 //! **Adding a style** is a variant of [`Style`], its line in [`Style::ALL`], and its sizes in
 //! [`Style::ball_radius`] and [`Style::stick_radius`].
@@ -11,6 +12,23 @@ use crate::model::distance;
 use crate::polymer::{is_water, Polymer};
 use crate::site::Site;
 use crate::{Element, Trajectory};
+
+/// What of a system is drawn, apart from how: everything or a site, less the atoms hidden. The
+/// default is everything.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Scope<'a> {
+    /// The site the drawing is narrowed to, if it is.
+    pub site: Option<&'a Site>,
+    /// Whether each atom is hidden (its chain is); empty when none is.
+    pub hidden: &'a [bool],
+}
+
+impl Scope<'_> {
+    /// Whether atom `atom` is hidden.
+    pub fn hides(&self, atom: u32) -> bool {
+        self.hidden.get(atom as usize).copied().unwrap_or(false)
+    }
+}
 
 /// How atoms and bonds are drawn.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -76,17 +94,20 @@ impl Style {
     }
 
     /// Whether the style draws atom `atom` as a ball: every atom, but for the cartoon's, which
-    /// leaves out its proteins' (`polymer`'s) and water. With a `site`, the site's atoms only —
-    /// and, for the cartoon, the site's atoms besides its own.
+    /// leaves out its proteins' (`polymer`'s) and water. With a site in `scope`, the site's atoms
+    /// only — and, for the cartoon, the site's atoms besides its own. A hidden atom never.
     pub fn draws_atom(
         self,
         trajectory: &Trajectory,
         polymer: &Polymer,
-        site: Option<&Site>,
+        scope: Scope,
         atom: u32,
     ) -> bool {
+        if scope.hides(atom) {
+            return false;
+        }
         let i = atom as usize;
-        let in_site = site.map(|s| s.atoms[i]);
+        let in_site = scope.site.map(|s| s.atoms[i]);
         if self != Style::Cartoon {
             return in_site.unwrap_or(true);
         }
@@ -98,7 +119,7 @@ impl Style {
     }
 
     /// The shapes for frame `frame`, positions relative to `origin` (Å); `polymer` is the
-    /// trajectory's proteins, `site` what the drawing is narrowed to, if anything.
+    /// trajectory's proteins, `scope` what of it is drawn.
     ///
     /// Their order is fixed: `balls` are the atoms drawn, in their order; `sticks[2k]` and
     /// `sticks[2k + 1]` are the halves of the `k`-th bond between two of them, from its first atom
@@ -110,19 +131,19 @@ impl Style {
         trajectory: &Trajectory,
         bonds: &[(u32, u32)],
         polymer: &Polymer,
-        site: Option<&Site>,
+        scope: Scope,
         frame: usize,
         origin: [f64; 3],
     ) -> Shapes {
         let at = |i: u32| relative(trajectory.frames[frame].positions[i as usize], origin);
-        let drawn = |atom: u32| self.draws_atom(trajectory, polymer, site, atom);
+        let drawn = |atom: u32| self.draws_atom(trajectory, polymer, scope, atom);
         let balls = (0..trajectory.elements.len() as u32)
             .filter(|&atom| drawn(atom))
             .map(|atom| self.ball(trajectory, frame, origin, atom))
             .collect();
         let mut handles = Vec::new();
         if self == Style::Cartoon {
-            for (_, trace) in polymer.monomers() {
+            for (_, trace) in polymer.monomers().filter(|&(_, trace)| !scope.hides(trace)) {
                 handles.push(Ball {
                     atom: trace,
                     centre: at(trace),
@@ -240,7 +261,8 @@ mod tests {
         let bonds = bonds::of(&water);
         let o = Element::O.vdw_radius() as f32;
         let polymer = Polymer::of(&water);
-        let shapes = |style: Style| style.shapes(&water, &bonds, &polymer, None, 0, [0.0; 3]);
+        let shapes =
+            |style: Style| style.shapes(&water, &bonds, &polymer, Scope::default(), 0, [0.0; 3]);
 
         let ball_and_stick = shapes(Style::BallAndStick);
         assert_eq!(
@@ -278,7 +300,11 @@ mod tests {
         let site = Site::around(&t, &[tyr], 0, crate::site::REACH).expect("a site");
         let inside = site.atoms.iter().filter(|&&s| s).count();
         for style in [Style::BallAndStick, Style::Cartoon] {
-            let shapes = style.shapes(&t, &bonds, &polymer, Some(&site), 0, [0.0; 3]);
+            let scope = Scope {
+                site: Some(&site),
+                ..Scope::default()
+            };
+            let shapes = style.shapes(&t, &bonds, &polymer, scope, 0, [0.0; 3]);
             // Crambin is all protein: in either style, the site's atoms and nothing else.
             assert_eq!(shapes.balls.len(), inside, "{}", style.name());
             assert!(shapes.balls.iter().all(|b| site.atoms[b.atom as usize]));
@@ -286,8 +312,39 @@ mod tests {
             assert!(!shapes.sticks.is_empty());
         }
         // The cartoon keeps its handles on every amino acid, in the site or not.
-        let cartoon = Style::Cartoon.shapes(&t, &bonds, &polymer, Some(&site), 0, [0.0; 3]);
+        let scope = Scope {
+            site: Some(&site),
+            ..Scope::default()
+        };
+        let cartoon = Style::Cartoon.shapes(&t, &bonds, &polymer, scope, 0, [0.0; 3]);
         assert_eq!(cartoon.handles.len(), 46);
+    }
+
+    #[test]
+    fn a_hidden_chain_is_drawn_in_no_style() {
+        let t = crate::formats::pdb::parse(include_str!("../tests/data/1bna.pdb")).expect("1BNA");
+        let bonds = crate::bonds::of(&t);
+        let polymer = Polymer::of(&t);
+        let hidden = t.in_chains(&["A".to_string()]);
+        let scope = Scope {
+            hidden: &hidden,
+            ..Scope::default()
+        };
+        for style in Style::ALL {
+            let shapes = style.shapes(&t, &bonds, &polymer, scope, 0, [0.0; 3]);
+            assert!(
+                shapes.balls.iter().all(|b| !hidden[b.atom as usize]),
+                "{}",
+                style.name()
+            );
+            assert!(shapes.sticks.iter().all(|s| !hidden[s.atom as usize]));
+            assert!(shapes.handles.iter().all(|h| !hidden[h.atom as usize]));
+        }
+        // In ball and stick, chain B's atoms are all there; in the cartoon, its 12 handles.
+        let all = Style::BallAndStick.shapes(&t, &bonds, &polymer, scope, 0, [0.0; 3]);
+        assert_eq!(all.balls.len(), hidden.iter().filter(|&&h| !h).count());
+        let cartoon = Style::Cartoon.shapes(&t, &bonds, &polymer, scope, 0, [0.0; 3]);
+        assert_eq!(cartoon.handles.len(), 12);
     }
 
     #[test]
@@ -297,7 +354,7 @@ mod tests {
         assert_eq!(Style::default_for(&protein), Style::Cartoon);
         // Crambin is all protein: no balls, no sticks, a handle on each alpha carbon.
         let bonds = bonds::of(&t);
-        let all = Style::Cartoon.shapes(&t, &bonds, &protein, None, 0, [0.0; 3]);
+        let all = Style::Cartoon.shapes(&t, &bonds, &protein, Scope::default(), 0, [0.0; 3]);
         assert_eq!(
             (all.balls.len(), all.sticks.len(), all.handles.len()),
             (0, 0, 46)
@@ -313,7 +370,7 @@ mod tests {
             t.labels[i as usize].chain = "B".into();
         }
         let polymer = Polymer::of(&t);
-        let ligand = Style::Cartoon.shapes(&t, &bonds, &polymer, None, 0, [0.0; 3]);
+        let ligand = Style::Cartoon.shapes(&t, &bonds, &polymer, Scope::default(), 0, [0.0; 3]);
         let atoms: Vec<u32> = ligand.balls.iter().map(|b| b.atom).collect();
         assert_eq!(atoms, last.clone().collect::<Vec<_>>());
         let inside = bonds
@@ -325,7 +382,8 @@ mod tests {
         for i in last {
             t.labels[i as usize].residue = "HOH".into();
         }
-        let water = Style::Cartoon.shapes(&t, &bonds, &Polymer::of(&t), None, 0, [0.0; 3]);
+        let water =
+            Style::Cartoon.shapes(&t, &bonds, &Polymer::of(&t), Scope::default(), 0, [0.0; 3]);
         assert!(water.balls.is_empty());
     }
 
@@ -334,8 +392,14 @@ mod tests {
         let water = samples::water();
         let bonds = bonds::of(&water);
         let origin = [0.5, -1.0, 2.0];
-        let shapes =
-            Style::BallAndStick.shapes(&water, &bonds, &Polymer::of(&water), None, 0, origin);
+        let shapes = Style::BallAndStick.shapes(
+            &water,
+            &bonds,
+            &Polymer::of(&water),
+            Scope::default(),
+            0,
+            origin,
+        );
         for (k, &(i, j)) in bonds.iter().enumerate() {
             let (first, second) = (shapes.sticks[2 * k], shapes.sticks[2 * k + 1]);
             assert_eq!((first.atom, second.atom), (i, j));
@@ -356,8 +420,8 @@ mod tests {
         let bonds = bonds::of(&t);
         let polymer = Polymer::of(&t);
         for style in Style::ALL {
-            let first = style.shapes(&t, &bonds, &polymer, None, 0, [0.0; 3]);
-            let later = style.shapes(&t, &bonds, &polymer, None, 3, [0.0; 3]);
+            let first = style.shapes(&t, &bonds, &polymer, Scope::default(), 0, [0.0; 3]);
+            let later = style.shapes(&t, &bonds, &polymer, Scope::default(), 3, [0.0; 3]);
             assert_ne!(first, later, "{}", style.name());
             let who = |s: &Shapes| {
                 let balls: Vec<_> = s.balls.iter().map(|b| (b.atom, b.radius)).collect();

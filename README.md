@@ -59,6 +59,8 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
   stick over the cartoon (in other styles, the site alone), and turns the camera about it; the
   ribbons in front of it are clipped away, as PyMOL and Mol* clip. N again, or R, shows
   everything. The site is found in the frame shown and kept as a trajectory plays.
+- **Hiding chains**: H hides the chains of the picked atoms — ribbons, ligands and all — to
+  see past them; H with nothing picked shows them all again.
 - **Pictures**: P draws what the window shows — turned, zoomed, the frame, style and colours as
   they are — into a PNG beside the file (`1crn-1.png`, `1crn-2.png`…), at twice the window's
   size and without the text, while the window goes on; the HUD says where it went. For many

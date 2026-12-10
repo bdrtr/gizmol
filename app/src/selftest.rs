@@ -343,6 +343,21 @@ fn dna(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         shown && picked.len() == 1 && name(picked[0]) == "C4'",
     ));
 
+    // H on the picked C4' (strand A): strand A's tube and rungs gone, strand B's kept, the pick
+    // let go; H with nothing picked, both again.
+    let both = ribbon_vertices(&run);
+    press(&mut run, KeyCode::KeyH);
+    let one = ribbon_vertices(&run);
+    let hid = hud(&run).contains("hidden: chain A ·") && view(&run).picks.atoms().is_empty();
+    press(&mut run, KeyCode::KeyH);
+    checks.push((
+        "H hides the picked atom's chain; with nothing picked, shows it again",
+        hid && one > 0
+            && 2 * one == both
+            && ribbon_vertices(&run) == both
+            && !hud(&run).contains("hidden:"),
+    ));
+
     // O's opening, without the dialog: crambin in place of the DNA (its file as `protein` left
     // it, without HELIX and SHEET), nothing picked; a broken file refused, the view kept; then
     // crambin's file changed, and followed.

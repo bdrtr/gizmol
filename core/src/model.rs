@@ -108,6 +108,15 @@ impl Trajectory {
         (centre, radius)
     }
 
+    /// Whether each atom is in one of `chains`, as the file names them: none for a file that names
+    /// no atoms.
+    pub fn in_chains(&self, chains: &[String]) -> Vec<bool> {
+        let named = self.labels.len() == self.elements.len();
+        (0..self.elements.len())
+            .map(|i| named && chains.contains(&self.labels[i].chain))
+            .collect()
+    }
+
     /// The same atoms, bonds and structure with only the frames `kept`, in that order: a copy of
     /// what is shown without the rest of a long trajectory.
     ///

@@ -147,11 +147,13 @@ struct Ring {
 }
 
 /// The cartoon of `polymer`'s backbones in frame `frame`, relative to `origin`, each amino acid
-/// drawn as `structure` says (as [`crate::secondary::assign`] gives it), then its DNA and RNA.
+/// drawn as `structure` says (as [`crate::secondary::assign`] gives it), then its DNA and RNA —
+/// but for backbones whose atoms are `hidden` (empty: none is).
 pub fn ribbons(
     trajectory: &Trajectory,
     polymer: &Polymer,
     structure: &[Vec<Secondary>],
+    hidden: &[bool],
     frame: usize,
     origin: [f64; 3],
     resolution: Resolution,
@@ -159,13 +161,22 @@ pub fn ribbons(
     let mut out = Ribbons::default();
     let mut first = 0;
     let (sections, sides) = (resolution.sections.max(1), resolution.sides.max(3));
+    let hides = |atom: u32| hidden.get(atom as usize).copied().unwrap_or(false);
     for (backbone, kinds) in polymer.backbones.iter().zip(structure) {
+        if hides(backbone.residues[0].ca) {
+            first += backbone.residues.len() as u32;
+            continue;
+        }
         let (points, across) = guide(trajectory, backbone, frame, origin);
         let rings = protein_rings(&points, &across, kinds, sections);
         tube(&rings, sides, first, &mut out);
         first += backbone.residues.len() as u32;
     }
     for backbone in &polymer.nucleic {
+        if hides(backbone.nucleotides[0].c4) {
+            first += backbone.nucleotides.len() as u32;
+            continue;
+        }
         let (points, rungs) = nucleic_guide(trajectory, backbone, frame, origin);
         let profiles = vec![NUCLEIC; points.len()];
         let arrows = vec![false; points.len() - 1];
@@ -622,7 +633,7 @@ mod tests {
     #[test]
     fn the_surface_is_closed_and_faces_out() {
         let (t, polymer, structure) = crambin();
-        let r = ribbons(&t, &polymer, &structure, 0, [10.0, 12.0, 4.0], FINE);
+        let r = ribbons(&t, &polymer, &structure, &[], 0, [10.0, 12.0, 4.0], FINE);
         assert_eq!(r.positions.len(), r.normals.len());
         assert_eq!(r.positions.len(), r.residue.len());
         assert!(r
@@ -642,7 +653,7 @@ mod tests {
     #[test]
     fn each_vertex_is_drawn_for_an_amino_acid() {
         let (t, polymer, structure) = crambin();
-        let r = ribbons(&t, &polymer, &structure, 0, [0.0; 3], FINE);
+        let r = ribbons(&t, &polymer, &structure, &[], 0, [0.0; 3], FINE);
         // Every amino acid has its stretch of the band, in order along it.
         let mut drawn: Vec<u32> = r.residue.clone();
         drawn.dedup();
@@ -662,7 +673,7 @@ mod tests {
         let second = two.backbones[0].residues.split_off(23);
         two.backbones.push(Backbone { residues: second });
         let halves = vec![structure[0][..23].to_vec(), structure[0][23..].to_vec()];
-        let split = ribbons(&t, &two, &halves, 0, [0.0; 3], FINE);
+        let split = ribbons(&t, &two, &halves, &[], 0, [0.0; 3], FINE);
         assert_closed(&split);
         assert_eq!(split.residue.iter().max(), Some(&45));
         // One stretch of band fewer between them, two caps more.
@@ -682,7 +693,7 @@ mod tests {
     #[test]
     fn dna_is_a_tube_through_its_sugars_with_a_rung_to_each_base() {
         let (t, polymer) = dodecamer();
-        let r = ribbons(&t, &polymer, &[], 0, [0.0; 3], FINE);
+        let r = ribbons(&t, &polymer, &[], &[], 0, [0.0; 3], FINE);
         assert_closed(&r);
         let drawn: std::collections::BTreeSet<u32> = r.residue.iter().copied().collect();
         assert_eq!(drawn, (0..24).collect());
@@ -711,6 +722,16 @@ mod tests {
             let d = apart(nucleotides[a], nucleotides[b]);
             assert!((2.6..3.2).contains(&d), "{a}–{b}: {d} Å");
         }
+    }
+
+    #[test]
+    fn a_hidden_strand_is_left_out_and_the_numbering_kept() {
+        let (t, polymer) = dodecamer();
+        let hidden = t.in_chains(&["A".to_string()]);
+        let r = ribbons(&t, &polymer, &[], &hidden, 0, [0.0; 3], FINE);
+        assert_closed(&r);
+        let drawn: std::collections::BTreeSet<u32> = r.residue.iter().copied().collect();
+        assert_eq!(drawn, (12..24).collect());
     }
 
     #[test]
