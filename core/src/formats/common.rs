@@ -106,6 +106,7 @@ pub(crate) fn assemble(
         labels,
         frames,
         bonds,
+        orders: Default::default(),
         secondary,
     })
 }

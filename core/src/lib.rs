@@ -32,6 +32,7 @@ pub mod samples;
 pub mod secondary;
 pub mod site;
 pub mod style;
+mod vector;
 
 pub use element::Element;
 pub use formats::{read, ParseError, ReadError};

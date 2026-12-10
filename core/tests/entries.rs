@@ -37,3 +37,53 @@ fn crambin_s_disulfides_join_its_six_sulphurs() {
         t.bonds.iter().flat_map(|&(a, b)| [a, b]).collect();
     assert_eq!(joined.len(), 6);
 }
+
+#[test]
+fn crambin_s_double_bonds_from_the_mmcif_dictionary() {
+    let (pdb, cif) = (entry("1crn.pdb"), entry("1crn.cif"));
+    assert!(pdb.orders.is_empty(), "a PDB file states no orders");
+    let found = bonds::of(&cif);
+    let name = |i: u32| {
+        let l = &cif.labels[i as usize];
+        format!("{} {}{}", l.name, l.residue, l.number)
+    };
+    let doubles: Vec<String> = cif
+        .orders
+        .iter()
+        .map(|(&(i, j), &order)| {
+            assert_eq!(order, 2, "crambin has no triple bond");
+            assert!(
+                found.binary_search(&(i, j)).is_ok(),
+                "{} {} are bonded",
+                name(i),
+                name(j)
+            );
+            format!("{}={}", name(i), name(j))
+        })
+        .collect();
+    // Every residue's carbonyl, its last residue's too.
+    let carbonyls = doubles
+        .iter()
+        .filter(|d| d.starts_with("C ") && d.contains("=O "))
+        .count();
+    assert_eq!(carbonyls, 46);
+    // Tyr 29's ring in its Kekulé form: three double bonds, no two at one atom.
+    let tyrosine =
+        |i: u32| cif.labels[i as usize].residue == "TYR" && cif.labels[i as usize].number == "29";
+    let ring: Vec<(u32, u32)> = cif
+        .orders
+        .keys()
+        .copied()
+        .filter(|&(i, j)| {
+            tyrosine(i)
+                && tyrosine(j)
+                && cif.labels[i as usize].name.starts_with('C')
+                && cif.labels[i as usize].name != "C"
+        })
+        .collect();
+    let atoms: std::collections::BTreeSet<u32> = ring.iter().flat_map(|&(i, j)| [i, j]).collect();
+    assert_eq!((ring.len(), atoms.len()), (3, 6), "{ring:?}");
+    // Side chains: Arg's guanidinium, Asn's and Asp's and Glu's carbonyls, the rings of Phe 13
+    // and Tyr 29 and 44.
+    assert_eq!(doubles.len(), 46 + 2 + 3 + 1 + 1 + 3 + 2 * 3, "{doubles:?}");
+}

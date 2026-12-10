@@ -13,6 +13,10 @@
 //!   drawn with the ones distances show. Hydrogen bonds and mismatched base pairs are listed
 //!   there too and are not bonds; nor is a link to an atom of another copy of the asymmetric unit
 //!   (a symmetry other than `1_555`). Both are left out, as is a partner that names no atom read.
+//! - `_chem_comp_bond`: the double and triple bonds of each kind of residue (`value_order` `doub`,
+//!   `trip`), between atoms it names (`comp_id`, `atom_id_1`, `atom_id_2`), given to every residue
+//!   of that kind by its atoms' `label_comp_id` and `label_atom_id`. The wwPDB's files list there
+//!   every kind of residue in the entry, from the Chemical Component Dictionary.
 //! - `_struct_conf` and `_struct_sheet_range`: the helices (`conf_type_id` `HELX…`) and strands
 //!   (`STRN`, and every sheet range), from their first residue to their last: `beg_auth_asym_id`,
 //!   `beg_auth_seq_id` and `pdbx_beg_PDB_ins_code`, then the same for `end` — the authors'
@@ -24,13 +28,17 @@
 //! Only the first data block is read. A small-molecule CIF, whose atoms are in fractional
 //! coordinates (`_atom_site_fract_x`), is refused by name: it is not read yet.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use super::cif::{Reader, Statement, Token};
 use super::common::{assemble, symbol, Model};
 use super::{error, ParseError};
 use crate::secondary::{Secondary, Span};
 use crate::{AtomLabel, Element, Trajectory};
+
+/// The double and triple bonds of each kind of residue, by its name and the name of the atom
+/// at one end: the other end's name, and the order.
+type Templates<'a> = HashMap<(&'a str, &'a str), Vec<(&'a str, u8)>>;
 
 /// The `_struct_conn` types that are bonds.
 const BOND_TYPES: [&str; 6] = [
@@ -87,6 +95,27 @@ struct Partner<'a> {
 }
 
 impl<'a> Atoms<'a> {
+    /// The double and triple bonds `templates` give each residue read, by its atoms' names. An
+    /// atom whose key two atoms share is passed over, as for links.
+    fn orders(&self, templates: &Templates<'a>) -> BTreeMap<(u32, u32), u8> {
+        let mut orders = BTreeMap::new();
+        for (key, &atom) in &self.by_key {
+            let (Some(i), Some(bonds)) = (atom, templates.get(&(key[1], key[4]))) else {
+                continue;
+            };
+            for &(other, order) in bonds {
+                let mut partner = *key;
+                partner[4] = other;
+                if let Some(&Some(j)) = self.by_key.get(&partner) {
+                    if i != j {
+                        orders.insert((i.min(j), i.max(j)), order);
+                    }
+                }
+            }
+        }
+        orders
+    }
+
     /// The atom a link partner names, if it was read and is in the asymmetric unit drawn.
     fn index(&self, partner: &Partner<'a>) -> Option<u32> {
         if partner.symmetry.is_some_and(|s| s != "1_555") {
@@ -284,6 +313,37 @@ fn read_links<'a>(
     Ok(())
 }
 
+/// The double and triple bonds of a `_chem_comp_bond` loop.
+fn read_templates<'a>(
+    reader: &mut Reader<'a>,
+    tags: &[Token<'a>],
+    templates: &mut Templates<'a>,
+) -> Result<(), ParseError> {
+    let col = |item: &str| column(tags, "_chem_comp_bond", item);
+    let items = ["comp_id", "atom_id_1", "atom_id_2", "value_order"].map(col);
+    // Without these, no bond can be placed; the orders only add to the drawing, so the loop is
+    // passed over.
+    let [Some(residue), Some(one), Some(other), Some(order)] = items else {
+        return Ok(());
+    };
+    let mut row = Vec::new();
+    while reader.row(&mut row)? {
+        let get = |c: usize| row[c].value();
+        let order = match get(order).map(str::to_ascii_lowercase).as_deref() {
+            Some("doub") => 2,
+            Some("trip") => 3,
+            _ => continue,
+        };
+        if let (Some(residue), Some(one), Some(other)) = (get(residue), get(one), get(other)) {
+            templates
+                .entry((residue, one))
+                .or_default()
+                .push((other, order));
+        }
+    }
+    Ok(())
+}
+
 /// The helices and strands of a `_struct_conf` or `_struct_sheet_range` loop.
 fn read_spans(
     reader: &mut Reader<'_>,
@@ -333,8 +393,8 @@ fn span<'a>(category: &str, get: impl Fn(&str) -> Option<&'a str>) -> Option<Spa
     })
 }
 
-/// Reads an mmCIF file: its atoms, one frame per model, its `_struct_conn` bonds, and its helices
-/// and strands.
+/// Reads an mmCIF file: its atoms, one frame per model, its `_struct_conn` bonds, the orders of
+/// its residues' double and triple bonds, and its helices and strands.
 pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     let mut reader = Reader::new(text);
     if !matches!(reader.statement(), Ok(Some(Statement::Data(_)))) {
@@ -346,6 +406,7 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     let mut title = String::new();
     let mut atoms = Atoms::default();
     let mut links = Vec::new();
+    let mut templates = Templates::new();
     let mut spans = Vec::new();
     // The span categories' items, where one is written as a single row: `category.item`, lower case.
     let mut single: HashMap<String, &str> = HashMap::new();
@@ -377,6 +438,8 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
                     read_atoms(&mut reader, &tags, &mut atoms)?;
                 } else if category.eq_ignore_ascii_case("_struct_conn") {
                     read_links(&mut reader, &tags, &mut links)?;
+                } else if category.eq_ignore_ascii_case("_chem_comp_bond") {
+                    read_templates(&mut reader, &tags, &mut templates)?;
                 } else if let Some(c) = [CONF, SHEET_RANGE]
                     .into_iter()
                     .find(|c| c.eq_ignore_ascii_case(category))
@@ -409,7 +472,10 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
             spans.extend(span(category, get));
         }
     }
-    assemble(atoms.models, &title, stated, spans, "_atom_site rows")
+    let orders = atoms.orders(&templates);
+    let mut trajectory = assemble(atoms.models, &title, stated, spans, "_atom_site rows")?;
+    trajectory.orders = orders;
+    Ok(trajectory)
 }
 
 #[cfg(test)]

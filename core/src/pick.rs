@@ -2,6 +2,7 @@
 //! picked, which [`crate::measure`] then describes and measures.
 
 use crate::style::Ball;
+use crate::vector::dot;
 
 /// The atom whose ball a ray meets first, from `origin` along `direction` (any length but zero),
 /// in the balls' coordinates. A ball the ray starts inside counts where the ray leaves it.
@@ -38,10 +39,6 @@ pub fn first_hit(
         }
     }
     first.map(|(_, atom)| atom)
-}
-
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 }
 
 /// The atoms picked, in the order they were: at most [`Picks::MAX`], the four a dihedral angle

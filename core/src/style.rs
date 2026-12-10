@@ -3,14 +3,19 @@
 //! the index each shape carries, so how atoms are coloured can change apart from how they are
 //! drawn. The cartoon draws proteins as ribbons ([`crate::cartoon`]) and the rest as balls and
 //! sticks. What is drawn of the system, apart from how, is its [`Scope`]: a [`Site`] narrows any
-//! style to its atoms, and adds them to the cartoon's; hidden atoms are drawn in none.
+//! style to its atoms, and adds them to the cartoon's; hidden atoms are drawn in none. Ball and
+//! stick, and the cartoon's ligands, draw a double or triple bond the file states
+//! ([`Trajectory::orders`]) as two or three thinner sticks side by side.
 //!
 //! **Adding a style** is a variant of [`Style`], its line in [`Style::ALL`], and its sizes in
 //! [`Style::ball_radius`] and [`Style::stick_radius`].
 
+use std::collections::BTreeMap;
+
 use crate::model::distance;
 use crate::polymer::{is_water, Polymer};
 use crate::site::Site;
+use crate::vector::{across, any_across, length, normalised, sub};
 use crate::{Element, Trajectory};
 
 /// What of a system is drawn, apart from how: everything or a site, less the atoms hidden. The
@@ -93,6 +98,13 @@ impl Style {
         }
     }
 
+    /// Whether the style draws a double or triple bond as two or three sticks side by side, each
+    /// [`MULTIPLE`] as thick as a single bond's: not licorice, whose sticks are as thick as its
+    /// balls.
+    pub fn shows_orders(self) -> bool {
+        matches!(self, Style::BallAndStick | Style::Cartoon)
+    }
+
     /// Whether the style draws atom `atom` as a ball: every atom, but for the cartoon's, which
     /// leaves out its proteins' (`polymer`'s) and water. With a site in `scope`, the site's atoms
     /// only — and, for the cartoon, the site's atoms besides its own. A hidden atom never.
@@ -121,11 +133,12 @@ impl Style {
     /// The shapes for frame `frame`, positions relative to `origin` (Å); `polymer` is the
     /// trajectory's proteins, `scope` what of it is drawn.
     ///
-    /// Their order is fixed: `balls` are the atoms drawn, in their order; `sticks[2k]` and
-    /// `sticks[2k + 1]` are the halves of the `k`-th bond between two of them, from its first atom
-    /// to the middle and from the middle to its second atom. Which atoms and bonds they are depends
-    /// on the atoms, the bonds and the style, never on the frame: a viewer makes its shapes once
-    /// and moves them frame by frame.
+    /// Their order is fixed: `balls` are the atoms drawn, in their order; `sticks` the bonds
+    /// between two of them, in their order, each as halves — from its first atom to the middle,
+    /// then from the middle to its second atom — one pair of halves for each of its lines (two
+    /// for a double bond the style shows, three for a triple). Which atoms and bonds they are
+    /// depends on the atoms, the bonds and the style, never on the frame: a viewer makes its
+    /// shapes once and moves them frame by frame.
     pub fn shapes(
         self,
         trajectory: &Trajectory,
@@ -153,17 +166,35 @@ impl Style {
         }
         let mut sticks = Vec::new();
         if let Some(radius) = self.stick_radius() {
+            let orders = Orders::of(self, trajectory, bonds);
+            let positions = &trajectory.frames[frame].positions;
             sticks.reserve(bonds.len() * 2);
             for &(i, j) in bonds.iter().filter(|&&(i, j)| drawn(i) && drawn(j)) {
                 let (a, b) = (at(i), at(j));
-                let middle = [0, 1, 2].map(|k| (a[k] + b[k]) / 2.0);
-                for (atom, from, to) in [(i, a, middle), (j, middle, b)] {
-                    sticks.push(Stick {
-                        atom,
-                        from,
-                        to,
-                        radius,
-                    });
+                let lines = orders.lines(i, j);
+                // A single bond is one line along the bond; more are side by side across it, in
+                // the plane of a third atom bonded to one end: a ring's plane, a carbonyl's.
+                let (radius, step) = if lines == 1 {
+                    (radius, [0.0; 3])
+                } else {
+                    let side = orders
+                        .side(positions, i, j)
+                        .map(|v| (v * MULTIPLE_SPACING) as f32);
+                    (radius * MULTIPLE, side.map(|v| v * radius * MULTIPLE))
+                };
+                for line in 0..lines {
+                    let shift = line as f32 - (lines - 1) as f32 / 2.0;
+                    let moved = |p: [f32; 3]| [0, 1, 2].map(|k| p[k] + shift * step[k]);
+                    let (a, b) = (moved(a), moved(b));
+                    let middle = [0, 1, 2].map(|k| (a[k] + b[k]) / 2.0);
+                    for (atom, from, to) in [(i, a, middle), (j, middle, b)] {
+                        sticks.push(Stick {
+                            atom,
+                            from,
+                            to,
+                            radius,
+                        });
+                    }
                 }
             }
         }
@@ -184,6 +215,74 @@ impl Style {
             centre: relative(trajectory.frames[frame].positions[atom as usize], origin),
             radius: self.ball_radius(trajectory.elements[atom as usize]),
         }
+    }
+}
+
+/// A double or triple bond's sticks, as thick as a single bond's times this.
+pub const MULTIPLE: f32 = 0.6;
+/// The distance between the middles of a double or triple bond's sticks, in their radii.
+const MULTIPLE_SPACING: f64 = 3.0;
+
+/// The orders of the bonds a style draws, and what places their lines.
+struct Orders<'a> {
+    /// The trajectory's orders, if the style shows them.
+    stated: Option<&'a BTreeMap<(u32, u32), u8>>,
+    /// Up to two atoms bonded to each atom: enough to find, for any bond, a third atom bonded to
+    /// one of its ends. Empty when no order is shown.
+    neighbours: Vec<[Option<u32>; 2]>,
+}
+
+impl<'a> Orders<'a> {
+    fn of(style: Style, trajectory: &'a Trajectory, bonds: &[(u32, u32)]) -> Orders<'a> {
+        if !style.shows_orders() || trajectory.orders.is_empty() {
+            return Orders {
+                stated: None,
+                neighbours: Vec::new(),
+            };
+        }
+        let mut neighbours = vec![[None; 2]; trajectory.elements.len()];
+        for &(i, j) in bonds {
+            for (atom, other) in [(i, j), (j, i)] {
+                let slots = &mut neighbours[atom as usize];
+                if let Some(free) = slots.iter_mut().find(|s| s.is_none()) {
+                    *free = Some(other);
+                }
+            }
+        }
+        Orders {
+            stated: Some(&trajectory.orders),
+            neighbours,
+        }
+    }
+
+    /// How many lines bond `(i, j)` is drawn with.
+    fn lines(&self, i: u32, j: u32) -> u8 {
+        let stated = self.stated.and_then(|orders| orders.get(&(i, j)));
+        stated.copied().unwrap_or(1).max(1)
+    }
+
+    /// The unit direction across bond `(i, j)` its lines are spread along: in the plane of a third
+    /// atom bonded to either end, where there is one off the bond's line; else any.
+    fn side(&self, positions: &[[f64; 3]], i: u32, j: u32) -> [f64; 3] {
+        let (a, b) = (positions[i as usize], positions[j as usize]);
+        let along = sub(b, a);
+        let beside = |atom: u32, other: u32| -> Vec<u32> {
+            let slots = self
+                .neighbours
+                .get(atom as usize)
+                .copied()
+                .unwrap_or_default();
+            slots
+                .into_iter()
+                .flatten()
+                .filter(|&n| n != other)
+                .collect()
+        };
+        let thirds = beside(i, j).into_iter().chain(beside(j, i));
+        thirds
+            .map(|k| across(sub(positions[k as usize], a), along))
+            .find(|v| length(*v) > 0.1)
+            .map_or_else(|| any_across(along), normalised)
     }
 }
 
@@ -235,7 +334,7 @@ impl Stick {
 pub struct Shapes {
     /// One per atom drawn.
     pub balls: Vec<Ball>,
-    /// Two per bond drawn, or none.
+    /// Two per line of each bond drawn, or none.
     pub sticks: Vec<Stick>,
     /// Atoms that can be picked though no ball is drawn for them: in a cartoon, each amino acid's
     /// alpha carbon and each nucleotide's C4′, where the band passes. Not drawn.
@@ -412,6 +511,96 @@ mod tests {
         }
         // Relative to the origin: the oxygen at (0, 0, 0) is drawn at −origin.
         assert_eq!(shapes.balls[0].centre, [-0.5, 1.0, -2.0]);
+    }
+
+    /// A molecule of `atoms` with the bonds distances show, and `orders` stated.
+    fn with_orders(
+        atoms: &[(Element, [f64; 3])],
+        orders: &[((u32, u32), u8)],
+    ) -> (Trajectory, Vec<(u32, u32)>) {
+        let (elements, positions) = atoms.iter().copied().unzip();
+        let mut t = Trajectory::single("", elements, positions);
+        t.orders = orders.iter().copied().collect();
+        let bonds = bonds::of(&t);
+        (t, bonds)
+    }
+
+    /// The sticks of bond `(i, j)` that start at atom `i`: one per line.
+    fn lines_from(shapes: &Shapes, i: u32, j: u32) -> Vec<Stick> {
+        let pairs = shapes.sticks.chunks(2);
+        let of_bond = pairs.filter(|pair| (pair[0].atom, pair[1].atom) == (i, j));
+        of_bond.map(|pair| pair[0]).collect()
+    }
+
+    fn gap(a: [f32; 3], b: [f32; 3]) -> f32 {
+        distance(a.map(f64::from), b.map(f64::from)) as f32
+    }
+
+    #[test]
+    fn a_double_bond_is_two_thinner_sticks_in_the_molecule_s_plane() {
+        // Acetate, flat in z = 0: its C=O stated double, C–O⁻ and C–C single.
+        let (t, bonds) = with_orders(
+            &[
+                (Element::C, [0.0, 0.0, 0.0]),
+                (Element::C, [1.52, 0.0, 0.0]),
+                (Element::O, [2.15, 1.07, 0.0]),
+                (Element::O, [2.15, -1.07, 0.0]),
+            ],
+            &[((1, 2), 2)],
+        );
+        assert_eq!(bonds, [(0, 1), (1, 2), (1, 3)]);
+        let shapes =
+            Style::BallAndStick.shapes(&t, &bonds, &Polymer::of(&t), Scope::default(), 0, [0.0; 3]);
+        assert_eq!(
+            shapes.sticks.len(),
+            2 * 4,
+            "two lines of C=O, one of each other bond"
+        );
+        let thin = 0.12 * MULTIPLE;
+        let double = lines_from(&shapes, 1, 2);
+        assert_eq!(double.len(), 2);
+        let [one, other] = [double[0], double[1]];
+        assert!(
+            double.iter().all(|s| s.radius == thin && s.from[2] == 0.0),
+            "{double:?}"
+        );
+        // Side by side, three radii apart, either side of the bond, parallel to it.
+        assert!((gap(one.from, other.from) - 3.0 * thin).abs() < 1e-5);
+        let middle = [0, 1, 2].map(|k| (one.from[k] + other.from[k]) / 2.0);
+        assert!(gap(middle, [1.52, 0.0, 0.0]) < 1e-5);
+        assert!((one.length() - other.length()).abs() < 1e-5);
+        // The single bonds as before.
+        for (i, j) in [(0, 1), (1, 3)] {
+            let single = lines_from(&shapes, i, j);
+            assert_eq!((single.len(), single[0].radius), (1, 0.12));
+        }
+        // Licorice and space filling show no orders.
+        let licorice =
+            Style::Licorice.shapes(&t, &bonds, &Polymer::of(&t), Scope::default(), 0, [0.0; 3]);
+        assert_eq!(licorice.sticks.len(), 2 * 3);
+    }
+
+    #[test]
+    fn a_triple_bond_on_a_line_is_three_sticks_about_it() {
+        // Hydrogen cyanide, H–C≡N on the x axis: no third atom off the bond's line.
+        let (t, bonds) = with_orders(
+            &[
+                (Element::H, [-1.06, 0.0, 0.0]),
+                (Element::C, [0.0, 0.0, 0.0]),
+                (Element::N, [1.16, 0.0, 0.0]),
+            ],
+            &[((1, 2), 3)],
+        );
+        let shapes =
+            Style::Cartoon.shapes(&t, &bonds, &Polymer::of(&t), Scope::default(), 0, [0.0; 3]);
+        let triple = lines_from(&shapes, 1, 2);
+        assert_eq!(triple.len(), 3);
+        let thin = 0.12 * MULTIPLE;
+        assert_eq!(triple[1].from, [0.0; 3], "the middle line on the bond");
+        for side in [triple[0], triple[2]] {
+            assert!((gap(side.from, [0.0; 3]) - 3.0 * thin).abs() < 1e-5);
+            assert!(side.from[0].abs() < 1e-6, "across the bond");
+        }
     }
 
     #[test]

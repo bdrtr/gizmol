@@ -109,7 +109,7 @@ impl Drawing {
         self.balls
     }
 
-    /// The cylinders' set: two copies per bond, or none.
+    /// The cylinders' set: two copies per line of each bond, or none.
     pub fn sticks(&self) -> Entity {
         self.sticks
     }

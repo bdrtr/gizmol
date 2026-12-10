@@ -1,5 +1,6 @@
 //! What a file holds once read: atoms, who they are, and frames of their positions.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::secondary::Span;
@@ -60,6 +61,11 @@ pub struct Trajectory {
     /// The bonds the file states, `(i, j)` with `i < j`, sorted, such as PDB's CONECT records.
     /// Empty for a format that states none. [`crate::bonds::of`] adds the ones distances show.
     pub bonds: Vec<(u32, u32)>,
+    /// The orders the file states for bonds that are not single: `(i, j)` with `i < j` → 2 for a
+    /// double bond, 3 for a triple, as mmCIF's `_chem_comp_bond` gives them for each kind of
+    /// residue. A bond not listed is single, or its order is not stated. Aromatic rings are in
+    /// their Kekulé form, as the Chemical Component Dictionary writes them.
+    pub orders: BTreeMap<(u32, u32), u8>,
     /// The helices and strands the file states, such as PDB's HELIX and SHEET records; empty for
     /// one that states none, whose structure [`crate::secondary::assign`] works out.
     pub secondary: Vec<Span>,
@@ -80,6 +86,7 @@ impl Trajectory {
                 positions,
             }],
             bonds: Vec::new(),
+            orders: BTreeMap::new(),
             secondary: Vec::new(),
         }
     }
@@ -117,7 +124,7 @@ impl Trajectory {
             .collect()
     }
 
-    /// The same atoms, bonds and structure with only the frames `kept`, in that order: a copy of
+    /// The same atoms, bonds, orders and structure with only the frames `kept`, in that order: a copy of
     /// what is shown without the rest of a long trajectory.
     ///
     /// # Panics
@@ -130,6 +137,7 @@ impl Trajectory {
             labels: self.labels.clone(),
             frames: kept.iter().map(|&k| self.frames[k].clone()).collect(),
             bonds: self.bonds.clone(),
+            orders: self.orders.clone(),
             secondary: self.secondary.clone(),
         }
     }

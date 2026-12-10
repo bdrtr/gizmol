@@ -34,7 +34,7 @@ every public item in `gizmol-core` has a doc comment (`missing_docs` warns, CI r
 
 | | |
 |---|---|
-| `core/` (`gizmol-core`) | the model, no engine: `model.rs` (trajectories), `element.rs` (radii, colours), `formats/` (readers; `cif.rs` is the CIF syntax under `mmcif.rs`, `common.rs` what readers share), `bonds.rs`, `polymer.rs` (amino acids, nucleotides and unbroken chains), `secondary.rs` (helices and strands: stated or by DSSP's rules), `style.rs` (what to draw), `cartoon.rs` (ribbons, tubes and rungs as triangles), `colour.rs` (colourings), `pick.rs` (the ball a ray meets, what a click picks), `measure.rs` (distance, angle, dihedral; an atom described), `site.rs` (the residues around picked ones), `samples.rs` |
+| `core/` (`gizmol-core`) | the model, no engine: `model.rs` (trajectories), `element.rs` (radii, colours), `formats/` (readers; `cif.rs` is the CIF syntax under `mmcif.rs`, `common.rs` what readers share), `bonds.rs`, `polymer.rs` (amino acids, nucleotides and unbroken chains), `secondary.rs` (helices and strands: stated or by DSSP's rules), `style.rs` (what to draw), `cartoon.rs` (ribbons, tubes and rungs as triangles), `vector.rs` (the vector sums they share), `colour.rs` (colourings), `pick.rs` (the ball a ray meets, what a click picks), `measure.rs` (distance, angle, dihedral; an atom described), `site.rs` (the residues around picked ones), `samples.rs` |
 | `app/` (`gizmol`) | the viewer on Gizmo: `view.rs` (state, the frame loop), `draw.rs` (shapes → two instance sets, ribbons → a mesh), `marks.rs` (the picked atoms' halos and numbers), `controls.rs` (keys), `hud.rs` (text), `orbit.rs` (camera), `still.rs` (pictures without a window: `--image`, and P's on a thread of its own), `open.rs` (O: the platform's file dialog, on a thread of its own), `selftest.rs` (`--test`) |
 
 The line between them: anything that can be decided without a window — what a file says, which
@@ -54,7 +54,8 @@ decisions into entities and input into actions.
 - **A drawing style.** Add a variant to `Style` in `core/src/style.rs`, its line in `Style::ALL`,
   and its sizes in `ball_radius` and `stick_radius`; `draws_atom` says which atoms it leaves to
   something else (the cartoon its proteins). What of the system is drawn apart from the style —
-  a site, hidden chains — is the `Scope` every style is given. Give it a key in `app/src/controls.rs`.
+  a site, hidden chains — is the `Scope` every style is given; `shows_orders` whether it draws a
+  double bond as two sticks. Give it a key in `app/src/controls.rs`.
 - **The cartoon's look.** The ring shapes (`COIL`, `HELIX`, `SHEET`, `ARROW`) are at the top of
   `core/src/cartoon.rs`, the colours in `Secondary::colour` and `core/src/colour.rs`; its tests
   check that the band stays

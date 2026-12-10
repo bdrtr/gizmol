@@ -281,6 +281,7 @@ mod tests {
     use super::*;
     use crate::formats::{mmcif, pdb};
     use crate::measure::Measure;
+    use crate::vector::{cross, normalised, sub};
     use crate::{AtomLabel, Element};
 
     fn crambin() -> Trajectory {
@@ -297,23 +298,6 @@ mod tests {
         kinds.iter().map(|b| b.iter().map(code).collect()).collect()
     }
 
-    fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-        [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-    }
-
-    fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-        [
-            a[1] * b[2] - a[2] * b[1],
-            a[2] * b[0] - a[0] * b[2],
-            a[0] * b[1] - a[1] * b[0],
-        ]
-    }
-
-    fn unit(a: [f64; 3]) -> [f64; 3] {
-        let l = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt();
-        a.map(|v| v / l)
-    }
-
     /// The atom `bond` Å from `c`, at `angle` degrees b–c–new, with the torsion a–b–c–new
     /// `torsion` degrees (NeRF: Parsons et al., *J. Comput. Chem.* 26, 1063, 2005).
     fn place(
@@ -324,8 +308,8 @@ mod tests {
         angle: f64,
         torsion: f64,
     ) -> [f64; 3] {
-        let bc = unit(sub(c, b));
-        let n = unit(cross(sub(b, a), bc));
+        let bc = normalised(sub(c, b));
+        let n = normalised(cross(sub(b, a), bc));
         let m = cross(n, bc);
         let (angle, torsion) = (angle.to_radians(), torsion.to_radians());
         let d = [

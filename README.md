@@ -21,11 +21,15 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
   `HELIX` and `SHEET`.
 - **mmCIF** (PDBx), the wwPDB's archive format and the only one for the largest structures:
   `_atom_site` (models as frames, the first alternate location), `_struct_conn` bonds — covalent
-  links, disulfides, metal coordination — helices and strands (`_struct_conf`,
-  `_struct_sheet_range`), and the title. A 59,000-atom entry reads in 0.2 s.
+  links, disulfides, metal coordination — the double and triple bonds of each kind of residue
+  (`_chem_comp_bond`, which the wwPDB's files carry from the Chemical Component Dictionary),
+  helices and strands (`_struct_conf`, `_struct_sheet_range`), and the title. A 59,000-atom entry reads in 0.2 s.
 - **Bonds** from distances — closer than the covalent radii's sum plus 0.45 Å, the criterion Jmol
   and Open Babel use — and those the file states. Taken from the first frame and kept.
-- **Styles**: ball and stick, space filling, licorice, cartoon (keys 1–4).
+- **Styles**: ball and stick, space filling, licorice, cartoon (keys 1–4). In ball and stick, and
+  for the cartoon's ligands, a double or triple bond the file states is two or three thinner
+  sticks side by side, in the plane of the ring or group it is in; aromatic rings in their Kekulé
+  form, as the dictionary writes them. A PDB or XYZ file states no orders: its bonds are single.
 - **Colours** (key C): standard — atoms by element (CPK, Jmol's palette), the cartoon by
   structure; by chain — the cartoon and each chain's carbons, ten colours told apart at a glance
   (Tableau 10), other elements still by element; rainbow — each chain blue at its first amino

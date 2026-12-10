@@ -21,6 +21,7 @@
 
 use crate::polymer::{Backbone, NucleicBackbone, Polymer};
 use crate::secondary::Secondary;
+use crate::vector::{across, add, any_across, cross, dot, length, normalised, scale, sub};
 use crate::Trajectory;
 
 /// A ring's shape: half-widths along the band's broad side and across it, Å, and how square it is
@@ -457,60 +458,6 @@ fn catmull_rom(
         slope[k] = 0.5 * (c1 + 2.0 * c2 * t + 3.0 * c3 * t * t);
     }
     (point, slope)
-}
-
-/// `v` less its part along `axis`.
-fn across(v: [f64; 3], axis: [f64; 3]) -> [f64; 3] {
-    let axis = normalised(axis);
-    sub(v, scale(axis, dot(v, axis)))
-}
-
-/// Some direction across `axis`.
-fn any_across(axis: [f64; 3]) -> [f64; 3] {
-    let helper = if axis[0].abs() < 0.9 {
-        [1.0, 0.0, 0.0]
-    } else {
-        [0.0, 1.0, 0.0]
-    };
-    normalised(cross(axis, helper))
-}
-
-fn add(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
-}
-
-fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
-}
-
-fn scale(a: [f64; 3], s: f64) -> [f64; 3] {
-    a.map(|v| v * s)
-}
-
-fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
-    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-}
-
-fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
-    [
-        a[1] * b[2] - a[2] * b[1],
-        a[2] * b[0] - a[0] * b[2],
-        a[0] * b[1] - a[1] * b[0],
-    ]
-}
-
-fn length(a: [f64; 3]) -> f64 {
-    dot(a, a).sqrt()
-}
-
-/// `a` made unit length; `a` itself if it has none.
-fn normalised(a: [f64; 3]) -> [f64; 3] {
-    let l = length(a);
-    if l > 0.0 {
-        scale(a, 1.0 / l)
-    } else {
-        a
-    }
 }
 
 fn normalised2(a: [f64; 2]) -> [f64; 2] {
