@@ -21,6 +21,8 @@ pub enum Action {
     ResetView,
     /// Draws with a style.
     Style(Style),
+    /// Lets the picked atoms go.
+    ClearPicks,
 }
 
 impl Action {
@@ -57,6 +59,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(KeyCode::Digit2, Action::Style(Style::ALL[1]), None),
     bind(KeyCode::Digit3, Action::Style(Style::ALL[2]), None),
     bind(KeyCode::KeyR, Action::ResetView, Some("R: reset view")),
+    bind(KeyCode::Escape, Action::ClearPicks, Some("Esc: unpick")),
     bind(KeyCode::Space, Action::TogglePlay, Some("space: play")),
     bind(KeyCode::ArrowRight, Action::Next, Some("←/→: step")),
     bind(KeyCode::ArrowLeft, Action::Previous, None),
@@ -66,7 +69,7 @@ pub const BINDINGS: &[Binding] = &[
 
 /// The help line: the mouse, then the keys that mean something for this many frames.
 pub fn help(frames: usize) -> String {
-    let mut parts = vec!["drag: turn", "wheel: zoom"];
+    let mut parts = vec!["drag: turn", "wheel: zoom", "click: pick (up to 4)"];
     parts.extend(
         BINDINGS
             .iter()
@@ -98,7 +101,7 @@ mod tests {
     fn a_single_structure_is_not_offered_playback() {
         assert_eq!(
             help(1),
-            "drag: turn · wheel: zoom · 1–3: style · R: reset view"
+            "drag: turn · wheel: zoom · click: pick (up to 4) · 1–3: style · R: reset view · Esc: unpick"
         );
         assert!(help(2).ends_with("space: play · ←/→: step · Home/End"));
     }

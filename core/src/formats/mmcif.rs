@@ -3,7 +3,9 @@
 //!
 //! - `_atom_site`: the atoms. The element is `type_symbol` (its letters: some writers append a
 //!   charge, `FE2+`), or, in a file that leaves it out, the first letter of `label_atom_id`; the
-//!   position `Cartn_x`, `Cartn_y`, `Cartn_z`.
+//!   position `Cartn_x`, `Cartn_y`, `Cartn_z`. Who the atom is: `auth_atom_id`, `auth_comp_id`,
+//!   `auth_seq_id` with `pdbx_PDB_ins_code`, `auth_asym_id` — the authors' names and numbers, a
+//!   PDB file's — each from its `label_` column where the file has no author's.
 //! - Alternate locations (`label_alt_id`): the first the file uses is kept, the others are left
 //!   out, as for PDB.
 //! - `pdbx_PDB_model_num`: one frame per model, each holding the first model's atoms.
@@ -21,7 +23,7 @@ use std::collections::HashMap;
 use super::cif::{Reader, Statement, Token};
 use super::common::{assemble, symbol, Model};
 use super::{error, ParseError};
-use crate::{Element, Trajectory};
+use crate::{AtomLabel, Element, Trajectory};
 
 /// The `_struct_conn` types that are bonds.
 const BOND_TYPES: [&str; 6] = [
@@ -159,6 +161,11 @@ fn read_atoms<'a>(
         name,
     ];
     atoms.has_auth_seq = key_columns[3].is_some();
+    // Who each atom is, as its authors numbered it (what a PDB file of the entry says), else as
+    // the archive does.
+    let either = |item: &str| [col(&format!("auth_{item}")), col(&format!("label_{item}"))];
+    let label_columns = ["atom_id", "comp_id", "seq_id", "asym_id"].map(either);
+    let insertion = col("pdbx_PDB_ins_code");
 
     let mut row = Vec::new();
     while reader.row(&mut row)? {
@@ -192,6 +199,16 @@ fn read_atoms<'a>(
             .last_mut()
             .expect("a model was just found or made");
         if first_model {
+            let part = |[auth, label]: [Option<usize>; 2]| {
+                get(auth).or_else(|| get(label)).unwrap_or("").to_string()
+            };
+            let [name, residue, number, chain] = label_columns.map(part);
+            model.labels.push(AtomLabel {
+                name,
+                residue,
+                number: number + get(insertion).unwrap_or(""),
+                chain,
+            });
             let index = model.elements.len() as u32;
             let key = key_columns.map(|c| get(c).unwrap_or(""));
             let ambiguous = |seen: &mut Option<u32>| *seen = None;
@@ -404,6 +421,39 @@ ATOM 4 H H1 . HOH A . 1.46 0.0 0.0 1 2
             (e.line, e.message.as_str()),
             (20, "model 1's atoms go on after another model's")
         );
+    }
+
+    #[test]
+    fn who_each_atom_is_the_authors_names_first() {
+        // Only label_ columns: the archive's names. With auth_ columns and an insertion code, the
+        // authors' — where a row leaves one out (`?`), the label_ value stands in.
+        let t = parse(&format!(
+            "data_x\n{ATOM_SITE}ATOM 1 O OG1 . THR A 12 0.0 0.0 0.0 12 1\n"
+        ))
+        .unwrap();
+        assert_eq!(t.labels[0].to_string(), "OG1 THR 12 A");
+        let authors = "\
+loop_
+_atom_site.group_PDB
+_atom_site.type_symbol
+_atom_site.label_atom_id
+_atom_site.label_comp_id
+_atom_site.label_asym_id
+_atom_site.label_seq_id
+_atom_site.auth_atom_id
+_atom_site.auth_comp_id
+_atom_site.auth_asym_id
+_atom_site.auth_seq_id
+_atom_site.pdbx_PDB_ins_code
+_atom_site.Cartn_x
+_atom_site.Cartn_y
+_atom_site.Cartn_z
+ATOM O OG1 THR C 40 OG1 THR B 52 A 0.0 0.0 0.0
+HETATM O O HOH D . ? HOH ? 301 ? 3.0 0.0 0.0
+";
+        let t = parse(&format!("data_x\n{authors}")).unwrap();
+        let labels: Vec<String> = t.labels.iter().map(|l| l.to_string()).collect();
+        assert_eq!(labels, ["OG1 THR 52A B", "O HOH 301 D"]);
     }
 
     #[test]

@@ -1,8 +1,10 @@
-//! The text in the corner: what is shown, where in the trajectory, what went wrong, the keys.
+//! The text in the corner: what is shown, where in the trajectory, the atoms picked and what they
+//! measure, what went wrong, the keys.
 
 use gizmo::app::hot_data::HotData;
 use gizmo::prelude::*;
 use gizmo::renderer::components::Text;
+use gizmol_core::measure::{self, Measure};
 use gizmol_core::Trajectory;
 
 use crate::controls;
@@ -30,6 +32,22 @@ pub fn text(world: &World, view: &View) -> String {
     let comment = &t.frames[view.frame].comment;
     if !comment.is_empty() {
         lines.push(comment.clone());
+    }
+    // The atoms picked, numbered as their marks are, and what is measured between them.
+    let picked = view.picks.atoms();
+    for (k, &atom) in picked.iter().enumerate() {
+        lines.push(format!(
+            "{}  {}",
+            k + 1,
+            measure::describe(t, view.frame, atom)
+        ));
+    }
+    let points: Vec<[f64; 3]> = picked
+        .iter()
+        .map(|&a| t.frames[view.frame].positions[a as usize])
+        .collect();
+    if let Some(measured) = Measure::of(&points) {
+        lines.push(measured.to_string());
     }
     let mut missing: Vec<&str> = t
         .elements

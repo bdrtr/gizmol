@@ -2,7 +2,7 @@
 //! frames, and the bonds a file states made into sorted pairs.
 
 use super::{error, ParseError};
-use crate::{Element, Frame, Trajectory};
+use crate::{AtomLabel, Element, Frame, Trajectory};
 
 /// An element as a structure file writes its symbol, in any case: deuterium and tritium (`D`,
 /// `T`) are hydrogen. Letters only: `C1` or `2` is not a symbol here.
@@ -22,6 +22,8 @@ pub(crate) struct Model {
     pub line: usize,
     pub elements: Vec<Element>,
     pub positions: Vec<[f64; 3]>,
+    /// Who the atoms are, for a format that names them: one per atom, or none.
+    pub labels: Vec<AtomLabel>,
 }
 
 impl Model {
@@ -31,6 +33,7 @@ impl Model {
             line,
             elements: Vec::new(),
             positions: Vec::new(),
+            labels: Vec::new(),
         }
     }
 }
@@ -48,6 +51,11 @@ pub(crate) fn assemble(
         return Err(error(1, format!("no atoms: the file has no {what}")));
     };
     let elements = first.elements.clone();
+    let labels = if first.labels.len() == elements.len() {
+        first.labels.clone()
+    } else {
+        Vec::new()
+    };
     let several = models.len() > 1;
     let mut frames = Vec::with_capacity(models.len());
     for (k, model) in models.into_iter().enumerate() {
@@ -92,6 +100,7 @@ pub(crate) fn assemble(
     bonds.dedup();
     Ok(Trajectory {
         elements,
+        labels,
         frames,
         bonds,
     })

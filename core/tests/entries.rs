@@ -17,6 +17,11 @@ fn crambin_reads_the_same_from_pdb_and_mmcif() {
     assert_eq!(pdb.elements.len(), 327);
     assert_eq!(pdb.elements, cif.elements);
     assert_eq!(pdb.frames, cif.frames, "positions and title");
+    // Who the atoms are: the authors' names and numbers, in both.
+    assert_eq!(pdb.labels.len(), 327);
+    assert_eq!(pdb.labels, cif.labels);
+    let first = &pdb.labels[0];
+    assert_eq!(first.to_string(), "N THR 1 A");
     // The three disulfides, from CONECT and from _struct_conn.
     assert_eq!(pdb.bonds.len(), 3);
     assert_eq!(pdb.bonds, cif.bonds);

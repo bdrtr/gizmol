@@ -1,11 +1,14 @@
 //! gizmol's model of a molecular system, with no engine in it, so all of it is tested without a
 //! window. The viewer (the `gizmol` crate) draws what this crate describes.
 //!
-//! - [`model`]: a [`Trajectory`] of [`Frame`]s — what a file holds once read.
+//! - [`model`]: a [`Trajectory`] of [`Frame`]s, and who its atoms are — what a file holds once
+//!   read.
 //! - [`element`]: the elements and their radii and colours, with sources.
 //! - [`formats`]: the readers and writers, chosen by extension; [`read`] opens a file.
 //! - [`bonds`]: bonds from distances, and the file's own.
 //! - [`style`]: how atoms and bonds become balls and sticks to draw.
+//! - [`pick`]: which ball the pointer is on, and the atoms a click picks.
+//! - [`measure`]: who a picked atom is, and the distance, angle or dihedral angle between them.
 //! - [`samples`]: small molecules built from textbook geometry.
 //!
 //! Coordinates are Cartesian, in ångström, as `f64`: a trajectory's numbers are kept as the
@@ -14,10 +17,12 @@
 pub mod bonds;
 pub mod element;
 pub mod formats;
+pub mod measure;
 pub mod model;
+pub mod pick;
 pub mod samples;
 pub mod style;
 
 pub use element::Element;
 pub use formats::{read, ParseError, ReadError};
-pub use model::{Frame, Trajectory};
+pub use model::{AtomLabel, Frame, Trajectory};

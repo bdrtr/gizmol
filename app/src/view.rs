@@ -2,7 +2,9 @@
 //! read again whenever its file changes — so a running simulation can be watched as it writes.
 //!
 //! Each frame [`update`] takes in what changed (a reloaded file, keys, the mouse), then
-//! [`refresh`] brings the drawing up to date when the atoms, bonds, style or frame changed.
+//! [`refresh`] brings the drawing up to date when the atoms, bonds, style or frame changed. A
+//! click picks the atom under the cursor; the picked atoms are marked ([`Marks`]) and measured in
+//! the HUD.
 
 use std::path::{Path, PathBuf};
 
@@ -12,16 +14,22 @@ use gizmo::prelude::*;
 use gizmo::renderer::components::{Text, TextAnchor};
 use gizmo::renderer::text::FontId;
 use gizmo::simple::{sync_transforms, SimpleSceneState};
-use gizmol_core::style::Style;
+use gizmol_core::pick::{self, Picks};
+use gizmol_core::style::{Ball, Style};
 use gizmol_core::{bonds, Trajectory};
 
 use crate::controls::{Action, BINDINGS};
 use crate::draw::Drawing;
 use crate::hud;
+use crate::marks::Marks;
 use crate::orbit::Orbit;
 
 /// Frames played per second.
 pub const PLAY_FPS: f32 = 30.0;
+
+/// How far, in pixels, the mouse may move between a press and its release for them to be a click
+/// rather than a drag.
+const CLICK_TRAVEL: f32 = 4.0;
 
 /// What is shown.
 #[derive(Clone)]
@@ -44,6 +52,10 @@ pub struct View {
     pub style: Style,
     /// The instance sets drawing them.
     pub drawing: Drawing,
+    /// The atoms picked, to be described and measured.
+    pub picks: Picks,
+    /// Their halos and numbers.
+    pub marks: Marks,
     /// The frame shown, from 0.
     pub frame: usize,
     /// Whether the frames advance by themselves.
@@ -65,12 +77,19 @@ pub struct View {
     light: Entity,
     hud: Entity,
     watching: bool,
+    /// How far the mouse has moved since the left button went down, pixels.
+    travel: f32,
 }
 
 impl View {
     /// Takes `trajectory` in: its bonds and bounds, and the drawing made again. The frame is
     /// kept if the new trajectory has it.
     fn load(&mut self, trajectory: Trajectory) {
+        // The picks stay through a file read again with the same atoms, as a running simulation's
+        // is, so its measurements are followed; other atoms let them go.
+        if trajectory.elements != self.trajectory.elements {
+            self.picks.clear();
+        }
         self.bonds = bonds::of(&trajectory);
         let (centre, radius) = trajectory.bounds();
         (self.centre, self.radius) = (centre, radius as f32);
@@ -99,10 +118,22 @@ impl View {
                 self.stale |= style != self.style;
                 self.style = style;
             }
+            Action::ClearPicks => self.picks.clear(),
         }
         if action.needs_frames() {
             self.playing = false;
         }
+    }
+
+    /// Atom `atom`'s ball as it is drawn now: this frame, this style.
+    pub fn ball(&self, atom: u32) -> Ball {
+        self.style
+            .ball(&self.trajectory, self.frame, self.centre, atom)
+    }
+
+    /// The text in the corner.
+    pub fn hud(&self) -> Entity {
+        self.hud
     }
 
     fn play(&mut self, dt: f32) {
@@ -165,6 +196,8 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         bonds: Vec::new(),
         style: Style::BallAndStick,
         drawing: Drawing::new(world),
+        picks: Picks::default(),
+        marks: Marks::new(world, font),
         frame: 0,
         playing: false,
         orbit: Orbit::framing(0.0),
@@ -177,6 +210,7 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         light,
         hud,
         watching,
+        travel: 0.0,
     };
     view.load(trajectory);
     view.orbit = Orbit::framing(view.radius);
@@ -212,9 +246,19 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
         }
     }
     view.play(dt);
+    if input.is_mouse_button_just_pressed(mouse::LEFT) {
+        view.travel = 0.0;
+    }
     if input.is_mouse_button_pressed(mouse::LEFT) {
         let (dx, dy) = input.mouse_delta();
         view.orbit.drag(dx, dy);
+        view.travel += dx.abs() + dy.abs();
+    }
+    // A press let go about where it began is a click: it picks the atom under the cursor, or,
+    // on nothing, lets the picked ones go.
+    if input.is_mouse_button_just_released(mouse::LEFT) && view.travel < CLICK_TRAVEL {
+        let atom = pointed(world, &view);
+        view.picks.click(atom);
     }
     let notches = input.mouse_scroll();
     if notches != 0.0 {
@@ -236,8 +280,18 @@ fn refresh(world: &mut World, view: &mut View) {
         (view.stale, view.placed) = (false, Some(view.frame));
     }
     aim(world, view);
+    let picked: Vec<Ball> = view.picks.atoms().iter().map(|&a| view.ball(a)).collect();
+    view.marks
+        .show(world, &picked, view.orbit.rotation() * Vec3::X);
     let text = hud::text(world, view);
     hud::show(world, view.hud, text);
+}
+
+/// The atom under the cursor, as drawn: the first ball the ray from the camera through it meets.
+fn pointed(world: &World, view: &View) -> Option<u32> {
+    let ray = gizmo::pointer::cursor_ray(world)?;
+    let balls = (0..view.trajectory.elements.len() as u32).map(|atom| view.ball(atom));
+    pick::first_hit(balls, ray.origin.to_array(), ray.direction.to_array())
 }
 
 /// Puts the camera on its orbit, and the light just above and beside it: what faces the viewer

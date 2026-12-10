@@ -12,6 +12,7 @@
 mod controls;
 mod draw;
 mod hud;
+mod marks;
 mod orbit;
 mod selftest;
 mod view;

@@ -65,20 +65,9 @@ impl Style {
         frame: usize,
         origin: [f64; 3],
     ) -> Shapes {
-        let positions = &trajectory.frames[frame].positions;
-        let at = |i: u32| {
-            let p = positions[i as usize];
-            [0, 1, 2].map(|k| (p[k] - origin[k]) as f32)
-        };
-        let balls = trajectory
-            .elements
-            .iter()
-            .enumerate()
-            .map(|(i, &element)| Ball {
-                atom: i as u32,
-                centre: at(i as u32),
-                radius: self.ball_radius(element),
-            })
+        let at = |i: u32| relative(trajectory.frames[frame].positions[i as usize], origin);
+        let balls = (0..trajectory.elements.len() as u32)
+            .map(|atom| self.ball(trajectory, frame, origin, atom))
             .collect();
         let mut sticks = Vec::new();
         if let Some(radius) = self.stick_radius() {
@@ -98,6 +87,23 @@ impl Style {
         }
         Shapes { balls, sticks }
     }
+}
+
+impl Style {
+    /// Atom `atom`'s ball in frame `frame`, relative to `origin`: the one [`shapes`](Self::shapes)
+    /// draws for it.
+    pub fn ball(self, trajectory: &Trajectory, frame: usize, origin: [f64; 3], atom: u32) -> Ball {
+        Ball {
+            atom,
+            centre: relative(trajectory.frames[frame].positions[atom as usize], origin),
+            radius: self.ball_radius(trajectory.elements[atom as usize]),
+        }
+    }
+}
+
+/// `p` relative to `origin`, as drawn.
+fn relative(p: [f64; 3], origin: [f64; 3]) -> [f32; 3] {
+    [0, 1, 2].map(|k| (p[k] - origin[k]) as f32)
 }
 
 /// The radius of licorice's sticks and balls, Å.

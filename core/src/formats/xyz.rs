@@ -112,6 +112,7 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     }
     Ok(Trajectory {
         elements,
+        labels: Vec::new(),
         frames,
         bonds: Vec::new(),
     })

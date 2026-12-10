@@ -1,6 +1,39 @@
-//! What a file holds once read: atoms, and frames of their positions.
+//! What a file holds once read: atoms, who they are, and frames of their positions.
+
+use std::fmt;
 
 use crate::Element;
+
+/// Who an atom is in a biomolecule, as PDB and mmCIF name it: which atom of which residue of
+/// which chain. A part the file leaves out is empty.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct AtomLabel {
+    /// The atom's name in its residue: `CA`, `OG1`, `FE`.
+    pub name: String,
+    /// The residue's name, or the ligand's: `THR`, `HEM`, `HOH`.
+    pub residue: String,
+    /// The residue's number as the file's authors numbered it, with its insertion code if it has
+    /// one: `12`, `52A`.
+    pub number: String,
+    /// The chain: `A`.
+    pub chain: String,
+}
+
+impl fmt::Display for AtomLabel {
+    /// The parts the file gave, atom first: `OG1 THR 12 A`.
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let parts = [&self.name, &self.residue, &self.number, &self.chain];
+        let mut first = true;
+        for part in parts.into_iter().filter(|p| !p.is_empty()) {
+            if !first {
+                f.write_str(" ")?;
+            }
+            f.write_str(part)?;
+            first = false;
+        }
+        Ok(())
+    }
+}
 
 /// One snapshot of a system: where each atom is.
 #[derive(Clone, Debug, PartialEq)]
@@ -18,6 +51,9 @@ pub struct Frame {
 pub struct Trajectory {
     /// The atoms, in file order.
     pub elements: Vec<Element>,
+    /// Who each atom is, in the order of [`elements`](Self::elements); empty for a file that names
+    /// no atoms, such as XYZ. A file names them once, in its first model.
+    pub labels: Vec<AtomLabel>,
     /// At least one frame.
     pub frames: Vec<Frame>,
     /// The bonds the file states, `(i, j)` with `i < j`, sorted, such as PDB's CONECT records.
@@ -34,6 +70,7 @@ impl Trajectory {
     ) -> Trajectory {
         Trajectory {
             elements,
+            labels: Vec::new(),
             frames: vec![Frame {
                 comment: comment.into(),
                 positions,
@@ -70,4 +107,27 @@ impl Trajectory {
 /// The distance between two points, Å.
 pub fn distance(a: [f64; 3], b: [f64; 3]) -> f64 {
     (0..3).map(|i| (a[i] - b[i]).powi(2)).sum::<f64>().sqrt()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_label_shows_the_parts_the_file_gave() {
+        let full = AtomLabel {
+            name: "OG1".into(),
+            residue: "THR".into(),
+            number: "12".into(),
+            chain: "A".into(),
+        };
+        assert_eq!(full.to_string(), "OG1 THR 12 A");
+        let water = AtomLabel {
+            name: "O".into(),
+            residue: "HOH".into(),
+            ..AtomLabel::default()
+        };
+        assert_eq!(water.to_string(), "O HOH");
+        assert_eq!(AtomLabel::default().to_string(), "");
+    }
 }

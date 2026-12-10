@@ -26,6 +26,12 @@ cargo run --release                            # benzene, built in
   frame costs the GPU's triangles and nothing per atom; their meshes get coarser past a triangle
   budget. A 59,000-atom entry (1AON) opens in under 2 s and turns at ~75 frames/s on a laptop
   (RTX 3050).
+- **Picking and measuring**: a click picks the atom under the cursor — marked with a halo drawn
+  over everything and a number — and the HUD names it: element, atom, residue, number and chain
+  as the PDB or mmCIF file has them (the authors' numbering), its number in the file and its
+  position. Two atoms give their distance, three the angle at the second, four the dihedral
+  angle (IUPAC's sign), each in the frame shown, so a trajectory's measurement is followed as it
+  plays. A picked atom clicked again is let go; a click on nothing or Esc lets them all go.
 - Drag to turn, wheel to zoom, R to reset the view.
 
 Element data covers hydrogen to curium: covalent radii from Cordero et al. 2008; van der Waals

@@ -4,7 +4,8 @@
 //!   (older than 2007, or from a program that skips them) has it taken from the atom's name,
 //!   columns 13–16, as the format intends: a one-letter element in column 14 (` CA ` is an alpha
 //!   carbon), a two-letter one from column 13 when the name is that symbol alone (`CA  ` is
-//!   calcium, `FE  ` iron). Deuterium and tritium (`D`, `T`) are drawn as hydrogen.
+//!   calcium, `FE  ` iron). Deuterium and tritium (`D`, `T`) are drawn as hydrogen. Who the atom
+//!   is: its name (13–16), residue (18–20), chain (22), residue number and insertion code (23–27).
 //! - Alternate locations (column 17): a disordered atom is listed once per place it was modelled.
 //!   The first letter the file uses is kept, the others are left out, so each atom is drawn once.
 //! - `MODEL` … `ENDMDL`: one frame each — an NMR ensemble or a trajectory. Every model must hold
@@ -22,10 +23,22 @@ use std::collections::HashMap;
 
 use super::common::{assemble, symbol, Model};
 use super::{error, ParseError};
-use crate::{Element, Trajectory};
+use crate::{AtomLabel, Element, Trajectory};
 
 /// Columns `from..=to`, numbered from 1 as the specification numbers them; as much of them as the
 /// line has.
+/// Who an `ATOM` or `HETATM` record's atom is: its name (columns 13–16), its residue's name
+/// (18–20), chain (22), number (23–26) and insertion code (27).
+fn label(line: &str) -> AtomLabel {
+    let part = |from, to| columns(line, from, to).trim().to_string();
+    AtomLabel {
+        name: part(13, 16),
+        residue: part(18, 20),
+        number: part(23, 26) + columns(line, 27, 27).trim(),
+        chain: part(22, 22),
+    }
+}
+
 fn columns(line: &str, from: usize, to: usize) -> &str {
     let end = to.min(line.len());
     line.get(from - 1..end).unwrap_or("")
@@ -141,6 +154,7 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
                 let xyz = coordinates(line, n)?;
                 let model = open.get_or_insert_with(|| Model::new(None, n));
                 if models.is_empty() {
+                    model.labels.push(label(line));
                     let index = model.elements.len() as u32;
                     if let Ok(serial) = columns(line, 7, 11).trim().parse::<u32>() {
                         serials
@@ -240,6 +254,18 @@ mod tests {
         assert_eq!(t.frames[0].positions[2], [2.0, 1.42, 0.0]);
         // Stated once though written twice; the serial 99 names no atom and is passed over.
         assert_eq!(t.bonds, [(4, 5)]);
+    }
+
+    #[test]
+    fn who_each_atom_is_from_its_columns() {
+        // Chain B (column 22), residue 52 with insertion code A (23–27), as files number a loop
+        // added after the numbering was fixed.
+        let mut line = atom("ATOM", 1, " OG1", ' ', "THR", [0.0; 3], "O");
+        line.replace_range(21..27, "B  52A");
+        let water = atom("HETATM", 2, " O  ", ' ', "HOH", [3.0, 0.0, 0.0], "O");
+        let t = parse(&[line, water].join("\n")).unwrap();
+        let labels: Vec<String> = t.labels.iter().map(|l| l.to_string()).collect();
+        assert_eq!(labels, ["OG1 THR 52A B", "O HOH 1 A"]);
     }
 
     #[test]

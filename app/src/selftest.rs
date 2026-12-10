@@ -1,6 +1,6 @@
 //! `gizmol --test`: the viewer driven without a window, through a watched file in a temporary
-//! directory — loaded, played, stepped, turned, zoomed, replaced by another molecule, refused when
-//! broken, and recovered.
+//! directory — loaded, played, stepped, turned, zoomed, its atoms picked and measured, replaced by
+//! another molecule, refused when broken, and recovered.
 
 use std::path::Path;
 
@@ -9,6 +9,7 @@ use gizmo::prelude::*;
 use gizmo::renderer::components::Text;
 use gizmo::simple::HeadlessFrames;
 use gizmol_core::formats::xyz;
+use gizmol_core::measure::Measure;
 use gizmol_core::{samples, Trajectory};
 
 use gizmol_core::style::Style;
@@ -100,12 +101,53 @@ fn distance(t: &Trajectory, frame: usize, i: usize, j: usize) -> f32 {
 }
 
 fn hud(run: &HeadlessFrames) -> String {
-    let texts = run.world.query::<&Text>();
-    texts
-        .iter()
+    let hud = view(run).hud();
+    text(run, hud)
+}
+
+fn text(run: &HeadlessFrames, e: Entity) -> String {
+    run.world
+        .query::<&Text>()
+        .get(e)
         .map(|t| t.content.clone())
-        .next()
         .unwrap_or_default()
+}
+
+/// A click at `at`, window pixels: the button down in one frame and up in the next, the mouse
+/// still.
+fn click(run: &mut HeadlessFrames, at: Vec2) {
+    run.input.set_mouse_position(at.x, at.y);
+    run.input.on_mouse_button_pressed(mouse::LEFT);
+    run.frame(1.0 / 60.0, view::update);
+    run.input.on_mouse_button_released(mouse::LEFT);
+    run.frame(1.0 / 60.0, view::update);
+}
+
+/// A click on atom `atom`, where its ball's centre is in the window.
+fn click_atom(run: &mut HeadlessFrames, atom: u32) {
+    let centre = Vec3::from(view(run).ball(atom).centre);
+    let at = gizmo::pointer::world_to_screen(&run.world, centre).expect("the atom is in view");
+    click(run, at);
+}
+
+/// The atoms picked, the halos drawn, and the numbers shown.
+fn picked(run: &HeadlessFrames) -> (Vec<u32>, usize, Vec<String>) {
+    let (atoms, halos, numbers) = {
+        let v = view(run);
+        let numbers = v.marks.numbers().to_vec();
+        (v.picks.atoms().to_vec(), v.marks.halos(), numbers)
+    };
+    let numbers = numbers.into_iter().map(|e| text(run, e)).collect();
+    (atoms, copies(run, halos).len(), numbers)
+}
+
+/// What the HUD should say the atoms picked measure in frame `frame`.
+fn measured(t: &Trajectory, frame: usize, atoms: &[usize]) -> String {
+    let points: Vec<[f64; 3]> = atoms
+        .iter()
+        .map(|&a| t.frames[frame].positions[a])
+        .collect();
+    Measure::of(&points).map_or_else(String::new, |m| m.to_string())
 }
 
 pub fn run() -> bool {
@@ -124,6 +166,11 @@ pub fn run() -> bool {
         println!("gizmol --test: the first load failed: {e}");
         return false;
     }
+    // The window the pointer is in: what a click's ray is cast through.
+    world.insert_resource(gizmo::core::window::WindowInfo {
+        width: 1280.0,
+        height: 800.0,
+    });
     let mut run = HeadlessFrames::new(world);
     seconds(&mut run, 0.25);
     let mut checks: Vec<(&str, bool)> = Vec::new();
@@ -189,6 +236,58 @@ pub fn run() -> bool {
     press(&mut run, KeyCode::KeyR);
     checks.push(("R reframes", view(&run).orbit == framed));
 
+    // A click picks the atom under the cursor: a halo, its number, its line in the HUD.
+    let last = view(&run).frame;
+    click_atom(&mut run, 1);
+    let numbered = |n: usize| -> Vec<String> {
+        (1..=4)
+            .map(|k| if k <= n { k.to_string() } else { String::new() })
+            .collect()
+    };
+    checks.push((
+        "a click picks an atom: a halo, its number, its line",
+        picked(&run) == (vec![1], 1, numbered(1)) && hud(&run).contains("\n1  H  #2  ("),
+    ));
+    // H, O, H: the angle at the oxygen, as the file has it.
+    click_atom(&mut run, 0);
+    click_atom(&mut run, 2);
+    checks.push((
+        "three picks: the angle at the second",
+        picked(&run) == (vec![1, 0, 2], 3, numbered(3))
+            && hud(&run).contains(&measured(&stretch, last, &[1, 0, 2]))
+            && hud(&run).contains("angle 1–2–3: 104.5°"),
+    ));
+    // The third clicked again is let go: two, a distance, followed from frame to frame.
+    click_atom(&mut run, 2);
+    let at_last = hud(&run);
+    press(&mut run, KeyCode::Home);
+    checks.push((
+        "a picked atom clicked again is let go; the distance follows the frame",
+        picked(&run).0 == [1, 0]
+            && at_last.contains(&measured(&stretch, last, &[1, 0]))
+            && hud(&run).contains(&measured(&stretch, 0, &[1, 0]))
+            && measured(&stretch, last, &[1, 0]) != measured(&stretch, 0, &[1, 0]),
+    ));
+    // A drag is not a click; a click on nothing, and Esc, let them all go.
+    run.input.on_mouse_button_pressed(mouse::LEFT);
+    run.input.on_mouse_delta(30.0, 0.0);
+    run.frame(1.0 / 60.0, view::update);
+    run.input.on_mouse_button_released(mouse::LEFT);
+    run.frame(1.0 / 60.0, view::update);
+    let dragged = picked(&run).0;
+    press(&mut run, KeyCode::KeyR);
+    click(&mut run, Vec2::new(5.0, 795.0));
+    let emptied = picked(&run);
+    click_atom(&mut run, 0);
+    press(&mut run, KeyCode::Escape);
+    checks.push((
+        "a drag picks nothing; a click on nothing and Esc let them go",
+        dragged == [1, 0]
+            && emptied == (vec![], 0, numbered(0))
+            && picked(&run).0.is_empty()
+            && !hud(&run).contains("distance"),
+    ));
+
     // 2 fills space: no sticks, balls at the van der Waals radius; 3 is licorice; 1 goes back.
     press(&mut run, KeyCode::Digit2);
     let filled = copies(&run, sets(&run).0).first().map(|c| scale_of(c).0);
@@ -206,7 +305,9 @@ pub fn run() -> bool {
         counts(&run) == (3, 2, 4) && hud(&run).contains("ball and stick"),
     ));
 
-    // The file becomes benzene: drawn again, by the same two sets.
+    // The file becomes benzene: drawn again, by the same sets.
+    let set_count = |run: &HeadlessFrames| run.world.query::<&MeshInstances>().iter().count();
+    let before = (sets(&run), set_count(&run));
     write(&path, &xyz::write(&samples::benzene()), 1);
     seconds(&mut run, 1.5);
     checks.push((
@@ -214,8 +315,8 @@ pub fn run() -> bool {
         counts(&run) == (12, 12, 24),
     ));
     checks.push((
-        "two sets draw it all",
-        run.world.query::<&MeshInstances>().iter().count() == 2,
+        "the same sets draw it, none added",
+        (sets(&run), set_count(&run)) == before,
     ));
 
     // A broken file is refused: benzene stays, and the HUD says why.
