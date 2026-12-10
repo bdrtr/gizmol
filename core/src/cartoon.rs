@@ -1,6 +1,6 @@
 //! The cartoon: each protein backbone drawn as one smooth band through its alpha carbons — a flat
 //! ribbon along a helix, a broad one ending in an arrow along a strand, a thin tube elsewhere —
-//! coloured by its [`Secondary`] structure.
+//! each vertex marked with the amino acid it is drawn for, for a viewer to colour by.
 //!
 //! The band's path is a Catmull–Rom spline through the alpha carbons, so it passes through each
 //! one. Which way its broad side faces comes from the peptide planes (Carson and Bugg, *J. Mol.
@@ -100,16 +100,19 @@ impl Resolution {
 }
 
 /// A cartoon's triangles, for a viewer to draw: positions relative to the origin it was made
-/// about, Å, each vertex's normal and its amino acid's structure (what colours it), and the
-/// triangles as vertex indices, counter-clockwise seen from outside.
+/// about, Å, each vertex's normal and its amino acid (what colours it), and the triangles as
+/// vertex indices, counter-clockwise seen from outside.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Ribbons {
     /// Vertex positions.
     pub positions: Vec<[f32; 3]>,
     /// Unit normals, one per vertex.
     pub normals: Vec<[f32; 3]>,
-    /// The structure each vertex is drawn for, one per vertex.
-    pub structure: Vec<Secondary>,
+    /// The amino acid each vertex is drawn for: its place among all the backbones' amino acids,
+    /// backbone after backbone, as [`crate::colour::Colouring::residues`] lists their colours.
+    /// The band changes from one amino acid's to the next halfway between their alpha carbons; an
+    /// arrowhead is its strand's last amino acid's.
+    pub residue: Vec<u32>,
     /// Triangles.
     pub triangles: Vec<[u32; 3]>,
 }
@@ -122,7 +125,8 @@ struct Ring {
     /// The band's broad side, across the tangent.
     side: [f64; 3],
     profile: Profile,
-    kind: Secondary,
+    /// The amino acid it is drawn for, by its place in the backbone.
+    owner: usize,
 }
 
 /// The cartoon of `polymer`'s backbones in frame `frame`, relative to `origin`, each amino acid
@@ -136,10 +140,12 @@ pub fn ribbons(
     resolution: Resolution,
 ) -> Ribbons {
     let mut out = Ribbons::default();
+    let mut first = 0;
     for (backbone, kinds) in polymer.backbones.iter().zip(structure) {
         let (points, sides) = guide(trajectory, backbone, frame, origin);
         let rings = rings(&points, &sides, kinds, resolution.sections.max(1));
-        tube(&rings, resolution.sides.max(3), &mut out);
+        tube(&rings, resolution.sides.max(3), first, &mut out);
+        first += backbone.residues.len() as u32;
     }
     out
 }
@@ -222,14 +228,14 @@ fn rings(points: &[[f64; 3]], sides: &[[f64; 3]], kinds: &[Secondary], sections:
             let tangent = normalised(tangent);
             let side = normalised(add(scale(sides[i], 1.0 - t), scale(sides[j], t)));
             let side = normalised(across(side, tangent));
-            let (profile, kind) = if head {
-                (ARROW.lerp(COIL, t), Secondary::Sheet)
+            let (profile, owner) = if head {
+                (ARROW.lerp(COIL, t), i)
             } else {
                 let eased = t * t * (3.0 - 2.0 * t);
-                let kind = if t < 0.5 { kinds[i] } else { kinds[j] };
+                let owner = if t < 0.5 { i } else { j };
                 (
                     Profile::of(kinds[i]).lerp(Profile::of(kinds[j]), eased),
-                    kind,
+                    owner,
                 )
             };
             if head && k == 0 {
@@ -239,7 +245,7 @@ fn rings(points: &[[f64; 3]], sides: &[[f64; 3]], kinds: &[Secondary], sections:
                     tangent,
                     side,
                     profile: SHEET,
-                    kind: Secondary::Sheet,
+                    owner,
                 });
             }
             rings.push(Ring {
@@ -247,7 +253,7 @@ fn rings(points: &[[f64; 3]], sides: &[[f64; 3]], kinds: &[Secondary], sections:
                 tangent,
                 side,
                 profile,
-                kind,
+                owner,
             });
         }
     }
@@ -255,15 +261,15 @@ fn rings(points: &[[f64; 3]], sides: &[[f64; 3]], kinds: &[Secondary], sections:
 }
 
 /// Adds the tube through `rings` to `out`: its sides, the flat back of each arrowhead, and a cap at
-/// either end.
-fn tube(rings: &[Ring], sides: u32, out: &mut Ribbons) {
+/// either end. `first` is the backbone's first amino acid's place among all of them.
+fn tube(rings: &[Ring], sides: u32, first: u32, out: &mut Ribbons) {
     let sides = sides as usize;
     let angles: Vec<f64> = (0..sides)
         .map(|m| m as f64 / sides as f64 * std::f64::consts::TAU)
         .collect();
     // One ring's points: on its surface, or, for a flat face, with one normal for all.
     let ring = |out: &mut Ribbons, r: &Ring, flat: Option<[f64; 3]>| -> u32 {
-        let first = out.positions.len() as u32;
+        let start = out.positions.len() as u32;
         let across = cross(r.tangent, r.side);
         for &angle in &angles {
             let ([x, y], [nx, ny]) = r.profile.point(angle);
@@ -272,9 +278,9 @@ fn tube(rings: &[Ring], sides: u32, out: &mut Ribbons) {
                 flat.unwrap_or_else(|| normalised(add(scale(r.side, nx), scale(across, ny))));
             out.positions.push(position.map(|v| v as f32));
             out.normals.push(normal.map(|v| v as f32));
-            out.structure.push(r.kind);
+            out.residue.push(first + r.owner as u32);
         }
-        first
+        start
     };
     // Quads between two rings of points; counter-clockwise from outside when `b` is further along
     // the chain, or, for a face across the chain, when `b` is the outer ring.
@@ -295,7 +301,7 @@ fn tube(rings: &[Ring], sides: u32, out: &mut Ribbons) {
         let centre = out.positions.len() as u32;
         out.positions.push(r.centre.map(|v| v as f32));
         out.normals.push(facing.map(|v| v as f32));
-        out.structure.push(r.kind);
+        out.residue.push(first + r.owner as u32);
         let edge = ring(out, r, Some(facing));
         for m in 0..sides as u32 {
             let next = (m + 1) % sides as u32;
@@ -525,7 +531,7 @@ mod tests {
         let (t, polymer, structure) = crambin();
         let r = ribbons(&t, &polymer, &structure, 0, [10.0, 12.0, 4.0], FINE);
         assert_eq!(r.positions.len(), r.normals.len());
-        assert_eq!(r.positions.len(), r.structure.len());
+        assert_eq!(r.positions.len(), r.residue.len());
         assert!(r
             .normals
             .iter()
@@ -541,10 +547,15 @@ mod tests {
     }
 
     #[test]
-    fn each_vertex_is_drawn_for_its_amino_acid_s_structure() {
+    fn each_vertex_is_drawn_for_an_amino_acid() {
         let (t, polymer, structure) = crambin();
         let r = ribbons(&t, &polymer, &structure, 0, [0.0; 3], FINE);
-        let count = |k: Secondary| r.structure.iter().filter(|&&s| s == k).count();
+        // Every amino acid has its stretch of the band, in order along it.
+        let mut drawn: Vec<u32> = r.residue.clone();
+        drawn.dedup();
+        assert_eq!(drawn, (0..46).collect::<Vec<u32>>());
+        let flat: Vec<Secondary> = structure.concat();
+        let count = |k: Secondary| r.residue.iter().filter(|&&q| flat[q as usize] == k).count();
         // Crambin is 21 helix, 8 strand and 17 coil amino acids.
         let (helix, sheet, coil) = (
             count(Secondary::Helix),
@@ -560,6 +571,7 @@ mod tests {
         let halves = vec![structure[0][..23].to_vec(), structure[0][23..].to_vec()];
         let split = ribbons(&t, &two, &halves, 0, [0.0; 3], FINE);
         assert_closed(&split);
+        assert_eq!(split.residue.iter().max(), Some(&45));
         // One stretch of band fewer between them, two caps more.
         let (sections, sides) = (FINE.sections as usize, FINE.sides as usize);
         assert_eq!(

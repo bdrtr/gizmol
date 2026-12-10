@@ -17,11 +17,12 @@ pub fn text(world: &World, view: &View) -> String {
     let mut lines = Vec::new();
 
     let mut head = format!(
-        "{} · {} atoms · {} bonds · {}",
+        "{} · {} atoms · {} bonds · {}, {} colours",
         view.name,
         t.elements.len(),
         view.bonds.len(),
-        view.style.name()
+        view.style.name(),
+        view.colouring.name()
     );
     if n > 1 {
         let playing = if view.playing { " (playing)" } else { "" };

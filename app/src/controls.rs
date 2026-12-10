@@ -23,6 +23,8 @@ pub enum Action {
     Style(Style),
     /// Lets the picked atoms go.
     ClearPicks,
+    /// Colours by the next colouring.
+    NextColouring,
 }
 
 impl Action {
@@ -59,6 +61,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(KeyCode::Digit2, Action::Style(Style::ALL[1]), None),
     bind(KeyCode::Digit3, Action::Style(Style::ALL[2]), None),
     bind(KeyCode::Digit4, Action::Style(Style::ALL[3]), None),
+    bind(KeyCode::KeyC, Action::NextColouring, Some("C: colour")),
     bind(KeyCode::KeyR, Action::ResetView, Some("R: reset view")),
     bind(KeyCode::Escape, Action::ClearPicks, Some("Esc: unpick")),
     bind(KeyCode::Space, Action::TogglePlay, Some("space: play")),
@@ -102,7 +105,7 @@ mod tests {
     fn a_single_structure_is_not_offered_playback() {
         assert_eq!(
             help(1),
-            "drag: turn · wheel: zoom · click: pick (up to 4) · 1–4: style · R: reset view · Esc: unpick"
+            "drag: turn · wheel: zoom · click: pick (up to 4) · 1–4: style · C: colour · R: reset view · Esc: unpick"
         );
         assert!(help(2).ends_with("space: play · ←/→: step · Home/End"));
     }

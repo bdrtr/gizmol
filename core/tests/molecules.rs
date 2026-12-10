@@ -96,7 +96,8 @@ fn a_file_is_read_by_its_extension() {
     let unknown = gizmol_core::read(&other).unwrap_err().to_string();
     assert!(
         unknown.contains(
-            "not a format gizmol reads yet (XYZ: .xyz; PDB: .pdb, .ent; mmCIF: .cif, .mmcif)"
+            "not a format gizmol reads yet (XYZ: .xyz; PDB: .pdb, .ent; mmCIF: .cif, .mmcif; \
+             any of them gzipped, .gz)"
         ),
         "{unknown}"
     );

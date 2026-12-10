@@ -14,6 +14,7 @@ use gizmo::prelude::*;
 use gizmo::renderer::components::{Text, TextAnchor};
 use gizmo::renderer::text::FontId;
 use gizmo::simple::{sync_transforms, SimpleSceneState};
+use gizmol_core::colour::Colouring;
 use gizmol_core::pick::{self, Picks};
 use gizmol_core::polymer::Polymer;
 use gizmol_core::secondary::{self, Secondary};
@@ -32,6 +33,25 @@ pub const PLAY_FPS: f32 = 30.0;
 /// How far, in pixels, the mouse may move between a press and its release for them to be a click
 /// rather than a drag.
 const CLICK_TRAVEL: f32 = 4.0;
+
+/// How a system is first shown, where the command line says: a style in place of the one chosen
+/// for it, and a colouring.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Look {
+    /// The style, if not the default for what is shown ([`Style::default_for`]).
+    pub style: Option<Style>,
+    /// The colouring.
+    pub colouring: Colouring,
+}
+
+/// Shows the view in `world` as `look` says, from the next frame.
+pub fn show_as(world: &mut World, look: Look) {
+    if let Some(mut view) = world.get_resource_mut::<View>() {
+        view.style = look.style.unwrap_or(view.style);
+        view.colouring = look.colouring;
+        view.stale = true;
+    }
+}
 
 /// What is shown.
 #[derive(Clone)]
@@ -57,6 +77,8 @@ pub struct View {
     pub structure: Vec<Vec<Secondary>>,
     /// How atoms and bonds are drawn.
     pub style: Style,
+    /// How they are coloured.
+    pub colouring: Colouring,
     /// The instance sets drawing them.
     pub drawing: Drawing,
     /// The atoms picked, to be described and measured.
@@ -129,6 +151,10 @@ impl View {
                 self.style = style;
             }
             Action::ClearPicks => self.picks.clear(),
+            Action::NextColouring => {
+                self.colouring = self.colouring.next();
+                self.stale = true;
+            }
         }
         if action.needs_frames() {
             self.playing = false;
@@ -218,6 +244,7 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         polymer: Polymer::default(),
         structure: Vec::new(),
         style: Style::BallAndStick,
+        colouring: Colouring::Standard,
         drawing: Drawing::new(world),
         picks: Picks::default(),
         marks: Marks::new(world, font),
@@ -299,9 +326,10 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
 fn refresh(world: &mut World, view: &mut View) {
     if view.stale || view.placed != Some(view.frame) {
         let shapes = view.shapes();
-        view.drawing.show(world, &shapes, &view.trajectory.elements);
+        let t = &view.trajectory;
+        let colours = view.colouring.atoms(t, &view.polymer);
+        view.drawing.show(world, &shapes, &colours);
         if view.style == Style::Cartoon {
-            let t = &view.trajectory;
             view.structure = secondary::assign(t, &view.polymer, view.frame);
             let resolution = draw::resolution_for(view.polymer.residue_count());
             let ribbons = cartoon::ribbons(
@@ -312,10 +340,11 @@ fn refresh(world: &mut World, view: &mut View) {
                 view.centre,
                 resolution,
             );
-            view.drawing.show_ribbons(world, Some(&ribbons));
+            let colours = view.colouring.residues(t, &view.polymer, &view.structure);
+            view.drawing.show_ribbons(world, Some(&ribbons), &colours);
         } else {
             view.structure.clear();
-            view.drawing.show_ribbons(world, None);
+            view.drawing.show_ribbons(world, None, &[]);
         }
         (view.stale, view.placed) = (false, Some(view.frame));
     }

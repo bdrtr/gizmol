@@ -10,6 +10,7 @@
 //! - [`secondary`]: helices and strands, as the file states them or as hydrogen bonds show them.
 //! - [`style`]: how atoms and bonds become balls and sticks to draw.
 //! - [`cartoon`]: proteins drawn as ribbons, helices and arrows through their alpha carbons.
+//! - [`colour`]: colourings — by element and structure, by chain, or a rainbow along each chain.
 //! - [`pick`]: which ball the pointer is on, and the atoms a click picks.
 //! - [`measure`]: who a picked atom is, and the distance, angle or dihedral angle between them.
 //! - [`samples`]: small molecules built from textbook geometry.
@@ -19,6 +20,7 @@
 
 pub mod bonds;
 pub mod cartoon;
+pub mod colour;
 pub mod element;
 pub mod formats;
 pub mod measure;

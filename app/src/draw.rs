@@ -1,6 +1,6 @@
 //! The engine side of drawing: a style's [`Shapes`] as two Gizmo instance sets — a sphere per
 //! ball, a cylinder per stick, each in its atom's colour — and a cartoon's [`Ribbons`] as one
-//! mesh, coloured by structure.
+//! mesh, each vertex in its amino acid's. The colours are a [`gizmol_core::colour::Colouring`]'s.
 //!
 //! A set ([`MeshInstances`]) is one entity drawn as one draw, however many copies it holds: a
 //! protein's hundred thousand balls and sticks as an entity each cost the engine more per frame
@@ -15,7 +15,6 @@ use gizmo::prelude::*;
 use gizmo::renderer::Vertex;
 use gizmol_core::cartoon::{Resolution, Ribbons};
 use gizmol_core::style::{Ball, Shapes, Stick};
-use gizmol_core::Element;
 
 /// The two sets that draw a style's shapes, in the shapes' order — `balls` copy `i` is the shapes'
 /// ball `i`, `sticks` copies `2k` and `2k + 1` are its bond `k`'s halves — and the cartoon's mesh.
@@ -73,7 +72,14 @@ impl Drawing {
     /// 0.55 s for 1AON's 516 000 triangles, which open in 2.0 s without it, and is redone whenever
     /// a trajectory's frame changes. Measured 2026-12-10 (RTX 3050 laptop): no slower to draw, at
     /// three times the vertices.
-    pub fn show_ribbons(&mut self, world: &mut World, ribbons: Option<&Ribbons>) {
+    ///
+    /// `colours` are the amino acids', sRGB, in the order [`Ribbons::residue`] numbers them.
+    pub fn show_ribbons(
+        &mut self,
+        world: &mut World,
+        ribbons: Option<&Ribbons>,
+        colours: &[[f32; 3]],
+    ) {
         let Some(r) = ribbons.filter(|r| !r.triangles.is_empty()) else {
             if self.ribbons_shown {
                 world.remove_component::<MeshData>(self.ribbons);
@@ -85,7 +91,7 @@ impl Drawing {
         // The engine takes a flat triangle list, and joins shared corners itself.
         let vertex = |v: u32| {
             let v = v as usize;
-            let [red, green, blue] = r.structure[v].colour().map(linear);
+            let [red, green, blue] = colours[r.residue[v] as usize].map(linear);
             Vertex {
                 position: r.positions[v],
                 normal: r.normals[v],
@@ -108,9 +114,10 @@ impl Drawing {
         self.sticks
     }
 
-    /// Draws `shapes`, each in the colour of its atom in `elements`, with meshes as fine as their
+    /// Draws `shapes`, each in the colour of its atom in `colours` (sRGB), with meshes as fine as
+    /// their
     /// number allows.
-    pub fn show(&mut self, world: &mut World, shapes: &Shapes, elements: &[Element]) {
+    pub fn show(&mut self, world: &mut World, shapes: &Shapes, colours: &[[f32; 3]]) {
         let detail = Detail::for_counts(shapes.balls.len(), shapes.sticks.len());
         if detail != self.detail {
             // A `MeshSource` is made into a mesh where there is none.
@@ -123,7 +130,7 @@ impl Drawing {
             }
             self.detail = detail;
         }
-        let colour = |atom: u32| colour(elements[atom as usize]);
+        let colour = |atom: u32| opaque(colours[atom as usize]);
         let balls: Vec<_> = shapes
             .balls
             .iter()
@@ -275,9 +282,9 @@ fn linear(c: f32) -> f32 {
     }
 }
 
-/// An element's colour, linear, opaque.
-fn colour(element: Element) -> Vec4 {
-    let [r, g, b] = element.color().map(linear);
+/// An sRGB colour, linear (what a material takes), opaque.
+fn opaque(colour: [f32; 3]) -> Vec4 {
+    let [r, g, b] = colour.map(linear);
     Vec4::new(r, g, b, 1.0)
 }
 

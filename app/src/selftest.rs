@@ -160,9 +160,22 @@ fn ribbon_vertices(run: &HeadlessFrames) -> usize {
         .map_or(0, |d| d.vertices().len())
 }
 
+/// How many colours the ribbons' vertices are in.
+fn ribbon_colours(run: &HeadlessFrames) -> usize {
+    let ribbons = view(run).drawing.ribbons();
+    run.world.query::<&MeshData>().get(ribbons).map_or(0, |d| {
+        let colours: std::collections::HashSet<[u32; 4]> = d
+            .vertices()
+            .iter()
+            .map(|v| v.color.map(f32::to_bits))
+            .collect();
+        colours.len()
+    })
+}
+
 /// Crambin from its PDB file, in a view of its own: opened as a cartoon, picked on its ribbon,
-/// shown in another style and back, and its helices and strands worked out once the file no
-/// longer states them.
+/// shown in another style and back, coloured three ways, and its helices and strands worked out
+/// once the file no longer states them.
 fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let path = dir.join("crambin.pdb");
     let text = include_str!("../../core/tests/data/1crn.pdb");
@@ -211,6 +224,21 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     checks.push((
         "1 draws its 327 atoms and no ribbons; 4 the cartoon again",
         as_balls == (0, 327) && ribbon_vertices(&run) > 0 && balls(&run) == 0,
+    ));
+
+    // C steps the colouring: by structure (helix, strand, coil), by chain (crambin has one), a
+    // rainbow (an amino acid each), and back.
+    let mut seen = Vec::new();
+    for _ in 0..3 {
+        seen.push((
+            ribbon_colours(&run),
+            hud(&run).contains(view(&run).colouring.name()),
+        ));
+        press(&mut run, KeyCode::KeyC);
+    }
+    checks.push((
+        "C colours the cartoon by structure, by chain, as a rainbow, and back",
+        seen == [(3, true), (1, true), (46, true)] && ribbon_colours(&run) == 3,
     ));
 
     // The file without its HELIX and SHEET records: the structure from hydrogen bonds.

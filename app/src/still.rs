@@ -14,14 +14,20 @@ use crate::view::{self, View};
 /// Frames drawn before the one written.
 const SETTLE: u32 = 30;
 
-/// Draws `source` as the viewer first shows it, `size` pixels, without text, and writes it to
-/// `out` as PNG.
-pub fn write(source: view::Source, out: &Path, size: (u32, u32)) -> Result<(), String> {
+/// Draws `source` as the viewer first shows it, or as `look` asks, `size` pixels, without text,
+/// and writes it to `out` as PNG.
+pub fn write(
+    source: view::Source,
+    look: view::Look,
+    out: &Path,
+    size: (u32, u32),
+) -> Result<(), String> {
     let mut failed = None;
     let mut run = GpuFrames::new(size.0, size.1, |scene, _state| {
         let font = crate::load_font(scene.renderer);
         match view::setup(scene.world, font, source) {
             Ok(()) => {
+                view::show_as(scene.world, look);
                 if let Some(mut view) = scene.world.get_resource_mut::<View>() {
                     view.text = false;
                 }

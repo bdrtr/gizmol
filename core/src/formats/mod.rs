@@ -4,6 +4,9 @@
 //! and a line in [`FORMATS`]; [`read`] then opens it by extension and the viewer shows it. The
 //! readers share one rule: lenient where writers differ, strict where a mistake would be drawn as
 //! if it were data — a refused file names the line, so the person who wrote it can fix it.
+//!
+//! A file compressed with gzip, `.gz` after its own extension (`1aon.cif.gz`, as the PDB serves
+//! its entries), is read as the file inside.
 
 pub mod cif;
 mod common;
@@ -12,6 +15,7 @@ pub mod pdb;
 pub mod xyz;
 
 use std::fmt;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use crate::Trajectory;
@@ -46,12 +50,24 @@ pub const FORMATS: &[Format] = &[
     },
 ];
 
-/// The format a path's extension names, in any case.
+/// The format a path's extension names, in any case; for a gzipped file, the extension before
+/// `.gz`.
 pub fn for_path(path: &Path) -> Option<&'static Format> {
-    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+    let inner = if is_gzipped(path) {
+        Path::new(path.file_stem()?)
+    } else {
+        path
+    };
+    let extension = inner.extension()?.to_str()?.to_ascii_lowercase();
     FORMATS
         .iter()
         .find(|f| f.extensions.contains(&extension.as_str()))
+}
+
+/// Whether the path ends in `.gz`, in any case.
+fn is_gzipped(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("gz"))
 }
 
 /// Why a file was refused, and where.
@@ -100,7 +116,7 @@ impl fmt::Display for ReadError {
                     .collect();
                 write!(
                     f,
-                    "{}: not a format gizmol reads yet ({})",
+                    "{}: not a format gizmol reads yet ({}; any of them gzipped, .gz)",
                     path.display(),
                     known.join("; ")
                 )
@@ -123,11 +139,24 @@ impl std::error::Error for ReadError {
     }
 }
 
-/// Reads a structure or trajectory file, its format chosen by extension.
+/// Reads a structure or trajectory file, its format chosen by extension, unzipped first if it is
+/// gzipped.
 pub fn read(path: &Path) -> Result<Trajectory, ReadError> {
     let format = for_path(path).ok_or_else(|| ReadError::UnknownFormat(path.to_path_buf()))?;
-    let text = std::fs::read_to_string(path).map_err(|e| ReadError::Io(path.to_path_buf(), e))?;
+    let text = text(path).map_err(|e| ReadError::Io(path.to_path_buf(), e))?;
     (format.parse)(&text).map_err(|e| ReadError::Parse(path.to_path_buf(), format, e))
+}
+
+/// A file's text, unzipped if its name ends in `.gz`. Several gzip members one after another (as
+/// `bgzip` and `cat a.gz b.gz` make) are one text.
+fn text(path: &Path) -> std::io::Result<String> {
+    if !is_gzipped(path) {
+        return std::fs::read_to_string(path);
+    }
+    let file = std::fs::File::open(path)?;
+    let mut text = String::new();
+    flate2::read::MultiGzDecoder::new(std::io::BufReader::new(file)).read_to_string(&mut text)?;
+    Ok(text)
 }
 
 #[cfg(test)]
@@ -156,5 +185,41 @@ mod tests {
         assert_eq!(name("1crn.cif"), Some("mmCIF"));
         assert_eq!(name("benzene.mol2"), None);
         assert_eq!(name("xyz"), None);
+        // Gzipped: the extension inside.
+        assert_eq!(name("1aon.cif.gz"), Some("mmCIF"));
+        assert_eq!(name("pdb1crn.ent.GZ"), Some("PDB"));
+        assert_eq!(name("structures.tar.gz"), None);
+        assert_eq!(name("x.gz"), None);
+    }
+
+    #[test]
+    fn a_gzipped_file_reads_as_the_file_inside() {
+        use flate2::write::GzEncoder;
+        use std::io::Write;
+
+        let dir = std::env::temp_dir().join(format!("gizmol-gz-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a temporary directory");
+        let plain = dir.join("water.xyz");
+        let text = crate::formats::xyz::write(&crate::samples::water());
+        std::fs::write(&plain, &text).expect("written");
+        // In two members, as `cat a.gz b.gz` makes: the halves are one text.
+        let (a, b) = text.split_at(text.len() / 2);
+        let mut zipped = Vec::new();
+        for half in [a, b] {
+            let mut encoder = GzEncoder::new(Vec::new(), flate2::Compression::default());
+            encoder.write_all(half.as_bytes()).expect("compressed");
+            zipped.extend(encoder.finish().expect("finished"));
+        }
+        let gz = dir.join("water.xyz.gz");
+        std::fs::write(&gz, &zipped).expect("written");
+        assert_eq!(
+            read(&gz).expect("it reads"),
+            read(&plain).expect("it reads")
+        );
+        // A name ending in .gz on a file that is not gzip: refused as unreadable, not misread.
+        let fake = dir.join("fake.xyz.gz");
+        std::fs::write(&fake, &text).expect("written");
+        assert!(matches!(read(&fake), Err(ReadError::Io(..))));
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

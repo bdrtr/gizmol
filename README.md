@@ -7,7 +7,11 @@ cargo run --release -- path/to/structure.pdb   # a structure or a trajectory
 cargo run --release                            # benzene, built in
 cargo run --release -- 1crn.pdb --image crambin.png --size 1600x1000
                                                # no window: the first view, as a PNG, for figures
+cargo run --release -- 4hhb.cif.gz --colour chain --style ball-and-stick
+                                               # first shown otherwise than by default
 ```
+
+Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read as they are.
 
 - **XYZ**, single- or multi-frame: what every quantum-chemistry and MD code can write (ORCA,
   xtb, CP2K, ASE, GROMACS `trjconv`, LAMMPS `dump xyz`…). Symbols, atomic numbers and labels
@@ -21,15 +25,18 @@ cargo run --release -- 1crn.pdb --image crambin.png --size 1600x1000
   `_struct_sheet_range`), and the title. A 59,000-atom entry reads in 0.2 s.
 - **Bonds** from distances — closer than the covalent radii's sum plus 0.45 Å, the criterion Jmol
   and Open Babel use — and those the file states. Taken from the first frame and kept.
-- **Styles**: ball and stick, space filling, licorice, cartoon (keys 1–4). CPK colours (Jmol's
-  palette).
+- **Styles**: ball and stick, space filling, licorice, cartoon (keys 1–4).
+- **Colours** (key C): standard — atoms by element (CPK, Jmol's palette), the cartoon by
+  structure; by chain — the cartoon and each chain's carbons, ten colours told apart at a glance
+  (Tableau 10), other elements still by element; rainbow — each chain blue at its first amino
+  acid to red at its last, to see how it folds.
 - **Cartoon**, the first view of anything with a protein: each chain a smooth band through its
   alpha carbons — a ribbon coiled along each helix, a broad one ending in an arrow along each
-  strand, a tube between — coloured by structure (Jmol's scheme); ligands, ions and cofactors in
-  ball and stick, water left out. Helices and strands are the file's when it states them, else
-  worked out from the backbone's hydrogen bonds by DSSP's rules (Kabsch and Sander 1983), frame
-  by frame: on GroEL–GroES (1AON) 95 % of residues agree with the deposited assignment, and the
-  HUD says which it is. A click on the band picks the alpha carbon there.
+  strand, a tube between — by default coloured by structure (Jmol's scheme); ligands, ions and
+  cofactors in ball and stick, water left out. Helices and strands are the file's when it states
+  them, else worked out from the backbone's hydrogen bonds by DSSP's rules (Kabsch and Sander
+  1983), frame by frame: on GroEL–GroES (1AON) 95 % of residues agree with the deposited
+  assignment, and the HUD says which it is. A click on the band picks the alpha carbon there.
 - **Trajectories**: space plays at 30 frames/s, ←/→ step, Home/End jump.
 - **Live**: the file is watched and read again when it changes; at the last frame the view
   follows new ones — point gizmol at the output of a running simulation. A file that cannot be

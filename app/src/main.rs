@@ -10,6 +10,10 @@
 //! gizmol FILE --image OUT.png  draw FILE without a window into OUT.png, as the viewer first shows
 //!   [--size WIDTHxHEIGHT]      it but with no text, then exit (1600x1000 unless given)
 //! gizmol --test                the viewer driven without a window: its own checks
+//!
+//! --style ball-and-stick | space-filling | licorice | cartoon
+//! --colour standard | chain | rainbow
+//!                              how FILE is first shown, in a window or an image
 //! ```
 
 mod controls;
@@ -25,9 +29,12 @@ use std::path::PathBuf;
 
 use gizmo::prelude::*;
 use gizmo::simple::{SimpleAppExt, SimpleSceneState};
+use gizmol_core::colour::Colouring;
+use gizmol_core::style::Style;
 
-const USAGE: &str =
-    "usage: gizmol [FILE] [--image OUT.png [--size WIDTHxHEIGHT]] | --test | --help";
+const USAGE: &str = "usage: gizmol [FILE] [--style STYLE] [--colour COLOURING] \
+[--image OUT.png [--size WIDTHxHEIGHT]] | --test | --help
+  STYLE: ball-and-stick, space-filling, licorice, cartoon; COLOURING: standard, chain, rainbow";
 
 /// An image's size when `--size` does not give one, pixels.
 const IMAGE_SIZE: (u32, u32) = (1600, 1000);
@@ -38,10 +45,11 @@ enum Command {
     Help,
     Test,
     /// A window on a file, or the built-in molecule.
-    View(Option<PathBuf>),
+    View(Option<PathBuf>, view::Look),
     /// A file, or the built-in molecule, drawn into an image of this many pixels.
     Image {
         file: Option<PathBuf>,
+        look: view::Look,
         out: PathBuf,
         size: (u32, u32),
     },
@@ -52,6 +60,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
     let mut file = None;
     let mut out = None;
     let mut size = None;
+    let mut look = view::Look::default();
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         let mut value = |option: &str| args.next().ok_or_else(|| format!("{option} needs a value"));
@@ -60,6 +69,18 @@ fn parse(args: &[String]) -> Result<Command, String> {
             "--help" | "-h" => return Ok(Command::Help),
             "--image" => out = Some(PathBuf::from(value("--image")?)),
             "--size" => size = Some(pixels(value("--size")?)?),
+            "--style" => {
+                let name = value("--style")?;
+                let style = Style::ALL
+                    .into_iter()
+                    .find(|s| s.name().replace(' ', "-") == *name);
+                look.style = Some(style.ok_or_else(|| format!("no style {name}"))?);
+            }
+            "--colour" | "--color" => {
+                let name = value("--colour")?;
+                let colouring = Colouring::ALL.into_iter().find(|c| c.name() == name);
+                look.colouring = colouring.ok_or_else(|| format!("no colouring {name}"))?;
+            }
             option if option.starts_with('-') => return Err(format!("no option {option}")),
             path if file.is_none() => file = Some(PathBuf::from(path)),
             extra => return Err(format!("one file at a time: {extra} is a second")),
@@ -68,11 +89,12 @@ fn parse(args: &[String]) -> Result<Command, String> {
     match (out, size) {
         (Some(out), size) => Ok(Command::Image {
             file,
+            look,
             out,
             size: size.unwrap_or(IMAGE_SIZE),
         }),
         (None, Some(_)) => Err("--size is for --image".into()),
-        (None, None) => Ok(Command::View(file)),
+        (None, None) => Ok(Command::View(file, look)),
     }
 }
 
@@ -105,20 +127,25 @@ fn main() {
         eprintln!("gizmol: {e}\n{USAGE}");
         std::process::exit(2);
     });
-    let file = match command {
+    let (file, look) = match command {
         Command::Help => {
             println!("{USAGE}");
             return;
         }
         Command::Test => gizmo::simple::run_self_test(selftest::run),
-        Command::Image { file, out, size } => {
-            if let Err(e) = still::write(source(file), &out, size) {
+        Command::Image {
+            file,
+            look,
+            out,
+            size,
+        } => {
+            if let Err(e) = still::write(source(file), look, &out, size) {
                 eprintln!("gizmol: {e}");
                 std::process::exit(1);
             }
             return;
         }
-        Command::View(file) => file,
+        Command::View(file, look) => (file, look),
     };
     let source = source(file);
     App::<SimpleSceneState>::new("gizmol", 1280, 800)
@@ -127,6 +154,7 @@ fn main() {
             if let Err(e) = view::setup(scene.world, font, source.clone()) {
                 tracing::error!("{e}");
             }
+            view::show_as(scene.world, look);
         })
         .replace_update(view::update)
         .run()
@@ -153,14 +181,29 @@ mod tests {
 
     #[test]
     fn the_command_line_is_read_as_the_usage_says() {
-        assert_eq!(parsed(""), Ok(Command::View(None)));
-        assert_eq!(parsed("a.pdb"), Ok(Command::View(Some("a.pdb".into()))));
+        let plain = view::Look::default();
+        assert_eq!(parsed(""), Ok(Command::View(None, plain)));
+        assert_eq!(
+            parsed("a.pdb"),
+            Ok(Command::View(Some("a.pdb".into()), plain))
+        );
+        assert_eq!(
+            parsed("a.pdb --style ball-and-stick --colour rainbow"),
+            Ok(Command::View(
+                Some("a.pdb".into()),
+                view::Look {
+                    style: Some(Style::BallAndStick),
+                    colouring: Colouring::Rainbow
+                }
+            ))
+        );
         assert_eq!(parsed("a.pdb --test"), Ok(Command::Test));
         assert_eq!(parsed("-h"), Ok(Command::Help));
         assert_eq!(
             parsed("a.pdb --image out.png"),
             Ok(Command::Image {
                 file: Some("a.pdb".into()),
+                look: plain,
                 out: "out.png".into(),
                 size: IMAGE_SIZE
             })
@@ -169,6 +212,7 @@ mod tests {
             parsed("--size 800x600 --image o.png"),
             Ok(Command::Image {
                 file: None,
+                look: plain,
                 out: "o.png".into(),
                 size: (800, 600)
             })
@@ -183,7 +227,9 @@ mod tests {
             ("--size 800x600", "for --image"),
             ("--image o.png --size 800", "WIDTHxHEIGHT"),
             ("--image o.png --size 0x600", "16 to 8192"),
-            ("--colour red", "no option --colour"),
+            ("--colour red", "no colouring red"),
+            ("--style sticks", "no style sticks"),
+            ("--shade dark", "no option --shade"),
         ] {
             let error = parsed(line).expect_err(line);
             assert!(error.contains(says), "{line}: {error}");
