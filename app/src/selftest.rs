@@ -342,6 +342,35 @@ fn dna(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         "DNA opens as a cartoon, its water hidden; a click on the tube picks a C4'",
         shown && picked.len() == 1 && name(picked[0]) == "C4'",
     ));
+
+    // O's opening, without the dialog: crambin in place of the DNA (its file as `protein` left
+    // it, without HELIX and SHEET), nothing picked; a broken file refused, the view kept; then
+    // crambin's file changed, and followed.
+    let open = |run: &mut HeadlessFrames, path: &Path| {
+        let mut v = run.world.remove_resource::<View>().expect("the view");
+        let opened = v.open(&mut run.world, path);
+        run.world.insert_resource(v);
+        run.frame(1.0 / 60.0, view::update);
+        opened
+    };
+    let crambin = dir.join("crambin.pdb");
+    let opened = open(&mut run, &crambin).is_ok()
+        && view(&run).name == "crambin.pdb"
+        && view(&run).picks.atoms().is_empty()
+        && view(&run).polymer.nucleic.is_empty()
+        && hud(&run).contains(
+            "cartoon: 46 amino acids in 1 chain · helices and strands from hydrogen bonds",
+        );
+    let broken = dir.join("broken.pdb");
+    write(&broken, "ATOM      1  N   GLY A   1       0.000\n", 0);
+    let refused = open(&mut run, &broken).is_err_and(|e| e.contains("line 1"))
+        && view(&run).name == "crambin.pdb";
+    write(&crambin, include_str!("../../core/tests/data/1crn.pdb"), 2);
+    seconds(&mut run, 1.5);
+    checks.push((
+        "a file opened in place of another: drawn, nothing picked, a broken one refused, watched",
+        opened && refused && hud(&run).contains("helices and strands as the file states"),
+    ));
 }
 
 pub fn run() -> bool {

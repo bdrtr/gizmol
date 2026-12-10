@@ -20,6 +20,7 @@ mod controls;
 mod draw;
 mod hud;
 mod marks;
+mod open;
 mod orbit;
 mod selftest;
 mod still;

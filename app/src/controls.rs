@@ -29,6 +29,8 @@ pub enum Action {
     Picture,
     /// Narrows the drawing to the residues around the picked ones, or widens it again.
     Site,
+    /// Opens another file, chosen in the platform's dialog.
+    Open,
 }
 
 impl Action {
@@ -69,6 +71,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(KeyCode::KeyR, Action::ResetView, Some("R: reset view")),
     bind(KeyCode::KeyN, Action::Site, Some("N: site")),
     bind(KeyCode::KeyP, Action::Picture, Some("P: picture")),
+    bind(KeyCode::KeyO, Action::Open, Some("O: open")),
     bind(KeyCode::Escape, Action::ClearPicks, Some("Esc: unpick")),
     bind(KeyCode::Space, Action::TogglePlay, Some("space: play")),
     bind(KeyCode::ArrowRight, Action::Next, Some("←/→: step")),
@@ -111,7 +114,7 @@ mod tests {
     fn a_single_structure_is_not_offered_playback() {
         assert_eq!(
             help(1),
-            "drag: turn · wheel: zoom · click: pick (up to 4) · 1–4: style · C: colour · R: reset view · N: site · P: picture · Esc: unpick"
+            "drag: turn · wheel: zoom · click: pick (up to 4) · 1–4: style · C: colour · R: reset view · N: site · P: picture · O: open · Esc: unpick"
         );
         assert!(help(2).ends_with("space: play · ←/→: step · Home/End"));
     }

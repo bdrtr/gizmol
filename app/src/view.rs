@@ -6,7 +6,7 @@
 //! click picks the atom under the cursor; the picked atoms are marked ([`Marks`]) and measured in
 //! the HUD. N narrows the drawing to the residues around the picked ones ([`Site`]) and turns
 //! the camera about them. P draws what is shown into a picture ([`still::Picture`]) while the
-//! window goes on.
+//! window goes on; O opens another file ([`Choosing`], [`View::open`]).
 
 use std::path::{Path, PathBuf};
 
@@ -28,6 +28,7 @@ use crate::controls::{Action, BINDINGS};
 use crate::draw::{self, Drawing};
 use crate::hud;
 use crate::marks::Marks;
+use crate::open::Choosing;
 use crate::orbit::Orbit;
 use crate::still::{self, Picture};
 
@@ -144,6 +145,8 @@ pub struct View {
     folder: PathBuf,
     /// The picture being drawn, if one is.
     picture: Option<Picture>,
+    /// The file dialog, if it is open.
+    choosing: Option<Choosing>,
     /// What the HUD says of the last picture, and for how many seconds more.
     notice: Option<(String, f32)>,
     /// How far the mouse has moved since the left button went down, pixels.
@@ -223,8 +226,8 @@ impl View {
                 self.colouring = self.colouring.next();
                 self.stale = true;
             }
-            // Drawn by `start_picture`, which needs the world.
-            Action::Picture => {}
+            // Done by `start_picture` and `start_choosing`, which need the world.
+            Action::Picture | Action::Open => {}
         }
         if action.needs_frames() {
             self.playing = false;
@@ -279,8 +282,32 @@ impl View {
         (Source::Memory(self.name.clone(), copy), pose)
     }
 
-    /// What the HUD says of the picture being drawn, or of the last one, for a while.
+    /// Opens the file at `path` in place of what is shown: its atoms in the style chosen for
+    /// them, framed afresh, nothing picked; the colouring kept. It is watched from then on. A file
+    /// that cannot be read leaves the view as it was, and says why.
+    pub fn open(&mut self, world: &mut World, path: &Path) -> Result<(), String> {
+        let data = HotData::load([path.to_path_buf()], |paths: &[PathBuf]| {
+            gizmol_core::read(&paths[0])
+        })
+        .map_err(|e| e.to_string())?;
+        let trajectory = data.get().clone();
+        world.insert_resource(data);
+        (self.name, self.folder) = (file_name(path), folder_of(path));
+        (self.watching, self.playing, self.frame) = (true, false, 0);
+        self.picks.clear();
+        self.site = None;
+        self.load(trajectory);
+        self.style = Style::default_for(&self.polymer);
+        self.orbit = Orbit::framing(self.radius);
+        Ok(())
+    }
+
+    /// What the HUD says of the file dialog or the picture being drawn, or of the last of them,
+    /// for a while.
     pub fn notice(&self) -> Option<&str> {
+        if self.choosing.is_some() {
+            return Some("open: choosing a file…");
+        }
         if self.picture.is_some() {
             return Some("picture: drawing…");
         }
@@ -297,6 +324,24 @@ impl View {
             .map_or((1280.0, 800.0), |w| (w.width, w.height));
         let size = still::picture_size(window);
         self.picture = Some(Picture::start(self, &self.folder, size));
+    }
+
+    /// Opens the file dialog, unless it is open.
+    fn start_choosing(&mut self) {
+        if self.choosing.is_none() {
+            self.choosing = Some(Choosing::start(&self.folder));
+        }
+    }
+
+    /// Opens the file chosen once the dialog closes; says why, if it cannot be.
+    fn follow_choosing(&mut self, world: &mut World) {
+        if !self.choosing.as_ref().is_some_and(Choosing::is_done) {
+            return;
+        }
+        let chosen = self.choosing.take().and_then(Choosing::finish);
+        if let Some(Err(e)) = chosen.map(|path| self.open(world, &path)) {
+            self.notice = Some((format!("open: {e}"), NOTICE_SECONDS));
+        }
     }
 
     /// Takes in a finished picture, and lets the HUD's word on the last one lapse.
@@ -363,10 +408,16 @@ fn file_name(path: &Path) -> String {
     )
 }
 
+/// The folder a file is in, where its pictures go and the file dialog opens: `.` for a bare name.
+fn folder_of(path: &Path) -> PathBuf {
+    path.parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
+}
+
 /// Builds the scene for `source`. A file that cannot be read is an error; once read, it is
 /// watched, and a later version that cannot be read leaves the last one shown.
 pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), String> {
-    let here = PathBuf::from(".");
     let (name, trajectory, watching, folder) = match source {
         Source::File(path) => {
             let data = HotData::load([path.clone()], |paths: &[PathBuf]| {
@@ -375,13 +426,9 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
             .map_err(|e| e.to_string())?;
             let trajectory = data.get().clone();
             world.insert_resource(data);
-            let folder = path
-                .parent()
-                .filter(|p| !p.as_os_str().is_empty())
-                .map_or(here, Path::to_path_buf);
-            (file_name(&path), trajectory, true, folder)
+            (file_name(&path), trajectory, true, folder_of(&path))
         }
-        Source::Memory(name, trajectory) => (name, trajectory, false, here),
+        Source::Memory(name, trajectory) => (name, trajectory, false, PathBuf::from(".")),
     };
     let camera = world.spawn_bundle(CameraBundle {
         primary: true,
@@ -429,6 +476,7 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         watching,
         folder,
         picture: None,
+        choosing: None,
         notice: None,
         travel: 0.0,
     };
@@ -465,11 +513,13 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
         if input.is_key_just_pressed(binding.key as u32) {
             match binding.action {
                 Action::Picture => view.start_picture(world),
+                Action::Open => view.start_choosing(),
                 action => view.act(action),
             }
         }
     }
     view.follow_picture(dt);
+    view.follow_choosing(world);
     view.play(dt);
     if input.is_mouse_button_just_pressed(mouse::LEFT) {
         view.travel = 0.0;

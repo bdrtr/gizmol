@@ -12,6 +12,7 @@ repository.workspace = true
 gizmol-core = { workspace = true }
 gizmo-engine = { workspace = true }
 image = { workspace = true }
+rfd = { workspace = true }
 tracing = "0.1"
 
 [lints]

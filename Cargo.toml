@@ -19,6 +19,9 @@ gizmol-core = { path = "core" }
 flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 # For `--image`: Gizmo depends on it already, so it adds nothing to build.
 image = { version = "0.25", default-features = false, features = ["png"] }
+# The platform's file dialog, for O: Gizmo's window depends on it already (its crash dialog), with
+# the same features, so it adds nothing to build.
+rfd = "0.17.2"
 gizmo-engine = { git = "https://github.com/bdrtr/Gizmo", tag = "v0.13.0", default-features = false, features = ["window", "render", "physics", "ui"] }
 
 [workspace.lints.rust]

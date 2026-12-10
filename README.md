@@ -63,6 +63,9 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
   they are — into a PNG beside the file (`1crn-1.png`, `1crn-2.png`…), at twice the window's
   size and without the text, while the window goes on; the HUD says where it went. For many
   pictures from a script, `--image` (above).
+- **Opening**: O opens another file in the platform's own file dialog, listing what gizmol
+  reads; it takes the place of what is shown and is watched from then on. A file that cannot be
+  read is refused with its line, and the view stays.
 - Drag to turn, wheel to zoom, R to reset the view.
 
 Element data covers hydrogen to curium: covalent radii from Cordero et al. 2008; van der Waals

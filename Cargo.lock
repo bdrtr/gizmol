@@ -1218,6 +1218,7 @@ dependencies = [
  "gizmo-engine",
  "gizmol-core",
  "image",
+ "rfd",
  "tracing",
 ]
 
