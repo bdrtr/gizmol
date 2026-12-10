@@ -1,6 +1,6 @@
 //! The engine side of drawing: a style's [`Shapes`] as two Gizmo instance sets — a sphere per
-//! ball, a cylinder per stick, each in its atom's colour — and a cartoon's [`TriMesh`], each
-//! vertex in its amino acid's. The colours are a [`gizmol_core::colour::Colouring`]'s.
+//! ball, a cylinder per stick, each in its atom's colour — and a cartoon's or a
+//! surface's [`TriMesh`], each vertex in its amino acid's or its atom's. The colours are a [`gizmol_core::colour::Colouring`]'s.
 //!
 //! A set ([`MeshInstances`]) is one entity drawn as one draw, however many copies it holds: a
 //! protein's hundred thousand balls and sticks as an entity each cost the engine more per frame
@@ -61,7 +61,7 @@ impl Drawing {
         }
     }
 
-    /// The cartoon's mesh: a `MeshData` while one is drawn.
+    /// The cartoon's or the surface's mesh: a `MeshData` while one is drawn.
     pub fn mesh(&self) -> Entity {
         self.mesh
     }
@@ -242,6 +242,24 @@ pub fn resolution_for(residues: usize) -> Resolution {
         .unwrap_or(RESOLUTIONS[RESOLUTIONS.len() - 1])
 }
 
+/// Triangles of a molecular surface, at most, unless even the coarsest is more.
+const SURFACE_BUDGET: f64 = 1_000_000.0;
+
+/// How far apart the points of a surface's grid are, Å: the finest and the coarsest. A water
+/// molecule is 2.8 Å across, and no dent it makes is narrower than what is left of that between
+/// two atoms: coarser than its radius, pockets would be lost.
+const SPACINGS: (f64, f64) = (0.3, 1.4);
+
+/// The grid spacing for the surface of `atoms` atoms: the finest whose triangles fit the budget,
+/// within [`SPACINGS`]. A surface is about three triangles a spacing squared, and 6–7 Å² an atom
+/// (measured on crambin and 1AON, hydrogens not in the file).
+pub fn spacing_for(atoms: usize) -> f64 {
+    let (finest, coarsest) = SPACINGS;
+    (22.0 * atoms as f64 / SURFACE_BUDGET)
+        .sqrt()
+        .clamp(finest, coarsest)
+}
+
 /// The engine's sphere has radius 1.
 fn ball_transform(ball: &Ball) -> Mat4 {
     Mat4::from_scale_rotation_translation(
@@ -325,6 +343,15 @@ mod tests {
         assert!(between.triangles(20_000, 40_000) <= TRIANGLE_BUDGET);
         let finer = DETAILS[DETAILS.iter().position(|d| *d == between).unwrap() - 1];
         assert!(finer.triangles(20_000, 40_000) > TRIANGLE_BUDGET);
+    }
+
+    #[test]
+    fn surfaces_are_as_fine_as_the_budget_allows() {
+        // Crambin, hemoglobin, GroEL.
+        assert_eq!(spacing_for(327), SPACINGS.0);
+        assert!((0.3..0.4).contains(&spacing_for(4384)));
+        assert!((1.0..1.2).contains(&spacing_for(58_870)));
+        assert_eq!(spacing_for(1_000_000), SPACINGS.1);
     }
 
     #[test]

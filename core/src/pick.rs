@@ -4,13 +4,23 @@
 use crate::style::Ball;
 use crate::vector::dot;
 
+/// What a ray meets first.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Hit {
+    /// How far along the ray, in the balls' or the mesh's lengths.
+    pub distance: f64,
+    /// The atom a ball is, or what a mesh's triangle is drawn for
+    /// ([`TriMesh::owner`](crate::mesh::TriMesh::owner)).
+    pub atom: u32,
+}
+
 /// The atom whose ball a ray meets first, from `origin` along `direction` (any length but zero),
 /// in the balls' coordinates. A ball the ray starts inside counts where the ray leaves it.
 pub fn first_hit(
     balls: impl IntoIterator<Item = Ball>,
     origin: [f32; 3],
     direction: [f32; 3],
-) -> Option<u32> {
+) -> Option<Hit> {
     let o = origin.map(f64::from);
     let d = direction.map(f64::from);
     let length = dot(d, d).sqrt();
@@ -19,7 +29,7 @@ pub fn first_hit(
         return None;
     }
     let d = d.map(|x| x / length);
-    let mut first: Option<(f64, u32)> = None;
+    let mut first: Option<Hit> = None;
     for ball in balls {
         let to_centre = [0, 1, 2].map(|k| f64::from(ball.centre[k]) - o[k]);
         let along = dot(to_centre, d);
@@ -34,11 +44,14 @@ pub fn first_hit(
         } else {
             along + half
         };
-        if t >= 0.0 && first.is_none_or(|(nearest, _)| t < nearest) {
-            first = Some((t, ball.atom));
+        if t >= 0.0 && first.is_none_or(|nearest| t < nearest.distance) {
+            first = Some(Hit {
+                distance: t,
+                atom: ball.atom,
+            });
         }
     }
-    first.map(|(_, atom)| atom)
+    first
 }
 
 /// The atoms picked, in the order they were: at most [`Picks::MAX`], the four a dihedral angle
@@ -90,6 +103,15 @@ impl Picks {
 mod tests {
     use super::*;
 
+    /// The atom hit first.
+    fn hit(
+        balls: impl IntoIterator<Item = Ball>,
+        origin: [f32; 3],
+        direction: [f32; 3],
+    ) -> Option<u32> {
+        first_hit(balls, origin, direction).map(|hit| hit.atom)
+    }
+
     fn ball(atom: u32, centre: [f32; 3], radius: f32) -> Ball {
         Ball {
             atom,
@@ -107,12 +129,9 @@ mod tests {
             ball(1, [0.0, 0.0, 3.0], 1.0),
             ball(2, [0.0, 0.0, 0.0], 1.0),
         ];
+        assert_eq!(hit(balls, [0.0, 0.0, 10.0], [0.0, 0.0, -1.0]), Some(1));
         assert_eq!(
-            first_hit(balls, [0.0, 0.0, 10.0], [0.0, 0.0, -1.0]),
-            Some(1)
-        );
-        assert_eq!(
-            first_hit(
+            hit(
                 balls.iter().rev().copied(),
                 [0.0, 0.0, 10.0],
                 [0.0, 0.0, -7.0]
@@ -120,17 +139,17 @@ mod tests {
             Some(1)
         );
         // Going the other way from between them: what is behind the origin is not hit.
-        assert_eq!(first_hit(balls, [0.0, 0.0, 1.5], [0.0, 0.0, -1.0]), Some(2));
+        assert_eq!(hit(balls, [0.0, 0.0, 1.5], [0.0, 0.0, -1.0]), Some(2));
     }
 
     #[test]
     fn a_ray_past_a_ball_misses_it_and_one_inside_hits_it() {
         let one = [ball(7, [0.0, 0.0, 0.0], 1.0)];
-        assert_eq!(first_hit(one, [1.01, 0.0, 5.0], [0.0, 0.0, -1.0]), None);
-        assert_eq!(first_hit(one, [0.99, 0.0, 5.0], [0.0, 0.0, -1.0]), Some(7));
-        assert_eq!(first_hit(one, [0.0, 0.0, 0.5], [1.0, 0.0, 0.0]), Some(7));
-        assert_eq!(first_hit(one, [0.0, 0.0, 5.0], [0.0, 0.0, 0.0]), None);
-        assert_eq!(first_hit([], [0.0; 3], [1.0, 0.0, 0.0]), None);
+        assert_eq!(hit(one, [1.01, 0.0, 5.0], [0.0, 0.0, -1.0]), None);
+        assert_eq!(hit(one, [0.99, 0.0, 5.0], [0.0, 0.0, -1.0]), Some(7));
+        assert_eq!(hit(one, [0.0, 0.0, 0.5], [1.0, 0.0, 0.0]), Some(7));
+        assert_eq!(hit(one, [0.0, 0.0, 5.0], [0.0, 0.0, 0.0]), None);
+        assert_eq!(hit([], [0.0; 3], [1.0, 0.0, 0.0]), None);
     }
 
     #[test]

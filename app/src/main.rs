@@ -11,7 +11,7 @@
 //!   [--size WIDTHxHEIGHT]      it but with no text, then exit (1600x1000 unless given)
 //! gizmol --test                the viewer driven without a window: its own checks
 //!
-//! --style ball-and-stick | space-filling | licorice | cartoon
+//! --style ball-and-stick | space-filling | licorice | cartoon | surface
 //! --colour standard | chain | rainbow
 //!                              how FILE is first shown, in a window or an image
 //! ```
@@ -36,7 +36,7 @@ use gizmol_core::style::Style;
 
 const USAGE: &str = "usage: gizmol [FILE] [--style STYLE] [--colour COLOURING] \
 [--image OUT.png [--size WIDTHxHEIGHT]] | --test | --help
-  STYLE: ball-and-stick, space-filling, licorice, cartoon; COLOURING: standard, chain, rainbow";
+  STYLE: ball-and-stick, space-filling, licorice, cartoon, surface; COLOURING: standard, chain, rainbow";
 
 /// An image's size when `--size` does not give one, pixels.
 const IMAGE_SIZE: (u32, u32) = (1600, 1000);

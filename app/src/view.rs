@@ -17,12 +17,13 @@ use gizmo::renderer::components::{Text, TextAnchor};
 use gizmo::renderer::text::FontId;
 use gizmo::simple::{sync_transforms, SimpleSceneState};
 use gizmol_core::colour::Colouring;
+use gizmol_core::mesh::TriMesh;
 use gizmol_core::pick::{self, Picks};
 use gizmol_core::polymer::Polymer;
 use gizmol_core::secondary::{self, Secondary};
 use gizmol_core::site::{self, Site};
 use gizmol_core::style::{Ball, Scope, Style};
-use gizmol_core::{bonds, cartoon, Trajectory};
+use gizmol_core::{bonds, cartoon, surface, Trajectory};
 
 use crate::controls::{Action, BINDINGS};
 use crate::draw::{self, Drawing};
@@ -109,6 +110,11 @@ pub struct View {
     /// Their amino acids' structure in the frame drawn, while the cartoon is: as the file states
     /// it, else from hydrogen bonds. Empty in other styles.
     pub structure: Vec<Vec<Secondary>>,
+    /// The molecular surface last made, kept while its atoms are where they were: a colouring, a
+    /// site or another style and back does not make it again.
+    skin: Option<Skin>,
+    /// What of it is drawn, as it is drawn: what a click can meet. None in other styles.
+    pub surface: Option<TriMesh>,
     /// How atoms and bonds are drawn.
     pub style: Style,
     /// How they are coloured.
@@ -164,6 +170,17 @@ pub struct View {
     notice: Option<(String, f32)>,
     /// How far the mouse has moved since the left button went down, pixels.
     travel: f32,
+}
+
+/// A molecular surface, and what it was made of.
+struct Skin {
+    /// The trajectory, by its [`View::loaded`], and the frame.
+    of: (u64, usize),
+    /// The atoms it was made without.
+    hidden: Vec<bool>,
+    /// What its positions are relative to.
+    origin: [f64; 3],
+    mesh: TriMesh,
 }
 
 impl View {
@@ -430,6 +447,36 @@ impl View {
         )
     }
 
+    /// The molecular surface of this frame, relative to what is drawn at the origin; with a site,
+    /// the part of it that is the site's.
+    fn surface_drawn(&mut self) -> TriMesh {
+        let of = (self.loaded, self.frame);
+        let kept = self.skin.take();
+        let skin = match kept.filter(|s| s.of == of && s.hidden == self.hidden_atoms) {
+            Some(skin) => skin,
+            None => Skin {
+                of,
+                hidden: self.hidden_atoms.clone(),
+                origin: self.centre,
+                mesh: surface::of(
+                    &self.trajectory,
+                    &self.polymer,
+                    &self.hidden_atoms,
+                    self.frame,
+                    self.centre,
+                    draw::spacing_for(self.trajectory.elements.len()),
+                ),
+            },
+        };
+        let by = [0, 1, 2].map(|k| skin.origin[k] - self.centre[k]);
+        let site = self.site.as_ref();
+        let part = skin
+            .mesh
+            .part(|atom| site.is_none_or(|s| s.atoms[atom as usize]), by);
+        self.skin = Some(skin);
+        part
+    }
+
     /// The text in the corner.
     pub fn hud(&self) -> Entity {
         self.hud
@@ -502,6 +549,8 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         bonds: Vec::new(),
         polymer: Polymer::default(),
         structure: Vec::new(),
+        skin: None,
+        surface: None,
         style: Style::BallAndStick,
         colouring: Colouring::Standard,
         drawing: Drawing::new(world),
@@ -609,7 +658,13 @@ fn refresh(world: &mut World, view: &mut View) {
         let t = &view.trajectory;
         let colours = view.colouring.atoms(t, &view.polymer);
         view.drawing.show(world, &shapes, &colours);
-        if view.style == Style::Cartoon {
+        view.surface = None;
+        if view.style == Style::Surface {
+            view.structure.clear();
+            let part = view.surface_drawn();
+            view.drawing.show_mesh(world, Some(&part), &colours);
+            view.surface = Some(part);
+        } else if view.style == Style::Cartoon {
             view.structure = secondary::assign(t, &view.polymer, view.frame);
             // A nucleotide counted twice: its stretch of tube, and its rung, which is at most as
             // many triangles again.
@@ -645,15 +700,21 @@ fn refresh(world: &mut World, view: &mut View) {
 }
 
 /// The atom under the cursor, as drawn: the first ball the ray from the camera through it meets,
-/// or, in a cartoon, the alpha carbon its ribbon passes through there.
+/// or, in a cartoon, the alpha carbon its ribbon passes through there; on a surface, the atom
+/// whose surface it is there.
 fn pointed(world: &World, view: &View) -> Option<u32> {
     let ray = gizmo::pointer::cursor_ray(world)?;
-    let shapes = view.shapes();
-    pick::first_hit(
-        shapes.pickable(),
-        ray.origin.to_array(),
-        ray.direction.to_array(),
-    )
+    let (origin, direction) = (ray.origin.to_array(), ray.direction.to_array());
+    let ball = pick::first_hit(view.shapes().pickable(), origin, direction);
+    let skin = view
+        .surface
+        .as_ref()
+        .and_then(|s| s.first_hit(origin, direction));
+    let nearest = match (ball, skin) {
+        (Some(ball), Some(skin)) if skin.distance < ball.distance => Some(skin),
+        (ball, skin) => ball.or(skin),
+    };
+    nearest.map(|hit| hit.atom)
 }
 
 /// Puts the camera on its orbit, and the light just above and beside it: what faces the viewer

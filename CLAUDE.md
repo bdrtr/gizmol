@@ -14,7 +14,13 @@ herkesin rahatça katkı yapabileceği bir proje — yapı ve kurallar `CONTRIBU
   (sarmal/iplik: dosyanın HELIX/SHEET ya da `_struct_conf`/`_struct_sheet_range` kaydı, yoksa sadeleştirilmiş DSSP;
   1AON'da yatırılanla %95 aynı, 11 ms), `cartoon.rs` (Catmull–Rom şerit, peptit düzleminden yön, kapalı yüzey; her
   köşe kendi amino asidinin/nükleotidinin sırasını taşır: önce bütün amino asitler, sonra nükleotitler, `Polymer::monomers`
-  sırası; DNA/RNA: C4′'ten geçen burulmasız tüp + baza basamak, pürinde N1, pirimidinde N3), `colour.rs` (standart / zincir / gökkuşağı: atomların ve amino asitlerin
+  sırası; DNA/RNA: C4′'ten geçen burulmasız tüp + baza basamak, pürinde N1, pirimidinde N3), `surface.rs` (moleküler
+  yüzey, 1,4 Å su: atom+su yarıçaplı toplar; ızgara noktasının topların birleşim kabuğuna uzaklığı kesin hesaplanır —
+  en derinde olduğu topun açık yaması ya da iki topun kesişim çemberinin açık yayı — ve yüzey bunun 1,4 olduğu yer;
+  üçgenler surface net. Testi: kabuğu nokta bulutuyla kaba kuvvet, krambinde her köşeye su sığar. View'de `Skin` olarak
+  saklanır: anahtar yükleme + kare + gizli atomlar; renk ve site yeniden hesaplatmaz. N'de yalnız sitenin yaması çizilir:
+  motor arka yüzleri çizmediği için öndeki duvar kendiliğinden açık), `mesh.rs` (`TriMesh`: şerit ve yüzeyin ortak örgüsü,
+  `owner` = amino asit ya da atom), `cells.rs` (27 hücrelik komşu arama: bağlar, DSSP, yüzey), `colour.rs` (standart / zincir / gökkuşağı: atomların ve amino asitlerin
   renkleri), `site.rs` (N: seçilenlerin kalıntılarına 5 Å içindeki bütün kalıntılar, su dahil; basıldığı karede bulunur,
   sabit kalır). `style::Scope` = site + gizli atomlar (H: seçilenlerin zincirleri; `Trajectory::in_chains`); her stile ve
   `cartoon::ribbons`'a (gizli omurgalar atlanır, numaralama korunur) verilir. Bağ dereceleri: `Trajectory::orders`
@@ -33,9 +39,9 @@ herkesin rahatça katkı yapabileceği bir proje — yapı ve kurallar `CONTRIBU
   molekülün üstünü kapatırdı. UI'nin `BackgroundColor`'ı ve `Text` rengi doğrusal: sRGB'ler `draw::translucent`/`opaque`'tan
   geçer; `View::loaded` yükleme sayacı paneli tetikler), `marks.rs` seçilen atomların
   haleleri (her şeyin üstünde) ve numaraları, `controls.rs` tuş tablosu (yardım metni de buradan), `hud.rs`, `orbit.rs`,
-  `selftest.rs` (`--test`, 34 denetim; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
-  krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), son üçü dizi paneli (`UiPlugin`'li kendi
-  `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
+  `selftest.rs` (`--test`, 37 denetim; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
+  krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
+  `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son üçü yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Motor GitHub'daki `v0.13.0` etiketinden (git bağımlılığı). Yanındaki `../Gizmo` ile birlikte geliştirmek için
   `cargo build --config .cargo/local-gizmo.toml`; bu Cargo.lock'u değiştirir, o değişikliği commit etme.
 
@@ -51,7 +57,7 @@ Işık `Generic`: gölge yok, bilerek (derinliği SSAO veriyor).
 
 ```bash
 cargo test --release --workspace   # çekirdek
-./target/release/gizmol --test     # görüntüleyici, 34 denetim
+./target/release/gizmol --test     # görüntüleyici, 37 denetim
 cargo fmt --all                    # biçim (rustfmt varsayılanı, 100 sütun)
 cargo clippy --workspace --all-targets -- -D warnings
 ```

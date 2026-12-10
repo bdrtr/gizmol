@@ -1,8 +1,8 @@
 //! Representations: how a trajectory's atoms and bonds become the balls and sticks a viewer
 //! draws. A style decides sizes and which shapes there are; colour is the atom's, looked up by
 //! the index each shape carries, so how atoms are coloured can change apart from how they are
-//! drawn. The cartoon draws proteins as ribbons ([`crate::cartoon`]) and the rest as balls and
-//! sticks. What is drawn of the system, apart from how, is its [`Scope`]: a [`Site`] narrows any
+//! drawn. The cartoon draws proteins as ribbons ([`crate::cartoon`]), the surface as what water can
+//! touch of them ([`crate::surface`]), and both the rest as balls and sticks. What is drawn of the system, apart from how, is its [`Scope`]: a [`Site`] narrows any
 //! style to its atoms, and adds them to the cartoon's; hidden atoms are drawn in none. Ball and
 //! stick, and the cartoon's ligands, draw a double or triple bond the file states
 //! ([`Trajectory::orders`]) as two or three thinner sticks side by side.
@@ -16,7 +16,7 @@ use crate::model::distance;
 use crate::polymer::{is_water, Polymer};
 use crate::site::Site;
 use crate::vector::{across, any_across, length, normalised, sub};
-use crate::{Element, Trajectory};
+use crate::{surface, Element, Trajectory};
 
 /// What of a system is drawn, apart from how: everything or a site, less the atoms hidden. The
 /// default is everything.
@@ -48,15 +48,20 @@ pub enum Style {
     /// along strands; ligands, ions and anything else not a protein in ball and stick; water left
     /// out. The default for a system with a protein.
     Cartoon,
+    /// Proteins, DNA and RNA as their molecular surface, what water can touch of them
+    /// ([`crate::surface`]); what is not one of them as in the cartoon. With none of them, the
+    /// surface of everything but water.
+    Surface,
 }
 
 impl Style {
     /// Every style, in the order a viewer offers them.
-    pub const ALL: [Style; 4] = [
+    pub const ALL: [Style; 5] = [
         Style::BallAndStick,
         Style::SpaceFilling,
         Style::Licorice,
         Style::Cartoon,
+        Style::Surface,
     ];
 
     /// What a system is first shown in: a cartoon if it has a protein, DNA or RNA, else ball and
@@ -76,6 +81,7 @@ impl Style {
             Style::SpaceFilling => "space filling",
             Style::Licorice => "licorice",
             Style::Cartoon => "cartoon",
+            Style::Surface => "surface",
         }
     }
 
@@ -83,7 +89,7 @@ impl Style {
     pub fn ball_radius(self, element: Element) -> f32 {
         let vdw = element.vdw_radius() as f32;
         match self {
-            Style::BallAndStick | Style::Cartoon => 0.25 * vdw,
+            Style::BallAndStick | Style::Cartoon | Style::Surface => 0.25 * vdw,
             Style::SpaceFilling => vdw,
             Style::Licorice => LICORICE,
         }
@@ -92,7 +98,7 @@ impl Style {
     /// A bond's stick, Å; `None` when the style draws no sticks.
     pub fn stick_radius(self) -> Option<f32> {
         match self {
-            Style::BallAndStick | Style::Cartoon => Some(0.12),
+            Style::BallAndStick | Style::Cartoon | Style::Surface => Some(0.12),
             Style::SpaceFilling => None,
             Style::Licorice => Some(LICORICE),
         }
@@ -102,12 +108,13 @@ impl Style {
     /// [`MULTIPLE`] as thick as a single bond's: not licorice, whose sticks are as thick as its
     /// balls.
     pub fn shows_orders(self) -> bool {
-        matches!(self, Style::BallAndStick | Style::Cartoon)
+        matches!(self, Style::BallAndStick | Style::Cartoon | Style::Surface)
     }
 
     /// Whether the style draws atom `atom` as a ball: every atom, but for the cartoon's, which
     /// leaves out its proteins' (`polymer`'s) and water. With a site in `scope`, the site's atoms
-    /// only — and, for the cartoon, the site's atoms besides its own. A hidden atom never.
+    /// only — and, for the cartoon, the site's atoms besides its own. The surface's are what it
+    /// does not enclose. A hidden atom never.
     pub fn draws_atom(
         self,
         trajectory: &Trajectory,
@@ -120,14 +127,17 @@ impl Style {
         }
         let i = atom as usize;
         let in_site = scope.site.map(|s| s.atoms[i]);
-        if self != Style::Cartoon {
-            return in_site.unwrap_or(true);
-        }
         let water = trajectory
             .labels
             .get(i)
             .is_some_and(|l| is_water(&l.residue));
-        in_site == Some(true) || !(polymer.members[i] || water)
+        match self {
+            Style::Cartoon => in_site == Some(true) || !(polymer.members[i] || water),
+            Style::Surface => {
+                !surface::encloses(trajectory, polymer, atom) && in_site.unwrap_or(!water)
+            }
+            _ => in_site.unwrap_or(true),
+        }
     }
 
     /// The shapes for frame `frame`, positions relative to `origin` (Å); `polymer` is the
@@ -616,7 +626,8 @@ mod tests {
         let t = samples::water_stretch(8);
         let bonds = bonds::of(&t);
         let polymer = Polymer::of(&t);
-        for style in Style::ALL {
+        // Of a lone molecule the surface style draws the surface, and no shapes.
+        for style in Style::ALL.into_iter().filter(|&s| s != Style::Surface) {
             let first = style.shapes(&t, &bonds, &polymer, Scope::default(), 0, [0.0; 3]);
             let later = style.shapes(&t, &bonds, &polymer, Scope::default(), 3, [0.0; 3]);
             assert_ne!(first, later, "{}", style.name());

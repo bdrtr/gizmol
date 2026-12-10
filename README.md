@@ -26,8 +26,8 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
   helices and strands (`_struct_conf`, `_struct_sheet_range`), and the title. A 59,000-atom entry reads in 0.2 s.
 - **Bonds** from distances — closer than the covalent radii's sum plus 0.45 Å, the criterion Jmol
   and Open Babel use — and those the file states. Taken from the first frame and kept.
-- **Styles**: ball and stick, space filling, licorice, cartoon (keys 1–4). In ball and stick, and
-  for the cartoon's ligands, a double or triple bond the file states is two or three thinner
+- **Styles**: ball and stick, space filling, licorice, cartoon, surface (keys 1–5). In ball and
+  stick, and for the cartoon's and the surface's ligands, a double or triple bond the file states is two or three thinner
   sticks side by side, in the plane of the ring or group it is in; aromatic rings in their Kekulé
   form, as the dictionary writes them. A file that states no orders (PDB, or an mmCIF file
   without `_chem_comp_bond`) has the standard amino acids' and nucleotides' from a table of the
@@ -47,6 +47,14 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
   through their sugars with a rung out to each base, where it pairs — the rungs of a base pair
   meet across the double helix — violet for DNA and magenta for RNA. A click on the band picks
   the alpha carbon there, or the sugar's C4′.
+- **Surface**: the molecular surface (Richards and Connolly's, solvent-excluded) of the proteins,
+  DNA and RNA — what a water molecule, a ball of 1.4 Å, can touch rolling over them — in their
+  atoms' colours, with ligands in ball and stick in their pockets; of everything but water where
+  there is none of these. Radii are Bondi's, and hydrogens count only if the file has them. Hiding
+  a chain closes the surface over, so the face it was bound to shows. It is worked out from exact
+  distances on a grid 0.3 Å apart for small proteins, wider for large ones (0.31 Å for hemoglobin,
+  1.1 Å for GroEL–GroES, to keep to about a million triangles). A click on it picks the atom whose
+  surface it is there.
 - **Trajectories**: space plays at 30 frames/s, ←/→ step, Home/End jump.
 - **Live**: the file is watched and read again when it changes; at the last frame the view
   follows new ones — point gizmol at the output of a running simulation. A file that cannot be
@@ -64,7 +72,9 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
 - **Sites**: N narrows the view to the residues within 5 Å of the picked atoms' residues — pick
   one atom of a ligand for its binding pocket, waters bridging it included — whole, in ball and
   stick over the cartoon (in other styles, the site alone), and turns the camera about it; the
-  ribbons in front of it are clipped away, as PyMOL and Mol* clip. N again, or R, shows
+  ribbons in front of it are clipped away, as PyMOL and Mol* clip. In the surface style it is the
+  pocket: the part of the surface that is the site's, with the ligand in it; walls seen
+  from behind are not drawn, so one looks in through the near one. N again, or R, shows
   everything. The site is found in the frame shown and kept as a trajectory plays.
 - **Sequence**: along the bottom of the window, a chain's amino acids and nucleotides as
   one-letter codes, coloured as the cartoon is, in tens, a gap where residues are missing from

@@ -66,11 +66,12 @@ pub const BINDINGS: &[Binding] = &[
     bind(
         KeyCode::Digit1,
         Action::Style(Style::ALL[0]),
-        Some("1–4: style"),
+        Some("1–5: style"),
     ),
     bind(KeyCode::Digit2, Action::Style(Style::ALL[1]), None),
     bind(KeyCode::Digit3, Action::Style(Style::ALL[2]), None),
     bind(KeyCode::Digit4, Action::Style(Style::ALL[3]), None),
+    bind(KeyCode::Digit5, Action::Style(Style::ALL[4]), None),
     bind(KeyCode::KeyC, Action::NextColouring, Some("C: colour")),
     bind(KeyCode::KeyR, Action::ResetView, Some("R: reset view")),
     bind(KeyCode::KeyN, Action::Site, Some("N: site")),
@@ -120,7 +121,7 @@ mod tests {
     fn a_single_structure_is_not_offered_playback() {
         assert_eq!(
             help(1),
-            "drag: turn · wheel: zoom · click: pick (up to 4) · 1–4: style · C: colour · R: reset view · N: site · H: hide chain · S: sequence · P: picture · O: open · Esc: unpick"
+            "drag: turn · wheel: zoom · click: pick (up to 4) · 1–5: style · C: colour · R: reset view · N: site · H: hide chain · S: sequence · P: picture · O: open · Esc: unpick"
         );
         assert!(help(2).ends_with("space: play · ←/→: step · Home/End"));
     }

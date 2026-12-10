@@ -561,6 +561,122 @@ fn sequence_panel(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     ));
 }
 
+/// The spot of the surface drawn that is nearest the camera, in the window, and the atom it is the
+/// surface of.
+fn front_of_surface(run: &HeadlessFrames) -> (Vec2, u32) {
+    let v = view(run);
+    let surface = v.surface.as_ref().expect("a surface");
+    let eye = v.orbit.eye();
+    let (atom, spot) = surface
+        .triangles
+        .iter()
+        .flatten()
+        .map(|&k| {
+            let spot = Vec3::from(surface.positions[k as usize]);
+            (surface.owner[k as usize], spot)
+        })
+        .min_by(|a, b| (a.1 - eye).length().total_cmp(&(b.1 - eye).length()))
+        .expect("triangles");
+    let at = gizmo::pointer::world_to_screen(&run.world, spot).expect("in view");
+    (at, atom)
+}
+
+/// Whether the surface drawn lies on the atoms it is the surface of, as they are drawn now, and is
+/// only of those `which` says.
+fn surface_lies_on(run: &HeadlessFrames, which: impl Fn(u32) -> bool) -> bool {
+    let v = view(run);
+    let Some(surface) = v.surface.as_ref().filter(|s| !s.triangles.is_empty()) else {
+        return false;
+    };
+    surface.triangles.iter().flatten().all(|&k| {
+        let atom = surface.owner[k as usize];
+        let away = Vec3::from(surface.positions[k as usize]) - Vec3::from(v.ball(atom).centre);
+        let radius = v.trajectory.elements[atom as usize].vdw_radius() as f32;
+        which(atom) && (-0.1..1.4).contains(&(away.length() - radius))
+    })
+}
+
+/// The molecular surface (5): crambin's, clicked and cut to a site; then a strand of 1BNA's hidden,
+/// and a molecule that moves.
+fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
+    let path = dir.join("surface-crambin.pdb");
+    write(&path, include_str!("../../core/tests/data/1crn.pdb"), 0);
+    let mut world = World::new();
+    if view::setup(&mut world, HeadlessFrames::font(), Source::File(path)).is_err() {
+        checks.push(("crambin is read for its surface", false));
+        return;
+    }
+    world.insert_resource(gizmo::core::window::WindowInfo {
+        width: 1280.0,
+        height: 800.0,
+    });
+    let mut run = HeadlessFrames::new(world);
+    run.frame(1.0 / 60.0, view::update);
+    let ribbons = mesh_vertices(&run);
+    press(&mut run, KeyCode::Digit5);
+    let whole = mesh_vertices(&run);
+    let drawn = whole > ribbons
+        && counts(&run).0 == 0
+        && mesh_colours(&run) == 4
+        && surface_lies_on(&run, |_| true)
+        && hud(&run).contains("surface: what water can touch");
+    let (at, atom) = front_of_surface(&run);
+    click(&mut run, at);
+    checks.push((
+        "5 draws crambin's surface in its 4 elements' colours; a click on it picks the atom there",
+        drawn && view(&run).picks.atoms() == [atom],
+    ));
+
+    // N: the part of it that is the site's, about its atoms as they are drawn now, the camera
+    // turned about them; N again, all of it. Then the cartoon, and no surface to click.
+    let residues = Site::around(&view(&run).trajectory, &[atom], 0, site::REACH);
+    let in_site = residues.map_or_else(Vec::new, |s| s.atoms);
+    press(&mut run, KeyCode::KeyN);
+    let part = mesh_vertices(&run);
+    let cut = part > 0 && part < whole && surface_lies_on(&run, |a| in_site[a as usize]);
+    press(&mut run, KeyCode::KeyN);
+    let again = mesh_vertices(&run) == whole && surface_lies_on(&run, |_| true);
+    press(&mut run, KeyCode::Digit4);
+    checks.push((
+        "N cuts the surface to the site's; N again, all of it; 4, the cartoon in its place",
+        cut && again && mesh_vertices(&run) == ribbons && view(&run).surface.is_none(),
+    ));
+
+    // 1BNA in its place, strand A hidden: strand B's surface alone. Then a molecule of three
+    // atoms that moves: its surface with it.
+    let dodecamer = dir.join("surface-1bna.pdb");
+    write(
+        &dodecamer,
+        include_str!("../../core/tests/data/1bna.pdb"),
+        0,
+    );
+    let mut v = run.world.remove_resource::<View>().expect("the view");
+    let opened = v.open(&mut run.world, &dodecamer).is_ok();
+    run.world.insert_resource(v);
+    press(&mut run, KeyCode::Digit5);
+    let both = surface_lies_on(&run, |_| true);
+    let c4 = view(&run).polymer.nucleic[0].nucleotides[5].c4;
+    if let Some(mut v) = run.world.get_resource_mut::<View>() {
+        v.picks.click(Some(c4));
+    }
+    press(&mut run, KeyCode::KeyH);
+    let labels = view(&run).trajectory.labels.clone();
+    let alone = surface_lies_on(&run, |a| labels[a as usize].chain == "B");
+    let moving = dir.join("surface-water.xyz");
+    write(&moving, &xyz::write(&samples::water_stretch(8)), 0);
+    let mut v = run.world.remove_resource::<View>().expect("the view");
+    let opened = opened && v.open(&mut run.world, &moving).is_ok();
+    run.world.insert_resource(v);
+    press(&mut run, KeyCode::Digit5);
+    let first = view(&run).surface.clone();
+    press(&mut run, KeyCode::ArrowRight);
+    let next = view(&run).surface.clone();
+    checks.push((
+        "H hides a strand of 1BNA's surface; a moving molecule's surface moves with it",
+        opened && both && alone && first.is_some() && next.is_some() && first != next,
+    ));
+}
+
 pub fn run() -> bool {
     let dir = std::env::temp_dir().join(format!("gizmol-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("a temporary directory");
@@ -766,6 +882,7 @@ pub fn run() -> bool {
     protein(&dir, &mut checks);
     dna(&dir, &mut checks);
     sequence_panel(&dir, &mut checks);
+    molecular_surface(&dir, &mut checks);
     std::fs::remove_dir_all(&dir).ok();
 
     let ok = checks.iter().all(|c| c.1);

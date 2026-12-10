@@ -12,7 +12,8 @@
 //! - [`sequence`]: each chain's amino acids and nucleotides as one-letter codes.
 //! - [`style`]: how atoms and bonds become balls and sticks to draw.
 //! - [`cartoon`]: proteins drawn as ribbons, helices and arrows through their alpha carbons.
-//! - [`mesh`]: the triangles a cartoon is drawn as.
+//! - [`surface`]: the molecular surface, what water rolled over the atoms can touch.
+//! - [`mesh`]: the triangles a cartoon or a surface is drawn as.
 //! - [`colour`]: colourings — by element and structure, by chain, or a rainbow along each chain.
 //! - [`pick`]: which ball the pointer is on, and the atoms a click picks.
 //! - [`measure`]: who a picked atom is, and the distance, angle or dihedral angle between them.
@@ -39,6 +40,7 @@ pub mod secondary;
 pub mod sequence;
 pub mod site;
 pub mod style;
+pub mod surface;
 mod vector;
 
 pub use element::Element;
