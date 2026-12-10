@@ -148,7 +148,7 @@ impl Colouring {
     }
 
     /// Each amino acid's and nucleotide's colour as the cartoon draws it, sRGB 0–1, in the order
-    /// [`Polymer::monomers`] gives them and [`crate::cartoon::Ribbons::residue`] numbers them.
+    /// [`Polymer::monomers`] gives them and [`crate::cartoon::ribbons`] numbers them.
     /// `structure` is the amino acids', as [`crate::secondary::assign`] gives it.
     pub fn residues(
         self,

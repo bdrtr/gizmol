@@ -177,7 +177,7 @@ impl Polymer {
     }
 
     /// Every amino acid, then every nucleotide, backbone after backbone — the order a cartoon
-    /// numbers them ([`crate::cartoon::Ribbons::residue`]): each one's atoms, and the atom the
+    /// numbers them ([`crate::cartoon::ribbons`]): each one's atoms, and the atom the
     /// cartoon passes through (an alpha carbon, a C4′).
     pub fn monomers(&self) -> impl Iterator<Item = (Range<u32>, u32)> + '_ {
         let amino = self.backbones.iter().flat_map(|b| &b.residues);

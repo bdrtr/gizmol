@@ -153,19 +153,19 @@ fn measured(t: &Trajectory, frame: usize, atoms: &[usize]) -> String {
     Measure::of(&points).map_or_else(String::new, |m| m.to_string())
 }
 
-/// The vertices of the cartoon's mesh: none while no ribbons are drawn.
-fn ribbon_vertices(run: &HeadlessFrames) -> usize {
-    let ribbons = view(run).drawing.ribbons();
+/// The vertices of the mesh drawn: none while no ribbons are.
+fn mesh_vertices(run: &HeadlessFrames) -> usize {
+    let mesh = view(run).drawing.mesh();
     run.world
         .query::<&MeshData>()
-        .get(ribbons)
+        .get(mesh)
         .map_or(0, |d| d.vertices().len())
 }
 
-/// How many colours the ribbons' vertices are in.
-fn ribbon_colours(run: &HeadlessFrames) -> usize {
-    let ribbons = view(run).drawing.ribbons();
-    run.world.query::<&MeshData>().get(ribbons).map_or(0, |d| {
+/// How many colours the mesh's vertices are in.
+fn mesh_colours(run: &HeadlessFrames) -> usize {
+    let mesh = view(run).drawing.mesh();
+    run.world.query::<&MeshData>().get(mesh).map_or(0, |d| {
         let colours: std::collections::HashSet<[u32; 4]> = d
             .vertices()
             .iter()
@@ -203,7 +203,7 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     checks.push((
         "a protein opens as a cartoon: ribbons, no balls, its structure as the file states",
         view(&run).style == Style::Cartoon
-            && ribbon_vertices(&run) > 0
+            && mesh_vertices(&run) > 0
             && balls(&run) == 0
             && hud(&run).contains(
                 "cartoon: 46 amino acids in 1 chain · helices and strands as the file states",
@@ -221,11 +221,11 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     ));
 
     press(&mut run, KeyCode::Digit1);
-    let as_balls = (ribbon_vertices(&run), balls(&run));
+    let as_balls = (mesh_vertices(&run), balls(&run));
     press(&mut run, KeyCode::Digit4);
     checks.push((
         "1 draws its 327 atoms and no ribbons; 4 the cartoon again",
-        as_balls == (0, 327) && ribbon_vertices(&run) > 0 && balls(&run) == 0,
+        as_balls == (0, 327) && mesh_vertices(&run) > 0 && balls(&run) == 0,
     ));
 
     // C steps the colouring: by structure (helix, strand, coil), by chain (crambin has one), a
@@ -233,14 +233,14 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let mut seen = Vec::new();
     for _ in 0..3 {
         seen.push((
-            ribbon_colours(&run),
+            mesh_colours(&run),
             hud(&run).contains(view(&run).colouring.name()),
         ));
         press(&mut run, KeyCode::KeyC);
     }
     checks.push((
         "C colours the cartoon by structure, by chain, as a rainbow, and back",
-        seen == [(3, true), (1, true), (46, true)] && ribbon_colours(&run) == 3,
+        seen == [(3, true), (1, true), (46, true)] && mesh_colours(&run) == 3,
     ));
 
     // N on Tyr 29's alpha carbon: the residues around it in ball and stick over the cartoon, the
@@ -254,7 +254,7 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         .map(|s| (s.atoms.iter().filter(|&&a| a).count(), s.residues));
     let narrowed = (
         balls(&run),
-        ribbon_vertices(&run) > 0,
+        mesh_vertices(&run) > 0,
         view(&run).orbit.distance,
     );
     let said = want.is_some_and(|(_, residues)| {
@@ -332,7 +332,7 @@ fn dna(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let mut run = HeadlessFrames::new(world);
     seconds(&mut run, 0.25);
     let shown = view(&run).style == Style::Cartoon
-        && ribbon_vertices(&run) > 0
+        && mesh_vertices(&run) > 0
         && copies(&run, sets(&run).0).is_empty()
         && hud(&run).contains("cartoon: 24 nucleotides in 2 chains\n");
     let c4 = view(&run).polymer.nucleic[0].nucleotides[5].c4;
@@ -346,16 +346,16 @@ fn dna(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
 
     // H on the picked C4' (strand A): strand A's tube and rungs gone, strand B's kept, the pick
     // let go; H with nothing picked, both again.
-    let both = ribbon_vertices(&run);
+    let both = mesh_vertices(&run);
     press(&mut run, KeyCode::KeyH);
-    let one = ribbon_vertices(&run);
+    let one = mesh_vertices(&run);
     let hid = hud(&run).contains("hidden: chain A ·") && view(&run).picks.atoms().is_empty();
     press(&mut run, KeyCode::KeyH);
     checks.push((
         "H hides the picked atom's chain; with nothing picked, shows it again",
         hid && one > 0
             && 2 * one == both
-            && ribbon_vertices(&run) == both
+            && mesh_vertices(&run) == both
             && !hud(&run).contains("hidden:"),
     ));
 

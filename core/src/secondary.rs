@@ -16,6 +16,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use crate::cells::Cells;
 use crate::model::distance;
 use crate::polymer::Polymer;
 use crate::Trajectory;
@@ -199,21 +200,12 @@ pub fn from_hydrogen_bonds(
     };
 
     // Pairs of amino acids whose alpha carbons are near, from a grid of cells that wide.
-    let cell = |x: [f64; 3]| x.map(|v| (v / NEAR).floor() as i64);
-    let mut grid: HashMap<[i64; 3], Vec<usize>> = HashMap::new();
-    for (i, a) in amides.iter().enumerate() {
-        grid.entry(cell(a.ca)).or_default().push(i);
-    }
+    let cells = Cells::new(amides.iter().map(|a| a.ca), NEAR);
     let mut near: Vec<(usize, usize)> = Vec::new();
     for (i, a) in amides.iter().enumerate() {
-        let [x, y, z] = cell(a.ca);
-        for key in (-1..=1).flat_map(|dx| {
-            (-1..=1).flat_map(move |dy| (-1..=1).map(move |dz| [x + dx, y + dy, z + dz]))
-        }) {
-            for &j in grid.get(&key).into_iter().flatten() {
-                if j > i && distance(a.ca, amides[j].ca) < NEAR {
-                    near.push((i, j));
-                }
+        for j in cells.near(a.ca).map(|j| j as usize) {
+            if j > i && distance(a.ca, amides[j].ca) < NEAR {
+                near.push((i, j));
             }
         }
     }

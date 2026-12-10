@@ -625,10 +625,10 @@ fn refresh(world: &mut World, view: &mut View) {
                 resolution,
             );
             let colours = view.colouring.residues(t, &view.polymer, &view.structure);
-            view.drawing.show_ribbons(world, Some(&ribbons), &colours);
+            view.drawing.show_mesh(world, Some(&ribbons), &colours);
         } else {
             view.structure.clear();
-            view.drawing.show_ribbons(world, None, &[]);
+            view.drawing.show_mesh(world, None, &[]);
         }
         (view.stale, view.placed) = (false, Some(view.frame));
     }

@@ -12,6 +12,7 @@
 //! - [`sequence`]: each chain's amino acids and nucleotides as one-letter codes.
 //! - [`style`]: how atoms and bonds become balls and sticks to draw.
 //! - [`cartoon`]: proteins drawn as ribbons, helices and arrows through their alpha carbons.
+//! - [`mesh`]: the triangles a cartoon is drawn as.
 //! - [`colour`]: colourings — by element and structure, by chain, or a rainbow along each chain.
 //! - [`pick`]: which ball the pointer is on, and the atoms a click picks.
 //! - [`measure`]: who a picked atom is, and the distance, angle or dihedral angle between them.
@@ -23,11 +24,13 @@
 
 pub mod bonds;
 pub mod cartoon;
+mod cells;
 pub mod colour;
 pub mod dictionary;
 pub mod element;
 pub mod formats;
 pub mod measure;
+pub mod mesh;
 pub mod model;
 pub mod pick;
 pub mod polymer;

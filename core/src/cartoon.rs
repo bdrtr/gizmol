@@ -19,6 +19,7 @@
 //! paired bases' rungs meet across the double helix, a hydrogen bond apart. The tube's rings are
 //! carried along it without turning about it, so it does not twist.
 
+use crate::mesh::TriMesh;
 use crate::polymer::{Backbone, NucleicBackbone, Polymer};
 use crate::secondary::Secondary;
 use crate::vector::{across, add, any_across, cross, dot, length, normalised, scale, sub};
@@ -117,24 +118,6 @@ impl Resolution {
     }
 }
 
-/// A cartoon's triangles, for a viewer to draw: positions relative to the origin it was made
-/// about, Å, each vertex's normal and its amino acid (what colours it), and the triangles as
-/// vertex indices, counter-clockwise seen from outside.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct Ribbons {
-    /// Vertex positions.
-    pub positions: Vec<[f32; 3]>,
-    /// Unit normals, one per vertex.
-    pub normals: Vec<[f32; 3]>,
-    /// The amino acid each vertex is drawn for: its place among all the backbones' amino acids,
-    /// backbone after backbone, as [`crate::colour::Colouring::residues`] lists their colours.
-    /// The band changes from one amino acid's to the next halfway between their alpha carbons; an
-    /// arrowhead is its strand's last amino acid's.
-    pub residue: Vec<u32>,
-    /// Triangles.
-    pub triangles: Vec<[u32; 3]>,
-}
-
 /// One ring of the tube, before its points are made.
 struct Ring {
     centre: [f64; 3],
@@ -150,6 +133,12 @@ struct Ring {
 /// The cartoon of `polymer`'s backbones in frame `frame`, relative to `origin`, each amino acid
 /// drawn as `structure` says (as [`crate::secondary::assign`] gives it), then its DNA and RNA —
 /// but for backbones whose atoms are `hidden` (empty: none is).
+///
+/// Each vertex's [`owner`](TriMesh::owner) is the amino acid or nucleotide it is drawn for: its
+/// place among all the backbones', backbone after backbone, as
+/// [`crate::colour::Colouring::residues`] lists their colours. The band changes from one amino
+/// acid's to the next halfway between their alpha carbons; an arrowhead is its strand's last
+/// amino acid's.
 pub fn ribbons(
     trajectory: &Trajectory,
     polymer: &Polymer,
@@ -158,8 +147,8 @@ pub fn ribbons(
     frame: usize,
     origin: [f64; 3],
     resolution: Resolution,
-) -> Ribbons {
-    let mut out = Ribbons::default();
+) -> TriMesh {
+    let mut out = TriMesh::default();
     let mut first = 0;
     let (sections, sides) = (resolution.sections.max(1), resolution.sides.max(3));
     let hides = |atom: u32| hidden.get(atom as usize).copied().unwrap_or(false);
@@ -367,13 +356,13 @@ fn rings(
 
 /// Adds the tube through `rings` to `out`: its sides, the flat back of each arrowhead, and a cap at
 /// either end. `first` is the backbone's first amino acid's place among all of them.
-fn tube(rings: &[Ring], sides: u32, first: u32, out: &mut Ribbons) {
+fn tube(rings: &[Ring], sides: u32, first: u32, out: &mut TriMesh) {
     let sides = sides as usize;
     let angles: Vec<f64> = (0..sides)
         .map(|m| m as f64 / sides as f64 * std::f64::consts::TAU)
         .collect();
     // One ring's points: on its surface, or, for a flat face, with one normal for all.
-    let ring = |out: &mut Ribbons, r: &Ring, flat: Option<[f64; 3]>| -> u32 {
+    let ring = |out: &mut TriMesh, r: &Ring, flat: Option<[f64; 3]>| -> u32 {
         let start = out.positions.len() as u32;
         let across = cross(r.tangent, r.side);
         for &angle in &angles {
@@ -383,13 +372,13 @@ fn tube(rings: &[Ring], sides: u32, first: u32, out: &mut Ribbons) {
                 flat.unwrap_or_else(|| normalised(add(scale(r.side, nx), scale(across, ny))));
             out.positions.push(position.map(|v| v as f32));
             out.normals.push(normal.map(|v| v as f32));
-            out.residue.push(first + r.owner as u32);
+            out.owner.push(first + r.owner as u32);
         }
         start
     };
     // Quads between two rings of points; counter-clockwise from outside when `b` is further along
     // the chain, or, for a face across the chain, when `b` is the outer ring.
-    let join = |out: &mut Ribbons, a: u32, b: u32| {
+    let join = |out: &mut TriMesh, a: u32, b: u32| {
         for m in 0..sides as u32 {
             let next = (m + 1) % sides as u32;
             out.triangles.push([a + m, a + next, b + next]);
@@ -397,7 +386,7 @@ fn tube(rings: &[Ring], sides: u32, first: u32, out: &mut Ribbons) {
         }
     };
     // A cap: a fan from the centre, facing `facing` (−tangent at the start, +tangent at the end).
-    let cap = |out: &mut Ribbons, r: &Ring, backwards: bool| {
+    let cap = |out: &mut TriMesh, r: &Ring, backwards: bool| {
         let facing = if backwards {
             scale(r.tangent, -1.0)
         } else {
@@ -406,7 +395,7 @@ fn tube(rings: &[Ring], sides: u32, first: u32, out: &mut Ribbons) {
         let centre = out.positions.len() as u32;
         out.positions.push(r.centre.map(|v| v as f32));
         out.normals.push(facing.map(|v| v as f32));
-        out.residue.push(first + r.owner as u32);
+        out.owner.push(first + r.owner as u32);
         let edge = ring(out, r, Some(facing));
         for m in 0..sides as u32 {
             let next = (m + 1) % sides as u32;
@@ -471,7 +460,6 @@ fn normalised2(a: [f64; 2]) -> [f64; 2] {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
 
     use super::*;
     use crate::formats::pdb;
@@ -539,25 +527,10 @@ mod tests {
         }
     }
 
-    /// Vertices at one place made one corner, every edge is crossed once each way, and the volume
-    /// the triangles enclose is positive: a closed surface, facing out.
-    fn assert_closed(r: &Ribbons) {
-        let mut corner: HashMap<[u32; 3], usize> = HashMap::new();
-        let ids: Vec<usize> = r
-            .positions
-            .iter()
-            .map(|p| {
-                let n = corner.len();
-                *corner.entry(p.map(f32::to_bits)).or_insert(n)
-            })
-            .collect();
-        let mut edges: HashMap<(usize, usize), usize> = HashMap::new();
-        for tri in &r.triangles {
-            let [a, b, c] = tri.map(|v| ids[v as usize]);
-            for edge in [(a, b), (b, c), (c, a)] {
-                *edges.entry(edge).or_default() += 1;
-            }
-        }
+    /// Every edge is crossed once each way, and the volume the triangles enclose is positive: a
+    /// closed surface, facing out.
+    fn assert_closed(r: &TriMesh) {
+        let edges = r.edges();
         for (&(a, b), &n) in &edges {
             assert_eq!(n, 1, "edge {a}–{b} is crossed {n} times one way");
             assert_eq!(
@@ -566,15 +539,7 @@ mod tests {
                 "edge {a}–{b} is not crossed back"
             );
         }
-        let volume: f64 = r
-            .triangles
-            .iter()
-            .map(|tri| {
-                let [a, b, c] = tri.map(|v| r.positions[v as usize].map(f64::from));
-                dot(a, cross(b, c)) / 6.0
-            })
-            .sum();
-        assert!(volume > 0.0, "{volume}");
+        assert!(r.volume() > 0.0, "{}", r.volume());
     }
 
     #[test]
@@ -582,7 +547,7 @@ mod tests {
         let (t, polymer, structure) = crambin();
         let r = ribbons(&t, &polymer, &structure, &[], 0, [10.0, 12.0, 4.0], FINE);
         assert_eq!(r.positions.len(), r.normals.len());
-        assert_eq!(r.positions.len(), r.residue.len());
+        assert_eq!(r.positions.len(), r.owner.len());
         assert!(r
             .normals
             .iter()
@@ -602,11 +567,11 @@ mod tests {
         let (t, polymer, structure) = crambin();
         let r = ribbons(&t, &polymer, &structure, &[], 0, [0.0; 3], FINE);
         // Every amino acid has its stretch of the band, in order along it.
-        let mut drawn: Vec<u32> = r.residue.clone();
+        let mut drawn: Vec<u32> = r.owner.clone();
         drawn.dedup();
         assert_eq!(drawn, (0..46).collect::<Vec<u32>>());
         let flat: Vec<Secondary> = structure.concat();
-        let count = |k: Secondary| r.residue.iter().filter(|&&q| flat[q as usize] == k).count();
+        let count = |k: Secondary| r.owner.iter().filter(|&&q| flat[q as usize] == k).count();
         // Crambin is 21 helix, 8 strand and 17 coil amino acids.
         let (helix, sheet, coil) = (
             count(Secondary::Helix),
@@ -622,7 +587,7 @@ mod tests {
         let halves = vec![structure[0][..23].to_vec(), structure[0][23..].to_vec()];
         let split = ribbons(&t, &two, &halves, &[], 0, [0.0; 3], FINE);
         assert_closed(&split);
-        assert_eq!(split.residue.iter().max(), Some(&45));
+        assert_eq!(split.owner.iter().max(), Some(&45));
         // One stretch of band fewer between them, two caps more.
         let (sections, sides) = (FINE.sections as usize, FINE.sides as usize);
         assert_eq!(
@@ -642,7 +607,7 @@ mod tests {
         let (t, polymer) = dodecamer();
         let r = ribbons(&t, &polymer, &[], &[], 0, [0.0; 3], FINE);
         assert_closed(&r);
-        let drawn: std::collections::BTreeSet<u32> = r.residue.iter().copied().collect();
+        let drawn: std::collections::BTreeSet<u32> = r.owner.iter().copied().collect();
         assert_eq!(drawn, (0..24).collect());
         // Each rung ends on its base's pairing atom, drawn for its own nucleotide.
         let at = |i: u32| t.frames[0].positions[i as usize];
@@ -656,7 +621,7 @@ mod tests {
             let ends = r
                 .positions
                 .iter()
-                .zip(&r.residue)
+                .zip(&r.owner)
                 .filter(|&(p, &q)| *p == base && q == k as u32);
             assert_eq!(ends.count(), 1, "nucleotide {k}");
         }
@@ -677,7 +642,7 @@ mod tests {
         let hidden = t.in_chains(&["A".to_string()]);
         let r = ribbons(&t, &polymer, &[], &hidden, 0, [0.0; 3], FINE);
         assert_closed(&r);
-        let drawn: std::collections::BTreeSet<u32> = r.residue.iter().copied().collect();
+        let drawn: std::collections::BTreeSet<u32> = r.owner.iter().copied().collect();
         assert_eq!(drawn, (12..24).collect());
     }
 

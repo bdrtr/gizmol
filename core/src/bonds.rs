@@ -7,8 +7,7 @@
 //! could make, so each atom is compared only with the 27 cells around it: linear in the atoms,
 //! not quadratic.
 
-use std::collections::HashMap;
-
+use crate::cells::Cells;
 use crate::{Element, Trajectory};
 
 /// Added to the sum of two covalent radii, Å.
@@ -30,7 +29,6 @@ fn bonded(a: Element, b: Element, pa: [f64; 3], pb: [f64; 3]) -> bool {
 /// bond to nothing.
 pub fn detect(elements: &[Element], positions: &[[f64; 3]]) -> Vec<(u32, u32)> {
     assert_eq!(elements.len(), positions.len(), "one position per atom");
-    let finite = |p: &[f64; 3]| p.iter().all(|v| v.is_finite());
     let Some(widest) = elements
         .iter()
         .map(|e| e.covalent_radius())
@@ -38,34 +36,13 @@ pub fn detect(elements: &[Element], positions: &[[f64; 3]]) -> Vec<(u32, u32)> {
     else {
         return Vec::new();
     };
-    let cell = 2.0 * widest + TOLERANCE;
-    let key = |p: &[f64; 3]| p.map(|v| (v / cell).floor() as i64);
-
-    let mut grid: HashMap<[i64; 3], Vec<u32>> = HashMap::new();
-    for (i, p) in positions.iter().enumerate() {
-        if finite(p) {
-            grid.entry(key(p)).or_default().push(i as u32);
-        }
-    }
+    let cells = Cells::new(positions.iter().copied(), 2.0 * widest + TOLERANCE);
     let mut bonds = Vec::new();
     for (i, p) in positions.iter().enumerate() {
-        if !finite(p) {
-            continue;
-        }
-        let [x, y, z] = key(p);
-        for dx in -1..=1 {
-            for dy in -1..=1 {
-                for dz in -1..=1 {
-                    let Some(others) = grid.get(&[x + dx, y + dy, z + dz]) else {
-                        continue;
-                    };
-                    for &j in others {
-                        let ju = j as usize;
-                        if ju > i && bonded(elements[i], elements[ju], *p, positions[ju]) {
-                            bonds.push((i as u32, j));
-                        }
-                    }
-                }
+        for j in cells.near(*p) {
+            let ju = j as usize;
+            if ju > i && bonded(elements[i], elements[ju], *p, positions[ju]) {
+                bonds.push((i as u32, j));
             }
         }
     }

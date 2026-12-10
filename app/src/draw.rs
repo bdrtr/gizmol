@@ -1,6 +1,6 @@
 //! The engine side of drawing: a style's [`Shapes`] as two Gizmo instance sets — a sphere per
-//! ball, a cylinder per stick, each in its atom's colour — and a cartoon's [`Ribbons`] as one
-//! mesh, each vertex in its amino acid's. The colours are a [`gizmol_core::colour::Colouring`]'s.
+//! ball, a cylinder per stick, each in its atom's colour — and a cartoon's [`TriMesh`], each
+//! vertex in its amino acid's. The colours are a [`gizmol_core::colour::Colouring`]'s.
 //!
 //! A set ([`MeshInstances`]) is one entity drawn as one draw, however many copies it holds: a
 //! protein's hundred thousand balls and sticks as an entity each cost the engine more per frame
@@ -13,7 +13,8 @@
 
 use gizmo::prelude::*;
 use gizmo::renderer::Vertex;
-use gizmol_core::cartoon::{Resolution, Ribbons};
+use gizmol_core::cartoon::Resolution;
+use gizmol_core::mesh::TriMesh;
 use gizmol_core::style::{Ball, Shapes, Stick};
 
 /// The two sets that draw a style's shapes, in the shapes' order — `balls` copy `i` is the shapes'
@@ -21,11 +22,11 @@ use gizmol_core::style::{Ball, Shapes, Stick};
 pub struct Drawing {
     balls: Entity,
     sticks: Entity,
-    ribbons: Entity,
+    mesh: Entity,
     /// What the sets' meshes are made with.
     detail: Detail,
-    /// Whether the ribbons' entity has a mesh to draw.
-    ribbons_shown: bool,
+    /// Whether the mesh's entity has triangles to draw.
+    mesh_shown: bool,
 }
 
 impl Drawing {
@@ -44,7 +45,7 @@ impl Drawing {
             ))
         };
         let (balls, sticks) = (set(detail.sphere()), set(detail.cylinder()));
-        let ribbons = world.spawn_bundle((
+        let mesh = world.spawn_bundle((
             Transform::new(Vec3::ZERO),
             GlobalTransform::default(),
             // White: each vertex's colour multiplies it.
@@ -54,18 +55,18 @@ impl Drawing {
         Self {
             balls,
             sticks,
-            ribbons,
+            mesh,
             detail,
-            ribbons_shown: false,
+            mesh_shown: false,
         }
     }
 
-    /// The cartoon's mesh: a `MeshData` while ribbons are drawn.
-    pub fn ribbons(&self) -> Entity {
-        self.ribbons
+    /// The cartoon's mesh: a `MeshData` while one is drawn.
+    pub fn mesh(&self) -> Entity {
+        self.mesh
     }
 
-    /// Draws `ribbons`, or, with `None` or ribbons of no triangles, none.
+    /// Draws `mesh`, or, with `None` or one of no triangles, none.
     ///
     /// Uploaded as they are, a flat list of triangles (`MeshData::changing`): the analysis the
     /// engine gives a lasting mesh — shared corners joined, a coarser copy for the distance — took
@@ -73,35 +74,30 @@ impl Drawing {
     /// a trajectory's frame changes. Measured 2026-12-10 (RTX 3050 laptop): no slower to draw, at
     /// three times the vertices.
     ///
-    /// `colours` are the amino acids', sRGB, in the order [`Ribbons::residue`] numbers them.
-    pub fn show_ribbons(
-        &mut self,
-        world: &mut World,
-        ribbons: Option<&Ribbons>,
-        colours: &[[f32; 3]],
-    ) {
-        let Some(r) = ribbons.filter(|r| !r.triangles.is_empty()) else {
-            if self.ribbons_shown {
-                world.remove_component::<MeshData>(self.ribbons);
-                world.remove_component::<Mesh>(self.ribbons);
-                self.ribbons_shown = false;
+    /// `colours` are its owners', sRGB, in the order [`TriMesh::owner`] numbers them.
+    pub fn show_mesh(&mut self, world: &mut World, mesh: Option<&TriMesh>, colours: &[[f32; 3]]) {
+        let Some(m) = mesh.filter(|m| !m.triangles.is_empty()) else {
+            if self.mesh_shown {
+                world.remove_component::<MeshData>(self.mesh);
+                world.remove_component::<Mesh>(self.mesh);
+                self.mesh_shown = false;
             }
             return;
         };
         // The engine takes a flat triangle list, and joins shared corners itself.
         let vertex = |v: u32| {
             let v = v as usize;
-            let [red, green, blue] = colours[r.residue[v] as usize].map(linear);
+            let [red, green, blue] = colours[m.owner[v] as usize].map(linear);
             Vertex {
-                position: r.positions[v],
-                normal: r.normals[v],
+                position: m.positions[v],
+                normal: m.normals[v],
                 color: [red, green, blue, 1.0],
                 ..Vertex::default()
             }
         };
-        let vertices: Vec<Vertex> = r.triangles.iter().flatten().map(|&v| vertex(v)).collect();
-        world.add_component(self.ribbons, MeshData::changing(vertices));
-        self.ribbons_shown = true;
+        let vertices: Vec<Vertex> = m.triangles.iter().flatten().map(|&v| vertex(v)).collect();
+        world.add_component(self.mesh, MeshData::changing(vertices));
+        self.mesh_shown = true;
     }
 
     /// The spheres' set: a copy per atom.
