@@ -13,6 +13,7 @@
 //! - [`colour`]: colourings — by element and structure, by chain, or a rainbow along each chain.
 //! - [`pick`]: which ball the pointer is on, and the atoms a click picks.
 //! - [`measure`]: who a picked atom is, and the distance, angle or dihedral angle between them.
+//! - [`site`]: the residues within reach of picked ones — a ligand's binding pocket.
 //! - [`samples`]: small molecules built from textbook geometry.
 //!
 //! Coordinates are Cartesian, in ångström, as `f64`: a trajectory's numbers are kept as the
@@ -29,6 +30,7 @@ pub mod pick;
 pub mod polymer;
 pub mod samples;
 pub mod secondary;
+pub mod site;
 pub mod style;
 
 pub use element::Element;

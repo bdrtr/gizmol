@@ -11,6 +11,7 @@ use gizmo::simple::HeadlessFrames;
 use gizmol_core::formats::xyz;
 use gizmol_core::measure::Measure;
 use gizmol_core::secondary::Secondary;
+use gizmol_core::site::{self, Site};
 use gizmol_core::{samples, Trajectory};
 
 use gizmol_core::style::Style;
@@ -240,6 +241,35 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         "C colours the cartoon by structure, by chain, as a rainbow, and back",
         seen == [(3, true), (1, true), (46, true)] && ribbon_colours(&run) == 3,
     ));
+
+    // N on Tyr 29's alpha carbon: the residues around it in ball and stick over the cartoon, the
+    // camera nearer; N again, everything as it was.
+    press(&mut run, KeyCode::Escape);
+    let tyr = view(&run).polymer.backbones[0].residues[28].ca;
+    click_atom(&mut run, tyr);
+    let before = (view(&run).orbit.distance, balls(&run));
+    press(&mut run, KeyCode::KeyN);
+    let want = Site::around(&view(&run).trajectory, &[tyr], 0, site::REACH)
+        .map(|s| (s.atoms.iter().filter(|&&a| a).count(), s.residues));
+    let narrowed = (
+        balls(&run),
+        ribbon_vertices(&run) > 0,
+        view(&run).orbit.distance,
+    );
+    let said = want.is_some_and(|(_, residues)| {
+        hud(&run).contains(&format!("site: {residues} residues within 5 Å"))
+    });
+    press(&mut run, KeyCode::KeyN);
+    let after = (view(&run).orbit.distance, balls(&run));
+    checks.push((
+        "N shows the residues around the picked one over the cartoon, nearer; N again, all",
+        want.map(|w| w.0) == Some(narrowed.0)
+            && narrowed.1
+            && narrowed.2 < before.0
+            && said
+            && after == before,
+    ));
+    press(&mut run, KeyCode::Escape);
 
     // P, the view turned: a picture of it beside the file, twice the window's size, and the HUD
     // says where. Without a GPU (a CI machine) the HUD says why there is none.

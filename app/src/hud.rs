@@ -67,6 +67,14 @@ pub fn text(world: &World, view: &View) -> String {
         }
         lines.push(line);
     }
+    // What the drawing is narrowed to.
+    if let Some(site) = &view.site {
+        lines.push(format!(
+            "site: {} residues within {} Å of the picked ones' · N: everything again",
+            site.residues,
+            gizmol_core::site::REACH
+        ));
+    }
     // A picture being drawn, or where the last one went.
     if let Some(notice) = view.notice() {
         lines.push(notice.to_string());

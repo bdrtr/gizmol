@@ -54,6 +54,11 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
   position. Two atoms give their distance, three the angle at the second, four the dihedral
   angle (IUPAC's sign), each in the frame shown, so a trajectory's measurement is followed as it
   plays. A picked atom clicked again is let go; a click on nothing or Esc lets them all go.
+- **Sites**: N narrows the view to the residues within 5 Å of the picked atoms' residues — pick
+  one atom of a ligand for its binding pocket, waters bridging it included — whole, in ball and
+  stick over the cartoon (in other styles, the site alone), and turns the camera about it; the
+  ribbons in front of it are clipped away, as PyMOL and Mol* clip. N again, or R, shows
+  everything. The site is found in the frame shown and kept as a trajectory plays.
 - **Pictures**: P draws what the window shows — turned, zoomed, the frame, style and colours as
   they are — into a PNG beside the file (`1crn-1.png`, `1crn-2.png`…), at twice the window's
   size and without the text, while the window goes on; the HUD says where it went. For many

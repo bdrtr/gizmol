@@ -15,12 +15,13 @@ herkesin rahatça katkı yapabileceği bir proje — yapı ve kurallar `CONTRIBU
   1AON'da yatırılanla %95 aynı, 11 ms), `cartoon.rs` (Catmull–Rom şerit, peptit düzleminden yön, kapalı yüzey; her
   köşe kendi amino asidinin/nükleotidinin sırasını taşır: önce bütün amino asitler, sonra nükleotitler, `Polymer::monomers`
   sırası; DNA/RNA: C4′'ten geçen burulmasız tüp + baza basamak, pürinde N1, pirimidinde N3), `colour.rs` (standart / zincir / gökkuşağı: atomların ve amino asitlerin
-  renkleri), `samples.rs`. `formats::read` `.gz`'yi açar (flate2, saf Rust; Gizmo'da zaten vardı).
+  renkleri), `site.rs` (N: seçilenlerin kalıntılarına 5 Å içindeki bütün kalıntılar, su dahil; basıldığı karede bulunur,
+  sabit kalır; `Style::shapes`'e `Option<&Site>` olarak girer), `samples.rs`. `formats::read` `.gz`'yi açar (flate2, saf Rust; Gizmo'da zaten vardı).
 - `app/` (`gizmol`): `view.rs` durum ve kare döngüsü, `draw.rs` şekiller → varlıklar ve şerit → `MeshData::changing`
   (analizsiz: 1AON'da açılışa 0,55 s kazandırıyor), `still.rs` resimler (pencere açmadan PNG, `GpuFrames`: `--image` ve P; P
   `View::snapshot` ile ilk kare + gösterilen kare ve `Pose`'u kendi iş parçacığına alır, pencere donmaz), `marks.rs` seçilen atomların
   haleleri (her şeyin üstünde) ve numaraları, `controls.rs` tuş tablosu (yardım metni de buradan), `hud.rs`, `orbit.rs`,
-  `selftest.rs` (`--test`, 27 denetim; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki altısı
+  `selftest.rs` (`--test`, 28 denetim; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, sonuncusu 1BNA, her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Motor GitHub'daki `v0.13.0` etiketinden (git bağımlılığı). Yanındaki `../Gizmo` ile birlikte geliştirmek için
   `cargo build --config .cargo/local-gizmo.toml`; bu Cargo.lock'u değiştirir, o değişikliği commit etme.
@@ -37,7 +38,7 @@ Işık `Generic`: gölge yok, bilerek (derinliği SSAO veriyor).
 
 ```bash
 cargo test --release --workspace   # çekirdek
-./target/release/gizmol --test     # görüntüleyici, 27 denetim
+./target/release/gizmol --test     # görüntüleyici, 28 denetim
 cargo fmt --all                    # biçim (rustfmt varsayılanı, 100 sütun)
 cargo clippy --workspace --all-targets -- -D warnings
 ```

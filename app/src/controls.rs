@@ -27,6 +27,8 @@ pub enum Action {
     NextColouring,
     /// Draws what is shown into a picture file.
     Picture,
+    /// Narrows the drawing to the residues around the picked ones, or widens it again.
+    Site,
 }
 
 impl Action {
@@ -65,6 +67,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(KeyCode::Digit4, Action::Style(Style::ALL[3]), None),
     bind(KeyCode::KeyC, Action::NextColouring, Some("C: colour")),
     bind(KeyCode::KeyR, Action::ResetView, Some("R: reset view")),
+    bind(KeyCode::KeyN, Action::Site, Some("N: site")),
     bind(KeyCode::KeyP, Action::Picture, Some("P: picture")),
     bind(KeyCode::Escape, Action::ClearPicks, Some("Esc: unpick")),
     bind(KeyCode::Space, Action::TogglePlay, Some("space: play")),
@@ -108,7 +111,7 @@ mod tests {
     fn a_single_structure_is_not_offered_playback() {
         assert_eq!(
             help(1),
-            "drag: turn · wheel: zoom · click: pick (up to 4) · 1–4: style · C: colour · R: reset view · P: picture · Esc: unpick"
+            "drag: turn · wheel: zoom · click: pick (up to 4) · 1–4: style · C: colour · R: reset view · N: site · P: picture · Esc: unpick"
         );
         assert!(help(2).ends_with("space: play · ←/→: step · Home/End"));
     }

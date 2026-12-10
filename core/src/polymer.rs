@@ -189,7 +189,7 @@ impl Polymer {
 }
 
 /// The residues: runs of atoms sharing a chain, a number and a residue name.
-fn residues(labels: &[AtomLabel]) -> impl Iterator<Item = Range<u32>> + '_ {
+pub(crate) fn residues(labels: &[AtomLabel]) -> impl Iterator<Item = Range<u32>> + '_ {
     let same = |a: &AtomLabel, b: &AtomLabel| {
         a.chain == b.chain && a.number == b.number && a.residue == b.residue
     };

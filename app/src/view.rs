@@ -4,7 +4,9 @@
 //! Each frame [`update`] takes in what changed (a reloaded file, keys, the mouse), then
 //! [`refresh`] brings the drawing up to date when the atoms, bonds, style or frame changed. A
 //! click picks the atom under the cursor; the picked atoms are marked ([`Marks`]) and measured in
-//! the HUD. P draws what is shown into a picture ([`still::Picture`]) while the window goes on.
+//! the HUD. N narrows the drawing to the residues around the picked ones ([`Site`]) and turns
+//! the camera about them. P draws what is shown into a picture ([`still::Picture`]) while the
+//! window goes on.
 
 use std::path::{Path, PathBuf};
 
@@ -18,6 +20,7 @@ use gizmol_core::colour::Colouring;
 use gizmol_core::pick::{self, Picks};
 use gizmol_core::polymer::Polymer;
 use gizmol_core::secondary::{self, Secondary};
+use gizmol_core::site::{self, Site};
 use gizmol_core::style::{Ball, Style};
 use gizmol_core::{bonds, cartoon, Trajectory};
 
@@ -38,6 +41,12 @@ const CLICK_TRAVEL: f32 = 4.0;
 /// How long the HUD says where a picture went, seconds.
 const NOTICE_SECONDS: f32 = 8.0;
 
+/// The nearest the camera's near plane comes, Å: the engine's default.
+const NEAREST: f32 = 0.1;
+
+/// Room left before and behind what the camera holds, Å: a ball's radius, and some.
+const CLIP_MARGIN: f32 = 2.5;
+
 /// How a system is first shown, where the command line says: a style in place of the one chosen
 /// for it, and a colouring.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -55,14 +64,16 @@ pub fn show_as(world: &mut World, look: Look) {
     }
 }
 
-/// How the view shows what it shows, as a picture keeps it: the style and colouring, the frame,
-/// where the camera is and what it turns about.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// How the view shows what it shows, as a picture keeps it: the style and colouring, the site,
+/// the frame, where the camera is and what it turns about.
+#[derive(Clone, Debug, PartialEq)]
 pub struct Pose {
     /// The style.
     pub style: Style,
     /// The colouring.
     pub colouring: Colouring,
+    /// What the drawing is narrowed to, if anything.
+    pub site: Option<Site>,
     /// The frame.
     pub frame: usize,
     /// The camera.
@@ -102,6 +113,8 @@ pub struct View {
     pub drawing: Drawing,
     /// The atoms picked, to be described and measured.
     pub picks: Picks,
+    /// The residues around the picked ones the drawing is narrowed to (N), if it is.
+    pub site: Option<Site>,
     /// Their halos and numbers.
     pub marks: Marks,
     /// The frame shown, from 0.
@@ -145,11 +158,16 @@ impl View {
         // is, so its measurements are followed; other atoms let them go.
         if trajectory.elements != self.trajectory.elements {
             self.picks.clear();
+            self.site = None;
         }
         self.bonds = bonds::of(&trajectory);
         self.polymer = Polymer::of(&trajectory);
         let (centre, radius) = trajectory.bounds();
-        (self.centre, self.radius) = (centre, radius as f32);
+        self.radius = radius as f32;
+        // A site keeps the camera on it.
+        if self.site.is_none() {
+            self.centre = centre;
+        }
         self.frame = self.frame.min(trajectory.frames.len() - 1);
         self.trajectory = trajectory;
         self.stale = true;
@@ -170,7 +188,32 @@ impl View {
             Action::Previous => self.frame = self.frame.saturating_sub(1),
             Action::First => self.frame = 0,
             Action::Last => self.frame = last,
-            Action::ResetView => self.orbit = Orbit::framing(self.radius),
+            Action::ResetView => {
+                if self.site.take().is_some() {
+                    self.centre = self.trajectory.bounds().0;
+                    self.stale = true;
+                }
+                self.orbit = Orbit::framing(self.radius);
+            }
+            Action::Site => {
+                self.site = match self.site.take() {
+                    Some(_) => None,
+                    None => Site::around(
+                        &self.trajectory,
+                        self.picks.atoms(),
+                        self.frame,
+                        site::REACH,
+                    ),
+                };
+                // Turned about the site, near enough to hold it; or about everything again.
+                let (centre, radius) = match &self.site {
+                    Some(site) => (site.centre, site.radius as f32),
+                    None => (self.trajectory.bounds().0, self.radius),
+                };
+                self.centre = centre;
+                self.orbit.distance = Orbit::framing(radius).distance;
+                self.stale = true;
+            }
             Action::Style(style) => {
                 self.stale |= style != self.style;
                 self.style = style;
@@ -200,6 +243,7 @@ impl View {
         Pose {
             style: self.style,
             colouring: self.colouring,
+            site: self.site.clone(),
             frame: self.frame,
             orbit: self.orbit,
             centre: self.centre,
@@ -211,6 +255,7 @@ impl View {
     pub fn set_pose(&mut self, pose: Pose) {
         self.style = pose.style;
         self.colouring = pose.colouring;
+        self.site = pose.site;
         self.frame = pose.frame.min(self.trajectory.frames.len() - 1);
         self.orbit = pose.orbit;
         self.centre = pose.centre;
@@ -287,6 +332,7 @@ impl View {
             &self.trajectory,
             &self.bonds,
             &self.polymer,
+            self.site.as_ref(),
             self.frame,
             self.centre,
         )
@@ -366,6 +412,7 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         colouring: Colouring::Standard,
         drawing: Drawing::new(world),
         picks: Picks::default(),
+        site: None,
         marks: Marks::new(world, font),
         frame: 0,
         playing: false,
@@ -505,12 +552,25 @@ fn pointed(world: &World, view: &View) -> Option<u32> {
 /// is lit, however the system is turned.
 fn aim(world: &mut World, view: &View) {
     let rotation = view.orbit.rotation();
-    let mut transforms = world.query_mut::<&mut Transform>();
-    if let Some(mut t) = transforms.get_mut(view.camera) {
-        t.position = view.orbit.eye();
-        t.rotation = rotation;
+    {
+        let mut transforms = world.query_mut::<&mut Transform>();
+        if let Some(mut t) = transforms.get_mut(view.camera) {
+            t.position = view.orbit.eye();
+            t.rotation = rotation;
+        }
+        if let Some(mut t) = transforms.get_mut(view.light) {
+            t.rotation = rotation * Quat::from_rotation_y(0.35) * Quat::from_rotation_x(-0.45);
+        }
     }
-    if let Some(mut t) = transforms.get_mut(view.light) {
-        t.rotation = rotation * Quat::from_rotation_y(0.35) * Quat::from_rotation_x(-0.45);
+    // The near plane just before what is held — a site, else everything — so a site deep in a
+    // protein is seen through the ribbons in front of it, as PyMOL's and Mol*'s clipping does;
+    // for everything nothing is in front, and depth is finer for it. The far plane behind it
+    // all, however far the camera is drawn back.
+    let held = view.site.as_ref().map_or(view.radius, |s| s.radius as f32);
+    let near = (view.orbit.distance - held - CLIP_MARGIN).max(NEAREST);
+    let far = view.orbit.distance + 2.0 * view.radius + CLIP_MARGIN;
+    if let Some(mut camera) = world.query_mut::<&mut Camera>().get_mut(view.camera) {
+        camera.near = near;
+        camera.far = far.max(near + 1.0);
     }
 }
