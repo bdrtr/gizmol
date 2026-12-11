@@ -73,10 +73,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         checks.push(("poses beside a protein are read", false));
         return;
     }
-    world.insert_resource(gizmo::core::window::WindowInfo {
-        width: 1280.0,
-        height: 800.0,
-    });
+    a_window(&mut world);
     let mut run = HeadlessFrames::new(world).add_plugin(gizmo::ui::UiPlugin);
     seconds(&mut run, 0.1);
 
@@ -130,6 +127,17 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     checks.push((
         "colours by the charges a file states, and no smoothing of frames of different molecules",
         charged && legend && refused,
+    ));
+
+    // N with nothing selected: what surrounds the ligand; and again, all of it.
+    press(&mut run, KeyCode::Escape);
+    press(&mut run, KeyCode::KeyN);
+    let is_about = |run: &HeadlessFrames| hud(run).contains("residues within 5 of (ligand)");
+    let narrowed = is_about(&run) && view(&run).plan.site.is_some();
+    press(&mut run, KeyCode::KeyN);
+    checks.push((
+        "N with nothing selected shows what surrounds the ligand, and again all",
+        narrowed && !is_about(&run) && view(&run).plan.site.is_none(),
     ));
     contacts(dir, checks);
 }
@@ -195,5 +203,11 @@ fn contacts(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     checks.push((
         "X with nothing selected draws those of everything; undone, none",
         all.0 >= 33 && all.1 > 3 * 33 && said && more > 0 && undone == 0,
+    ));
+
+    press(&mut run, KeyCode::KeyN);
+    checks.push((
+        "N with neither a selection nor a ligand says that nothing is selected",
+        view(&run).plan.site.is_none() && hud(&run).contains("nothing is selected yet"),
     ));
 }

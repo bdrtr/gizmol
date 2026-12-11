@@ -16,6 +16,7 @@ use gizmo::simple::GpuFrames;
 use gizmol_core::paper::Paper;
 
 use crate::models::Models;
+use crate::settings;
 use crate::still::{self, Sheet};
 use crate::tour::{Tour, Trip};
 use crate::video::{fitting, Video, RATE};
@@ -70,6 +71,7 @@ pub fn sheet(size: Option<(u32, u32)>, paper: Option<Paper>) -> Sheet {
         paper,
         transparent: false,
         interface: false,
+        text: settings::USUAL,
     }
 }
 
@@ -127,6 +129,7 @@ fn draw(
         }
         video.add(&run.capture())?;
     }
+    still::done_with(run);
     video.finish()?;
     goes_on(count, count);
     Ok(())

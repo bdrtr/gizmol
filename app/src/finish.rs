@@ -8,6 +8,7 @@ use gizmo::renderer::{Fog, Renderer, Sky};
 
 use crate::background::EXPOSURE;
 use crate::view::View;
+use crate::widgets;
 
 /// The light a molecule is seen in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -117,7 +118,8 @@ pub fn set(world: &World, renderer: &mut Renderer) {
         light: view.light_drawn(),
         ..view.finish
     };
-    renderer.outline = outlined.then(|| Outline::new(view.room.line.max(1.0), STEP));
+    let line = view.room.line * widgets::scale(world);
+    renderer.outline = outlined.then(|| Outline::new(line.max(1.0), STEP));
     let (front, back) = view.depths;
     renderer.fog = Some(match faded {
         true => {

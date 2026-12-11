@@ -45,10 +45,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     }
     key::setup(&mut world, font);
     view::setup_panels(&mut world, font);
-    world.insert_resource(gizmo::core::window::WindowInfo {
-        width: 1280.0,
-        height: 800.0,
-    });
+    a_window(&mut world);
     let mut run = HeadlessFrames::new(world).add_plugin(gizmo::ui::UiPlugin);
     seconds(&mut run, 0.1);
 
@@ -61,7 +58,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         let paper = page(&run).paper;
         let room = view(&run).room;
         let ([left, below], [wide, tall]) = (room.corner, room.size);
-        let middle = gizmo::pointer::world_to_screen(&run.world, Vec3::ZERO);
+        let middle = seen(&run, Vec3::ZERO);
         let at = [left + wide / 2.0, 800.0 - below - tall / 2.0];
         paper.map(|paper| paper.pixels()) == Some((2008, 1417))
             && (wide / tall - 85.0 / 60.0).abs() < 1e-3

@@ -1,12 +1,13 @@
 //! What the menus and the panels are made of, on Gizmo's UI (`gizmo::ui`): boxes, buttons and
 //! their labels, in colours given as sRGB.
 
+use gizmo::core::window::WindowInfo;
 use gizmo::prelude::*;
 use gizmo::renderer::components::{Text, TextAnchor};
 use gizmo::renderer::text::FontId;
 use gizmo::ui::{
-    BackgroundColor, ButtonBundle, Display, Interaction, Node, NodeBundle, PositionType,
-    Style as Layout, UiRect, Val,
+    BackgroundColor, ButtonBundle, Display, Interaction, Node, NodeBundle, PositionType, Scroll,
+    Style as Layout, UiRect, UiScale, Val,
 };
 
 use crate::draw::translucent;
@@ -14,7 +15,7 @@ use crate::draw::translucent;
 /// What the pointer does in a frame.
 #[derive(Clone, Copy, Debug)]
 pub struct Pointer {
-    /// Where it is, window pixels.
+    /// Where it is, pixels of the [layout](scale).
     pub at: (f32, f32),
     /// Whether its left button went down.
     pub pressed: bool,
@@ -76,20 +77,69 @@ pub fn placed(left: f32, top: f32, width: f32, height: f32) -> Layout {
     }
 }
 
-/// Whether window point `at` (pixels) is on `node`, as it is drawn.
-pub fn covers(world: &World, node: Entity, at: (f32, f32)) -> bool {
+/// How many of the window's pixels each is that panels are laid out in: more than one on a screen of
+/// high density, and where what is written is [larger](zoom). The engine scales what is laid out; what
+/// is worked out here from where something is, or from the window's size, is in pixels of the layout, but
+/// for where the molecule is seen.
+pub fn scale(world: &World) -> f32 {
+    gizmo::ui::window_px_per_layout_px(world)
+}
+
+/// How many times as large as usual the panels and what is written are, on a screen of any density.
+pub fn zoom(world: &World) -> f32 {
+    let scale = world.get_resource::<UiScale>();
+    scale.map_or(1.0, |scale| scale.factor())
+}
+
+/// The window's width and height, pixels of the layout; a usual one's, where there is none yet.
+pub fn window(world: &World) -> [f32; 2] {
+    let window = world.get_resource::<WindowInfo>();
+    let pixels = window.map_or([1280.0, 800.0], |w| [w.width, w.height]);
+    pixels.map(|side| side / scale(world))
+}
+
+/// Where `node` is drawn, its upper left corner and its size, pixels of the layout; none, where it is
+/// hidden.
+pub fn place(world: &World, node: Entity) -> Option<(Vec2, Vec2)> {
     let nodes = world.query::<&Node>();
-    nodes.get(node).is_some_and(|n| {
-        let (min, max) = (n.position, n.position + n.size);
-        n.visible && at.0 >= min.x && at.0 < max.x && at.1 >= min.y && at.1 < max.y
+    let node = nodes.get(node).filter(|n| n.visible)?;
+    let scale = scale(world);
+    Some((node.position / scale, node.size / scale))
+}
+
+/// Whether the point `at` of the layout is on `node`, as it is drawn.
+pub fn covers(world: &World, node: Entity, at: (f32, f32)) -> bool {
+    place(world, node).is_some_and(|(min, size)| {
+        let max = min + size;
+        at.0 >= min.x && at.0 < max.x && at.1 >= min.y && at.1 < max.y
     })
 }
 
-/// How high `node` is drawn, pixels: nothing, where it is hidden.
+/// How high `node` is drawn, pixels of the layout: nothing, where it is hidden.
 pub fn height(world: &World, node: Entity) -> f32 {
+    place(world, node).map_or(0.0, |(_, size)| size.y)
+}
+
+/// Scrolls `strip` by as little as brings `item`, one of its lines, into view; whether it could,
+/// both being laid out.
+pub fn reveal(world: &mut World, strip: Entity, item: Option<&Entity>) -> bool {
     let nodes = world.query::<&Node>();
-    let node = nodes.get(node).filter(|n| n.visible);
-    node.map_or(0.0, |n| n.size.y)
+    let (Some(shown), Some(item)) = (nodes.get(strip), item.and_then(|&i| nodes.get(i))) else {
+        return false;
+    };
+    if item.size.y <= 0.0 || shown.size.y <= 0.0 {
+        return false;
+    }
+    let top = item.position.y - shown.content_position().y;
+    let bottom = top + item.size.y - shown.content_size().y;
+    let by = if top < 0.0 { top } else { bottom.max(0.0) };
+    drop(nodes);
+    if by != 0.0 {
+        if let Some(mut scroll) = world.query_mut::<&mut Scroll>().get_mut(strip) {
+            scroll.offset.y += by;
+        }
+    }
+    true
 }
 
 /// Whether the pointer is over `node`, a button.

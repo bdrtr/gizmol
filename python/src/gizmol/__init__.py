@@ -440,9 +440,9 @@ def _said(what: Any) -> str:
 
 
 def _word(name: Any) -> str:
-    """A name as a command has it: in quotation marks where it has blanks."""
+    """A name as a command has it: in quotation marks where it has blanks, or is a `#`, which begins a remark."""
     name = _said(name)
-    if name and not re.search(r'[\s"]', name):
+    if name and name != "#" and not re.search(r'[\s"]', name):
         return name
     return '"{}"'.format(name.replace("\\", "\\\\").replace('"', '\\"'))
 

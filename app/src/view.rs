@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gizmo::core::input::{mouse, Input};
+use gizmo::core::window::WindowInfo;
 use gizmo::prelude::*;
 use gizmo::renderer::components::{Text, TextAnchor};
 use gizmo::renderer::text::FontId;
@@ -47,7 +48,8 @@ use gizmol_core::{bonds, cartoon, surface, Trajectory};
 
 use crate::background::{Background, EXPOSURE};
 use crate::command::Command;
-use crate::controls::{Action, Choice, Held, BINDINGS};
+use crate::controls::{self, Action, Choice, Held, BINDINGS};
+use crate::copies::Seen;
 use crate::draw::{self, Drawing};
 use crate::fetch::{Entry, Fetching};
 use crate::film::Film;
@@ -55,12 +57,13 @@ use crate::finish::{Finish, Light};
 use crate::history::{History, State, Way};
 use crate::hud;
 use crate::key;
+use crate::last::Last;
 use crate::marks::Marks;
 use crate::menu::{self, Asked};
 use crate::models::{folder_of, Files, Model, Models, Onto, Source};
 use crate::notes::Notes;
 use crate::open::Choosing;
-use crate::orbit::Orbit;
+use crate::orbit::{Orbit, HALF_FOV};
 use crate::outline::Outline;
 use crate::pace::Pace;
 use crate::page::{self, Page, Room};
@@ -72,6 +75,7 @@ use crate::script::{self, Outcome, Said, Script};
 use crate::selected::{self, Chosen, Found, Selected};
 use crate::sequence;
 use crate::session::{self, Session};
+use crate::settings;
 use crate::skin::{Of, Paint, Skin, Skins, Wanted};
 use crate::still::{self, Picture, Sheet};
 use crate::tabling::Tabling;
@@ -85,11 +89,20 @@ pub use maps::Mapped;
 /// rather than a drag.
 const CLICK_TRAVEL: f32 = 4.0;
 
+/// Why nothing was done that is done to what is selected.
+const NOTHING_SELECTED: &str = "nothing is selected yet: click an atom, or say it in words with W";
+
 /// How long after a click on an atom another on it makes the two a double click, seconds.
 const DOUBLE_CLICK: f32 = 0.4;
 
 /// How long the HUD says where a picture went, seconds.
 const NOTICE_SECONDS: f32 = 8.0;
+
+/// How fast the keys held turn the camera, radians a second; move it, of the window's height; and take it
+/// nearer, notches of the wheel.
+const SPIN: f32 = 1.6;
+const SLIDE: f32 = 0.5;
+const NOTCHES: f32 = 8.0;
 
 /// What is said where something needs several frames.
 const NO_RUN: &str = "there is one frame here, and no run";
@@ -150,6 +163,8 @@ pub struct Look {
     pub paper: Option<Paper>,
     /// Whether the key to the colours is there.
     pub keyed: bool,
+    /// How large what is written in the window is, per cent of what is usual, if not as it was last.
+    pub text: Option<u32>,
     /// The scripts to be done once all this is shown.
     pub run: Vec<PathBuf>,
 }
@@ -196,6 +211,7 @@ impl Default for Look {
             faded: false,
             paper: None,
             keyed: false,
+            text: None,
             run: Vec::new(),
         }
     }
@@ -291,8 +307,12 @@ pub struct View {
     document: u64,
     documents: u64,
     saved: BTreeMap<u64, PathBuf>,
+    /// What keeps it all for the next time, in a window.
+    pub last: Option<Last>,
     /// What is drawn: all of them, as one system.
     pub trajectory: Arc<Trajectory>,
+    /// The elements in it that stand-ins are drawn for, their radius or colour not being known.
+    pub unknown: Vec<&'static str>,
     /// The bonds drawn: [`bonds::of`] the trajectory.
     pub bonds: Vec<(u32, u32)>,
     /// The contacts drawn, of the frame on the screen.
@@ -495,8 +515,31 @@ impl View {
             self.picks.click(atom.map(|a| a as u32));
         }
         self.new_document();
-        self.saved.insert(self.document, path.into());
+        // (one that was kept by itself is in no file of someone's)
+        if !self.last.as_ref().is_some_and(|last| last.is_before(path)) {
+            self.saved.insert(self.document, path.into());
+        }
         Ok(())
+    }
+
+    /// Keeps what is shown for the next time, once that is due. If it cannot be, that is said once.
+    fn keep_last(&mut self, dt: f32) {
+        let Some(mut last) = self.last.take() else {
+            return;
+        };
+        if last.is_due(dt) && self.models.are_files() {
+            if let Err(why) = last.keep(&self.session()) {
+                return self.say(format!("not kept for the next time: {why}"));
+            }
+        }
+        self.last = Some(last);
+    }
+
+    /// Shows what was shown when gizmol was last open.
+    pub fn resume(&mut self) -> Result<(), String> {
+        let before = self.last.as_ref().and_then(|last| last.before());
+        let before = before.ok_or("nothing is kept of the last time")?;
+        self.open(&[before.into()], false)
     }
 
     /// Takes in that something else was opened in place of what was shown.
@@ -813,6 +856,7 @@ impl View {
         self.polymer = Polymer::of(&trajectory);
         self.chemistry = None;
         self.frame = self.frame.min(trajectory.frames.count() - 1);
+        self.unknown = unknown_in(&trajectory);
         self.trajectory = trajectory;
         // The helices and strands drawn last were the other atoms'.
         self.structure.clear();
@@ -925,8 +969,7 @@ impl View {
     /// Selects one of the menu's choices.
     fn choose(&mut self, choice: Choice) -> Result<(), String> {
         let selected = self.selected.found().map(|found| &found.of);
-        let nothing = "nothing is selected yet: click an atom, or say it in words with W";
-        self.select(&choice.text(selected).ok_or(nothing)?)
+        self.select(&choice.text(selected).ok_or(NOTHING_SELECTED)?)
     }
 
     /// The part of the scene selected, if its row of the list was clicked.
@@ -1015,16 +1058,21 @@ impl View {
         Ok(())
     }
 
+    /// What is looked at where nothing is selected: the ligands, if there are any beside something else.
+    fn ligands(&self) -> Option<Selection> {
+        let ligands = Selection::parse("ligand").expect("a word of the language");
+        let found = ligands.atoms(&self.trajectory, &self.polymer, self.frame);
+        let has_both = found.is_ok_and(|of| of.contains(&true) && of.contains(&false));
+        has_both.then_some(ligands)
+    }
+
     /// Draws the polar contacts of what is selected, then all of them, then none. With nothing selected,
     /// takes away those drawn of anything, or draws the ligands'; everything's where there is none.
     fn join(&mut self) {
         let (of, frame) = match self.selected.found() {
             Some(found) => (found.of.clone(), found.frame),
             None => {
-                let ligands = Selection::parse("ligand").expect("a word of the language");
-                let found = ligands.atoms(&self.trajectory, &self.polymer, self.frame);
-                let has_both = found.is_ok_and(|of| of.contains(&true) && of.contains(&false));
-                let of = if has_both { ligands } else { Selection::all() };
+                let of = self.ligands().unwrap_or_else(Selection::all);
                 if self.scene.contacts(&of).is_none() && self.scene.join_nothing() {
                     return;
                 }
@@ -1125,6 +1173,9 @@ impl View {
                     self.scene.let_go(Role::Site);
                 } else if let Some(found) = self.selected.found() {
                     self.scene.narrow(site::around(&found.of), found.frame);
+                } else {
+                    let ligands = self.ligands().ok_or(NOTHING_SELECTED)?;
+                    self.scene.narrow(site::around(&ligands), self.frame);
                 }
                 self.selected.move_part(|_| None);
                 self.replan();
@@ -1212,6 +1263,7 @@ impl View {
             // Done by `perform`, as they need the world.
             Action::Save
             | Action::SaveAs
+            | Action::Resume
             | Action::SaveScript
             | Action::Picture
             | Action::CutOut
@@ -1224,7 +1276,9 @@ impl View {
             | Action::Command
             | Action::Words
             | Action::Parts
-            | Action::Sequence => {}
+            | Action::Sequence
+            | Action::Corner
+            | Action::Text(_) => {}
         }
         if action.goes_to_a_frame() {
             self.playing = false;
@@ -1287,6 +1341,30 @@ impl View {
         self.centre = [0, 1, 2].map(|k| self.centre[k] - f64::from(moved[k]));
     }
 
+    /// Turns the camera, moves it and takes it nearer and farther for `dt` seconds, by the keys held.
+    fn steer(&mut self, world: &World, input: &Input, dt: f32) {
+        let is_held = |key: KeyCode| input.is_key_pressed(key as u32);
+        let (command, shift) = (commanding(input), shifting(input));
+        let zoom = controls::ZOOMING.into_iter().filter(|_| !command);
+        let zoom = zoom.filter(|&(key, _)| is_held(key));
+        let nearer: f32 = zoom.map(|(_, nearer)| nearer).sum();
+        let ways = controls::TURNING.into_iter().filter(|_| command || shift);
+        let ways = ways.filter(|&(key, _)| is_held(key)).map(|(_, way)| way);
+        let [right, up] = ways.fold([0.0; 2], |sum, way| [0, 1].map(|k| sum[k] + way[k]));
+        if [nearer, right, up] == [0.0; 3] {
+            return;
+        }
+        self.trip = None;
+        self.orbit.zoom(nearer * NOTCHES * dt);
+        if command {
+            let [wide, high] = window_pixels(world);
+            let (from, by) = ((wide / 2.0, high / 2.0), SLIDE * high * dt);
+            self.slide(world, from, (from.0 + right * by, from.1 - up * by));
+        } else {
+            self.orbit.turn(-right * SPIN * dt, -up * SPIN * dt);
+        }
+    }
+
     /// Does `action`, or says why not.
     fn perform(&mut self, world: &mut World, action: Action) {
         if let Err(why) = self.attempt_in(world, action) {
@@ -1299,6 +1377,7 @@ impl View {
         match action {
             Action::Save => self.save(false)?,
             Action::SaveAs => self.save(true)?,
+            Action::Resume => self.resume()?,
             Action::SaveScript => self.save_as_script(),
             Action::Picture => self.start_picture(world, false)?,
             Action::CutOut => self.start_picture(world, true)?,
@@ -1315,6 +1394,12 @@ impl View {
             }
             Action::Sequence => sequence::toggle(world),
             Action::Parts => parts::toggle(world),
+            Action::Corner => {
+                if let Some(why) = settings::turn_corner(world) {
+                    self.say(why);
+                }
+            }
+            Action::Text(text) => self.say(settings::resize(world, text)),
             action => self.attempt(action)?,
         }
         Ok(())
@@ -1340,6 +1425,7 @@ impl View {
             Action::Plots => self.plotted.is_some(),
             Action::Sequence => panels.sequence,
             Action::Parts => panels.parts,
+            Action::Corner => panels.corner,
             Action::TogglePlay => self.playing,
             action if action.needs_a_map() => self.is_map_drawn(action),
             _ => false,
@@ -1452,7 +1538,7 @@ impl View {
         ];
         let under: f32 = panels.iter().map(|height| height(world)).sum();
         self.room = Room::of(
-            window_size(world),
+            widgets::window(world),
             under,
             page::menu_height(world),
             self.page.paper,
@@ -1753,16 +1839,18 @@ impl View {
     /// Starts a picture of what is shown, at twice the window's size, unless one is being drawn;
     /// `cut_out`, with nothing behind it.
     fn start_picture(&mut self, world: &World, cut_out: bool) -> Result<(), String> {
-        let [wide, high] = window_size(world);
+        let [wide, high] = widgets::window(world);
+        let scale = widgets::scale(world);
         let size = match self.page.paper {
             Some(paper) => paper.pixels(),
-            None => still::picture_size((wide, high)),
+            None => still::picture_size((wide * scale, high * scale)),
         };
         let sheet = Sheet {
             size,
             paper: self.page.paper,
             transparent: cut_out,
             interface: false,
+            text: settings::USUAL,
         };
         let out = still::free_path(&self.folder, &self.models.names(), "png");
         self.draw_picture(out, sheet, page::USUAL / high.max(1.0))
@@ -2029,9 +2117,9 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
     let hud = world.spawn_bundle((Text::pinned(
         "",
         font,
-        18.0,
+        hud::LETTERS,
         TextAnchor::TopLeft,
-        Vec2::new(hud::MARGIN, menu::HEIGHT + 10.0),
+        Vec2::ZERO,
     ),));
     let mut view = View {
         models,
@@ -2039,7 +2127,9 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         document: 0,
         documents: 0,
         saved: BTreeMap::new(),
+        last: None,
         trajectory: Arc::new(Trajectory::single("", Vec::new(), Vec::new())),
+        unknown: Vec::new(),
         bonds: Vec::new(),
         contacts: Vec::new(),
         chemistry: None,
@@ -2066,7 +2156,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         drawing: Drawing::new(world),
         picks: Picks::default(),
         loaded: 0,
-        room: Room::of(window_size(world), 0.0, None, None, 1.0, [0.0; 2]),
+        room: Room::of(widgets::window(world), 0.0, None, None, 1.0, [0.0; 2]),
         on_panel: false,
         marks: Marks::new(world, font),
         notes: Notes::new(world, font),
@@ -2129,10 +2219,12 @@ pub fn setup_panels(world: &mut World, font: FontId) {
     page::setup(world);
 }
 
-/// The window's width and height, pixels; a usual one's, where there is none yet.
-fn window_size(world: &World) -> [f32; 2] {
-    let window = world.get_resource::<gizmo::core::window::WindowInfo>();
-    window.map_or([1280.0, 800.0], |w| [w.width, w.height])
+/// Has what the window of `world` shows be kept for the next time, from now on.
+pub fn keep_last(world: &mut World) {
+    let folder = dirs::config_dir().map(|folder| folder.join("gizmol"));
+    if let Some(mut view) = world.get_resource_mut::<View>() {
+        view.last = folder.map(|folder| Last::begin(&folder));
+    }
 }
 
 /// One frame: a reloaded file, the keys, the mouse, the playback, then the drawing.
@@ -2147,8 +2239,15 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
         view.frame_drawn();
     }
 
+    settings::fit(world);
     let cursor = input.mouse_position();
-    let on_menu = menu::covers(world, cursor);
+    // The same among the panels.
+    let scale = widgets::scale(world);
+    let at = (cursor.0 / scale, cursor.1 / scale);
+    let on_menu = menu::covers(world, at);
+    if !menu::is_typing(world) && !prompt::is_typing(world) && !menu::is_open(world) {
+        view.steer(world, input, dt);
+    }
     follow_menu(world, &mut view, input, on_menu);
     prompt::update(world, &mut view, input);
     view.follow_picture(dt);
@@ -2159,14 +2258,15 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     view.travel(dt);
     view.follow_table();
     view.follow_script(world);
+    view.keep_last(dt);
     // A gesture begun on the menus or the sequence panel is theirs: it neither moves the camera nor
     // picks.
     let over_panel = on_menu
-        || parts::covers(world, cursor)
-        || prompt::covers(world, cursor)
-        || plots::covers(world, cursor)
-        || timeline::covers(world, cursor)
-        || sequence::covers(world, cursor);
+        || parts::covers(world, at)
+        || prompt::covers(world, at)
+        || plots::covers(world, at)
+        || timeline::covers(world, at)
+        || sequence::covers(world, at);
     let buttons = [mouse::LEFT, mouse::RIGHT, mouse::MIDDLE];
     if buttons.map(|b| input.is_mouse_button_just_pressed(b)) != [false; 3] {
         view.moved = 0.0;
@@ -2177,6 +2277,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     let [left, right, middle] = buttons.map(|b| input.is_mouse_button_pressed(b) && !view.on_panel);
     let shift = shifting(input);
     if left || right || middle {
+        // (how far the mouse went, whatever the screen's density)
         let (dx, dy) = input.mouse_delta();
         view.moved += dx.abs() + dy.abs();
         // Whoever takes hold of it has it.
@@ -2212,13 +2313,13 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     let pointer = sequence::Pointer {
         pressed: input
             .is_mouse_button_just_pressed(mouse::LEFT)
-            .then(|| sequence::covers(world, cursor)),
+            .then(|| sequence::covers(world, at)),
         held: input.is_mouse_button_pressed(mouse::LEFT),
         adding: commanding(input),
     };
     sequence::update(world, &mut view, pointer);
     let pointer = widgets::Pointer {
-        at: cursor,
+        at,
         pressed: input.is_mouse_button_just_pressed(mouse::LEFT) && !on_menu,
         held: input.is_mouse_button_pressed(mouse::LEFT),
         adding: commanding(input),
@@ -2233,6 +2334,16 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     page::update(world, &view.room, &view.page, view.background);
     world.insert_resource(view);
     sync_transforms(world);
+}
+
+/// The symbols of the elements of `t`'s atoms that the table has no radius or colour of.
+fn unknown_in(t: &Trajectory) -> Vec<&'static str> {
+    let atoms = t.elements.iter().enumerate();
+    let unknown = atoms.filter(|&(i, element)| !element.has_data() && !t.is_massless(i));
+    let mut unknown: Vec<&str> = unknown.map(|(_, element)| element.symbol()).collect();
+    unknown.sort_unstable();
+    unknown.dedup();
+    unknown
 }
 
 /// The sphere `(centre, radius)`, or where it does not hold all of `points`, one that does.
@@ -2275,6 +2386,7 @@ fn commanding(input: &Input) -> bool {
 struct Panels {
     sequence: bool,
     parts: bool,
+    corner: bool,
 }
 
 impl Panels {
@@ -2282,6 +2394,7 @@ impl Panels {
         Panels {
             sequence: sequence::is_shown(world),
             parts: parts::is_shown(world),
+            corner: !settings::is_brief(world),
         }
     }
 }
@@ -2295,8 +2408,21 @@ fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_menu: bool)
         menu::close(world);
     }
     let held = Held::now(commanding(input), shifting(input));
-    for binding in BINDINGS.iter().filter(|_| !typing) {
+    let steered = match typing {
+        true => menu::Key::Free,
+        false => menu::steer(world, input),
+    };
+    let is_free = !typing && matches!(steered, menu::Key::Free);
+    if let menu::Key::Does(action) = steered {
+        view.perform(world, action);
+    }
+    let turns = |key: KeyCode| controls::TURNING.iter().any(|(turning, _)| *turning == key);
+    for binding in BINDINGS.iter().filter(|_| is_free) {
         if !input.is_key_just_pressed(binding.key as u32) || !binding.is_with(held) {
+            continue;
+        }
+        // (with Shift, an arrow has turned the camera)
+        if shifting(input) && turns(binding.key) {
             continue;
         }
         // A menu is closed by any key, and by Escape alone nothing more.
@@ -2402,7 +2528,7 @@ fn refresh(world: &mut World, view: &mut View) {
         view.marks.show_selected(world, &dots.unwrap_or_default());
     }
     let text = if view.text {
-        hud::text(world, view)
+        hud::text(world, view, settings::is_brief(world))
     } else {
         String::new()
     };
@@ -2520,4 +2646,20 @@ fn aim(world: &mut World, view: &mut View) {
         camera.clear_color = Some(view.background.clear());
     }
     view.depths = depths;
+    let [wide, high] = window_pixels(world);
+    let half = HALF_FOV.tan();
+    let seen = Seen {
+        eye: about + view.orbit.eye_for(view.room.place),
+        forward,
+        corner: (half * (1.0 + (wide / high).powi(2)).sqrt()).atan(),
+        pixels: high / (2.0 * half),
+    };
+    // (what no one watches being drawn has no text)
+    view.drawing.follow(world, seen, !view.text);
+}
+
+/// The window's width and height, pixels; a usual one's, where there is none yet.
+fn window_pixels(world: &World) -> [f32; 2] {
+    let window = world.get_resource::<WindowInfo>();
+    window.map_or([1280.0, 800.0], |w| [w.width, w.height].map(|s| s.max(1.0)))
 }

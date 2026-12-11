@@ -76,7 +76,8 @@ impl Room {
         let [wide, high] = window.map(|side| side.max(1.0));
         let foot = under.min(MOST_COVERED * high);
         let Some(paper) = paper else {
-            let (corner, size) = ([0.0, foot], [wide, high - foot]);
+            let free = (high - foot - menu.unwrap_or(0.0)).max(high * (1.0 - MOST_COVERED) / 2.0);
+            let (corner, size) = ([0.0, foot], [wide, free]);
             return Room {
                 corner,
                 size,
@@ -183,7 +184,7 @@ pub fn update(world: &mut World, room: &Room, page: &Page, background: Backgroun
 
 /// The menus' height, where the window has them: not in a picture.
 pub fn menu_height(world: &World) -> Option<f32> {
-    menu::is_there(world).then_some(menu::HEIGHT)
+    menu::is_there(world).then(|| menu::height(world))
 }
 
 #[cfg(test)]
@@ -251,12 +252,12 @@ mod tests {
     #[test]
     fn with_no_paper_it_is_what_no_panel_covers() {
         let room = Room::of([1280.0, 800.0], 120.0, Some(30.0), None, 1.0, NO_KEY);
-        assert_eq!((room.corner, room.size), ([0.0, 120.0], [1280.0, 680.0]));
+        assert_eq!((room.corner, room.size), ([0.0, 120.0], [1280.0, 650.0]));
         assert_eq!((room.scale, room.line), (1.0, 1.5));
         // A low window's panels are over some of it.
         let room = Room::of([1280.0, 200.0], 190.0, Some(30.0), None, 1.0, NO_KEY);
         assert!((room.corner[1] - MOST_COVERED * 200.0).abs() < 1e-3);
-        assert!((room.place.tall - 1.0 + MOST_COVERED).abs() < 1e-6);
+        assert!((room.place.tall - 0.25).abs() < 1e-6);
     }
 
     #[test]

@@ -9,7 +9,8 @@ use gizmo::prelude::*;
 use gizmo::renderer::components::TextAnchor;
 use gizmo::renderer::text::FontId;
 use gizmo::ui::{
-    AlignItems, BorderRadius, Clicked, Display, PositionType, Style as Layout, UiRect, Val,
+    AlignItems, BorderRadius, Clicked, Display, FlexWrap, PositionType, Style as Layout, UiRect,
+    Val,
 };
 
 use crate::controls::Action;
@@ -18,7 +19,8 @@ use crate::slider::Slider;
 use crate::view::View;
 use crate::widgets::{self, button, label, plain, Pointer, CLEAR, LABEL, LIT, QUIET};
 
-/// The bar's height, and that of what is in it, pixels.
+/// The height of a line of the bar, of which it has two where the window is narrow for one, and that of
+/// what is in it, pixels.
 const HEIGHT: f32 = 36.0;
 const LINE: f32 = 22.0;
 /// The room at its ends and between what is in it.
@@ -27,6 +29,8 @@ const GAP: f32 = 10.0;
 /// The widths of what stands beside it.
 const PLAY: f32 = 58.0;
 const SAID: f32 = 226.0;
+/// The least the run is long.
+const LEAST: f32 = 200.0;
 const STEP: f32 = 22.0;
 const SPEED: f32 = 66.0;
 const SMOOTH: f32 = 82.0;
@@ -60,7 +64,7 @@ pub fn setup(world: &mut World, font: FontId) {
                 top: Val::Auto,
                 bottom: Val::Px(0.0),
             },
-            height: Val::Px(HEIGHT),
+            flex_wrap: FlexWrap::Wrap,
             align_items: Some(AlignItems::Center),
             column_gap: Val::Px(GAP),
             padding: UiRect {
@@ -89,12 +93,13 @@ pub fn setup(world: &mut World, font: FontId) {
         node
     };
     let play = make_button(world, "Play", PLAY);
-    let line = Slider::new(world, HEIGHT);
+    let line = Slider::new(world, HEIGHT, LEAST);
     let said = make_text(world, SAID, TextAnchor::CenterLeft);
     // Two that belong together stand nearer.
     let mut stepped = |width: f32, less: Action, more: Action| {
         let own = world.spawn_bundle(plain(
             Layout {
+                height: Val::Px(HEIGHT),
                 align_items: Some(AlignItems::Center),
                 margin: UiRect {
                     left: Val::Px(GAP),

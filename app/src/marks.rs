@@ -8,6 +8,8 @@ use gizmo::renderer::text::FontId;
 use gizmol_core::pick::Picks;
 use gizmol_core::style::Ball;
 
+use crate::widgets;
+
 /// The halos' colour, linear: a warm yellow, seen through.
 const HALO: Vec4 = Vec4::new(1.0, 0.6, 0.05, 0.35);
 /// How much larger than its ball a halo is: this factor, then this many Å more.
@@ -97,13 +99,15 @@ impl Marks {
                 gizmo::pointer::world_to_screen(world, edge)
             })
             .collect();
+        let size = NUMBER_PX * widgets::zoom(world);
+        let gap = NUMBER_GAP * widgets::scale(world);
         let mut texts = world.query_mut::<&mut Text>();
         for (k, (&number, place)) in self.numbers.iter().zip(places).enumerate() {
             let Some(mut text) = texts.get_mut(number) else {
                 continue;
             };
             let (content, position) = match place {
-                Some(at) => ((k + 1).to_string(), at + Vec2::new(NUMBER_GAP, 0.0)),
+                Some(at) => ((k + 1).to_string(), at + Vec2::new(gap, 0.0)),
                 None => (String::new(), Vec2::ZERO),
             };
             let space = TextSpace::Screen { position };
@@ -113,8 +117,8 @@ impl Marks {
             if text.space != space {
                 text.space = space;
             }
-            if text.color != ink {
-                text.color = ink;
+            if text.color != ink || text.size_px != size {
+                (text.color, text.size_px) = (ink, size);
             }
         }
     }

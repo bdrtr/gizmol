@@ -16,10 +16,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         checks.push(("residues in several conformations are read", false));
         return;
     }
-    world.insert_resource(gizmo::core::window::WindowInfo {
-        width: 1280.0,
-        height: 800.0,
-    });
+    a_window(&mut world);
     let mut run = HeadlessFrames::new(world);
     seconds(&mut run, 0.1);
     press(&mut run, KeyCode::Digit1);

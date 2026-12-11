@@ -210,7 +210,7 @@ pub fn setup(world: &mut World, font: FontId) {
             inset: UiRect {
                 left: Val::Auto,
                 right: Val::Px(0.0),
-                top: Val::Px(menu::HEIGHT + 8.0),
+                top: Val::Auto,
                 bottom: Val::Auto,
             },
             width: Val::Px(WIDTH),
@@ -417,12 +417,17 @@ pub fn update(world: &mut World, view: &mut View, pointer: Pointer) {
         }
     }
     drop(texts);
-    let window = world.get_resource::<gizmo::core::window::WindowInfo>();
-    let tallest = window.map_or(Val::Auto, |w| Val::Px((w.height * TALLEST).round()));
+    let top = Val::Px(menu::height(world) + 8.0);
+    let [_, high] = widgets::window(world);
+    let tallest = Val::Px((high * TALLEST).round());
     let mut layouts = world.query_mut::<&mut Layout>();
     let list = layouts.get_mut(panel.list);
     if let Some(mut list) = list.filter(|l| l.max_height != tallest) {
         list.max_height = tallest;
+    }
+    let root = layouts.get_mut(panel.root);
+    if let Some(mut root) = root.filter(|l| l.inset.top != top) {
+        root.inset.top = top;
     }
     drop(layouts);
     world.insert_resource(panel);

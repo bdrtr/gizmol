@@ -13,7 +13,7 @@ const ZOOM: f32 = 0.88;
 const BALL: f32 = 1.7;
 
 /// Half the field of view, up and down: the engine's default, 60° in all.
-const HALF_FOV: f32 = std::f32::consts::FRAC_PI_6;
+pub const HALF_FOV: f32 = std::f32::consts::FRAC_PI_6;
 
 /// Where in the window the drawing is: what is looked at is in the middle of that, and as large in it
 /// as it would be in all of the window.

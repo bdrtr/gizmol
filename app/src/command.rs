@@ -618,11 +618,10 @@ const WORDS: &[Word] = &[
 const OF_A_PART: &str = "a part is on, off, up, down, remove, or as something: as cartoon, chain";
 
 impl Command {
-    /// Reads a line; none for one that is empty or a remark, which begins with `#`. An error says what
-    /// is wrong with it.
+    /// Reads a line; none for one that is empty or a remark. An error says what is wrong with it.
     pub fn read(line: &str) -> Result<Option<Command>, String> {
-        let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
+        let line = without_remark(line.trim());
+        if line.is_empty() {
             return Ok(None);
         }
         let (first, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
@@ -795,6 +794,25 @@ pub fn help(word: Option<&str>) -> Result<String, String> {
     }
 }
 
+/// `line` without the remark in it: all of one that begins with `#`, and what is behind a command from a `#`
+/// with a blank on either side. (`#120` is an atom, and what is in quotation marks a name.)
+fn without_remark(line: &str) -> &str {
+    if line.starts_with('#') {
+        return "";
+    }
+    let (mut in_quotes, mut after_blank) = (false, false);
+    for (at, c) in line.char_indices() {
+        let is_followed = || line[at + 1..].starts_with(|next: char| !next.is_whitespace());
+        match c {
+            '"' => in_quotes = !in_quotes,
+            '#' if after_blank && !in_quotes && !is_followed() => return line[..at].trim_end(),
+            _ => {}
+        }
+        after_blank = c.is_whitespace();
+    }
+    line
+}
+
 /// `text` cut at its blanks, but for those in quotation marks; a mark in those, or a `\`, has a `\`
 /// before it.
 fn split(text: &str) -> Result<Vec<String>, String> {
@@ -844,7 +862,8 @@ fn one_word(text: &str) -> Result<String, String> {
 /// `text` as [`split`] reads it: in quotation marks where it needs them.
 fn written(text: &str) -> String {
     let is_plain = |c: char| !c.is_whitespace() && c != '"';
-    match !text.is_empty() && text.chars().all(is_plain) {
+    // (a `#` alone begins a remark)
+    match !text.is_empty() && text != "#" && text.chars().all(is_plain) {
         true => text.into(),
         false => quoted(text),
     }
@@ -1446,6 +1465,41 @@ mod tests {
         ] {
             let why = wrong(line);
             assert!(why.contains(told), "{line}: {why}");
+        }
+    }
+
+    #[test]
+    fn a_remark_may_stand_behind_a_command() {
+        let same = |line: &str, without: &str| assert_eq!(read(line), read(without), "{line}");
+        same("area protein   # 11794.9 Å²", "area protein");
+        same("measure #1 to #2 # a bond", "measure #1 to #2");
+        same("style cartoon #", "style cartoon");
+        for line in ["# area protein", "#area protein", "  #"] {
+            assert_eq!(Command::read(line), Ok(None), "{line}");
+        }
+        // No remarks: an atom, and a name.
+        assert_eq!(read("select #12").to_string(), "select #12");
+        let called = Command::Call("a # b".into(), "#".into());
+        assert_eq!(called.to_string(), r##"call "a # b" "#""##);
+        assert_eq!(read(&called.to_string()), called);
+    }
+
+    #[test]
+    fn the_scripts_in_the_documents_can_be_read() {
+        let documents = [
+            include_str!("../../docs/FIRST-STEPS.md"),
+            include_str!("../../docs/GUIDE.md"),
+        ];
+        let blocks = documents
+            .iter()
+            .flat_map(|text| text.split("```text\n").skip(1));
+        let blocks = blocks.map(|rest| rest.split("```").next().unwrap_or_default());
+        let is_script =
+            |text: &&str| text.starts_with("# ") && text.contains(".") || text.starts_with("open ");
+        let scripts: Vec<&str> = blocks.filter(is_script).collect();
+        assert_eq!(scripts.len(), 6);
+        for line in scripts.into_iter().flat_map(str::lines) {
+            Command::read(line).unwrap_or_else(|why| panic!("{line}: {why}"));
         }
     }
 

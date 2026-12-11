@@ -31,9 +31,27 @@ any of them may change how something works.
   one to a line; `--run figure.gzs`, and with `--no-window` nothing on the screen. The distance or angle
   between atoms in every frame, RMSD, RMSF and the atoms themselves as CSV. `--pipe` answers another
   program in JSON.
+- Pictures one after another, in a script or from Python, are drawn by one renderer: a hundred figures take a
+  third of the time, and on Windows, where readying one takes most of a minute, far less than that.
+- N with nothing selected shows the site around the ligands, where it did nothing before.
+- A selection in brackets with no `and` or `or` between two of its words is said to lack that, and no longer a
+  bracket.
+- Structures of millions of atoms turn smoothly in other styles than a cartoon too: space-filling, the HIV-1
+  capsid's 2.4 million atoms go from 3 frames a second to 30.
+- What a window shows is kept by itself: closed before that was saved, or cut off, it is there again with
+  File, As it was the last time.
 - Enter opens a line to type commands into, with their answers over it.
 - File, Save as a script…, writes what was done as a script that does it again: what is shown, and each
   picture, film and table saved on the way.
+- What is written in the window, its menus and its panels are larger with Ctrl + and smaller with Ctrl −, and so
+  again the next time; `--text-size` on the command line.
+- Without a mouse: F10 and the arrows go about the menus, the arrows turn the view with Shift and move it with
+  Ctrl, and + and − go nearer and farther.
+- Ctrl+I takes away what the corner says of the molecule, and leaves what was asked for last.
+- New colours for chains, the rainbow and difference maps: those before could not all be told apart by someone
+  who does not see red or green as others do, and now they can.
+- A key is the letter it writes, on every keyboard, and no longer what an American one has in that place: on a
+  French one, A did nothing that the menus say it does, and Q did it.
 - A Python package, in `python/`, for scripts and notebooks: every command as a method, numbers and tables
   for what is measured, and pictures that show themselves.
 - The area water can touch, of anything that can be selected, alone or beside something else: `area`, of

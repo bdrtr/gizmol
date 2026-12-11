@@ -3,13 +3,14 @@
 //! seen gizmol can do, and everything else within reach of the mouse — and one for a selection,
 //! which shows what is selected.
 
+use gizmo::core::input::Input;
 use gizmo::core::HierarchyExt;
 use gizmo::prelude::*;
 use gizmo::renderer::components::{Text, TextAnchor};
 use gizmo::renderer::text::FontId;
 use gizmo::ui::{
-    AlignItems, Clicked, Display, FlexDirection, Interaction, Node, PositionType, Style as Layout,
-    TextInput, UiRect, Val, ZIndex,
+    AlignItems, Clicked, ClipContent, Display, FlexDirection, FlexWrap, Interaction, PositionType,
+    Scroll, Style as Layout, TextInput, UiRect, Val, ZIndex,
 };
 
 use crate::controls::{self, Action};
@@ -17,8 +18,9 @@ use crate::draw::translucent;
 use crate::fetch::Entry;
 use crate::widgets::{self, button, label, plain, CLEAR, LABEL, LIT, QUIET};
 
-/// The bar's height, pixels: what else is at the top of the window starts below it.
-pub const HEIGHT: f32 = 30.0;
+/// The height of a line of the bar, pixels: of more than one where the window has no room for all that
+/// is on it.
+const HEIGHT: f32 = 30.0;
 /// A title's width: this, and this for each of its characters.
 const TITLE: (f32, f32) = (20.0, 8.5);
 /// An open menu's width and an item's height, pixels.
@@ -26,10 +28,9 @@ const WIDTH: f32 = 330.0;
 const ITEM: f32 = 26.0;
 /// The room before an item, for the mark of what is on.
 const INDENT: f32 = 24.0;
-/// The identifier field's width, pixels; the selection's has the rest of the bar.
+/// The identifier field's width, pixels; the selection's has the rest of its line, and at least this.
 const FIELD: f32 = 210.0;
-/// That of a picture's size, there while it is typed.
-const SIZE: f32 = 330.0;
+const LEAST: f32 = 220.0;
 /// The layer the open menu is on: over the sequence panel and the picked atoms' numbers.
 const LAYER: i32 = 10;
 
@@ -55,6 +56,13 @@ pub struct Bar {
     selection: Entity,
     /// The menu open, if one is.
     open: Option<usize>,
+    /// Which of its items the pointer or the keys are at.
+    at: Option<usize>,
+    /// Whether the keys have just gone to that, and it is to be brought into view.
+    reveal: bool,
+    /// The menu and the item the pointer was over in the last frame: what the keys have gone to stays,
+    /// until it is over something else.
+    over: [Option<usize>; 2],
     /// Whether a field had the keyboard in the last frame.
     typing: bool,
 }
@@ -90,6 +98,16 @@ pub enum Asked {
     Select(String),
 }
 
+/// What a key is to the menus.
+pub enum Key {
+    /// None of theirs.
+    Free,
+    /// Theirs alone.
+    Taken,
+    /// It does the item it was at.
+    Does(Action),
+}
+
 /// Makes the bar, its menus closed.
 pub fn setup(world: &mut World, font: FontId) {
     let root = world.spawn_bundle(plain(
@@ -101,7 +119,7 @@ pub fn setup(world: &mut World, font: FontId) {
                 top: Val::Px(0.0),
                 bottom: Val::Auto,
             },
-            height: Val::Px(HEIGHT),
+            flex_wrap: FlexWrap::Wrap,
             align_items: Some(AlignItems::Center),
             padding: UiRect {
                 left: Val::Px(6.0),
@@ -113,28 +131,34 @@ pub fn setup(world: &mut World, font: FontId) {
         BAR,
     ));
     let mut menus = Vec::new();
-    let mut left = 6.0;
     for menu in controls::menus() {
         let width = TITLE.0 + TITLE.1 * menu.title.chars().count() as f32;
         let sized = Layout {
             width: Val::Px(width),
             height: Val::Px(HEIGHT - 4.0),
+            margin: UiRect {
+                top: Val::Px(2.0),
+                bottom: Val::Px(2.0),
+                ..UiRect::ZERO
+            },
+            flex_shrink: 0.0,
             ..Default::default()
         };
         let title = world.spawn_bundle(button(sized, CLEAR));
         world.add_component(title, label(menu.title, font, TextAnchor::Center, LABEL));
         world.add_child(root, title);
-        menus.push(drop_list(world, font, title, left, menu.actions));
-        left += width;
+        menus.push(drop_list(world, font, title, menu.actions));
     }
-    let mut field = |width: Val, grow: f32, placeholder: &str, longest: usize| {
+    let mut field = |least: f32, grow: f32, placeholder: &str, longest: usize| {
         let layout = Layout {
-            width,
+            width: Val::Px(least),
             flex_grow: grow,
             height: Val::Px(HEIGHT - 8.0),
             margin: UiRect {
                 left: Val::Px(14.0),
-                ..UiRect::ZERO
+                top: Val::Px(4.0),
+                bottom: Val::Px(4.0),
+                right: Val::Px(0.0),
             },
             padding: UiRect {
                 left: Val::Px(8.0),
@@ -152,9 +176,9 @@ pub fn setup(world: &mut World, font: FontId) {
         world.add_child(root, field);
         field
     };
-    let identifier = field(Val::Px(FIELD), 0.0, IDENTIFIER, 0);
-    let paper = field(Val::Px(SIZE), 0.0, PAPER, 0);
-    let selection = field(Val::Px(0.0), 1.0, SELECTION, 0);
+    let identifier = field(FIELD, 0.0, IDENTIFIER, 0);
+    let paper = field(LEAST, 1.0, PAPER, 0);
+    let selection = field(LEAST, 1.0, SELECTION, 0);
     widgets::display(world, paper, false);
     world.insert_resource(Bar {
         root,
@@ -163,28 +187,19 @@ pub fn setup(world: &mut World, font: FontId) {
         paper,
         selection,
         open: None,
+        at: None,
+        reveal: false,
+        over: [None; 2],
         typing: false,
     });
 }
 
-/// The list under `title`, `left` pixels from the window's edge: closed.
-fn drop_list(
-    world: &mut World,
-    font: FontId,
-    title: Entity,
-    left: f32,
-    actions: Vec<Action>,
-) -> Dropped {
+/// The list of `title`, closed.
+fn drop_list(world: &mut World, font: FontId, title: Entity, actions: Vec<Action>) -> Dropped {
     let list = world.spawn_bundle(plain(
         Layout {
             display: Display::None,
             position_type: PositionType::Absolute,
-            inset: UiRect {
-                left: Val::Px(left),
-                top: Val::Px(HEIGHT),
-                right: Val::Auto,
-                bottom: Val::Auto,
-            },
             width: Val::Px(WIDTH),
             flex_direction: FlexDirection::Column,
             padding: UiRect::all(Val::Px(4.0)),
@@ -193,10 +208,14 @@ fn drop_list(
         MENU,
     ));
     world.add_component(list, ZIndex(LAYER));
+    // Where the window has no room for all of it.
+    world.add_component(list, ClipContent);
+    world.add_component(list, Scroll::default());
     let items = actions.into_iter().map(|action| {
         let row = world.spawn_bundle(button(
             Layout {
                 height: Val::Px(ITEM),
+                flex_shrink: 0.0,
                 align_items: Some(AlignItems::Center),
                 ..Default::default()
             },
@@ -260,6 +279,63 @@ pub fn is_typing(world: &World) -> bool {
 /// Whether there are menus: not in a picture.
 pub fn is_there(world: &World) -> bool {
     world.get_resource::<Bar>().is_some()
+}
+
+/// How high the bar is, pixels: what else is at the top of the window starts below it.
+pub fn height(world: &World) -> f32 {
+    let root = world.get_resource::<Bar>().map(|bar| bar.root);
+    let laid_out = root.map(|root| widgets::height(world, root));
+    laid_out.filter(|&high| high > 0.0).unwrap_or(HEIGHT)
+}
+
+/// What the keys pressed do among the menus: F10 opens them and closes them; the arrows go to the items
+/// of the one open, and to the menus beside it; and Enter does the item gone to.
+pub fn steer(world: &mut World, input: &Input) -> Key {
+    let Some(mut bar) = world.get_resource_mut::<Bar>() else {
+        return Key::Free;
+    };
+    let keys = [
+        KeyCode::F10,
+        KeyCode::ArrowLeft,
+        KeyCode::ArrowRight,
+        KeyCode::ArrowUp,
+        KeyCode::ArrowDown,
+        KeyCode::Enter,
+    ];
+    let pressed = |key: &KeyCode| input.is_key_just_pressed(*key as u32);
+    let Some(key) = keys.into_iter().find(pressed) else {
+        return Key::Free;
+    };
+    let Some(open) = bar.open else {
+        if key != KeyCode::F10 {
+            return Key::Free;
+        }
+        (bar.open, bar.at, bar.reveal) = (Some(0), Some(0), true);
+        return Key::Taken;
+    };
+    let count = bar.menus.len();
+    let beside = |by: usize| {
+        let mut menus = (1..count).map(|k| (open + by * k) % count);
+        menus.find(|&k| bar.menus[k].there).unwrap_or(open)
+    };
+    let items = bar.menus[open].items.len();
+    let (open, at) = match key {
+        KeyCode::ArrowLeft => (Some(beside(count - 1)), Some(0)),
+        KeyCode::ArrowRight => (Some(beside(1)), Some(0)),
+        KeyCode::ArrowDown => (Some(open), Some(bar.at.map_or(0, |at| (at + 1) % items))),
+        KeyCode::ArrowUp => {
+            let before = bar.at.map_or(items - 1, |at| (at + items - 1) % items);
+            (Some(open), Some(before))
+        }
+        KeyCode::Enter => {
+            let chosen = bar.at.map(|at| bar.menus[open].items[at].action);
+            bar.open = None;
+            return chosen.map_or(Key::Taken, Key::Does);
+        }
+        _ => (None, None),
+    };
+    (bar.open, bar.at, bar.reveal) = (open, at, true);
+    Key::Taken
 }
 
 /// Whether a menu is open.
@@ -345,8 +421,10 @@ pub fn update(
     }
     bar.typing = bar.has_keyboard(world);
     bar.show(world, is_on);
+    // (one of the two, for the line to have room)
     let is_sized = bar.is_typed(world, bar.paper);
     widgets::display(world, bar.paper, is_sized);
+    widgets::display(world, bar.selection, !is_sized);
     let mut fields = world.query_mut::<&mut TextInput>();
     let idle = |f: &TextInput| !f.is_focused() && f.value != selected;
     if let Some(mut field) = fields.get_mut(bar.selection).filter(|f| idle(f)) {
@@ -408,16 +486,22 @@ impl Bar {
         let states = world.query::<&Interaction>();
         let over = |node: Entity| states.get(node).is_some_and(|s| *s != Interaction::None);
         if let Some(k) = self.menus.iter().position(|m| clicked(m.title)) {
-            self.open = (self.open != Some(k)).then_some(k);
+            (self.open, self.at) = ((self.open != Some(k)).then_some(k), None);
             return None;
         }
         // With one open, the pointer passing over another's title opens that.
-        if self.open.is_some() {
-            if let Some(k) = self.menus.iter().position(|m| over(m.title)) {
-                self.open = Some(k);
+        let now = self.menus.iter().position(|m| over(m.title));
+        if now != self.over[0] {
+            self.over[0] = now;
+            if self.open.is_some() && now.is_some() && now != self.open {
+                (self.open, self.at) = (now, None);
             }
         }
         let open = &self.menus[self.open?];
+        let now = open.items.iter().position(|i| over(i.row));
+        if now != self.over[1] {
+            (self.over[1], self.at) = (now, now);
+        }
         let item = open.items.iter().find(|i| clicked(i.row))?;
         self.open = None;
         Some(Asked::Do(item.action))
@@ -439,12 +523,13 @@ impl Bar {
         Some(read_identifiers(&typed))
     }
 
-    fn show(&self, world: &mut World, is_on: impl Fn(Action) -> bool) {
+    fn show(&mut self, world: &mut World, is_on: impl Fn(Action) -> bool) {
+        let [_, high] = widgets::window(world);
         for (k, menu) in self.menus.iter().enumerate() {
             let lit = self.open == Some(k) || widgets::is_over(world, menu.title);
             widgets::fill(world, menu.title, if lit { LIT } else { CLEAR });
-            for item in &menu.items {
-                let lit = widgets::is_over(world, item.row);
+            for (row, item) in menu.items.iter().enumerate() {
+                let lit = self.open == Some(k) && self.at == Some(row);
                 widgets::fill(world, item.row, if lit { LIT } else { CLEAR });
                 let mark = if is_on(item.action) { "✓" } else { "" };
                 let mut texts = world.query_mut::<&mut Text>();
@@ -456,16 +541,28 @@ impl Bar {
             let open = menu.there && self.open == Some(k);
             widgets::display(world, menu.title, menu.there);
             widgets::display(world, menu.list, open);
-            // Under its title, which is further left where one before it is not there.
-            let nodes = world.query::<&Node>();
-            let title = nodes.get(menu.title).filter(|n| n.visible);
-            let left = title.map(|n| Val::Px(n.position.x));
-            drop(nodes);
+            // Under its title, wherever on the bar that is, and no longer than the window has room for.
+            let Some((corner, size)) = widgets::place(world, menu.title) else {
+                continue;
+            };
+            let [left, top] = [corner.x, corner.y + size.y + 2.0];
+            let inset = UiRect {
+                left: Val::Px(left),
+                top: Val::Px(top),
+                right: Val::Auto,
+                bottom: Val::Auto,
+            };
+            let tallest = Val::Px((high - top).max(ITEM));
             let mut layouts = world.query_mut::<&mut Layout>();
-            let list = layouts.get_mut(menu.list).zip(left);
-            if let Some((mut list, left)) = list.filter(|(l, left)| l.inset.left != *left) {
-                list.inset.left = left;
+            let list = layouts.get_mut(menu.list);
+            let is_there = |l: &Layout| (l.inset, l.max_height) == (inset, tallest);
+            if let Some(mut list) = list.filter(|l| !is_there(l)) {
+                (list.inset, list.max_height) = (inset, tallest);
             }
+        }
+        if let Some(menu) = self.open.map(|k| &self.menus[k]).filter(|_| self.reveal) {
+            let item = self.at.map(|at| &menu.items[at].row);
+            self.reveal = !widgets::reveal(world, menu.list, item);
         }
     }
 }

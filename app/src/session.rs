@@ -118,7 +118,7 @@ impl Session {
     }
 
     /// Its file's text, where that is in `folder`; or why there can be none.
-    fn text(&self, folder: &Path) -> Result<String, String> {
+    pub fn text(&self, folder: &Path) -> Result<String, String> {
         let State {
             arranged,
             pose,

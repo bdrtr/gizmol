@@ -16,6 +16,7 @@
 //! gizmol FILE --image OUT.png  draw FILE without a window into OUT.png, as the viewer first shows
 //!   [--size WIDTHxHEIGHT]      it but with no text, then exit (1600x1000 unless given);
 //!   [--interface]              with the window's text, menus and panels
+//! --text-size 150              what is written in the window half as large again, this time
 //! gizmol FILE --film OUT.mp4   the same, drawn into a film: from view to view where FILE is a session
 //!   [--film-of turn|run|views] that keeps some, else of every frame, else of a full turn
 //!   [--seconds 20]
@@ -67,6 +68,7 @@ mod command;
 mod console;
 mod contours;
 mod controls;
+mod copies;
 mod draw;
 mod fetch;
 mod film;
@@ -74,6 +76,7 @@ mod finish;
 mod history;
 mod hud;
 mod key;
+mod last;
 mod maps;
 mod marks;
 mod measuring;
@@ -95,6 +98,7 @@ mod selected;
 mod selftest;
 mod sequence;
 mod session;
+mod settings;
 mod skin;
 mod slider;
 mod still;
@@ -133,7 +137,7 @@ const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose
 [--assembly NUMBER] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--plot SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--level 'LEVEL as SHAPE around SELECTION'] [--scale NUMBER] \
 [--label SELECTION] [--label-atoms SELECTION] [--contacts SELECTION] [--polar-contacts SELECTION] [--measure 'ATOM to ATOM...'] \
-[--around SELECTION] [--select SELECTION] [--image OUT.png [--interface] | --film OUT.mp4 [--film-of turn|run|views] [--seconds SECONDS]] \
+[--around SELECTION] [--select SELECTION] [--text-size SIZE] [--image OUT.png [--interface] | --film OUT.mp4 [--film-of turn|run|views] [--seconds SECONDS]] \
 [--run SCRIPT [--no-window]] [--pipe] | --test | --version | --help
   FILE: a structure, a trajectory, or a session saved by gizmol (.gizmol), opened by itself
   MAP: given as a FILE is, CCP4, MRC, Gaussian cube or OpenDX: a density, an orbital or a potential
@@ -237,6 +241,10 @@ fn parse(args: &[String]) -> Result<Job, String> {
             }
             "--key" => look.keyed = true,
             "--interface" => interface = true,
+            "--text-size" => {
+                let size = settings::read_size(value("--text-size")?);
+                look.text = Some(size.map_err(|e| format!("--text-size {e}"))?);
+            }
             "--run" => look.run.push(PathBuf::from(value("--run")?)),
             "--no-window" => has_window = false,
             "--pipe" => piped = true,
@@ -331,6 +339,10 @@ fn parse(args: &[String]) -> Result<Job, String> {
         if opened.maps.is_empty() && !session {
             return Err(format!("{option} is for a map: give its file too"));
         }
+    }
+    let is_seen = has_window && !piped && film.is_none() && (out.is_none() || interface);
+    if look.text.is_some() && !is_seen {
+        return Err("--text-size is for a window, or --interface".into());
     }
     if !has_window || piped {
         let wrong = match look.run.is_empty() {
@@ -495,6 +507,7 @@ fn opened(files: Vec<PathBuf>, look: view::Look) -> Result<(Models, First), Stri
 
 /// A world that shows `models` as `first` says, with no window to draw it in.
 fn set_up((models, first): (Models, First)) -> Result<World, String> {
+    still::keep();
     let mut world = World::new();
     view::setup_on(
         &mut world,
@@ -557,6 +570,7 @@ fn main() {
             transparent,
             interface,
         } => {
+            let text = look.text;
             if !look.run.is_empty() {
                 let picture = command::Command::Picture {
                     out,
@@ -569,7 +583,7 @@ fn main() {
             }
             let drawn = opened(files, look).and_then(|(models, first)| {
                 let sheet = match interface {
-                    true => Sheet::of_window(size),
+                    true => Sheet::of_window(size, text),
                     false => Sheet::of(size, first.paper(), transparent),
                 };
                 still::write(models, first, &out, sheet)
@@ -618,6 +632,7 @@ fn main() {
     // What cannot be read is told where it was asked for: in the terminal, with no window; or, when
     // the file was dropped on the program, in the window.
     console::let_go_of_own();
+    let text = look.text;
     let ((models, first), refused) = match opened(files, look) {
         Ok(opened) => (opened, None),
         Err(e) if console::is_there() => give_up(e),
@@ -633,13 +648,17 @@ fn main() {
         .add_plugin(gizmo::ui::UiPlugin)
         .with_icon(include_bytes!("../../packaging/gizmol.png"))
         .with_app_id("gizmol")
+        // The menus say which letter does what: on every keyboard, that.
+        .with_keys_by_letter()
         .with_simple_scene(move |scene, _state| {
             let font = prepare(scene.renderer);
             let misgiving = misgiving(scene.renderer).map(String::from);
+            settings::begin(scene.world, text);
             view::setup_on(scene.world, font, models);
             key::setup(scene.world, font);
             view::setup_panels(scene.world, font);
             let shown = view::begin(scene.world, first);
+            view::keep_last(scene.world);
             if let Some(told) = refused.or(shown.err()).or(misgiving) {
                 view::tell(scene.world, told);
             }

@@ -210,7 +210,7 @@ impl View {
 
     /// Starts a film of `what`, unless one is being drawn.
     pub fn start_film(&mut self, world: &World, what: Of) -> Result<(), String> {
-        let [wide, high] = window_size(world);
+        let [wide, high] = widgets::window(world);
         let shaped = (
             (FILM_HEIGHT * wide / high.max(1.0)) as u32,
             FILM_HEIGHT as u32,

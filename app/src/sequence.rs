@@ -21,7 +21,7 @@ use gizmo::renderer::components::{Text, TextAnchor};
 use gizmo::renderer::text::FontId;
 use gizmo::ui::{
     AlignItems, BackgroundColor, ButtonBundle, Clicked, ClipContent, Display, FlexDirection,
-    FlexWrap, Interaction, Node, NodeBundle, PositionType, Scroll, Style as Layout, UiRect, Val,
+    FlexWrap, Interaction, NodeBundle, PositionType, Scroll, Style as Layout, UiRect, Val,
 };
 use gizmol_core::scene::Plan;
 use gizmol_core::secondary::{self, Secondary};
@@ -546,34 +546,12 @@ impl Panel {
     /// Scrolls the letter and the tab to reveal into view, each once it is laid out.
     fn scroll_to_reveal(&mut self, world: &mut World) {
         if let Some(k) = self.reveal {
-            if scroll_to(world, self.strip, self.cells.get(k)) {
+            if widgets::reveal(world, self.strip, self.cells.get(k)) {
                 self.reveal = None;
             }
         }
-        if self.reveal_tab && scroll_to(world, self.tabs, self.tab_buttons.get(self.chosen)) {
+        if self.reveal_tab && widgets::reveal(world, self.tabs, self.tab_buttons.get(self.chosen)) {
             self.reveal_tab = false;
         }
     }
-}
-
-/// Scrolls `strip` by as little as brings `item`, one of its lines, into view; whether it could,
-/// both being laid out.
-fn scroll_to(world: &mut World, strip: Entity, item: Option<&Entity>) -> bool {
-    let nodes = world.query::<&Node>();
-    let (Some(shown), Some(item)) = (nodes.get(strip), item.and_then(|&i| nodes.get(i))) else {
-        return false;
-    };
-    if item.size.y <= 0.0 || shown.size.y <= 0.0 {
-        return false;
-    }
-    let top = item.position.y - shown.content_position().y;
-    let bottom = top + item.size.y - shown.content_size().y;
-    let by = if top < 0.0 { top } else { bottom.max(0.0) };
-    drop(nodes);
-    if by != 0.0 {
-        if let Some(mut scroll) = world.query_mut::<&mut Scroll>().get_mut(strip) {
-            scroll.offset.y += by;
-        }
-    }
-    true
 }

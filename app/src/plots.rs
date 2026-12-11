@@ -21,7 +21,7 @@ use gizmo::prelude::*;
 use gizmo::renderer::components::TextAnchor;
 use gizmo::renderer::text::FontId;
 use gizmo::ui::{
-    AlignItems, BorderRadius, Clicked, Display, FlexDirection, Node, PositionType, Style as Layout,
+    AlignItems, BorderRadius, Clicked, Display, FlexDirection, PositionType, Style as Layout,
     UiRect, Val, ZIndex,
 };
 use gizmol_core::motion::{evenly_apart, Kind};
@@ -502,12 +502,12 @@ impl Panel {
 }
 
 impl Plot {
-    /// Where its line may be, window pixels: the corner and the size; none before it is laid out.
+    /// Where its line may be, pixels of the layout: the corner and the size; none before it is laid
+    /// out.
     fn place(&self, world: &World) -> Option<(Vec2, Vec2)> {
-        let nodes = world.query::<&Node>();
-        let node = nodes.get(self.area).filter(|n| n.visible)?;
-        let size = Vec2::new(node.size.x - GUTTER, TALL);
-        (size.x >= 2.0).then_some((node.position + Vec2::new(GUTTER, 0.0), size))
+        let (corner, size) = widgets::place(world, self.area)?;
+        let size = Vec2::new(size.x - GUTTER, TALL);
+        (size.x >= 2.0).then_some((corner + Vec2::new(GUTTER, 0.0), size))
     }
 
     /// How many places there are along it.

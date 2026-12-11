@@ -18,15 +18,19 @@
 //! settle) to be done.
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
-use gizmo::simple::GpuFrames;
+use gizmo::renderer::Renderer;
+use gizmo::simple::{GpuFrames, SceneBuilder, SimpleSceneState};
 use gizmol_core::paper::Paper;
 
 use crate::background::{cut_out, Background};
 use crate::key;
 use crate::models::Models;
 use crate::page;
+use crate::settings;
 use crate::view::{self, First, View};
 
 /// Frames drawn before the one written: whole rounds of the eight the anti-aliasing smooths edges
@@ -51,6 +55,8 @@ pub struct Sheet {
     pub transparent: bool,
     /// With the window's text, menus and panels, as someone at it would see them.
     pub interface: bool,
+    /// How large what is written in those is, per cent of what is usual.
+    pub text: u32,
 }
 
 impl Sheet {
@@ -62,13 +68,15 @@ impl Sheet {
             paper,
             transparent,
             interface: false,
+            text: settings::USUAL,
         }
     }
 
-    /// A window's, with all that is in one.
-    pub fn of_window(size: Option<(u32, u32)>) -> Sheet {
+    /// A window's, with all that is in one, what is written in it `text` per cent of what is usual.
+    pub fn of_window(size: Option<(u32, u32)>, text: Option<u32>) -> Sheet {
         Sheet {
             interface: true,
+            text: text.unwrap_or(settings::USUAL),
             ..Sheet::of(size, None, false)
         }
     }
@@ -93,6 +101,28 @@ pub fn fit(view: &mut View, sheet: &Sheet) {
     view.page.paper = sheet.paper;
 }
 
+/// What drew the last picture, for the next one, where [`keep`] asked for that.
+static KEPT: Mutex<Option<Box<Renderer>>> = Mutex::new(None);
+static IS_KEPT: AtomicBool = AtomicBool::new(false);
+
+/// Has pictures and films drawn from now on by one renderer, one after another: readying another takes a
+/// good part of a second, and on DirectX 12 most of a minute. For scripts and other programs, where no
+/// window is open: it goes on holding the memory a picture takes.
+pub fn keep() {
+    IS_KEPT.store(true, Ordering::Relaxed);
+}
+
+/// What drew `run`, for the next picture, if it is to be kept.
+pub fn done_with(run: GpuFrames) {
+    if IS_KEPT.load(Ordering::Relaxed) {
+        *kept() = Some(Box::new(run.into_renderer()));
+    }
+}
+
+fn kept() -> MutexGuard<'static, Option<Box<Renderer>>> {
+    KEPT.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// Readies what draws `models` on sheets like `sheet`, once `adjust` has set their view up.
 pub fn stage(
     models: Models,
@@ -102,11 +132,14 @@ pub fn stage(
     let size = sheet.size;
     let mut failed = None;
     // By the processor where there is no graphics card: slower, on a server or a cluster's node.
-    let run = GpuFrames::on_any_adapter(size.0, size.1, |scene, _state| {
+    let before = kept().take();
+    let is_new = before.is_none();
+    let setup = |scene: &mut SceneBuilder, _: &mut SimpleSceneState| {
         let font = crate::prepare(scene.renderer);
-        if let Some(misgiving) = crate::misgiving(scene.renderer) {
+        if let Some(misgiving) = crate::misgiving(scene.renderer).filter(|_| is_new) {
             eprintln!("gizmol: {misgiving}");
         }
+        settings::set(scene.world, sheet.text);
         view::setup_on(scene.world, font, models);
         if let Some(mut view) = scene.world.get_resource_mut::<View>() {
             failed = adjust(&mut view).err();
@@ -121,8 +154,12 @@ pub fn stage(
         if sheet.interface {
             view::setup_panels(scene.world, font);
         }
-    })
-    .map_err(|_| {
+    };
+    let run = match before {
+        Some(renderer) => Ok(GpuFrames::on_renderer(*renderer, size.0, size.1, setup)),
+        None => GpuFrames::on_any_adapter(size.0, size.1, setup),
+    };
+    let run = run.map_err(|_| {
         "cannot draw without a window: there is no Vulkan, Metal or DirectX 12 driver here (on \
          Linux, Mesa's draws without a graphics card: mesa-vulkan-drivers)"
     })?;
@@ -159,12 +196,15 @@ fn draw(
         image::RgbaImage::from_raw(size.0, size.1, run.capture())
             .ok_or_else(|| "the frame read back is not the size asked for".to_string())
     };
-    if !sheet.transparent {
-        return drawn_on(None);
-    }
-    let black = drawn_on(Some(Background::Black))?;
-    let white = drawn_on(Some(Background::White))?;
-    Ok(cut_out(&black, &white))
+    let picture = if sheet.transparent {
+        let black = drawn_on(Some(Background::Black))?;
+        let white = drawn_on(Some(Background::White))?;
+        cut_out(&black, &white)
+    } else {
+        drawn_on(None)?
+    };
+    done_with(run);
+    Ok(picture)
 }
 
 /// Writes `picture` to `out` as PNG, with how large it is on `paper`.
@@ -266,6 +306,7 @@ mod tests {
             paper: None,
             transparent,
             interface: false,
+            text: settings::USUAL,
         }
     }
 
@@ -540,6 +581,70 @@ mod tests {
             folder.join("gizmol-1.png")
         );
         std::fs::remove_dir_all(&folder).ok();
+    }
+
+    /// How long a frame of something turned takes, in each style or those named. Run by hand, on a
+    /// machine that does nothing else: `GIZMOL_TURNED=3j3q.cif GIZMOL_STYLES=cartoon,surface
+    /// cargo test --release how_fast_it -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a measurement, of a file named in GIZMOL_TURNED"]
+    fn how_fast_it_turns() {
+        const FRAMES: u32 = 60;
+        let named = PathBuf::from(std::env::var("GIZMOL_TURNED").expect("GIZMOL_TURNED: a file"));
+        let styles = std::env::var("GIZMOL_STYLES").unwrap_or_default();
+        let is_asked = |style: &Style| {
+            styles.is_empty()
+                || styles
+                    .split(',')
+                    .any(|name| Style::named(name) == Some(*style))
+        };
+        let begun = Instant::now();
+        let models = Models::read([Source::File(named.into())]).expect("it is read");
+        let mut run = GpuFrames::on_any_adapter(1920, 1080, |scene, _state| {
+            let font = crate::prepare(scene.renderer);
+            view::setup_on(scene.world, font, models);
+            view::make_ready(scene.world);
+            view::setup_panels(scene.world, font);
+        })
+        .expect("there is a graphics driver")
+        .add_plugin(gizmo::ui::UiPlugin);
+        run.frame(1.0 / 60.0, view::update);
+        let _ = run.capture();
+        println!("opened in {:.1?}", begun.elapsed());
+        for style in Style::ALL.into_iter().filter(is_asked) {
+            let begun = Instant::now();
+            let mut view = run.world.get_resource_mut::<View>().expect("the view");
+            let mut pose = view.pose();
+            pose.scene = gizmol_core::scene::Scene::of_all(style, Colouring::Standard);
+            view.set_pose(pose);
+            drop(view);
+            view::make_ready(&mut run.world);
+            run.frame(1.0 / 60.0, view::update);
+            let _ = run.capture();
+            let took = begun.elapsed();
+            // (the first ones lay the panels out, and make what is seen from near finer)
+            for _ in 0..20 {
+                run.frame(1.0 / 60.0, view::update);
+            }
+            let mut sums = [Duration::ZERO; 4];
+            let whole = Instant::now();
+            for _ in 0..FRAMES {
+                let mut view = run.world.get_resource_mut::<View>().expect("the view");
+                view.orbit.turn(0.02, 0.0);
+                drop(view);
+                let t = run.frame(1.0 / 60.0, view::update);
+                let parts = [t.game, t.prepare, t.record, t.gpu];
+                (sums.iter_mut().zip(parts)).for_each(|(sum, took)| *sum += took);
+            }
+            let whole = whole.elapsed().as_secs_f64() * 1000.0 / f64::from(FRAMES);
+            let [ours, prepared, recorded, gpu] =
+                sums.map(|took| took.as_secs_f64() * 1000.0 / f64::from(FRAMES));
+            println!(
+                "{}: {ours:.1} and the engine's {prepared:.1} + {recorded:.1} ms, drawn in {gpu:.1}; \
+                 {whole:.1} one after another; first in {took:.1?}",
+                style.name()
+            );
+        }
     }
 
     /// How long a frame of a run takes to read, work out and draw, in each style. Run by hand:

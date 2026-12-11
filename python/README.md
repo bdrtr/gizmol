@@ -63,5 +63,6 @@ with gizmol.View() as view:
         view.save(f"{entry}.gzs")                                # the script that draws it again
 ```
 
-The same commands draw the same picture, byte for byte, on the same computer. Each entry is fetched once and
-kept.
+The same commands draw the same picture, byte for byte, on the same computer. (What Windows itself draws with
+where there is no graphics driver is the exception: there it is the same only to the eye.) Each entry is fetched
+once and kept.

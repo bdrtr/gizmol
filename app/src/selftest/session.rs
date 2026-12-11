@@ -1,5 +1,6 @@
 //! A session: saved, opened again the same, and kept apart from what is opened over it.
 
+use crate::last::Last;
 use crate::view::Pose;
 
 use super::*;
@@ -98,6 +99,31 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         "Ctrl+S saves it again; undone back to what was open before, that is not the session's",
         before && reopened && changed != saved && shown(&run) == changed,
     ));
+
+    // What is shown is kept by itself, and there the next time: of no one's file, so that Ctrl+S asks.
+    let keeps = dir.join("kept");
+    with(&mut run, |view| view.last = Some(Last::begin(&keeps)));
+    let resume = |run: &mut HeadlessFrames| {
+        with(run, |view| {
+            view.last = Some(Last::begin(&keeps));
+            view.resume().is_ok()
+        })
+    };
+    let none = with(&mut run, |view| view.resume()).is_err_and(|e| e.contains("nothing is kept"));
+    seconds(&mut run, 3.5);
+    let left = shown(&run);
+    let alone = open(&mut run, &one, false).is_ok();
+    let resumed = resume(&mut run);
+    let is_there = resumed && shown(&run) == left && view(&run).saved_in().is_none();
+    // Started again with nothing opened: what was before that is still there.
+    let reopened = open(&mut run, &path, false).is_ok();
+    press(&mut run, KeyCode::KeyB);
+    let other_now = shown(&run) != left && resume(&mut run);
+    checks.push((
+        "what is shown is kept by itself, and opened as it was the next time",
+        none && alone && is_there && reopened && other_now && shown(&run) == left,
+    ));
+    with(&mut run, |view| view.last = None);
 
     // Beside something it is refused, as it is where a file of it is gone: what is shown stays.
     let beside = open(&mut run, &path, true).is_err();

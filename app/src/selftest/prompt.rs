@@ -36,10 +36,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         return;
     }
     view::setup_panels(&mut world, font);
-    world.insert_resource(gizmo::core::window::WindowInfo {
-        width: 1280.0,
-        height: 800.0,
-    });
+    a_window(&mut world);
     // No renderer measures its texts here: each line as high as it is about drawn.
     world.insert_resource(gizmo::ui::ContentMeasure(Arc::new(|world, node| {
         let texts = world.query::<&Text>();
@@ -86,13 +83,11 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     seconds(&mut run, 0.1);
     let (_, rows) = prompt::shown(&run.world).expect("the command line");
     let in_view = {
-        let nodes = run.world.query::<&gizmo::ui::Node>();
-        let asked = nodes.get(rows[rows.len() - 2]).expect("a row");
-        let answer = nodes.get(rows[rows.len() - 1]).expect("a row");
+        let [(asked, _), (_, answer)] = [2, 1].map(|k| node_place(&run, rows[rows.len() - k]));
         let high = prompt::height(&run.world);
         let under = crate::timeline::height(&run.world) + sequence::height(&run.world);
         let top = 800.0 - under - high;
-        high < 400.0 && answer.size.y > 600.0 && (asked.position.y - top).abs() < 12.0
+        high < 400.0 && answer.y > 600.0 && (asked.y - top).abs() < 12.0
     };
     checks.push((
         "what it answers stands over it, and so does why a line was not done; long ones from the top",

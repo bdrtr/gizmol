@@ -18,10 +18,12 @@ mod simulation;
 mod timeline;
 mod tour;
 
+use std::cell::Cell;
 use std::path::Path;
 use std::sync::Arc;
 
 use gizmo::core::input::mouse;
+use gizmo::core::window::{DisplayScale, WindowInfo};
 use gizmo::prelude::*;
 use gizmo::renderer::components::Text;
 use gizmo::renderer::Vertex;
@@ -41,7 +43,9 @@ use crate::menu;
 use crate::models::Source;
 use crate::parts::{self, Does};
 use crate::sequence;
+use crate::settings;
 use crate::view::{self, View};
+use crate::widgets;
 
 /// Writes `contents` and moves the file's time on by `tick` seconds from a fixed epoch, so a file
 /// system with a coarse clock still shows the change.
@@ -76,6 +80,32 @@ fn open(run: &mut HeadlessFrames, path: &Path, beside: bool) -> Result<(), Strin
 pub fn draws_by_processor() -> bool {
     let drawn = GpuFrames::new(16, 16, |_, _| {});
     matches!(drawn, Err(GpuFramesError::SoftwareAdapter))
+}
+
+thread_local! {
+    /// The screen the windows are on: how dense it is, and how large what is written there is, per cent.
+    static SCREEN: Cell<(f32, u32)> = const { Cell::new((1.0, settings::USUAL)) };
+}
+
+/// Gives `world` a window that has room for a layout of 1280×800, on the [`SCREEN`] there is.
+fn a_window(world: &mut World) {
+    let (density, text) = SCREEN.get();
+    settings::set(world, text);
+    world.insert_resource(DisplayScale::from_window(1.0, 1.0, density));
+    let [width, height] = [1280.0, 800.0].map(|side| side * widgets::scale(world));
+    world.insert_resource(WindowInfo { width, height });
+}
+
+/// Has the pointer at `at`, pixels of the [layout](widgets::scale).
+fn point(run: &mut HeadlessFrames, at: Vec2) {
+    let at = at * widgets::scale(&run.world);
+    run.input.set_mouse_position(at.x, at.y);
+}
+
+/// Where a point of what is drawn is in the window, pixels of the layout.
+fn seen(run: &HeadlessFrames, point: Vec3) -> Option<Vec2> {
+    let at = gizmo::pointer::world_to_screen(&run.world, point)?;
+    Some(at / widgets::scale(&run.world))
 }
 
 fn press(run: &mut HeadlessFrames, key: KeyCode) {
@@ -208,10 +238,10 @@ fn text(run: &HeadlessFrames, e: Entity) -> String {
         .unwrap_or_default()
 }
 
-/// A click at `at`, window pixels: the button down in one frame and up in the next, the mouse
+/// A click at `at`, pixels of the layout: the button down in one frame and up in the next, the mouse
 /// still.
 fn click(run: &mut HeadlessFrames, at: Vec2) {
-    run.input.set_mouse_position(at.x, at.y);
+    point(run, at);
     run.input.on_mouse_button_pressed(mouse::LEFT);
     run.frame(1.0 / 60.0, view::update);
     run.input.on_mouse_button_released(mouse::LEFT);
@@ -227,7 +257,7 @@ fn centre_of(view: &View, atom: u32) -> Vec3 {
 /// Where the centre of atom `atom`'s ball is in the window.
 fn seen_at(run: &HeadlessFrames, atom: u32) -> Vec2 {
     let centre = centre_of(&view(run), atom);
-    gizmo::pointer::world_to_screen(&run.world, centre).expect("the atom is in view")
+    seen(run, centre).expect("the atom is in view")
 }
 
 /// A click on atom `atom`, where its ball's centre is in the window.
@@ -306,10 +336,7 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         checks.push(("crambin is read", false));
         return;
     }
-    world.insert_resource(gizmo::core::window::WindowInfo {
-        width: 1280.0,
-        height: 800.0,
-    });
+    a_window(&mut world);
     let mut run = HeadlessFrames::new(world);
     seconds(&mut run, 0.25);
     let balls = |run: &HeadlessFrames| copies(run, sets(run).0).len();
@@ -478,10 +505,7 @@ fn dna(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         checks.push(("1BNA is read", false));
         return;
     }
-    world.insert_resource(gizmo::core::window::WindowInfo {
-        width: 1280.0,
-        height: 800.0,
-    });
+    a_window(&mut world);
     let mut run = HeadlessFrames::new(world);
     seconds(&mut run, 0.25);
     let shown = look(&run).0 == Style::Cartoon
@@ -564,11 +588,15 @@ fn dna(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     ));
 }
 
-/// The middle of a UI node, window pixels.
+/// Where a UI node is, its corner and its size, pixels of the layout.
+fn node_place(run: &HeadlessFrames, node: Entity) -> (Vec2, Vec2) {
+    widgets::place(&run.world, node).expect("a node laid out and shown")
+}
+
+/// The middle of a UI node, pixels of the layout.
 fn node_centre(run: &HeadlessFrames, node: Entity) -> Vec2 {
-    let nodes = run.world.query::<&gizmo::ui::Node>();
-    let n = nodes.get(node).expect("a laid-out node");
-    n.position + n.size / 2.0
+    let (corner, size) = node_place(run, node);
+    corner + size / 2.0
 }
 
 /// Whether a UI node is drawn.
@@ -600,10 +628,7 @@ fn sequence_panel(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         return;
     }
     sequence::setup(&mut world, font);
-    world.insert_resource(gizmo::core::window::WindowInfo {
-        width: 1280.0,
-        height: 800.0,
-    });
+    a_window(&mut world);
     let mut run = HeadlessFrames::new(world).add_plugin(gizmo::ui::UiPlugin);
     seconds(&mut run, 0.25);
     let panel = |run: &HeadlessFrames| sequence::shown(&run.world).expect("the panel");
@@ -620,15 +645,13 @@ fn sequence_panel(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         .iter()
         .filter_map(|&c| run.world.query::<&Text>().get(c).map(|t| t.content.clone()))
         .collect();
-    let bottom = {
-        let nodes = run.world.query::<&gizmo::ui::Node>();
-        nodes.get(root).map(|n| n.position.y + n.size.y)
-    };
+    let (corner, size) = node_place(&run, root);
+    let bottom = corner.y + size.y;
     let helix = crate::draw::opaque(Secondary::Helix.colour());
     let listed = chains.len() == 1
         && letters == chains[0].letters()
         && letters.len() == 46
-        && bottom == Some(800.0)
+        && (bottom - 800.0).abs() < 0.01
         && node_colours(&run, cells[6]).1 == helix;
     press(&mut run, KeyCode::KeyS);
     run.frame(1.0 / 60.0, view::update);
@@ -650,11 +673,8 @@ fn sequence_panel(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let marked =
         node_colours(&run, cells[28]).0.w > 0.3 && node_colours(&run, cells[27]).0.w == 0.0;
     let named = hud(&run).contains("sequence: TYR 29, chain A");
-    let beside = {
-        let nodes = run.world.query::<&gizmo::ui::Node>();
-        let n = nodes.get(root).expect("the panel's box");
-        Vec2::new(n.position.x + n.size.x - 4.0, n.position.y + 4.0)
-    };
+    let (corner, size) = node_place(&run, root);
+    let beside = corner + Vec2::new(size.x - 4.0, 4.0);
     click(&mut run, beside);
     let kept = view(&run).picks.atoms() == [tyrosine];
     let distance = view(&run).orbit.distance;
@@ -676,7 +696,7 @@ fn sequence_panel(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let drag = |run: &mut HeadlessFrames, letters: &[usize]| {
         for (k, &letter) in letters.iter().enumerate() {
             let at = node_centre(run, cells[letter]);
-            run.input.set_mouse_position(at.x, at.y);
+            point(run, at);
             if k == 0 {
                 run.input.on_mouse_button_pressed(mouse::LEFT);
             }
@@ -770,10 +790,7 @@ REMARK 350   BIOMT3   2  0.000000  0.000000  1.000000        0.00000";
         checks.push(("a file stating an assembly is read", false));
         return;
     }
-    world.insert_resource(gizmo::core::window::WindowInfo {
-        width: 1280.0,
-        height: 800.0,
-    });
+    a_window(&mut world);
     let mut run = HeadlessFrames::new(world);
     seconds(&mut run, 0.1);
     let (one, two) = (
@@ -875,10 +892,7 @@ fn menu_bar(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     sequence::setup(&mut world, font);
     parts::setup(&mut world, font);
     menu::setup(&mut world, font);
-    world.insert_resource(gizmo::core::window::WindowInfo {
-        width: 1280.0,
-        height: 800.0,
-    });
+    a_window(&mut world);
     let mut run = HeadlessFrames::new(world).add_plugin(gizmo::ui::UiPlugin);
     seconds(&mut run, 0.25);
     let title = |run: &HeadlessFrames, name: &str| {
@@ -917,7 +931,7 @@ fn menu_bar(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let at = title(&run, "Style");
     click(&mut run, at);
     let over = title(&run, "Background");
-    run.input.set_mouse_position(over.x, over.y);
+    point(&mut run, over);
     seconds(&mut run, 0.1);
     let at = item(&run, Action::Background(Background::White));
     click(&mut run, at);
@@ -929,6 +943,8 @@ fn menu_bar(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         "passing over a title opens its menu in the other's place; Escape closes it alone",
         white && !menu::is_open(&run.world) && view(&run).picks.atoms() == picked,
     ));
+
+    by_keys(&mut run, checks);
 
     // F, and an identifier's letters and digits: none of them a key's. Enter on what is none says
     // so; Escape leaves the field alone.
@@ -1107,7 +1123,7 @@ fn front_of_surface(run: &HeadlessFrames, beside: bool) -> (Vec2, u32) {
         .min_by(|a, b| (*a - eye).length().total_cmp(&(*b - eye).length()))
         .expect("triangles");
     let hit = surface.first_hit(eye.to_array(), (spot - eye).to_array());
-    let at = gizmo::pointer::world_to_screen(&run.world, spot).expect("in view");
+    let at = seen(run, spot).expect("in view");
     (at, hit.expect("the surface").atom)
 }
 
@@ -1132,7 +1148,7 @@ fn front_of_ribbons(run: &HeadlessFrames) -> (Vec2, u32) {
     };
     let k = (0..carbons.len()).find(|&k| behind(k));
     let atom = carbons[k.expect("an alpha carbon behind another atom")];
-    let at = gizmo::pointer::world_to_screen(&run.world, eye + to(atom)).expect("in view");
+    let at = seen(run, eye + to(atom)).expect("in view");
     (at, atom)
 }
 
@@ -1179,10 +1195,7 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         checks.push(("crambin is read for its surface", false));
         return;
     }
-    world.insert_resource(gizmo::core::window::WindowInfo {
-        width: 1280.0,
-        height: 800.0,
-    });
+    a_window(&mut world);
     let mut run = HeadlessFrames::new(world);
     run.frame(1.0 / 60.0, view::update);
     // While it is being made the cartoon stays, and the HUD says why.
@@ -1307,7 +1320,7 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let c4 = view(&run).polymer.nucleic[0].nucleotides[5].c4;
     let place = |run: &HeadlessFrames| {
         let centre = centre_of(&view(run), c4);
-        gizmo::pointer::world_to_screen(&run.world, centre).unwrap_or(Vec2::NAN)
+        seen(run, centre).unwrap_or(Vec2::NAN)
     };
     let whole_view = place(&run);
     press(&mut run, KeyCode::Digit5);
@@ -1402,10 +1415,7 @@ pub fn run() -> bool {
         return false;
     }
     // The window the pointer is in: what a click's ray is cast through.
-    world.insert_resource(gizmo::core::window::WindowInfo {
-        width: 1280.0,
-        height: 800.0,
-    });
+    a_window(&mut world);
     let mut run = HeadlessFrames::new(world);
     seconds(&mut run, 0.25);
     let mut checks: Vec<(&str, bool)> = Vec::new();
@@ -1494,15 +1504,15 @@ pub fn run() -> bool {
     let (reframed, at_first) = (view(&run).orbit == framed, seen_at(&run, 0));
     let middle = Vec3::ZERO;
     let (from, to) = (Vec2::new(640.0, 400.0), Vec2::new(790.0, 330.0));
-    run.input.set_mouse_position(from.x, from.y);
+    point(&mut run, from);
     run.input.on_mouse_button_pressed(mouse::RIGHT);
     run.frame(1.0 / 60.0, view::update);
-    run.input.set_mouse_position(to.x, to.y);
+    point(&mut run, to);
     run.input.on_mouse_delta(to.x - from.x, to.y - from.y);
     run.frame(1.0 / 60.0, view::update);
     run.input.on_mouse_button_released(mouse::RIGHT);
     run.frame(1.0 / 60.0, view::update);
-    let under = gizmo::pointer::world_to_screen(&run.world, middle);
+    let under = seen(&run, middle);
     checks.push((
         "a drag of the right button moves the view with the cursor",
         under.is_some_and(|at| at.distance(to) < 0.1) && view(&run).orbit == framed,
@@ -1671,6 +1681,10 @@ pub fn run() -> bool {
     maps::check(&dir, &mut checks);
     menu_bar(&dir, &mut checks);
     molecular_surface(&dir, &mut checks);
+    checks.push((
+        "all that is in a window is where it should be on a dense screen, what is written large",
+        on_a_dense_screen(&dir),
+    ));
     std::fs::remove_dir_all(&dir).ok();
 
     let ok = checks.iter().all(|c| c.1);
@@ -1684,4 +1698,115 @@ pub fn run() -> bool {
         if ok { "ok" } else { "FAILED" }
     );
     ok
+}
+
+/// The menus and the camera, with nothing but keys.
+fn by_keys(run: &mut HeadlessFrames, checks: &mut Vec<(&'static str, bool)>) {
+    let style = |run: &HeadlessFrames| view(run).look().0;
+    let picked = view(run).picks.atoms().to_vec();
+    let before = (view(run).frame, style(run));
+    // To Style, the third, and in it down to the second of its items, up past the first to the last,
+    // and on to the first again.
+    press(run, KeyCode::F10);
+    let opened = menu::is_open(&run.world);
+    for key in [KeyCode::ArrowRight, KeyCode::ArrowRight, KeyCode::ArrowDown] {
+        press(run, key);
+    }
+    press(run, KeyCode::Enter);
+    let filled = style(run) == Style::ALL[1] && !menu::is_open(&run.world);
+    press(run, KeyCode::F10);
+    for key in [KeyCode::ArrowRight, KeyCode::ArrowRight, KeyCode::ArrowUp] {
+        press(run, key);
+    }
+    press(run, KeyCode::ArrowDown);
+    press(run, KeyCode::Enter);
+    let first = style(run) == Style::ALL[0];
+    // The one before the first is the last there is, and no arrow does what it does with none open.
+    press(run, KeyCode::F10);
+    press(run, KeyCode::ArrowLeft);
+    let last = menu::is_open(&run.world);
+    press(run, KeyCode::F10);
+    let closed = !menu::is_open(&run.world);
+    with(run, |view| view.act(Action::Undo));
+    with(run, |view| view.act(Action::Undo));
+    checks.push((
+        "F10 opens the menus, the arrows go about them, Enter does an item; no click anywhere",
+        opened
+            && filled
+            && first
+            && last
+            && closed
+            && before == (view(run).frame, style(run))
+            && view(run).picks.atoms() == picked,
+    ));
+
+    let held = |run: &mut HeadlessFrames, keys: &[KeyCode]| {
+        let keys = keys.iter().map(|&key| key as u32);
+        keys.clone().for_each(|key| run.input.on_key_pressed(key));
+        seconds(run, 0.5);
+        keys.for_each(|key| run.input.on_key_released(key));
+        seconds(run, 0.05);
+    };
+    let orbit = view(run).orbit;
+    held(run, &[KeyCode::ShiftLeft, KeyCode::ArrowRight]);
+    let right = view(run).orbit;
+    held(run, &[KeyCode::ShiftLeft, KeyCode::ArrowUp]);
+    let up = view(run).orbit;
+    let turned = right.pitch == orbit.pitch
+        && (0.5..1.1).contains(&(orbit.yaw - right.yaw))
+        && up.yaw == right.yaw
+        && up.pitch < right.pitch;
+    held(run, &[KeyCode::NumpadAdd]);
+    let nearer = view(run).orbit.distance;
+    held(run, &[KeyCode::NumpadSubtract]);
+    let zoomed = nearer < 0.9 * orbit.distance
+        && (view(run).orbit.distance / orbit.distance - 1.0).abs() < 0.05;
+    // What is drawn goes the way the arrow points.
+    let from = seen_at(run, picked[0]);
+    held(run, &[KeyCode::ControlLeft, KeyCode::ArrowRight]);
+    let to = seen_at(run, picked[0]);
+    let moved = to.x - from.x > 100.0 && (to.y - from.y).abs() < 1.0;
+    press(run, KeyCode::KeyR);
+    checks.push((
+        "Shift and the arrows turn the view, Ctrl and the arrows move it, + and − go nearer and farther",
+        turned && zoomed && moved && view(run).frame == before.0,
+    ));
+
+    // Ctrl+I: what was asked for last, and what is picked; then all of it again.
+    let corner = |run: &mut HeadlessFrames| {
+        run.input.on_key_pressed(KeyCode::ControlLeft as u32);
+        press(run, KeyCode::KeyI);
+        run.input.on_key_released(KeyCode::ControlLeft as u32);
+        run.frame(1.0 / 60.0, view::update);
+        hud(run)
+    };
+    let full = hud(run);
+    let brief = corner(run);
+    checks.push((
+        "Ctrl+I leaves what is picked in the corner, and takes the rest away; then it is there again",
+        full.contains("atoms ·") && brief.starts_with("1  ") && corner(run) == full,
+    ));
+}
+
+/// Goes through what has to do with where things are in a window once more, on a screen of one and a
+/// quarter times the density, what is written 1.6 times as large as usual: whether all is as it was. What
+/// is not is named.
+fn on_a_dense_screen(dir: &Path) -> bool {
+    let dir = dir.join("dense");
+    std::fs::create_dir_all(&dir).expect("a temporary directory");
+    let usual = SCREEN.replace((1.25, 160));
+    let mut checks = Vec::new();
+    sequence_panel(&dir, &mut checks);
+    several::check(&dir, &mut checks);
+    notes::check(&dir, &mut checks);
+    simulation::check(&dir, &mut checks);
+    timeline::check(&dir, &mut checks);
+    page::check(&dir, &mut checks);
+    prompt::check(&dir, &mut checks);
+    maps::check(&dir, &mut checks);
+    menu_bar(&dir, &mut checks);
+    SCREEN.set(usual);
+    let wrong = checks.iter().filter(|(_, passed)| !passed);
+    wrong.for_each(|(name, _)| println!("[test] FAIL on a dense screen: {name}"));
+    checks.iter().all(|(_, passed)| *passed)
 }

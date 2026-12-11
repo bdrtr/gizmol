@@ -171,10 +171,7 @@ fn plotted(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     }
     crate::sequence::setup(&mut world, font);
     plots::setup(&mut world, font);
-    world.insert_resource(gizmo::core::window::WindowInfo {
-        width: 1280.0,
-        height: 800.0,
-    });
+    a_window(&mut world);
     let mut run = HeadlessFrames::new(world).add_plugin(gizmo::ui::UiPlugin);
     seconds(&mut run, 0.1);
     let places = view(&run).trajectory.frames.first().positions.clone();
@@ -256,10 +253,10 @@ fn plotted(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     click(&mut run, at(frames, 0.5));
     let gone = view(&run).frame == 50 && text(&run, panel.said[1]).contains("frame 51 · 50 ps");
     let (from, to) = (at(frames, 0.5), at(frames, 1.1));
-    run.input.set_mouse_position(from.x, from.y);
+    point(&mut run, from);
     run.input.on_mouse_button_pressed(mouse::LEFT);
     run.frame(1.0 / 60.0, view::update);
-    run.input.set_mouse_position(to.x, to.y);
+    point(&mut run, to);
     run.frame(1.0 / 60.0, view::update);
     run.input.on_mouse_button_released(mouse::LEFT);
     run.frame(1.0 / 60.0, view::update);

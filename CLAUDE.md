@@ -143,6 +143,9 @@ ligand ve sular var (girdilerin %5'i).
 `core/tests/data/`: gerçek PDB girdileri (CC0), kaynakları README'de; `tests/entries.rs` krambini iki biçimde karşılaştırır.
 
 Büyük yapılar: toplar ve yarım bağlar iki örnek kümesi (Gizmo'nun `MeshInstances`'ı, `draw.rs`), varlık başına iş yok.
+200 bin kopyadan sonra (`copies.rs`) her biri Morton sırasında 8192'lik parçalar olur: görünmeyeni motor eler, her parçanın
+ayrıntısı toplarının ekranda kaç piksel olduğuna bakar, pencerede 12 milyon üçgen bütçesiyle ve karede en çok 16 parça
+değişerek; resimde bütçe yok. Ölçüm: `GIZMOL_TURNED=dosya cargo test --release -p gizmol how_fast_it -- --ignored --nocapture`.
 Kare GPU'nun üçgenlerine bağlı (bu dizüstünde 1,1–1,6 ms / milyon üçgen); `Detail` mesh'leri 8 milyon üçgen bütçesine göre
 kabalaştırır. 1AON (59 bin atom): açılış ~1,7 s, ~13 ms/kare (önce ~20 s ve 70–340 ms/kare: varlık başına CPU işi).
 Işık `Generic`: gölge yok, bilerek (derinliği SSAO veriyor).

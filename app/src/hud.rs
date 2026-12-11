@@ -3,7 +3,7 @@
 //! wrong, what the mouse does.
 
 use gizmo::prelude::*;
-use gizmo::renderer::components::Text;
+use gizmo::renderer::components::{Text, TextSpace};
 use gizmol_core::contacts::{self, Kind};
 use gizmol_core::measure::{self, Measure};
 use gizmol_core::scene::Role;
@@ -11,14 +11,19 @@ use gizmol_core::select::Selection;
 
 use crate::background;
 use crate::controls;
+use crate::menu;
 use crate::outline;
 use crate::parts;
 use crate::sequence;
 use crate::view::View;
-use crate::widgets::shortened;
+use crate::widgets::{self, shortened};
 
 /// The room left beside the text, pixels.
 pub const MARGIN: f32 = 16.0;
+/// The room between it and the menus.
+const UNDER: f32 = 10.0;
+/// Its size, pixels.
+pub const LETTERS: f32 = 18.0;
 
 /// A time in a simulation, ps, in the unit it is read best in: `250 ps`, `1.25 ns`.
 pub fn when(ps: f64) -> String {
@@ -31,8 +36,19 @@ pub fn when(ps: f64) -> String {
     format!("{} {unit}", rounded(ps / size))
 }
 
-/// The text for `view`.
-pub fn text(world: &World, view: &View) -> String {
+/// The text for `view`: all there is to say of it; or, in `brief`, what was asked for last and what is
+/// measured.
+pub fn text(world: &World, view: &View, brief: bool) -> String {
+    let mut lines = if brief { Vec::new() } else { shown(view) };
+    lines.extend(asked(world, view));
+    if !brief {
+        lines.push(controls::MOUSE.to_string());
+    }
+    lines.join("\n")
+}
+
+/// What is shown, how, and what is hidden of it.
+fn shown(view: &View) -> Vec<String> {
     let t = &view.trajectory;
     let n = t.frames.count();
     let mut lines = Vec::new();
@@ -80,9 +96,6 @@ pub fn text(world: &World, view: &View) -> String {
     let said: Vec<String> = said.filter(|part| !part.is_empty()).collect();
     if !said.is_empty() {
         lines.push(said.join(" · "));
-    }
-    if let Some(why) = t.frames.fault() {
-        lines.push(format!("not read, the first is shown instead: {why}"));
     }
     let models = view.models().each();
     let several = models.len() > 1;
@@ -195,6 +208,18 @@ pub fn text(world: &World, view: &View) -> String {
             "names: the first {written} of {count}; select less to name"
         ));
     }
+    lines
+}
+
+/// What was asked for last, what is picked, measured and selected, and what is amiss.
+fn asked(world: &World, view: &View) -> Vec<String> {
+    let t = &view.trajectory;
+    let now = t.frames.at(view.frame);
+    let models = view.models().each();
+    let mut lines = Vec::new();
+    if let Some(why) = t.frames.fault() {
+        lines.push(format!("not read, the first is shown instead: {why}"));
+    }
     // A picture being drawn, or where the last one went.
     if let Some(notice) = view.notice() {
         lines.push(notice);
@@ -233,23 +258,15 @@ pub fn text(world: &World, view: &View) -> String {
     if let Some(residue) = sequence::hovered(world, view) {
         lines.push(format!("sequence: {residue} · click: pick · drag: select"));
     }
-    let drawn = (0..t.elements.len()).filter(|&i| !t.is_massless(i));
-    let drawn = drawn.map(|i| t.elements[i]);
-    let mut missing: Vec<&str> = drawn
-        .filter(|e| !e.has_data())
-        .map(|e| e.symbol())
-        .collect();
-    missing.sort_unstable();
-    missing.dedup();
-    if !missing.is_empty() {
+    if !view.unknown.is_empty() {
         lines.push(format!(
             "{}: a radius or colour is not in the element table; stand-ins are drawn",
-            missing.join(", ")
+            view.unknown.join(", ")
         ));
     }
     for model in models {
         if let Some(error) = model.error() {
-            let what = if several {
+            let what = if models.len() > 1 {
                 model.name.as_str()
             } else {
                 "the file"
@@ -262,8 +279,7 @@ pub fn text(world: &World, view: &View) -> String {
     if !view.shows_a_file() {
         lines.push("an example · open a file: O · or type an identifier above: 4HHB".to_string());
     }
-    lines.push(controls::MOUSE.to_string());
-    lines.join("\n")
+    lines
 }
 
 /// The contacts drawn, a line for each kind: how many, of what, in which colour, by whose criterion.
@@ -310,21 +326,33 @@ pub fn for_a_line(text: &str) -> String {
     shortened(text, (50, 20))
 }
 
-/// Writes `text` into the entity's [`Text`], in `ink`, if either changed.
+/// Writes `text` into the entity's [`Text`], in `ink`, under the menus and beside the list, if any of
+/// that changed.
 pub fn show(world: &mut World, hud: Entity, text: String, ink: Vec4) {
-    let room = world.get_resource::<gizmo::core::window::WindowInfo>();
     let beside = if parts::is_shown(world) {
         parts::WIDTH
     } else {
         0.0
     };
-    let room = room.map(|w| (w.width - beside - 2.0 * MARGIN).max(MARGIN));
+    let [wide, _] = widgets::window(world);
+    let top = menu::height(world) + UNDER;
+    // (it is no panel's, so the engine makes it no larger than the screen's density has it)
+    let zoom = widgets::zoom(world);
+    let room = Some((wide - beside - 2.0 * MARGIN).max(MARGIN) * zoom);
     if let Some(mut t) = world.query_mut::<&mut Text>().get_mut(hud) {
         if t.content != text {
             t.content = text;
         }
         if t.max_width != room {
             t.max_width = room;
+        }
+        if t.size_px != LETTERS * zoom {
+            t.size_px = LETTERS * zoom;
+        }
+        let (at, offset) = (Vec2::ZERO, zoom * Vec2::new(MARGIN, top));
+        let space = TextSpace::Pinned { at, offset };
+        if t.space != space {
+            t.space = space;
         }
         if t.color != ink || t.shadows.is_empty() {
             t.color = ink;

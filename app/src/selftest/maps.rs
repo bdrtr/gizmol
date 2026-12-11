@@ -147,10 +147,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         return;
     }
     view::setup_panels(&mut world, font);
-    world.insert_resource(gizmo::core::window::WindowInfo {
-        width: 1280.0,
-        height: 800.0,
-    });
+    a_window(&mut world);
     let mut run = HeadlessFrames::new(world).add_plugin(gizmo::ui::UiPlugin);
     seconds(&mut run, 0.1);
     density_about_atoms(&dir, &mut run, checks);
@@ -244,7 +241,7 @@ fn levels(run: &mut HeadlessFrames, checks: &mut Vec<(&'static str, bool)>) {
     let by_keys = level(run, 0);
     let before = view(run).orbit;
     run.input.on_key_pressed(KeyCode::ControlLeft as u32);
-    run.input.set_mouse_position(300.0, 400.0);
+    point(run, Vec2::new(300.0, 400.0));
     run.input.on_mouse_scroll(-1.0);
     run.frame(1.0 / 60.0, view::update);
     run.input.on_key_released(KeyCode::ControlLeft as u32);
@@ -254,8 +251,7 @@ fn levels(run: &mut HeadlessFrames, checks: &mut Vec<(&'static str, bool)>) {
 
     let ([_, _, said, _], (from, length)) = parts::map(&run.world, 0).expect("a row");
     let drag = |run: &mut HeadlessFrames, along: f32| {
-        run.input
-            .set_mouse_position(from.x + length * along, from.y + 1.0);
+        point(run, from + Vec2::new(length * along, 1.0));
         run.frame(1.0 / 60.0, view::update);
     };
     drag(run, 0.2);
@@ -388,8 +384,7 @@ fn potential_on_surface(
     // Its line in the list is for how far the colours go: dragged to a tenth, all of it is at an end.
     let ([_, _, said, _], (from, length)) = parts::map(&run.world, 1).expect("a row");
     let drag = |run: &mut HeadlessFrames, along: f32| {
-        run.input
-            .set_mouse_position(from.x + length * along, from.y + 1.0);
+        point(run, from + Vec2::new(length * along, 1.0));
         run.frame(1.0 / 60.0, view::update);
     };
     drag(run, 0.4);

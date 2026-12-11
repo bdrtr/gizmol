@@ -12,6 +12,7 @@ use gizmol_core::site;
 use crate::background::Background;
 use crate::film::Of;
 use crate::finish::Light;
+use crate::settings::Text;
 
 /// What the menu selects: what most files have, or what is selected changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -97,6 +98,8 @@ pub enum Action {
     Save,
     /// The same, into a file to be chosen.
     SaveAs,
+    /// Opens what was shown when gizmol was last open.
+    Resume,
     /// Writes what was done, and leads to what is shown, into a script to be chosen.
     SaveScript,
     /// Draws what is shown into a picture file.
@@ -155,6 +158,10 @@ pub enum Action {
     Sequence,
     /// Shows the list of what is drawn, or hides it.
     Parts,
+    /// Says what is shown in the window's corner, or only what was asked for last.
+    Corner,
+    /// Has what is written in the window larger, smaller, or as large as usual.
+    Text(Text),
     /// Shows the next of the biological assemblies the file states, or what it lists.
     NextAssembly,
     /// Shows every conformation of the residues that have several, or the first of each.
@@ -236,6 +243,7 @@ impl Action {
             Action::SaveAs
                 | Action::SaveScript
                 | Action::Open
+                | Action::Resume
                 | Action::Add
                 | Action::Fetch
                 | Action::FetchBeside
@@ -244,6 +252,8 @@ impl Action {
                 | Action::Paper
                 | Action::Sequence
                 | Action::Parts
+                | Action::Corner
+                | Action::Text(_)
         )
     }
 
@@ -288,6 +298,7 @@ impl Action {
             Action::NextColouring => "colour next",
             Action::Save => "save",
             Action::SaveAs => "save as",
+            Action::Resume => "resume",
             Action::SaveScript => "save script",
             Action::Picture => "picture",
             Action::CutOut => "picture transparent",
@@ -316,6 +327,10 @@ impl Action {
             Action::Keep => "measure",
             Action::Sequence => "panel sequence",
             Action::Parts => "panel list",
+            Action::Corner => "panel text",
+            Action::Text(Text::Larger) => "text larger",
+            Action::Text(Text::Smaller) => "text smaller",
+            Action::Text(Text::Usual) => "text usual",
             Action::NextAssembly => "assembly next",
             Action::Conformations => "conformations",
             Action::Superpose => "superpose",
@@ -367,6 +382,7 @@ impl Action {
             Action::NextColouring => "the next of these",
             Action::Save => "save the session",
             Action::SaveAs => "save the session as…",
+            Action::Resume => "as it was the last time",
             Action::SaveScript => "save as a script…",
             Action::Picture => "picture",
             Action::CutOut => "picture, transparent",
@@ -397,6 +413,10 @@ impl Action {
             Action::Keep => "keep what is measured",
             Action::Sequence => "sequence",
             Action::Parts => "the list of what is drawn",
+            Action::Corner => "what is shown, in words",
+            Action::Text(Text::Larger) => "larger text",
+            Action::Text(Text::Smaller) => "smaller text",
+            Action::Text(Text::Usual) => "text as large as usual",
             Action::NextAssembly => "the next assembly, or the file's atoms",
             Action::Conformations => "every conformation of its residues",
             Action::Superpose => "structures laid over the first",
@@ -494,7 +514,8 @@ const fn bind_with(
     }
 }
 
-/// Every key the viewer answers. Of two for one action the menu says the first.
+/// Every key the viewer answers, but for those that [turn the camera](TURNING) and go about the
+/// [menus](crate::menu::steer). Of two for one action the menu says the first.
 pub const BINDINGS: &[Binding] = &[
     bind_with(
         Held::Command,
@@ -551,6 +572,44 @@ pub const BINDINGS: &[Binding] = &[
         ["Cmd+Shift+D", "Ctrl+Shift+D"],
     ),
     bind(KeyCode::Tab, Action::NextView, "Tab"),
+    // (a plus is the number pad's wherever it is written, with Shift or without; where it is over an
+    // equals sign, that does as well)
+    bind_with(
+        Held::Command,
+        KeyCode::NumpadAdd,
+        Action::Text(Text::Larger),
+        ["Cmd +", "Ctrl +"],
+    ),
+    bind_with(
+        Held::CommandShift,
+        KeyCode::NumpadAdd,
+        Action::Text(Text::Larger),
+        ["Cmd +", "Ctrl +"],
+    ),
+    bind_with(
+        Held::Command,
+        KeyCode::Equal,
+        Action::Text(Text::Larger),
+        ["Cmd +", "Ctrl +"],
+    ),
+    bind_with(
+        Held::Command,
+        KeyCode::NumpadSubtract,
+        Action::Text(Text::Smaller),
+        ["Cmd −", "Ctrl −"],
+    ),
+    bind_with(
+        Held::Command,
+        KeyCode::Digit0,
+        Action::Text(Text::Usual),
+        ["Cmd+0", "Ctrl+0"],
+    ),
+    bind_with(
+        Held::Command,
+        KeyCode::KeyI,
+        Action::Corner,
+        ["Cmd+I", "Ctrl+I"],
+    ),
     bind(KeyCode::Digit1, Action::Style(Style::ALL[0]), "1"),
     bind(KeyCode::Digit2, Action::Style(Style::ALL[1]), "2"),
     bind(KeyCode::Digit3, Action::Style(Style::ALL[2]), "3"),
@@ -624,6 +683,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::Add,
                 Action::Fetch,
                 Action::FetchBeside,
+                Action::Resume,
                 Action::Save,
                 Action::SaveAs,
                 Action::SaveScript,
@@ -666,6 +726,10 @@ pub fn menus() -> Vec<Menu> {
                 Action::Whole,
                 Action::Parts,
                 Action::Sequence,
+                Action::Corner,
+                Action::Text(Text::Larger),
+                Action::Text(Text::Smaller),
+                Action::Text(Text::Usual),
             ],
         },
         Menu {
@@ -729,7 +793,23 @@ pub fn menus() -> Vec<Menu> {
 
 /// What the mouse does, for the HUD: the rest is in the menus.
 pub const MOUSE: &str =
-    "drag: turn · right drag: move · wheel: zoom · click: pick · Ctrl+click: select more · double click: centre";
+    "drag: turn · right drag: move · wheel: zoom · click: pick · Ctrl+click: select more · double click: centre · F10: menus";
+
+/// The keys that turn the camera with Shift, and move it with Ctrl or the Mac's Command, for as long as
+/// they are held: which way each goes, right and up.
+pub const TURNING: [(KeyCode, [f32; 2]); 4] = [
+    (KeyCode::ArrowRight, [1.0, 0.0]),
+    (KeyCode::ArrowLeft, [-1.0, 0.0]),
+    (KeyCode::ArrowUp, [0.0, 1.0]),
+    (KeyCode::ArrowDown, [0.0, -1.0]),
+];
+
+/// Those that take it nearer and farther.
+pub const ZOOMING: [(KeyCode, f32); 3] = [
+    (KeyCode::NumpadAdd, 1.0),
+    (KeyCode::Equal, 1.0),
+    (KeyCode::NumpadSubtract, -1.0),
+];
 
 #[cfg(test)]
 mod tests {

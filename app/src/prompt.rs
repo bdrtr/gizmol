@@ -307,8 +307,7 @@ impl Panel {
     /// Writes what was said since the last time, and has that brought into view: from its beginning,
     /// where there is not the room for all of it.
     fn show(&mut self, world: &mut World, log: &Log) {
-        let window = world.get_resource::<gizmo::core::window::WindowInfo>();
-        let (wide, high) = window.map_or((1280.0, 800.0), |w| (w.width, w.height));
+        let [wide, high] = widgets::window(world);
         let ink = {
             let fields = world.query::<&TextInput>();
             let empty = fields.get(self.field).is_none_or(|f| f.value.is_empty());

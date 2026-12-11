@@ -13,6 +13,7 @@ use gizmol_core::Trajectory;
 
 use crate::background;
 use crate::draw::{opaque, stick_transform};
+use crate::widgets;
 
 /// The size of what is written, pixels in a window.
 pub const LETTERS: f32 = 18.0;
@@ -120,14 +121,18 @@ impl Notes {
         world.add_component(self.dashes, MeshInstances::new(lines));
     }
 
-    /// Writes it where it is in the window now, in `ink`, `scale` times as large as in a window.
+    /// Writes it where it is in the window now, in `ink`, `scale` times as large as in a window whose
+    /// other texts are as large as usual.
     pub fn show(&mut self, world: &mut World, ink: Vec4, scale: f32) {
         while self.texts.len() < self.written.len() {
             let text = Text::screen("", self.font, LETTERS, Vec2::ZERO);
             let text = text.with_anchor(TextAnchor::Center);
             self.texts.push(world.spawn_bundle((text,)));
         }
-        let letters = LETTERS * scale;
+        // In the window's pixels, as the places are; and in the text's, which the engine makes as
+        // much larger as the screen is dense.
+        let letters = LETTERS * scale * widgets::scale(world);
+        let size = LETTERS * scale * widgets::zoom(world);
         let written = self.written.iter().map(|(text, at)| {
             let place = gizmo::pointer::world_to_screen(world, *at);
             let width = ROOM.0 * text.chars().count() as f32;
@@ -151,10 +156,10 @@ impl Notes {
             if text.space != space {
                 text.space = space;
             }
-            if text.color != ink || text.size_px != letters {
-                (text.color, text.size_px) = (ink, letters);
+            if text.color != ink || text.size_px != size {
+                (text.color, text.size_px) = (ink, size);
                 text.shadows = background::halo(ink);
-                text.shadows.iter_mut().for_each(|s| s.blur *= scale);
+                (text.shadows.iter_mut()).for_each(|s| s.blur *= size / LETTERS);
             }
         }
     }

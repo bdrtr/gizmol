@@ -57,10 +57,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         return;
     }
     view::setup_panels(&mut world, font);
-    world.insert_resource(gizmo::core::window::WindowInfo {
-        width: 1280.0,
-        height: 800.0,
-    });
+    a_window(&mut world);
     let mut run = HeadlessFrames::new(world).add_plugin(gizmo::ui::UiPlugin);
     seconds(&mut run, 0.1);
     let shown = |run: &HeadlessFrames| timeline::shown(&run.world).expect("the timeline");
@@ -89,20 +86,16 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         let sequence = crate::sequence::shown(&run.world)
             .expect("the sequence")
             .root;
-        let nodes = run.world.query::<&gizmo::ui::Node>();
-        let of = |node: Entity| nodes.get(node).map(|n| (n.position.y, n.size.y));
-        let (bar, over) = (
-            of(bar.root).expect("laid out"),
-            of(sequence).expect("laid out"),
-        );
-        bar.0 + bar.1 == 800.0 && over.0 + over.1 == bar.0
+        let [bar, over] = [bar.root, sequence].map(|node| node_place(&run, node));
+        let foot = |(corner, size): (Vec2, Vec2)| corner.y + size.y;
+        (foot(bar) - 800.0).abs() < 0.01 && (foot(over) - bar.0.y).abs() < 0.01
     };
     click(&mut run, on(0.5));
     let gone = (view(&run).frame, text(&run, bar.said[0]));
     run.input.on_mouse_button_pressed(mouse::LEFT);
     run.frame(1.0 / 60.0, view::update);
     let end = on(1.2);
-    run.input.set_mouse_position(end.x, end.y - 300.0);
+    point(&mut run, end - Vec2::new(0.0, 300.0));
     run.frame(1.0 / 60.0, view::update);
     let dragged = (view(&run).frame, text(&run, bar.said[0]));
     run.input.on_mouse_button_released(mouse::LEFT);

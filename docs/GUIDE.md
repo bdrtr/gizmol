@@ -1,10 +1,11 @@
 # Guide
 
 What gizmol does, and how it decides what to draw. Everything here is in the menus along the top of
-the window, with its key beside it.
+the window, with its key beside it. Who opens it for the first time is better off with
+[first steps](FIRST-STEPS.md).
 
 - [Opening something](#opening-something)
-- [Moving about](#moving-about)
+- [Moving about](#moving-about): [without a mouse](#without-a-mouse), [larger text](#larger-text)
 - [Picking and measuring](#picking-and-measuring)
 - [Selecting](#selecting)
 - [Styles](#styles): [cartoon](#cartoon), [surface](#surface)
@@ -47,14 +48,37 @@ and what was there before stays.
 
 ## Moving about
 
-| | |
-|---|---|
-| turn | drag |
-| move sideways | drag with the right or the middle button, or with Shift |
-| zoom | wheel |
-| centre on an atom | double click on it, or on a letter of the sequence |
-| come near to what is selected | Z |
-| put the view back | R |
+| | with the mouse | with keys |
+|---|---|---|
+| turn | drag | Shift and an arrow, held |
+| move sideways | drag with the right or the middle button, or with Shift | Ctrl (Cmd on a Mac) and an arrow, held |
+| zoom | wheel | + and −, held |
+| centre on an atom | double click on it, or on a letter of the sequence | `centre #120`, [typed](#typed-in-the-window) |
+| come near to what is selected | | Z |
+| put the view back | | R |
+
+### Without a mouse
+
+**F10** opens the menus: ← and → go from one to the next, ↑ and ↓ to their items, Enter does one, and Escape
+closes them. All that a key does is in them, with the key beside it.
+
+What is pointed at with a mouse is named with words instead. **W** goes to the field for a
+[selection](#selecting), such as `#120` for an atom or `chain A and 57` for a residue, and **Enter** opens the
+line for [commands](#typed-in-the-window): `measure #120 to #431` is a distance, `draw ligand as surface` what
+the list on the right has a row for, `frame 120` a place on the timeline, `level 2` and `scale 5` what is
+dragged there.
+
+A letter is the one the keyboard writes, whatever its layout: the keys named here are where they are printed.
+
+### Larger text
+
+**Ctrl +** has what is written in the window larger, menus and panels with it, **Ctrl −** smaller, and
+**Ctrl+0** as it was: from 75 to 300 per cent, as far as the window has room for it. It is so again the next
+time; `--text-size 150` is for one time alone. The letters in pictures have [a size of their
+own](#a-size-in-print).
+
+**Ctrl+I** takes away what the corner says of the molecule. What was asked for last, what is picked and
+measured, and what is amiss are still said there.
 
 ## Picking and measuring
 
@@ -155,7 +179,8 @@ C steps through them.
 
 - **Standard**: atoms by element (Jmol's palette), the cartoon by structure.
 - **Chain**: the cartoon and each chain's carbons in one of ten colours; other elements as before.
-- **Rainbow**: each chain from blue at its first residue to red at its last, to see how it folds.
+- **Rainbow**: each chain from dark blue at its first residue, through yellow, to dark red at its last, to see
+  how it folds.
 - **B factor**: from blue at the lowest, through grey, to red at the highest. The column may hold a
   crystal's B factors or whatever a program wrote there, such as `gmx rmsf -oq`.
 - **Structure**: of [several](#several-structures), each one's carbons and cartoon in a colour of its
@@ -168,6 +193,10 @@ C steps through them.
   open, red under zero and blue over it. Atoms and the cartoon are as in the standard colours.
 
 The text in the corner says what the ends of a scale are.
+
+The colours of chains, the rainbow, structures, contacts, confidence and of maps can be told apart by someone who
+does not see red or green as others do: their least difference is checked as it looks to eyes without the cones
+for either, not only to all three. Where a figure has few chains, the first four are the farthest apart.
 
 ## One part another way
 
@@ -267,7 +296,7 @@ unit, and σ is added for a microscope's density.
 | | first drawn at | as |
 |---|---|---|
 | a crystal's electron density | 1.5 σ, blue | lines |
-| differences, where the file's name has `diff` or `fofc` in it | 3 σ, green, and −3 σ, red | lines |
+| differences, where the file's name has `diff` or `fofc` in it | 3 σ, green, and −3 σ, a darker red | lines |
 | a microscope's density | what 1 in 100 of its points are over | a surface, seen through over a structure |
 | an orbital | 0.02, blue, and −0.02, orange | a see-through surface |
 | an electron density of quantum chemistry | 0.002, about a molecule's size | a see-through surface |
@@ -310,7 +339,8 @@ first in the list is the one. The surface is the molecule's own, not one of its 
 ## Sites and hidden parts
 
 **N** narrows the view to the residues within 5 Å of what is selected: click one atom of a ligand to
-see its binding pocket, with the waters that bridge it. The site is in ball and stick over
+see its binding pocket, with the waters that bridge it. With nothing selected it is what surrounds the
+ligands. The site is in ball and stick over
 the cartoon, and ribbons in front of it are cut away. In the surface style it is the pocket's part
 of the surface with the ligand in it. N again, or R, shows everything.
 
@@ -511,6 +541,10 @@ fetched again where it is not kept. A file in the session's folder, or in one in
 there: move or send the folder whole. Any other is named by its full path, and looked for beside the
 session if it is not there.
 
+**What was not saved** is not lost with the window: what it shows is kept every three seconds, and *As it was the
+last time* in the File menu opens that when gizmol is started again. One time is kept, the last in which
+something was open.
+
 It is a text file, in [TOML](https://toml.io), to read, change or write from a script:
 
 ```toml
@@ -680,7 +714,8 @@ The films are H.264, which players, browsers and presentations show. A second at
 ## Scripts
 
 A figure that has to be made again, or a hundred alike, is a script: a text file of commands, one to a
-line, done from the top. Lines that begin with `#` are remarks.
+line, done from the top. A line that begins with `#` is a remark, and so is what follows a command after a `#`
+with a blank on either side.
 
 ```text
 # haem.gzs: the iron of a haemoglobin, and what holds it
@@ -720,7 +755,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 
 | | |
 |---|---|
-| Files | `open FILE or IDENTIFIER...`, `add` the same beside what is shown, `close NAME`, `call NAME NEW`, `save FILE.gizmol` or `.gzs`, `run FILE`; `fetch` asks in the window |
+| Files | `open FILE or IDENTIFIER...`, `add` the same beside what is shown, `close NAME`, `call NAME NEW`, `save FILE.gizmol` or `.gzs`, `run FILE`; `fetch` asks in the window, where `resume` opens what was shown the last time |
 | Structures | `assembly 2` or `none`, `conformations all` or `first`, `superpose on` or `off` |
 | A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` in the window |
 | All of it | `style cartoon`, `colour chain`, `clear` |
@@ -735,7 +770,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | The camera | `reset`, `turn 90 10` in degrees about the vertical and up, `zoom 2`, `centre SELECTION`, `camera` as a session has it |
 | Views | `keep NAME`, `view NAME`, `view NAME way 3`, `stay 2`, `called NAME`, `up`, `down` or `remove` |
 | Drawn | `picture OUT.png`, then a size, `letters 1.5` for larger ones and `transparent`; `film OUT.mp4`, then `turn`, `run` or `views`, `20 s`, a size and `letters` |
-| The window | `panel list`, `panel sequence`, `command`, `undo`, `redo`, `help`; `save script` asks where |
+| The window | `panel list`, `panel sequence`, `panel text` for what the corner says, `text larger`, `smaller` or `usual`, `command`, `undo`, `redo`, `help`; `save script` asks where |
 
 A turn is from where the camera is: `reset` first has it the same each time. The distance of a ligand's
 atom from a residue's through a run, with nothing drawn at all:
@@ -869,6 +904,8 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 --size 85x60mm | "3.5x2.5in 600dpi"                 its size in print, at 300 dots per inch unless
                                                     given; without --image, of the window's pictures
 --interface                                         with the window's text, menus and panels
+--text-size 150                                     what is written in the window half as large again,
+                                                    this time
 
 --film OUT.mp4                                      no window: draw a film and exit, 1920x1080 unless
                                                     --size says otherwise
@@ -969,6 +1006,10 @@ both formats.
 
 ## Large structures
 
-On a laptop with an RTX 3050, GroEL–GroES (1AON, 59,000 atoms) opens in under 2 s and turns at 75
-frames a second. The HIV-1 capsid (3J3Q, 2.4 million atoms) opens as a cartoon in 12 s, uses 3 GB of
-memory, and turns at 35.
+On a laptop with an RTX 3050, in a window of 1920 × 1080, GroEL–GroES (1AON, 59,000 atoms) opens in under
+2 s and turns at 55 frames a second or more in every style.
+
+The HIV-1 capsid (3J3Q, 2.4 million atoms) opens as a cartoon in 15 to 20 s and uses 3 GB of memory. It turns
+at 60 frames a second as a cartoon, at 30 space-filling, at 12 in licorice and at 11 in balls and sticks. From
+200,000 balls on, each is drawn as finely as it is large on the screen, and in a window less finely where that
+would be slow; a picture has them as fine as they are seen to need, however long that takes.

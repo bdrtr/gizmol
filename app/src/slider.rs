@@ -2,7 +2,7 @@
 
 use gizmo::core::HierarchyExt;
 use gizmo::prelude::*;
-use gizmo::ui::{BorderRadius, Node, Style as Layout, Val, ZIndex};
+use gizmo::ui::{BorderRadius, Style as Layout, Val, ZIndex};
 
 use crate::widgets::{self, plain, Pointer, CLEAR, LABEL};
 
@@ -26,11 +26,12 @@ pub struct Slider {
 }
 
 impl Slider {
-    /// Makes one `height` pixels high, all of which can be pressed, as wide as there is room.
-    pub fn new(world: &mut World, height: f32) -> Slider {
+    /// Makes one `height` pixels high, all of which can be pressed, as wide as there is room, and at
+    /// least `least`.
+    pub fn new(world: &mut World, height: f32, least: f32) -> Slider {
         let track = world.spawn_bundle(plain(
             Layout {
-                width: Val::Px(0.0),
+                width: Val::Px(least),
                 flex_grow: 1.0,
                 height: Val::Px(height),
                 ..Default::default()
@@ -57,13 +58,12 @@ impl Slider {
         }
     }
 
-    /// Where the line is: its left end and its length, pixels; none before it is laid out, and where
-    /// the window leaves it no room.
+    /// Where the line is: its left end and its length, pixels of the layout; none before it is laid
+    /// out, and where the window leaves it no room.
     pub fn line(&self, world: &World) -> Option<(Vec2, f32)> {
-        let nodes = world.query::<&Node>();
-        let node = nodes.get(self.track).filter(|n| n.visible)?;
-        let middle = node.position + Vec2::new(0.0, node.size.y / 2.0);
-        (node.size.x > KNOB).then_some((middle, node.size.x))
+        let (corner, size) = widgets::place(world, self.track)?;
+        let middle = corner + Vec2::new(0.0, size.y / 2.0);
+        (size.x > KNOB).then_some((middle, size.x))
     }
 
     /// Follows the pointer: how far along the line it is, from 0 to 1, where it is over it, and

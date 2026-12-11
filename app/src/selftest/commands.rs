@@ -211,10 +211,7 @@ fn for_another_program(crambin: &Path, checks: &mut Vec<(&'static str, bool)>) {
 
 fn in_a_window(dir: &Path, moving: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let mut world = world();
-    world.insert_resource(gizmo::core::window::WindowInfo {
-        width: 1280.0,
-        height: 800.0,
-    });
+    a_window(&mut world);
     let mut run = HeadlessFrames::new(world);
     seconds(&mut run, 0.1);
     let table = dir.join("in a window.csv");

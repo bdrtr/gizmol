@@ -50,6 +50,16 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: "3.10"
+      # Windows's own driver for a machine without a graphics card draws in wrong colours, and others
+      # each time; Microsoft's newer one, for testing, draws right, and the same every time.
+      - name: A processor's graphics driver, for Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          curl -sSLfo warp.zip https://www.nuget.org/api/v2/package/Microsoft.Direct3D.WARP/1.0.23
+          echo "700769c2beeea43561f0a0e4337532fbd712be37db8a005ab72f17823f34f3f5  warp.zip" | sha256sum -c
+          7z x -bso0 -owarp warp.zip
+          cp warp/build/native/bin/x64/d3d10warp.dll target/release/
       - name: Python package
         run: |
           python -m pip install ./python

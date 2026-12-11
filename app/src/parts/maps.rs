@@ -69,7 +69,7 @@ impl MapRow {
                     text
                 }
             };
-            let line = Slider::new(world, LINE);
+            let line = Slider::new(world, LINE, 0.0);
             put_under(world, whole, line.track);
             made.push((*dial, text, line));
         }

@@ -113,4 +113,9 @@ select nothing
 view next
 panel list
 panel sequence
+panel text
+text larger
+text smaller
+text usual
+resume
 save script

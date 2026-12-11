@@ -42,10 +42,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     }
     sequence::setup(&mut world, font);
     parts::setup(&mut world, font);
-    world.insert_resource(gizmo::core::window::WindowInfo {
-        width: 1280.0,
-        height: 800.0,
-    });
+    a_window(&mut world);
     let mut run = HeadlessFrames::new(world).add_plugin(gizmo::ui::UiPlugin);
     seconds(&mut run, 0.1);
 

@@ -23,22 +23,21 @@ use gizmol_core::mesh::TriMesh;
 use gizmol_core::sky::Sky;
 use gizmol_core::style::{Ball, Shapes, Stick};
 
+use crate::copies::{Copies, Form, Seen};
 use crate::finish::{self, Light};
 use crate::skin::Skin;
 
-/// The two sets that draw what is balls and sticks, in the [`Shapes`]' order — `balls` copy `i` is
-/// the shapes' ball `i`, `sticks` copy `i` its stick `i` — and the cartoon's and the surfaces'
+/// The sets that draw what is balls and sticks, in the [`Shapes`]' order while each is one — `balls` copy
+/// `i` is the shapes' ball `i`, `sticks` copy `i` its stick `i` — and the cartoon's and the surfaces'
 /// meshes.
 pub struct Drawing {
-    balls: Entity,
-    sticks: Entity,
+    balls: Copies,
+    sticks: Copies,
     ribbons: Entity,
     /// One for each surface drawn at once so far, and one at least.
     surfaces: Vec<Surface>,
     /// The light their materials are for.
     light: Light,
-    /// What the sets' meshes are made with.
-    detail: Detail,
     /// The atoms' colours as they were last given, and as a copy takes them: a run that plays moves
     /// its atoms and colours none, and turning a hundred thousand colours linear takes longer than
     /// placing them.
@@ -87,26 +86,13 @@ const ROUGHNESS: f32 = 0.45;
 impl Drawing {
     /// Spawns the two sets, empty.
     pub fn new(world: &mut World) -> Self {
-        let detail = DETAILS[0];
-        let mut set = |mesh: String| {
-            world.spawn_bundle((
-                Transform::new(Vec3::ZERO),
-                GlobalTransform::default(),
-                MeshSource(mesh),
-                // White: each copy's colour multiplies it.
-                solid(ROUGHNESS, Light::default()),
-                MeshRenderer::new(),
-                MeshInstances::default(),
-            ))
-        };
-        let (balls, sticks) = (set(detail.sphere()), set(detail.cylinder()));
+        let mut set = |form| Copies::new(world, form, solid(ROUGHNESS, Light::default()));
         Self {
-            balls,
-            sticks,
+            balls: set(Form::Ball),
+            sticks: set(Form::Stick),
             ribbons: new_mesh(world),
             surfaces: vec![Surface::new(world)],
             light: Light::default(),
-            detail,
             colours: Default::default(),
         }
     }
@@ -128,8 +114,8 @@ impl Drawing {
             return;
         }
         self.light = light;
-        for set in [self.balls, self.sticks] {
-            world.add_component(set, solid(ROUGHNESS, light));
+        for set in [&mut self.balls, &mut self.sticks] {
+            set.set_material(world, solid(ROUGHNESS, light));
         }
         world.add_component(self.ribbons, surface_material(false, light));
     }
@@ -183,12 +169,18 @@ impl Drawing {
 
     /// The spheres' set: a copy per atom.
     pub fn balls(&self) -> Entity {
-        self.balls
+        self.balls.first()
     }
 
     /// The cylinders' set: two copies per line of each bond, or none.
     pub fn sticks(&self) -> Entity {
-        self.sticks
+        self.sticks.first()
+    }
+
+    /// Has very many balls and sticks as fine as they are `seen` to need, in a window or `in_picture`.
+    pub fn follow(&mut self, world: &mut World, seen: Seen, in_picture: bool) {
+        self.balls.follow(world, seen, in_picture);
+        self.sticks.follow(world, seen, in_picture);
     }
 
     /// Draws `shapes`, each in the colour of its atom in `colours` (sRGB), and as dark as it lies deep
@@ -201,17 +193,6 @@ impl Drawing {
         sky: Option<&Sky>,
     ) {
         let detail = Detail::for_counts(shapes.balls.len(), shapes.sticks.len());
-        if detail != self.detail {
-            // A `MeshSource` is made into a mesh where there is none.
-            for (set, mesh) in [
-                (self.balls, detail.sphere()),
-                (self.sticks, detail.cylinder()),
-            ] {
-                world.remove_component::<Mesh>(set);
-                world.add_component(set, MeshSource(mesh));
-            }
-            self.detail = detail;
-        }
         if self.colours.0 != colours {
             self.colours = (
                 colours.to_vec(),
@@ -240,8 +221,8 @@ impl Drawing {
             MeshInstance::new(stick_transform(stick)).with_color(colour)
         });
         let sticks: Vec<_> = sticks.collect();
-        world.add_component(self.balls, MeshInstances::new(balls));
-        world.add_component(self.sticks, MeshInstances::new(sticks));
+        self.balls.show(world, balls, detail);
+        self.sticks.show(world, sticks, detail);
     }
 }
 
@@ -291,7 +272,7 @@ pub struct Detail {
 }
 
 /// From finest to coarsest; the third is the engine's own `sphere` and `cylinder`.
-const DETAILS: [Detail; 6] = [
+pub const DETAILS: [Detail; 6] = [
     Detail {
         stacks: 48,
         slices: 64,
@@ -342,17 +323,26 @@ impl Detail {
     /// About how many triangles the copies are: a sphere is two a stack and slice, a cylinder two a
     /// segment round its side and one at each end.
     fn triangles(&self, balls: usize, sticks: usize) -> u64 {
-        balls as u64 * u64::from(2 * self.stacks * self.slices)
-            + sticks as u64 * u64::from(4 * self.segments)
+        balls as u64 * self.ball_triangles() + sticks as u64 * self.stick_triangles()
+    }
+
+    /// Those of one sphere.
+    pub fn ball_triangles(&self) -> u64 {
+        u64::from(2 * self.stacks * self.slices)
+    }
+
+    /// Those of one cylinder.
+    pub fn stick_triangles(&self) -> u64 {
+        u64::from(4 * self.segments)
     }
 
     /// The engine's sphere of radius 1, this fine.
-    fn sphere(&self) -> String {
+    pub fn sphere(&self) -> String {
         format!("sphere_1_{}_{}", self.stacks, self.slices)
     }
 
     /// The engine's cylinder of radius 1 and height 2, this fine.
-    fn cylinder(&self) -> String {
+    pub fn cylinder(&self) -> String {
         format!("cylinder_1_2_{}", self.segments)
     }
 }
