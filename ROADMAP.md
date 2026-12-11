@@ -93,7 +93,7 @@ program.
 
 ## 1.0 — To rely on
 
-- [ ] Sessions and scripts of 1.0 open in every 1.x.
+- [x] Sessions and scripts of 1.0 open in every 1.x: `app/formats` has the files that say so.
 - [x] Held against others on a hundred entries: secondary structure against DSSP, surface areas and
       RMSDs against a reference program, and the differences explained.
 - [ ] A virus capsid (2.4 million atoms) turns at 30 frames/s on a laptop.

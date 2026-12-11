@@ -1,0 +1,145 @@
+# What gizmol showed, to be opened with it again.
+gizmol = 1 # this format's version
+
+background = "white"
+frame = 7
+superpose = true
+box = true
+light = "soft"
+outlines = true
+depth-cue = true
+key = true
+picture = "88.9 × 57.15 mm, 600 dpi"
+picked = ["#7", "chain A and 4 and atom N"]
+
+[selected]
+of = "ligand"
+frame = 4
+
+[view]
+turned = [0.3, -0.33333334] # about the vertical and over the horizon, radians
+distance = 1e-7 # Å, to the point looked at
+centre = [1.0, -0.6666666666666666, 1e21]
+
+
+[[structure]]
+entry = "4HHB"
+called = "4hhb"
+assembly = 1
+conformations = "all"
+fit = 1
+
+[[structure]]
+file = "md/run.pdb"
+run = ["md/run.xtc", "run.part0002.xtc"]
+called = "run \"2\""
+whole = false
+fit = 5
+fit_by = "chain A and 1-30"
+smooth = 7
+
+[[part]]
+of = "all"
+as = "cartoon, standard"
+
+[[part]]
+of = "ligand"
+as = "see-through surface, B factor"
+on = false
+
+[[part]]
+of = "water and within 5 of ligand"
+as = "hidden"
+frame = 12
+
+[[part]]
+of = "residues within 5 of ligand"
+as = "alone"
+
+[[part]]
+of = "chain \"A B\""
+as = "residue names"
+
+[[part]]
+of = "#3"
+as = "atom names"
+
+[[map]]
+file = "md/diff.ccp4"
+level = 3.15
+both = true # under the level's negative too
+as = "lines"
+near = "ligand"
+frame = 3
+
+[[map]]
+file = "homo.cube"
+number = 5
+level = 0.30000000000000004
+as = "see-through surface"
+scale = 0.1 # as far as a surface's colours by it go
+on = false
+
+[[measurement]]
+between = ["#1", "87 and atom NE2"]
+
+[[measurement]]
+between = ["#1", "#2", "#3"]
+on = false
+
+[[kept]]
+called = "the \"0\""
+way = 0.0 # seconds, to it from the one before
+stay = 0.1
+
+[kept.view]
+turned = [0.3, -0.33333334] # about the vertical and over the horizon, radians
+distance = 12.5 # Å, to the point looked at
+centre = [1.0, -0.6666666666666666, 1e21]
+
+[[kept]]
+called = "the \"1\""
+way = 0.5 # seconds, to it from the one before
+stay = 1.1
+frame = 1
+background = "grey"
+box = false
+light = "standard"
+outlines = false
+depth-cue = false
+key = false
+part = []
+map = []
+measurement = []
+
+[kept.view]
+turned = [0.3, -0.33333334] # about the vertical and over the horizon, radians
+distance = 12.5 # Å, to the point looked at
+centre = [0.0, 0.0, 0.0]
+
+[[kept]]
+called = "the \"2\""
+way = 1.0 # seconds, to it from the one before
+stay = 2.1
+
+[kept.view]
+turned = [0.3, -0.33333334] # about the vertical and over the horizon, radians
+distance = 12.5 # Å, to the point looked at
+centre = [1.0, -0.6666666666666666, 1e21]
+
+[[kept.part]]
+of = "all"
+as = "cartoon, standard"
+
+[[kept.part]]
+of = "ligand"
+as = "see-through surface, B factor"
+on = false
+
+[[kept.map]]
+file = "homo.cube"
+number = 5
+level = 0.30000000000000004
+as = "see-through surface"
+scale = 0.1 # as far as a surface's colours by it go
+on = false

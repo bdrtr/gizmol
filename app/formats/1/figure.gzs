@@ -1,0 +1,58 @@
+# One of everything, for a test: what it makes has to be what figure.gizmol beside it opens as, in every
+# gizmol that reads format 1.
+defaults
+open crambin.pdb density.ccp4 potential.dx
+add broken.pdb broken.dcd
+add several.pdb
+conformations all
+call broken "the run"
+fit structure "the run" and 1-20
+smooth 5
+box on
+frame 4
+
+style surface
+colour potential
+draw structure crambin and 10-20 as licorice, chain
+draw structure "the run" as cartoon, rainbow
+draw structure several as ball and stick
+hide structure crambin and 1-5
+around structure crambin and 16
+label structure crambin and 16-18
+label-atoms structure crambin and 20
+contacts structure crambin and 12
+part 2 up
+part 4 off
+part 5 as hidden
+measure structure crambin and #1 to structure crambin and #30
+measure structure crambin and #1 to structure crambin and #30 to structure crambin and #50
+measure structure crambin and #1 to structure crambin and #2 to structure crambin and #3 to structure crambin and #5
+measurement 2 off
+
+level of 1: ±1.5 as see-through surface around structure crambin and 12
+level of 2: 2 as lines
+near of 2: nothing
+both-sides of 2: off
+map 2 off
+
+background white
+light soft
+outlines on
+depth-cue on
+key on
+size 85 x 60 mm, 600 dpi
+camera turned 1 0.5 distance 60 centre 5 6 7
+keep "the front"
+light flat
+turn 30 10
+zoom 1.5
+hide structure several
+map 2 on
+frame 9
+keep behind
+view behind way 3.5
+view behind stay 0.5
+view behind up
+view "the front" called "from the front"
+centre structure crambin and 12
+select structure crambin and 5-9

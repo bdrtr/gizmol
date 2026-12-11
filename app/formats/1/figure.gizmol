@@ -1,0 +1,197 @@
+# What gizmol showed, to be opened with it again.
+gizmol = 1 # this format's version
+
+background = "white"
+frame = 9
+box = true
+light = "flat"
+outlines = true
+depth-cue = true
+key = true
+picture = "85 × 60 mm, 600 dpi"
+
+[selected]
+of = "structure crambin and 5-9"
+frame = 9
+
+[view]
+turned = [1.5235988, 0.6745329] # about the vertical and over the horizon, radians
+distance = 10.034378 # Å, to the point looked at
+centre = [3.021, 3.8070000000000004, 7.192]
+
+
+[[structure]]
+file = "crambin.pdb"
+called = "crambin"
+assembly = 1
+smooth = 5
+
+[[structure]]
+file = "broken.pdb"
+run = ["broken.dcd"]
+called = "the run"
+assembly = 1
+fit = 1
+fit_by = "structure \"the run\" and 1-20"
+smooth = 5
+
+[[structure]]
+file = "several.pdb"
+called = "several"
+assembly = 1
+conformations = "all"
+smooth = 5
+
+[[part]]
+of = "structure crambin and 10-20"
+as = "licorice, chain"
+frame = 4
+
+[[part]]
+of = "all"
+as = "surface, potential"
+
+[[part]]
+of = "structure \"the run\""
+as = "cartoon, rainbow"
+frame = 4
+
+[[part]]
+of = "structure several"
+as = "ball and stick, potential"
+frame = 4
+on = false
+
+[[part]]
+of = "structure crambin and 1-5"
+as = "hidden"
+frame = 4
+
+[[part]]
+of = "residues within 5 of (structure crambin and 16)"
+as = "alone"
+frame = 4
+
+[[part]]
+of = "structure crambin and 16-18"
+as = "residue names"
+frame = 4
+
+[[part]]
+of = "structure crambin and 20"
+as = "atom names"
+frame = 4
+
+[[part]]
+of = "structure crambin and 12"
+as = "contacts"
+frame = 4
+
+[[part]]
+of = "structure several"
+as = "hidden"
+frame = 4
+
+[[map]]
+file = "density.ccp4"
+level = 1.5
+both = true # under the level's negative too
+as = "see-through surface"
+near = "structure crambin and 12"
+frame = 4
+
+[[map]]
+file = "potential.dx"
+level = 2.0
+as = "lines"
+
+[[measurement]]
+between = ["structure crambin and #1", "structure crambin and #30"]
+
+[[measurement]]
+between = ["structure crambin and #1", "structure crambin and #30", "structure crambin and #50"]
+on = false
+
+[[measurement]]
+between = ["structure crambin and #1", "structure crambin and #2", "structure crambin and #3", "structure crambin and #5"]
+
+[[kept]]
+called = "behind"
+way = 3.5 # seconds, to it from the one before
+stay = 0.5
+
+[kept.view]
+turned = [1.5235988, 0.6745329] # about the vertical and over the horizon, radians
+distance = 40.0 # Å, to the point looked at
+centre = [5.0, 6.0, 7.0]
+
+[[kept]]
+called = "from the front"
+way = 2.0 # seconds, to it from the one before
+stay = 1.0
+frame = 4
+light = "soft"
+
+[kept.view]
+turned = [1.0, 0.5] # about the vertical and over the horizon, radians
+distance = 60.0 # Å, to the point looked at
+centre = [5.0, 6.0, 7.0]
+
+[[kept.part]]
+of = "structure crambin and 10-20"
+as = "licorice, chain"
+frame = 4
+
+[[kept.part]]
+of = "all"
+as = "surface, potential"
+
+[[kept.part]]
+of = "structure \"the run\""
+as = "cartoon, rainbow"
+frame = 4
+
+[[kept.part]]
+of = "structure several"
+as = "ball and stick, potential"
+frame = 4
+on = false
+
+[[kept.part]]
+of = "structure crambin and 1-5"
+as = "hidden"
+frame = 4
+
+[[kept.part]]
+of = "residues within 5 of (structure crambin and 16)"
+as = "alone"
+frame = 4
+
+[[kept.part]]
+of = "structure crambin and 16-18"
+as = "residue names"
+frame = 4
+
+[[kept.part]]
+of = "structure crambin and 20"
+as = "atom names"
+frame = 4
+
+[[kept.part]]
+of = "structure crambin and 12"
+as = "contacts"
+frame = 4
+
+[[kept.map]]
+file = "density.ccp4"
+level = 1.5
+both = true # under the level's negative too
+as = "see-through surface"
+near = "structure crambin and 12"
+frame = 4
+
+[[kept.map]]
+file = "potential.dx"
+level = 2.0
+as = "lines"
+on = false

@@ -4,7 +4,7 @@
 //!
 //! The file's first line says which version of this format it is in ([`VERSION`]). A key added, or
 //! one that means something else, is a new version, which an older gizmol then refuses by name
-//! instead of drawing half of it.
+//! instead of drawing half of it; a newer one reads those before it (`app/formats`).
 
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
@@ -30,7 +30,7 @@ use crate::selected::Chosen;
 use crate::tour::{self, Stop};
 use crate::view::Pose;
 
-/// The format's version, written in every file and the only one read.
+/// The format's version, written in every file. Those before it are read too, as `formats/` has them.
 const VERSION: i64 = 1;
 
 /// What a session's file is called, after the dot.
@@ -207,7 +207,7 @@ impl Session {
         let version = toml::from_str::<Versioned>(text).map_err(at_line)?.gizmol;
         match version {
             None => return Err("not a session: it has no line `gizmol = 1`".into()),
-            Some(VERSION) => {}
+            Some(1..=VERSION) => {}
             Some(other) => {
                 return Err(format!(
                     "a session of format {other}, and this gizmol reads {VERSION}: a newer one wrote it"
@@ -962,10 +962,9 @@ mod tests {
         folder
     }
 
-    #[test]
-    fn what_is_written_is_read_the_same() {
-        let folder = folder("session");
-        let mut session = session(&folder);
+    /// With a run laid over a frame, and views kept.
+    fn whole_session(folder: &Path) -> Session {
+        let mut session = session(folder);
         if let Origin::File(files) = &mut session.state.arranged.each[1].from {
             files.run = ["md/run.xtc", "run.part0002.xtc"]
                 .map(|f| folder.join(f))
@@ -1000,6 +999,34 @@ mod tests {
             stay: 0.1 + k as f32,
         });
         session.state.stops = Arc::new(views.collect());
+        session
+    }
+
+    #[test]
+    fn a_session_of_format_1_says_what_it_did() {
+        // As gizmol wrote it when that was the format. It is never written anew: what a later format
+        // has besides is as usual here.
+        let folder = std::env::temp_dir().join("gizmol-nowhere");
+        let kept = include_str!("../formats/1/session.gizmol");
+        let read = Session::read(kept, &folder).expect("it is read");
+        let was = whole_session(&folder);
+        assert_eq!(read.state.pose, was.state.pose);
+        assert_eq!(read.state.stops, was.state.stops);
+        assert_eq!(read.state.chosen.said, was.state.chosen.said);
+        assert_eq!(read.picked, was.picked);
+        assert!(read.state.arranged.superposed);
+        let each = read.state.arranged.each.iter();
+        for (read, was) in each.zip(&was.state.arranged.each) {
+            let mut read = read.clone();
+            read.name.clone_from(&was.name);
+            assert!(read == *was, "{}", was.called);
+        }
+    }
+
+    #[test]
+    fn what_is_written_is_read_the_same() {
+        let folder = folder("session");
+        let mut session = whole_session(&folder);
         let path = folder.join("figure.gizmol");
         session.save(&path).expect("it is written");
         let read = Session::open(&path).expect("it is read");

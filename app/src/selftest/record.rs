@@ -317,6 +317,42 @@ fn wrong(dir: &Path, seed: u64) -> (Option<String>, bool) {
     )
 }
 
+/// Whether a script and a session of each format there was still make the same, with one of everything in
+/// them. Those files are as they were then, and stay so.
+fn kept(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
+    let formats = [(
+        include_str!("../../formats/1/figure.gzs"),
+        include_str!("../../formats/1/figure.gizmol"),
+    )];
+    let differs = |(script, session): (&str, &str)| {
+        let (one, other) = (dir.join("kept.gzs"), dir.join("kept.gizmol"));
+        write(&one, script, 0);
+        write(&other, session, 0);
+        let mut made = commands::world();
+        let run = Some(Command::Run(one));
+        script::without_a_window(&mut made, run, |_| ())?;
+        let mut opened = Alone::new();
+        opened.run(&Command::Open {
+            names: vec![other.to_string_lossy().into()],
+            beside: false,
+        })?;
+        let (made, opened) = (Alone(made).state(), opened.state());
+        let count = (made.pose.scene.parts.len(), made.pose.maps.len());
+        if (count, made.stops.len(), made.arranged.each.len()) != ((10, 2), 2, 3) {
+            return Err(format!("the script makes something else: {count:?}"));
+        }
+        apart(&made, &opened).map_or(Ok(()), |what| Err(what.into()))
+    };
+    let wrong = formats.into_iter().find_map(|each| differs(each).err());
+    if let Some(why) = &wrong {
+        println!("[test] a script and a session kept are not the same: {why}");
+    }
+    checks.push((
+        "scripts and sessions of every format there was make what they made",
+        wrong.is_none(),
+    ));
+}
+
 pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let dir = dir.join("done again");
     std::fs::create_dir_all(&dir).expect("a folder of its own");
@@ -352,6 +388,7 @@ REMARK 350   BIOMT3   2  0.000000  0.000000  1.000000        0.00000";
         0,
     );
     write(&dir.join("h2.cube"), maps::orbitals(), 0);
+    kept(&dir, checks);
     let (mut wrongs, mut lacking) = (Vec::new(), 0);
     // More of them, where that is asked for: a new command is worth ten thousand.
     let asked = std::env::var("GIZMOL_SCRIPTS");
