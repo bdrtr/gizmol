@@ -184,13 +184,30 @@ fn film(dir: &Path, run: &mut HeadlessFrames, checks: &mut Vec<(&'static str, bo
     };
     let ends = no_driver && films(dir).is_empty() || said.contains("toured-1.mp4") && written();
     // (without a driver there is nothing to stop)
+    let mut then = String::new();
     let stops = no_driver || {
         let begun = start(run);
         with(run, |view| view.act(Action::StopFilm));
-        begun && wait(run).contains("film: not drawn: it was stopped") && written()
+        then = wait(run);
+        begun && then.contains("film: not drawn: it was stopped") && written()
     };
+    let passed = begun && ends && stops;
+    if !passed {
+        // What a run elsewhere, a CI's, has to go on.
+        let of_films = |said: &str| {
+            said.lines()
+                .filter(|l| l.contains("film"))
+                .collect::<Vec<_>>()
+                .join(" / ")
+        };
+        let [said, then] = [&said, &then].map(|s| of_films(s));
+        println!(
+            "[test]      the film: {said:?}, then {then:?}; in the folder {:?}",
+            films(dir)
+        );
+    }
     checks.push((
         "a film of a run is written beside the file; one that is stopped leaves nothing",
-        begun && ends && stops,
+        passed,
     ));
 }
