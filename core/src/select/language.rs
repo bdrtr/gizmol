@@ -42,15 +42,20 @@ pub(super) fn parse(text: &str) -> Result<Expression, SelectError> {
     match parser.peek() {
         None => Ok(expression),
         Some(t) if t.text == ")" => Err(error(t.at, "this `)` closes nothing")),
-        Some(t) => Err(error(
-            t.at,
-            format!(
-                "`and` or `or` is missing before `{}`: `chain A and 40-60`; a comma is between \
-                 names of one kind: `chain A, B`",
-                t.text
-            ),
-        )),
+        Some(t) => Err(unjoined(t)),
     }
+}
+
+/// `token` follows a whole selection, and nothing says how the two go together.
+fn unjoined(token: &Token) -> SelectError {
+    error(
+        token.at,
+        format!(
+            "`and` or `or` is missing before `{}`: `chain A and 40-60`; a comma is between names \
+             of one kind: `chain A, B`",
+            token.text
+        ),
+    )
 }
 
 /// `name` as a selection has it after `chain` or `structure`: in quotes unless it is read as that name without.
@@ -270,9 +275,10 @@ impl<'a> Parser<'a> {
         };
         if self.takes("(") {
             let inner = self.either()?;
-            return match self.takes(")") {
-                true => Ok(inner),
-                false => Err(error(token.at, "this `(` is not closed")),
+            return match self.peek() {
+                _ if self.takes(")") => Ok(inner),
+                Some(next) => Err(unjoined(next)),
+                None => Err(error(token.at, "this `(` is not closed")),
             };
         }
         if token.kind == TokenKind::Quoted {

@@ -1000,6 +1000,7 @@ mod tests {
                 8,
                 "`and` or `or` is missing before `40-60`",
             ),
+            ("(protein within 5 of HEM)", 9, "missing before `within`"),
             ("chain", 5, "chain's name"),
             ("chain A,", 8, "chain's name"),
             ("protien", 0, "not a word"),
