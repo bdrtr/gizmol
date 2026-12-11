@@ -20,6 +20,9 @@
 //!
 //! --assembly 2 | none          which of the assemblies FILE states is shown, the first unless given;
 //!                              none, the atoms as FILE lists them
+//! --box                        the box of a simulation, or a crystal's unit cell, drawn
+//! --as-filed                   a simulation's molecules as FILE has them, broken across its box,
+//!                              and not made whole
 //! --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
 //! --colour standard | chain | rainbow | b-factor | confidence | structure
 //! --background grey | white | black | transparent
@@ -49,6 +52,7 @@ mod models;
 mod notes;
 mod open;
 mod orbit;
+mod outline;
 mod parts;
 mod selected;
 mod selftest;
@@ -77,7 +81,7 @@ use crate::view::First;
 
 const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose] [--style STYLE] [--colour COLOURING] \
 [--background BACKGROUND] \
-[--assembly NUMBER] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
+[--assembly NUMBER] [--box] [--as-filed] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--label SELECTION] [--label-atoms SELECTION] [--measure 'ATOM to ATOM...'] \
 [--around SELECTION] [--select SELECTION] [--image OUT.png [--size WIDTHxHEIGHT] [--interface]] | --test | --version | --help
   FILE: a structure, a trajectory, or a session saved by gizmol (.gizmol), opened by itself
@@ -129,6 +133,8 @@ fn parse(args: &[String]) -> Result<Command, String> {
             "--size" => size = Some(pixels(value("--size")?)?),
             "--interface" => interface = true,
             "--superpose" => look.superpose = true,
+            "--box" => look.boxed = true,
+            "--as-filed" => look.whole = false,
             "--style" => {
                 let name = value("--style")?;
                 look.style = Some(Style::named(name).ok_or_else(|| format!("no style {name}"))?);
@@ -389,6 +395,17 @@ mod tests {
                 vec!["4hhb".into(), "run.pdb".into()],
                 view::Look {
                     superpose: true,
+                    ..plain.clone()
+                }
+            ))
+        );
+        assert_eq!(
+            parsed("md.gro --box --as-filed"),
+            Ok(Command::View(
+                vec!["md.gro".into()],
+                view::Look {
+                    boxed: true,
+                    whole: false,
                     ..plain.clone()
                 }
             ))

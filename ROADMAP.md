@@ -58,7 +58,7 @@ frames/s, in no more memory than the first frame takes.
 
 - [x] XTC, TRR and DCD over a structure; GRO.
 - [x] Frames read as they are shown: a trajectory may be larger than memory.
-- [ ] The unit cell: drawn, molecules broken across it made whole, the system centred.
+- [x] The unit cell: drawn, molecules broken across it made whole, the system centred.
 - [ ] Every frame laid over a reference; RMSD and RMSF as plots, where a click goes to the frame.
 - [ ] A timeline to drag, the speed, smoothing.
 

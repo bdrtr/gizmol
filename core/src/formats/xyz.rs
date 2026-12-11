@@ -8,10 +8,12 @@
 //! between frames are skipped, Fortran's `1.0D-03` is read as `1.0E-03`; but a short frame, a
 //! coordinate that is not a number, or a frame whose atoms differ from the first frame's is an
 //! error, with its line number.
+//!
+//! An extended XYZ's comment gives the box, `Lattice="ax ay az bx by bz cx cy cz"`, which is read.
 
 use super::{error, ParseError};
 use crate::frames::Frames;
-use crate::{Element, Frame, Trajectory};
+use crate::{Element, Frame, Trajectory, UnitCell};
 
 fn coordinate(token: &str, line: usize) -> Result<f64, ParseError> {
     let value: f64 = token
@@ -22,6 +24,18 @@ fn coordinate(token: &str, line: usize) -> Result<f64, ParseError> {
         return Err(error(line, format!("`{token}` is not a finite coordinate")));
     }
     Ok(value)
+}
+
+/// The box that an extended XYZ's `comment` gives, if it gives one.
+fn lattice(comment: &str) -> Option<UnitCell> {
+    const KEY: &str = "lattice=\"";
+    let from = comment.to_ascii_lowercase().find(KEY)? + KEY.len();
+    let numbers = comment.get(from..)?.split('"').next()?.split_whitespace();
+    let nine: Vec<f64> = numbers.map(str::parse).collect::<Result<_, _>>().ok()?;
+    let [ax, ay, az, bx, by, bz, cx, cy, cz] = nine[..] else {
+        return None;
+    };
+    UnitCell::new([[ax, ay, az], [bx, by, bz], [cx, cy, cz]])
 }
 
 /// Reads an XYZ file — one frame or a trajectory of them.
@@ -105,7 +119,8 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
         frames.push(Frame {
             comment: comment.trim().to_string(),
             positions,
-            ..Frame::default()
+            cell: lattice(comment),
+            time: None,
         });
     }
 
@@ -154,6 +169,20 @@ mod tests {
         assert_eq!(t.frames.count(), 1);
         assert_eq!(t.frames.at(0).comment, "water, r(OH) 0.9572");
         assert_eq!(t.frames.at(0).positions[1], [0.7570, 0.5859, 0.0]);
+    }
+
+    #[test]
+    fn an_extended_one_gives_its_box() {
+        let of = |comment: &str| {
+            let t = parse(&format!("1\n{comment}\nO 0 0 0\n")).expect("it reads");
+            t.frames.first().cell.map(|cell| cell.edges)
+        };
+        let slanted = [[5.44, 0.0, 0.0], [0.0, 6.0, 0.5], [1.0, 0.0, 7.0]];
+        let comment = r#"Lattice="5.44 0.0 0.0 0.0 6.0 0.5 1.0 0.0 7.0" Properties=species:S:1"#;
+        assert_eq!(of(comment), Some(slanted));
+        assert_eq!(of(&comment.replace('L', "l")), Some(slanted));
+        assert_eq!(of(r#"Lattice="5.44 0.0 0.0""#), None);
+        assert_eq!(of("İ, a word before it: lattice=\""), None);
     }
 
     #[test]

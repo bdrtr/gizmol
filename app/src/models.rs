@@ -11,7 +11,8 @@ use gizmol_core::formats;
 use gizmol_core::polymer::Polymer;
 use gizmol_core::superpose::{self, Laid, Posed};
 use gizmol_core::together::free_name;
-use gizmol_core::Trajectory;
+use gizmol_core::whole::Unmade;
+use gizmol_core::{Filling, Trajectory};
 
 use crate::{console, fetch};
 
@@ -110,6 +111,11 @@ pub struct Model {
     from: Held,
     /// The assembly asked for, from 0; none for the atoms as the file lists them.
     pub assembly: Option<usize>,
+    /// Whether a simulation's molecules are to be whole, and not as its box breaks them. One from no
+    /// file is as it was given.
+    pub whole: bool,
+    /// Why they are not, where that was asked for and there is a box to break them.
+    unmade: Option<Unmade>,
     /// What is shown of it, where its file has it.
     drawn: Arc<Trajectory>,
     /// How it lies over the first, or why it does not, where that was asked for.
@@ -163,6 +169,8 @@ pub struct Shown {
     pub from: Origin,
     /// The assembly asked for ([`Model::assembly`]).
     pub assembly: Option<usize>,
+    /// Whether its molecules are to be whole ([`Model::whole`]).
+    pub whole: bool,
 }
 
 /// The structures shown, in their order, and whether the others are laid over the first.
@@ -186,11 +194,13 @@ impl Model {
             Source::Read(files, data) => (files.name(), Held::File(files, data)),
             Source::Memory(name, trajectory) => (name, Held::Memory(Arc::from(trajectory))),
         };
-        let assembly = matches!(from, Held::File(..)).then_some(0);
+        let is_file = matches!(from, Held::File(..));
         let mut model = Model {
             called: String::new(),
             name,
-            assembly,
+            assembly: is_file.then_some(0),
+            whole: is_file,
+            unmade: None,
             drawn: from.trajectory().clone(),
             laid: None,
             from,
@@ -211,6 +221,8 @@ impl Model {
             name: shown.name.clone(),
             called: shown.called.clone(),
             assembly: shown.assembly,
+            whole: shown.whole,
+            unmade: None,
             drawn: from.trajectory().clone(),
             laid: None,
             from,
@@ -229,6 +241,7 @@ impl Model {
                 Held::Memory(trajectory) => Origin::Memory(trajectory.clone()),
             },
             assembly: self.assembly,
+            whole: self.whole,
         }
     }
 
@@ -277,7 +290,7 @@ impl Model {
     }
 
     /// Makes the assembly asked for, if the file has it and it is not too large ([`MOST_ATOMS`]);
-    /// else what is shown is what the file lists.
+    /// else what is shown is what the file lists, a simulation's molecules whole if they are to be.
     fn make(&mut self) {
         let file = self.file().clone();
         let count = file.elements.len();
@@ -289,6 +302,19 @@ impl Model {
             Some(k) => Arc::new(file.assembled(k)),
             None => file,
         };
+        self.unmade = None;
+        let cell = self.drawn.frames.first().cell;
+        if self.whole && cell.is_some_and(|cell| cell.filling == Filling::Box) {
+            match self.drawn.whole() {
+                Ok(whole) => self.drawn = Arc::new(whole),
+                Err(why) => self.unmade = Some(why),
+            }
+        }
+        self.name_drawn();
+    }
+
+    /// Calls what is drawn what it is called.
+    fn name_drawn(&mut self) {
         if let [alone] = &self.drawn.structures[..] {
             if alone.name != self.called {
                 Arc::make_mut(&mut self.drawn).structures[0].name = self.called.clone();
@@ -299,7 +325,30 @@ impl Model {
     /// Calls it `name` from now on.
     fn call(&mut self, name: String) {
         self.called = name;
-        self.make();
+        self.name_drawn();
+    }
+
+    /// Whether it is in a simulation's box, which its molecules may be broken across.
+    fn has_box(&self) -> bool {
+        let cell = self.drawn.frames.first().cell;
+        cell.is_some_and(|cell| cell.filling != Filling::Crystal)
+    }
+
+    /// What the HUD says of them, where there is a box.
+    pub fn whole_shown(&self) -> Option<String> {
+        let said = match (self.whole, self.unmade) {
+            _ if !self.has_box() => return None,
+            (_, Some(why)) => why.to_string(),
+            (true, None) => {
+                "molecules whole, what they surround at the middle of the box · J: as the file has \
+                 them"
+                    .into()
+            }
+            (false, None) => {
+                "molecules as the file has them, broken across its box · J: whole".into()
+            }
+        };
+        Some(said)
     }
 
     /// Shows assembly `which`, or with none the atoms as the file lists them.
@@ -484,13 +533,29 @@ impl Models {
         for shown in &arranged.each {
             let here = at_hand.iter().position(|model| is(model, shown));
             let mut model = at_hand.swap_remove(here.expect("it was here, or was read"));
-            if model.assembly != shown.assembly {
+            if (model.assembly, model.whole) != (shown.assembly, shown.whole) {
+                model.whole = shown.whole;
                 model.show_assembly(shown.assembly);
             }
             self.each.push(model);
         }
         self.superposed = arranged.superposed;
         Ok(())
+    }
+
+    /// Whether the molecules of those in a simulation's box are whole; none where none is in one.
+    pub fn are_whole(&self) -> Option<bool> {
+        let mut boxed = self.each.iter().filter(|model| model.has_box()).peekable();
+        boxed.peek()?;
+        Some(boxed.all(|model| model.whole))
+    }
+
+    /// Has a simulation's molecules whole, or as its file has them.
+    pub fn show_whole(&mut self, whole: bool) {
+        for model in self.each.iter_mut().filter(|model| model.has_box()) {
+            model.whole = whole;
+            model.make();
+        }
     }
 
     /// Whether the others are laid over the first.

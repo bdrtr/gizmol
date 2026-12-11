@@ -23,6 +23,7 @@ use gizmo::renderer::text::FontId;
 use gizmo::simple::{sync_transforms, SimpleSceneState};
 use gizmol_core::colour::Colouring;
 use gizmol_core::mesh::TriMesh;
+use gizmol_core::model::distance;
 use gizmol_core::notes::{Measured, Naming};
 use gizmol_core::pick::{self, Picks};
 use gizmol_core::polymer::Polymer;
@@ -31,6 +32,7 @@ use gizmol_core::secondary::{self, Secondary};
 use gizmol_core::select::{self, SelectError, Selection};
 use gizmol_core::site;
 use gizmol_core::style::{Ball, Style};
+use gizmol_core::whole::Unmade;
 use gizmol_core::{bonds, cartoon, surface, Trajectory};
 
 use crate::background::{Background, EXPOSURE};
@@ -45,6 +47,7 @@ use crate::models::{folder_of, Files, Model, Models, Source};
 use crate::notes::Notes;
 use crate::open::Choosing;
 use crate::orbit::Orbit;
+use crate::outline::Outline;
 use crate::parts;
 use crate::selected::{self, Chosen, Found, Selected};
 use crate::sequence;
@@ -79,6 +82,10 @@ pub struct Look {
     pub assembly: Option<usize>,
     /// Whether the structures are laid over the first.
     pub superpose: bool,
+    /// Whether the box is drawn.
+    pub boxed: bool,
+    /// Whether a simulation's molecules are whole, and not as its box breaks them.
+    pub whole: bool,
     /// The style, if not the default for what is shown ([`Style::default_for`]).
     pub style: Option<Style>,
     /// The colouring.
@@ -109,6 +116,8 @@ impl Default for Look {
         Look {
             assembly: Some(0),
             superpose: false,
+            boxed: false,
+            whole: true,
             style: None,
             colouring: Colouring::default(),
             parts: Vec::new(),
@@ -148,6 +157,8 @@ pub struct Pose {
     pub scene: Scene,
     /// What is behind it.
     pub background: Background,
+    /// Whether the box is drawn.
+    pub boxed: bool,
     /// The frame.
     pub frame: usize,
     /// The camera.
@@ -205,6 +216,8 @@ pub struct View {
     drawn: u64,
     /// What is behind it.
     pub background: Background,
+    /// Whether the box of the frame shown is drawn, if it has one.
+    pub boxed: bool,
     /// What the colours drawn say ([`Colouring::legend`]).
     pub legend: Vec<String>,
     /// The instance sets drawing them.
@@ -221,8 +234,11 @@ pub struct View {
     pub marks: Marks,
     /// The names and the values written on the molecule.
     pub notes: Notes,
-    /// What they were made for: the drawing's count, and the background their ink is for.
-    noted: (u64, Background),
+    /// What they were made for: the drawing's count, whether the box was drawn, and the background
+    /// their ink is for.
+    noted: (u64, bool, Background),
+    /// The box's lines.
+    pub outline: Outline,
     /// That background, if not the one there is.
     pub inked_for: Option<Background>,
     /// How many times as large as in a window they are written: larger in a picture for print.
@@ -391,6 +407,7 @@ impl View {
         self.document = state.document;
         self.scene = state.pose.scene.clone();
         self.background = state.pose.background;
+        self.boxed = state.pose.boxed;
         self.replan();
         if seen {
             self.frame_drawn();
@@ -483,6 +500,31 @@ impl View {
         self.hold_all();
     }
 
+    /// Draws the box, with the camera far enough to hold it, or takes it away.
+    fn toggle_box(&mut self) {
+        if self.trajectory.frames.at(self.frame).cell.is_none() {
+            let said = "the file states no box, nor a unit cell";
+            self.notice = Some((said.into(), NOTICE_SECONDS));
+            return;
+        }
+        self.boxed = !self.boxed;
+        if self.boxed {
+            self.hold_all();
+        }
+    }
+
+    /// Has the molecules of every simulation shown whole, or as their files have them.
+    fn toggle_whole(&mut self) {
+        let Some(are_whole) = self.models.are_whole() else {
+            self.notice = Some((Unmade::NoBox.to_string(), NOTICE_SECONDS));
+            return;
+        };
+        self.models.show_whole(!are_whole);
+        self.surfaces.clear();
+        self.read();
+        self.hold_all();
+    }
+
     /// Shows the structure in place `k` no more, nor the parts of the scene that were of it alone.
     /// The last one stays.
     pub fn close(&mut self, k: usize) {
@@ -534,8 +576,6 @@ impl View {
         self.bonds = bonds::of(&trajectory);
         self.polymer = Polymer::of(&trajectory);
         self.frame = self.frame.min(trajectory.frames.count() - 1);
-        let (centre, radius) = trajectory.bounds();
-        self.extent = (centre, radius as f32);
         self.trajectory = trajectory;
         // The helices and strands drawn last were the other atoms'.
         self.structure.clear();
@@ -552,6 +592,13 @@ impl View {
             true => self.trajectory.bounds_of(&drawn),
             false => self.trajectory.bounds(),
         };
+        let whole = self.trajectory.bounds();
+        // The box's corners too, which may be far from a crystal's atoms.
+        let cell = self.trajectory.frames.first().cell.filter(|_| self.boxed);
+        let corners: Vec<[f64; 3]> = cell.map_or(Vec::new(), |c| c.outline().concat());
+        let (centre, radius) = with_points((centre, radius), &corners);
+        let (middle, reach) = with_points(whole, &corners);
+        self.extent = (middle, reach as f32);
         if self.plan.site.is_none() && self.centre == self.framed.0 {
             self.centre = centre;
         }
@@ -845,6 +892,8 @@ impl View {
             }
             Action::NextAssembly => self.next_assembly(),
             Action::Superpose => self.superpose(),
+            Action::Box => self.toggle_box(),
+            Action::Whole => self.toggle_whole(),
             Action::Background(background) => self.background = background,
             Action::NextBackground => self.background = self.background.next(),
             // Done by `perform`, as they need the world.
@@ -938,6 +987,8 @@ impl View {
             Action::Background(background) => self.background == background,
             Action::Site => self.plan.site.is_some(),
             Action::Superpose => self.models.are_superposed(),
+            Action::Box => self.boxed,
+            Action::Whole => self.models.are_whole() == Some(true),
             Action::Sequence => panels.sequence,
             Action::Parts => panels.parts,
             Action::TogglePlay => self.playing,
@@ -960,10 +1011,12 @@ impl View {
     /// Shows it as `look` says, from the next frame. An error says which of its parts are of
     /// nothing the file has; the rest is shown.
     pub fn show(&mut self, look: Look) -> Result<(), String> {
-        let others = |m: &Model| m.assembly != look.assembly;
+        let others = |m: &Model| (m.assembly, m.whole) != (look.assembly, look.whole);
         if self.models.each().iter().any(others) || look.superpose != self.models.are_superposed() {
             for k in 0..self.models.each().len() {
-                self.models.get_mut(k).show_assembly(look.assembly);
+                let model = self.models.get_mut(k);
+                model.whole = look.whole;
+                model.show_assembly(look.assembly);
             }
             self.models.superpose(look.superpose);
             self.let_go();
@@ -974,6 +1027,7 @@ impl View {
         self.scene.parts.extend(look.parts);
         self.scene.measures = look.measures;
         self.background = look.background.unwrap_or_default();
+        self.boxed = look.boxed;
         self.replan();
         match self.plan.site.is_some() {
             true => self.turn_about_site(),
@@ -1004,6 +1058,7 @@ impl View {
         Pose {
             scene: self.scene.clone(),
             background: self.background,
+            boxed: self.boxed,
             frame: self.frame,
             orbit: self.orbit,
             centre: self.centre,
@@ -1015,6 +1070,7 @@ impl View {
     pub fn set_pose(&mut self, pose: Pose) {
         self.scene = pose.scene;
         self.background = pose.background;
+        self.boxed = pose.boxed;
         self.frame = pose.frame.min(self.trajectory.frames.count() - 1);
         self.orbit = pose.orbit;
         self.centre = pose.centre;
@@ -1388,9 +1444,10 @@ impl View {
             return;
         }
         let period = 1.0 / PLAY_FPS;
+        let frames = &self.trajectory.frames;
         while self.clock >= period {
             self.clock -= period;
-            self.frame = (self.frame + 1) % self.trajectory.frames.count();
+            self.frame = (self.frame + 1) % frames.count();
         }
     }
 }
@@ -1446,6 +1503,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         dotted: (0, 0),
         drawn: 0,
         background: Background::default(),
+        boxed: false,
         legend: Vec::new(),
         drawing: Drawing::new(world),
         picks: Picks::default(),
@@ -1453,7 +1511,8 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         on_panel: false,
         marks: Marks::new(world, font),
         notes: Notes::new(world, font),
-        noted: (0, Background::default()),
+        noted: (0, false, Background::default()),
+        outline: Outline::new(world),
         inked_for: None,
         letters: 1.0,
         frame: 0,
@@ -1562,6 +1621,23 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     sync_transforms(world);
 }
 
+/// The sphere `(centre, radius)`, or where it does not hold all of `points`, one that does.
+fn with_points((centre, radius): ([f64; 3], f64), points: &[[f64; 3]]) -> ([f64; 3], f64) {
+    let farthest = |from: [f64; 3]| {
+        let apart = points.iter().map(|p| distance(*p, from));
+        apart.fold(0.0, f64::max)
+    };
+    if farthest(centre) <= radius {
+        return (centre, radius);
+    }
+    let sum = points
+        .iter()
+        .fold([0.0; 3], |sum, p| [0, 1, 2].map(|k| sum[k] + p[k]));
+    let middle = sum.map(|v| v / points.len() as f64);
+    let reach = farthest(middle).max(distance(middle, centre) + radius);
+    (middle, reach)
+}
+
 /// Whether Shift is held.
 fn shifting(input: &Input) -> bool {
     let keys = [KeyCode::ShiftLeft, KeyCode::ShiftRight];
@@ -1662,7 +1738,7 @@ fn refresh(world: &mut World, view: &mut View) {
     view.marks
         .show(world, &picked, view.orbit.rotation() * Vec3::X, ink);
     let background = view.inked_for.unwrap_or(view.background);
-    let noted = (view.drawn, background);
+    let noted = (view.drawn, view.boxed, background);
     if view.noted != noted {
         view.noted = noted;
         let on = view.on_screen();
@@ -1670,6 +1746,10 @@ fn refresh(world: &mut World, view: &mut View) {
         let (system, at) = ((&*view.trajectory, &*on.plan), (on.frame, on.centre));
         view.notes
             .take_in(world, system, measures, at, background.ink());
+        let cell = view.trajectory.frames.at(on.frame).cell;
+        let cell = cell.filter(|_| view.boxed);
+        view.outline
+            .show(world, cell.as_ref(), on.centre, background.ink());
     }
     view.notes.show(world, background.ink(), view.letters);
     let dotted = (view.selected.version(), view.drawn);

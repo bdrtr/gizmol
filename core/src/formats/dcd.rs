@@ -7,6 +7,7 @@
 //! one, and all x, all y and all z. If some atoms were held fixed, only the first frame has them.
 
 use crate::frames::Source;
+use crate::vector::{add, length, scale, sub};
 use crate::{Frame, UnitCell};
 
 use super::stored::{Numbers, Stored};
@@ -26,6 +27,9 @@ struct Dcd {
     each: u64,
     count: usize,
     has_cell: bool,
+    /// Whether its box has its middle at the origin, as CHARMM and NAMD have it, and not a corner:
+    /// the file does not say, and the atoms do.
+    is_about_origin: bool,
     /// The first frame's step, and how many lie between two.
     steps: (i32, i32),
     /// How long a step is, ps, if the file says.
@@ -168,10 +172,12 @@ pub(super) fn open(stored: Stored) -> Result<Run, String> {
         steps: (from, between),
         step: is_said.then_some(timestep * AKMA),
         fixed: None,
+        is_about_origin: false,
     };
     if let Some(moving) = moving {
         dcd.fixed = Some((moving, dcd.read(0)?.positions));
     }
+    dcd.is_about_origin = dcd.is_first_about_origin()?;
     Ok(Run {
         atoms,
         frames: Box::new(dcd),
@@ -189,6 +195,16 @@ impl Source for Dcd {
 }
 
 impl Dcd {
+    /// Whether the first frame's atoms are more about the origin than about the middle of a box that
+    /// has a corner there.
+    fn is_first_about_origin(&self) -> Result<bool, String> {
+        let first = self.frame(0)?;
+        let sum = first.positions.iter().fold([0.0; 3], |sum, p| add(sum, *p));
+        let centre = scale(sum, 1.0 / self.atoms.max(1) as f64);
+        let middle = first.cell.map(|cell| cell.middle());
+        Ok(middle.is_some_and(|middle| length(centre) < length(sub(centre, middle))))
+    }
+
     fn frame(&self, k: usize) -> Result<Frame, String> {
         let (start, size) = match k {
             0 => (self.start, self.first),
@@ -206,7 +222,10 @@ impl Dcd {
                 for number in &mut six {
                     *number = record.f64()?;
                 }
-                cell(six)
+                cell(six).map(|cell| match self.is_about_origin {
+                    true => cell.about([0.0; 3]),
+                    false => cell,
+                })
             }
             false => None,
         };
@@ -265,6 +284,11 @@ mod tests {
     /// A file of `atoms` atoms and `frames` frames, atom `i` of frame `k` at (i, k, 0.5), as a
     /// machine writes it, with the atoms `fixed` (from 1) as the first frame has them.
     fn written(layout: Layout, atoms: i32, frames: i32, fixed: &[i32]) -> Vec<u8> {
+        written_from(0.0, layout, atoms, frames, fixed)
+    }
+
+    /// The same with every atom `from` farther along each axis.
+    fn written_from(from: f32, layout: Layout, atoms: i32, frames: i32, fixed: &[i32]) -> Vec<u8> {
         let int = |v: i32| match layout.big {
             true => v.to_be_bytes(),
             false => v.to_le_bytes(),
@@ -315,7 +339,7 @@ mod tests {
                 moving.clone()
             };
             for axis in 0..3 {
-                let one = |&a: &i32| real([(a - 1) as f32, k as f32, 0.5][axis]);
+                let one = |&a: &i32| real([(a - 1) as f32, k as f32, 0.5][axis] + from);
                 file.extend(record(listed.iter().flat_map(one).collect()));
             }
         }
@@ -367,6 +391,23 @@ mod tests {
             .map(|p| p[1])
             .collect();
         assert_eq!(ys, [2.0, 0.0, 0.0, 2.0]);
+    }
+
+    #[test]
+    fn the_box_is_where_the_atoms_are() {
+        let layout = Layout {
+            big: false,
+            mark: 4,
+        };
+        // A box of 30 by 40 by 50 about the origin, or with a corner there.
+        for (from, middle) in [(0.0, [0.0; 3]), (18.0, [15.0, 20.0, 25.0])] {
+            let file = written_from(from, layout, 4, 2, &[]);
+            let run = open(Stored::held(file)).expect("it reads").frames;
+            for k in 0..2 {
+                let cell = run.read(k).expect("it reads").cell.expect("a box");
+                assert_eq!(cell.middle(), middle);
+            }
+        }
     }
 
     #[test]

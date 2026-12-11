@@ -8,6 +8,10 @@ any of them may change how something works.
 - Simulations: an XTC, TRR or DCD trajectory over the structure of its atoms, in one part or several
   (`gizmol md.gro md.xtc`). Frames are read as they are shown, so a run may be larger than memory, and
   one that is still being written is followed. The text in the corner says when each frame is.
+- Molecules that a simulation's box breaks are made whole, with the protein, DNA or RNA at the middle
+  and the water around it. J shows them as the file has them, as does `--as-filed`.
+- U, or `--box`, draws a simulation's box or a crystal's unit cell, from GRO, PDB, mmCIF, extended XYZ
+  and the trajectories.
 - GRO files.
 - In PDB files without elements, ions are known by the force fields' names, and names that all begin
   in column 13 are read as names: no more calcium for alpha carbons.

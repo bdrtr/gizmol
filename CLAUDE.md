@@ -8,7 +8,12 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
 
 - `core/` (`gizmol-core`): motordan bağımsız model; pencere olmadan karar verilebilen her şey burada ve burada
   test edilir. `model.rs` (Trajectory/Frame; PDB/mmCIF'te atomların kimliği `AtomLabel`, yazarların numarası), `element.rs` (118 element; tablo ASE 3.30 veri dosyalarından
-  üretildi, kaynaklar dosyada), `formats/` (`FORMATS` listesi: XYZ, PDB, mmCIF, GRO; `cif.rs` akış hâlinde CIF sözdizimi, `common.rs` okuyucuların ortağı, adından element bulma `guessed`; hata satır numaralı. `MOTIONS` listesi: XTC, TRR, DCD — atomların kimliği olmayan kareler, `read_over` ile bir yapının üstüne açılır; `stored.rs` dosyayı parça parça okur ve karelerin yerini bulur), `frames.rs` (`Frames`: bellekte ya da istendiğinde okunan kareler; `at(k)` ile sorulur, döngü içinde atom başına değil bir kez), `unit_cell.rs`, `bonds.rs`
+  üretildi, kaynaklar dosyada), `formats/` (`FORMATS` listesi: XYZ, PDB, mmCIF, GRO; `cif.rs` akış hâlinde CIF sözdizimi, `common.rs` okuyucuların ortağı, adından element bulma `guessed`; hata satır numaralı. `MOTIONS` listesi: XTC, TRR, DCD — atomların kimliği olmayan kareler, `read_over` ile bir yapının üstüne açılır; `stored.rs` dosyayı parça parça okur ve karelerin yerini bulur), `frames.rs` (`Frames`: bellekte ya da istendiğinde okunan kareler; `at(k)` ile sorulur, döngü içinde atom başına değil bir kez; kareden kare yapan `map`/`made` kaynağı `once` ile okur: yalnız sonuç saklanır), `unit_cell.rs`
+  (`Filling`: `Box` dosyanın benzetim kutusu, `Crystal` birim hücre, `Compact` bütünlenmiş moleküllerin doldurduğu Wigner–Seitz
+  hücresi; `Lattice::nearest` en yakın görüntü), `whole.rs` (`Trajectory::whole`: moleküller ilk karede bir kez bulunur — kutudan
+  geçen bağlar `bonds::across` ve kalıntılar — her karede bütünlenir, 5 Å'dan yakın protein/DNA/RNA tek parça sayılır ve ortaya
+  alınır; kare sonradan döndürülmüş ama kutusu döndürülmemişse moleküller iç içe girer, orta ve son karede bakılır: `Unmade::Turned`.
+  Gerçek dosyalarla da sına: MDAnalysis'in `adk_oplsaa`'sı, 3,2 Å'dan uzun bağ kalmamalı), `bonds.rs`
   (uzaklık + dosyanın CONECT'i), `style.rs` (gösterim biçimleri → Ball/Stick şekilleri; `SeeThrough` = şeridin çizdiği
   her şey + üstünde içi görünen yüzey, N'de şeritsiz, yalnız sitenin atomları), `pick.rs` (ışının ilk
   çarptığı top, tıklamanın seçime etkisi; en çok 4), `measure.rs` (uzaklık, açı, IUPAC işaretli dihedral; atomun
@@ -46,7 +51,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   (`Scene::measures`; atomlar numarayla değil seçimle tutulur, `select::of_atom`, dosya yeniden okununca da bulunsun diye);
   `Spread` yazıları birbirinden kaçırır, dönerken yer değiştirmesinler diye son yerlerini korur. `vector.rs` ortak vektör işlemleri, `samples.rs`. `formats::read` `.gz`'yi açar (flate2, saf Rust; Gizmo'da zaten vardı).
 - `app/` (`gizmol`): `view.rs` durum ve kare döngüsü, `models.rs` gösterilen yapılar (`Model`: izlenen dosyası, birimi, nereye
-  yatırıldığı; `Models::system` hepsini tek `Trajectory` yapar; adlar burada tekilleşir, kapatınca değişmesin diye), `draw.rs` şekiller → varlıklar, şerit ve yüzey (iki ayrı varlık;
+  yatırıldığı; `Models::system` hepsini tek `Trajectory` yapar; adlar burada tekilleşir, kapatınca değişmesin diye), `outline.rs` kutunun çizgileri (U; J `Model::whole`; bellekteki bir model — resim için alınan kopya — olduğu gibi kalır), `draw.rs` şekiller → varlıklar, şerit ve yüzey (iki ayrı varlık;
   yüzeyin malzemesi 6'da saydam + `with_single_layer`: yalnız en yakın katman) → `MeshData::changing`
   (analizsiz: 1AON'da açılışa 0,55 s kazandırıyor), `still.rs` resimler (pencere açmadan PNG, `GpuFrames`: `--image` ve P; P
   `View::snapshot` ile ilk kare + gösterilen kare ve `Pose`'u kendi iş parçacığına alır, pencere donmaz), `open.rs` (O:

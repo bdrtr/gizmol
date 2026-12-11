@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use super::{error, ParseError};
 use crate::frames::Frames;
 use crate::secondary::Span;
-use crate::{AtomLabel, Element, Frame, Trajectory};
+use crate::{AtomLabel, Element, Frame, Trajectory, UnitCell};
 
 /// An element as a structure file writes its symbol, in any case: deuterium and tritium (`D`,
 /// `T`) are hydrogen. Letters only: `C1` or `2` is not a symbol here.
@@ -105,6 +105,8 @@ pub(crate) struct Model {
     pub labels: Vec<AtomLabel>,
     /// The atoms' B factors, for a format that has them: one per atom, 0 where the file gives none.
     pub b_factors: Vec<f32>,
+    /// The box they are in, if the file has one.
+    pub cell: Option<UnitCell>,
 }
 
 impl Model {
@@ -116,8 +118,15 @@ impl Model {
             positions: Vec::new(),
             labels: Vec::new(),
             b_factors: Vec::new(),
+            cell: None,
         }
     }
+}
+
+/// The box a structure's file states by its `sides` and `angles`; none of one ångström each way,
+/// which the PDB has written where there is no crystal.
+pub(crate) fn stated_cell(sides: [f64; 3], angles: [f64; 3]) -> Option<UnitCell> {
+    UnitCell::of_sides(sides, angles).filter(|_| sides != [1.0; 3])
 }
 
 /// A trajectory from a file's models — one frame each, every one holding the first model's atoms
@@ -177,7 +186,8 @@ pub(crate) fn assemble(
         frames.push(Frame {
             comment,
             positions: model.positions,
-            ..Frame::default()
+            cell: model.cell,
+            time: None,
         });
     }
     let mut bonds: Vec<(u32, u32)> = stated

@@ -23,23 +23,26 @@
 //! - `REMARK 350`: the biological assemblies ([`crate::assembly`]) — each `BIOMOLECULE`, what the
 //!   authors or a program say it is, and the `BIOMT` operations applied to the chains named before
 //!   them.
+//! - `CRYST1`: the box, of every model after it until another, as a simulation's writer gives each
+//!   its own. It is a crystal's in a file that says how its structure was found (`EXPDTA`) or whose
+//!   space group is not `P 1`, else a simulation's.
 //! - `TITLE`: the frames' comment.
 //!
 //! The format states no bond orders: the standard residues' double bonds are the dictionary's
 //! ([`crate::dictionary`]), and a ligand's bonds are single.
 //!
-//! Everything else (`HEADER`, the other `REMARK`s, `CRYST1`, `TER`, …) is passed over, and `END` ends the
+//! Everything else (`HEADER`, the other `REMARK`s, `TER`, …) is passed over, and `END` ends the
 //! file. A coordinate that is not a number, or a line too short to hold the coordinates, is an
 //! error with its line number.
 
 use std::collections::HashMap;
 
-use super::common::{assemble, guessed, ion, symbol, Alternates, Model};
+use super::common::{assemble, guessed, ion, stated_cell, symbol, Alternates, Model};
 use super::{error, ParseError};
 use crate::assembly::{Assembly, Operation};
 use crate::dictionary;
 use crate::secondary::{Secondary, Span};
-use crate::{AtomLabel, Element, Trajectory};
+use crate::{AtomLabel, Element, Filling, Trajectory};
 
 /// Who an `ATOM` or `HETATM` record's atom is: its name (columns 13–16), its residue's name
 /// (18–20), chain (22), number (23–26) and insertion code (27).
@@ -226,6 +229,7 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     let mut secondary = Vec::new();
     let mut remark_350: Vec<&str> = Vec::new();
     let is_left_justified = is_left_justified(text);
+    let (mut cell, mut is_crystal) = (None, false);
 
     for (i, line) in text.lines().enumerate() {
         let n = i + 1;
@@ -239,6 +243,20 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
                     }
                     title += part;
                 }
+            }
+            "EXPDTA" => is_crystal = true,
+            "CRYST1" => {
+                let number = |(from, to)| columns(line, from, to).trim().parse::<f64>();
+                let [a, b, c] = [(7, 15), (16, 24), (25, 33)].map(number);
+                let [alpha, beta, gamma] = [(34, 40), (41, 47), (48, 54)].map(number);
+                cell = match (a, b, c, alpha, beta, gamma) {
+                    (Ok(a), Ok(b), Ok(c), Ok(alpha), Ok(beta), Ok(gamma)) => {
+                        stated_cell([a, b, c], [alpha, beta, gamma])
+                    }
+                    _ => None,
+                };
+                let group = columns(line, 56, 66).replace(' ', "");
+                is_crystal |= !["", "P1"].contains(&group.as_str());
             }
             "MODEL" => {
                 if open.is_some() {
@@ -280,6 +298,7 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
                 }
                 model.elements.push(element);
                 model.positions.push(xyz);
+                model.cell = cell;
             }
             "REMARK" if columns(line, 8, 10) == "350" => {
                 remark_350.push(line.get(10..).unwrap_or(""));
@@ -304,6 +323,11 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     // A file with atoms and no MODEL records, or whose last model has no ENDMDL.
     if let Some(model) = open.take() {
         models.push(model);
+    }
+    if is_crystal {
+        for model in &mut models {
+            model.cell = model.cell.map(|cell| cell.filled(Filling::Crystal));
+        }
     }
 
     let index = |field: &str| {
@@ -665,6 +689,42 @@ REMARK 350   BIOMT3   1  0.000000  0.000000  ********        0.00000";
             .message
             .contains("ENDMDL"));
         assert_eq!(parse("ENDMDL\n").unwrap_err().line, 1);
+    }
+
+    #[test]
+    fn a_box_is_of_the_models_after_it_and_a_crystal_s_where_the_file_says_so() {
+        let water = atom("ATOM", 1, " O  ", ' ', "HOH", [0.0; 3], "O");
+        let model = |k: usize| format!("MODEL     {k:>4}\n{water}\nENDMDL\n");
+        let cryst1 = |sides: [f64; 3], group: &str| {
+            let [a, b, c] = sides;
+            format!("CRYST1{a:9.3}{b:9.3}{c:9.3}  90.00  90.77  90.00 {group}\n")
+        };
+        let of = |text: &str| parse(text).expect("it reads").frames;
+        let frames = of(&format!(
+            "{}{}{}{}{}",
+            cryst1([40.96, 18.65, 22.52], "P 1           1"),
+            model(1),
+            model(2),
+            cryst1([41.0, 19.0, 23.0], "P 1           1"),
+            model(3)
+        ));
+        let cell = |k: usize| frames.at(k).cell.expect("a box");
+        assert_eq!(cell(0).sides().0.map(|v| v.round()), [41.0, 19.0, 23.0]);
+        assert_eq!((cell(0) == cell(1), cell(0) == cell(2)), (true, false));
+        assert!((cell(2).sides().1[1] - 90.77).abs() < 1e-9);
+        assert_eq!(cell(0).filling, Filling::Box);
+
+        let filling = |text: String| of(&text).first().cell.map(|cell| cell.filling);
+        let sides = [40.96, 18.65, 22.52];
+        let crystal = Some(Filling::Crystal);
+        let grouped = format!("{}{water}\n", cryst1(sides, "P 1 21 1      2"));
+        assert_eq!(filling(grouped), crystal);
+        let found = format!("EXPDTA    X-RAY\n{}{water}\n", cryst1(sides, "P 1"));
+        assert_eq!(filling(found), crystal);
+        // What is written where there is no crystal, as of a structure seen in solution.
+        let none = format!("EXPDTA    NMR\n{}{water}\n", cryst1([1.0; 3], "P 1"));
+        assert_eq!(filling(none), None);
+        assert_eq!(filling(format!("CRYST1 no box\n{water}\n")), None);
     }
 
     #[test]

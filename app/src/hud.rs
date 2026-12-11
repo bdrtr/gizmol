@@ -10,6 +10,7 @@ use gizmol_core::select::Selection;
 
 use crate::background;
 use crate::controls;
+use crate::outline;
 use crate::parts;
 use crate::sequence;
 use crate::view::View;
@@ -78,6 +79,13 @@ pub fn text(world: &World, view: &View) -> String {
             false => line,
         };
         lines.extend(model.assembly_shown(k == goes_on).map(of));
+    }
+    let said = models.iter().map(|model| model.whole_shown());
+    let mut said: Vec<String> = said.flatten().collect();
+    said.dedup();
+    lines.extend(said);
+    if let Some(cell) = now.cell.filter(|_| view.boxed) {
+        lines.push(outline::said(&cell));
     }
     // What the cartoon shows, and where its helices and strands come from.
     let polymer = &view.polymer;

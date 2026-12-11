@@ -31,6 +31,7 @@ impl State {
         self.arranged == other.arranged
             && self.pose.scene == other.pose.scene
             && self.pose.background == other.pose.background
+            && self.pose.boxed == other.pose.boxed
     }
 
     /// Whether the step between this and `other` moved the camera by itself: other atoms came, or
@@ -108,6 +109,7 @@ mod tests {
         let pose = Pose {
             scene: Scene::default(),
             background,
+            boxed: false,
             frame: 0,
             orbit: Orbit {
                 distance,

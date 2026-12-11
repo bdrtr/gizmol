@@ -15,6 +15,7 @@
 
 use std::ops::Range;
 
+use crate::dictionary::is_standard;
 use crate::model::distance;
 use crate::{AtomLabel, Element, Trajectory};
 
@@ -208,6 +209,17 @@ pub(crate) fn residues(labels: &[AtomLabel]) -> impl Iterator<Item = Range<u32>>
         start = end;
         Some(run)
     })
+}
+
+/// Whether the residue `atoms` is of a protein, of DNA or of RNA: by its backbone, or by its name
+/// where a model has too few atoms to have one.
+pub(crate) fn is_monomer(trajectory: &Trajectory, atoms: &Range<u32>) -> bool {
+    let name = &trajectory.labels[atoms.start as usize].residue;
+    let has_backbone = || {
+        amino_acid(trajectory, atoms.clone()).is_some()
+            || nucleotide(trajectory, atoms.clone()).is_some()
+    };
+    !is_water(name) && (is_standard(name) || has_backbone())
 }
 
 /// The residue `atoms` as an amino acid, if it has the backbone of one.

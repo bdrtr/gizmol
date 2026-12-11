@@ -64,7 +64,7 @@ impl Trajectory {
         let placed = several.iter().map(|(t, o)| (t.frames.clone(), *o));
         let placed: Vec<(Frames, Operation)> = placed.collect();
         let frames = Frames::made(&from, count, move |k| {
-            let own = placed.iter().map(|(of, _)| of.get(k.min(of.count() - 1)));
+            let own = placed.iter().map(|(of, _)| of.once(k.min(of.count() - 1)));
             let own: Vec<Arc<Frame>> = own.collect::<Result<_, _>>()?;
             let comments = own.iter().map(|f| f.comment.as_str());
             let comments: Vec<&str> = comments.filter(|c| !c.is_empty()).collect();

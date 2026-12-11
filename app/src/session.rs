@@ -121,6 +121,9 @@ impl Session {
         if arranged.superposed {
             line(format_args!("superpose = true"));
         }
+        if pose.boxed {
+            line(format_args!("box = true"));
+        }
         if !self.picked.is_empty() {
             line(format_args!("picked = {}", list(&self.picked)));
         }
@@ -154,6 +157,9 @@ impl Session {
             line(format_args!("called = {}", quoted(&shown.called)));
             if let Some(k) = shown.assembly {
                 line(format_args!("assembly = {}", k + 1));
+            }
+            if !shown.whole {
+                line(format_args!("whole = false"));
             }
         }
         if pose.scene.parts.is_empty() {
@@ -226,6 +232,7 @@ impl Session {
         let pose = Pose {
             scene,
             background: background.ok_or_else(|| format!("no background {}", file.background))?,
+            boxed: file.boxed,
             frame: from_one(file.frame)?,
             orbit: Orbit {
                 yaw,
@@ -273,6 +280,8 @@ struct File {
     frame: usize,
     #[serde(default)]
     superpose: bool,
+    #[serde(default, rename = "box")]
+    boxed: bool,
     #[serde(default)]
     picked: Vec<String>,
     selected: Option<Said>,
@@ -310,6 +319,8 @@ struct Structure {
     run: Vec<String>,
     called: String,
     assembly: Option<usize>,
+    #[serde(default = "yes")]
+    whole: bool,
 }
 
 impl Structure {
@@ -334,6 +345,7 @@ impl Structure {
             called: self.called,
             from: Origin::File(files),
             assembly: self.assembly.map(from_one).transpose()?,
+            whole: self.whole,
         })
     }
 }
@@ -479,6 +491,7 @@ mod tests {
             called: called.into(),
             from: Origin::File(path.into()),
             assembly,
+            whole: assembly.is_some(),
         };
         let fetched = fetch::path_of(&Entry::parse("4hhb").expect("an entry"));
         let drawn = |style, colouring| Role::Drawn(style, colouring);
@@ -517,6 +530,7 @@ mod tests {
                         ],
                     },
                     background: Background::White,
+                    boxed: true,
                     frame: 6,
                     orbit: Orbit {
                         yaw: 0.1 + 0.2,

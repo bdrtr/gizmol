@@ -16,7 +16,7 @@ the window, with its key beside it.
 - [The sequence](#the-sequence)
 - [Several structures](#several-structures)
 - [Biological assemblies](#biological-assemblies)
-- [Trajectories](#trajectories)
+- [Trajectories](#trajectories): [whole molecules](#whole-molecules-and-the-box)
 - [Sessions](#sessions)
 - [Pictures](#pictures)
 - [The command line](#the-command-line)
@@ -268,6 +268,32 @@ still being written is followed, and a last frame that is not whole is left out 
 A trajectory in one file with its atoms, such as XYZ or a PDB or GRO file of several models, is held
 in memory whole.
 
+### Whole molecules, and the box
+
+A simulation's box repeats in every direction, and its program writes each atom where the box has it.
+So a protein that has drifted over a face of the box is in two pieces at opposite sides, and two
+chains of one complex may be boxes apart. gizmol puts them together in every frame:
+
+- Every molecule is whole. What is one molecule is found once, in the first frame, from the bonds,
+  those across the box included.
+- Proteins, DNA and RNA that touch, nearer than 5 Å in the first frame, stay beside one another and at
+  the middle of the box. In a system of neither, that is the one molecule larger than any other.
+- Everything else, water and ions, lies around them, each molecule where it is nearest to the middle.
+
+Distances within a molecule are the file's: atoms move by whole steps of the box, and all the atoms of
+a frame by the same way to the middle. The coordinates are then not the file's. **J** shows them as the
+file has them, and whole again; the text in the corner says which. `--as-filed` does the same on the
+command line.
+
+Molecules stay as the file has them where the frames were turned over one another afterwards and the
+box was not, as `gmx trjconv -fit rot+trans` does: the box's steps no longer fit the atoms. The text
+says so. What goes on from one face of the box to the other, such as graphene, stays too, and
+everything else is then made whole where it is.
+
+**U** draws the box, and a crystal's unit cell; the text gives its sides and angles. It is in pictures
+and sessions, and `--box` draws it from the command line. With whole molecules in a slanted box, such
+as a dodecahedron, what is drawn is the space they fill, which is the same box cut another way.
+
 ## Sessions
 
 **Ctrl+S** (Cmd+S on a Mac) saves what is shown as a session: the structures, every part and how it
@@ -298,6 +324,7 @@ entry = "1HSG" # or file = "run/protein.pdb"
 called = "1hsg"
 assembly = 1 # left out, the atoms as the file lists them
 # run = ["run/md.xtc"] # the files of a simulation's run over it
+# whole = false # its molecules as the file has them
 
 [[part]]
 of = "all"
@@ -316,8 +343,8 @@ on = false # in the list, but turned off
 between = ["chain A and 25 and atom OD1", "chain B and 25 and atom OD1"]
 ```
 
-Later parts lie over earlier ones. `superpose = true` lays the structures over the first; `frame`, at
-the top, is the one shown, counted from 1. A session of a later version of gizmol's format is refused
+Later parts lie over earlier ones. At the top, `superpose = true` lays the structures over the first,
+`box = true` draws the box, and `frame` is the one shown, counted from 1. A session of a later version of gizmol's format is refused
 by an earlier gizmol, not half shown.
 
 ## Pictures
@@ -338,6 +365,8 @@ gizmol [FILE or IDENTIFIER [RUN]...]... [options]   RUN: the XTC, TRR or DCD of 
 gizmol SESSION.gizmol [--background BACKGROUND] [--image OUT.png ...]
 
 --superpose                                         of several files, the others over the first
+--box                                               the box of a simulation, or a unit cell
+--as-filed                                          molecules as a box breaks them, not whole
 
 --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
 --colour standard | chain | rainbow | b-factor | confidence | structure
@@ -393,11 +422,14 @@ gizmol 1hsg --background white --image pocket.png \
 A file gzipped as the archives serve them (`1aon.cif.gz`, `pdb1crn.ent.gz`) is read as it is.
 
 - **XYZ**, with one frame or many, as quantum chemistry and simulation programs write it. An atom
-  may be a symbol, an atomic number or a label such as `C12`. Further columns are ignored.
+  may be a symbol, an atomic number or a label such as `C12`. Further columns are ignored. The
+  `Lattice` of an extended XYZ is its box.
 - **PDB**: atoms, with the element from columns 77–78 or, in an older file, from the atom's name;
-  models as frames; `CONECT` bonds; helices and strands; assemblies.
+  models as frames; `CONECT` bonds; helices and strands; assemblies; `CRYST1`. That is a crystal's
+  unit cell if the file says how the structure was found or its space group is not `P 1`, and else a
+  simulation's box.
 - **mmCIF** (PDBx): the same, with the bonds of each kind of residue and their orders, which the
-  wwPDB's files carry, and links between residues.
+  wwPDB's files carry, links between residues, and the unit cell.
 - **GRO**, GROMACS' structures, of one frame or many: atoms, the box and the time. It names no
   elements, so they are worked out from the atoms' names: `CA` is a carbon in an amino acid, and
   calcium in a residue `CA`. The massless site of a water model, such as TIP4P's `MW`, is not drawn.
@@ -411,7 +443,8 @@ element is worked out from the name in the same way, and ions are known by the f
 A disordered residue is listed in several conformations; the first is read and the others are left
 out. Bonds are the ones the file states and the ones distances show: atoms closer than the sum of
 their covalent radii and 0.45 Å, as in Jmol and Open Babel. They are found in the first frame and
-kept.
+kept. In a simulation's box, water and ions are bonded by distance to nothing but themselves: they
+come closer to one another there than in a crystal.
 
 Covalent radii are from Cordero et al. (2008). Van der Waals radii are Bondi's (1964), then
 Mantina's (2009), then Alvarez's (2013) for elements the former lack. An element with no value is

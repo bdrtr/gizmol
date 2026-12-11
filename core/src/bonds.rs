@@ -9,7 +9,10 @@
 //! not quadratic.
 
 use crate::cells::Cells;
-use crate::{Element, Trajectory};
+use crate::polymer::is_water;
+use crate::unit_cell::Lattice;
+use crate::vector::{length, sub};
+use crate::{Element, Filling, Trajectory, UnitCell};
 
 /// Added to the sum of two covalent radii, Å.
 pub const TOLERANCE: f64 = 0.45;
@@ -31,19 +34,25 @@ fn bonded(a: Element, b: Element, pa: [f64; 3], pb: [f64; 3]) -> bool {
 /// bond to nothing.
 pub fn detect(elements: &[Element], positions: &[[f64; 3]]) -> Vec<(u32, u32)> {
     assert_eq!(elements.len(), positions.len(), "one position per atom");
-    let Some(widest) = elements
-        .iter()
-        .map(|e| e.covalent_radius())
-        .reduce(f64::max)
-    else {
-        return Vec::new();
-    };
-    let cells = Cells::new(positions.iter().copied(), 2.0 * widest + TOLERANCE);
+    among(elements, positions, &|i| i)
+}
+
+/// The longest a bond between two of `elements` can be, Å.
+fn longest(elements: &[Element]) -> f64 {
+    let radii = elements.iter().map(|e| e.covalent_radius());
+    2.0 * radii.fold(0.0, f64::max) + TOLERANCE
+}
+
+/// The bonds of the first of `points`, one per element, to any of them, each the place of the atom
+/// `of` says.
+fn among(elements: &[Element], points: &[[f64; 3]], of: &dyn Fn(u32) -> u32) -> Vec<(u32, u32)> {
+    let cells = Cells::new(points.iter().copied(), longest(elements));
     let mut bonds = Vec::new();
-    for (i, p) in positions.iter().enumerate() {
-        for j in cells.near(*p) {
-            let ju = j as usize;
-            if ju > i && bonded(elements[i], elements[ju], *p, positions[ju]) {
+    for (i, p) in points[..elements.len()].iter().enumerate() {
+        for k in cells.near(*p) {
+            let j = of(k);
+            let other = elements[j as usize];
+            if j as usize > i && bonded(elements[i], other, *p, points[k as usize]) {
                 bonds.push((i as u32, j));
             }
         }
@@ -52,18 +61,62 @@ pub fn detect(elements: &[Element], positions: &[[f64; 3]]) -> Vec<(u32, u32)> {
     bonds
 }
 
+/// The bonds of `trajectory`'s first frame, those that go from one face of `cell` in at the other
+/// too, and the ones its file states.
+pub(crate) fn across(trajectory: &Trajectory, cell: &UnitCell) -> Vec<(u32, u32)> {
+    let (elements, first) = (&trajectory.elements, trajectory.frames.first());
+    let reach = longest(elements);
+    let (points, of) = Lattice::of(cell).with_images(&first.positions, reach);
+    let mut bonds = among(elements, &points, &|k| of[k as usize]);
+    leave_alone(trajectory, &mut bonds);
+    bonds.extend_from_slice(&trajectory.bonds);
+    bonds.sort_unstable();
+    bonds.dedup();
+    bonds
+}
+
+/// Takes out of `bonds`, found by distances in a simulation's first frame, those of a water or of an
+/// ion to anything else: water comes as near to sodium as a bond is long, and goes again.
+fn leave_alone(trajectory: &Trajectory, bonds: &mut Vec<(u32, u32)>) {
+    let mut residue_of = vec![None; trajectory.elements.len()];
+    for (k, residue) in trajectory.residues().enumerate() {
+        let name = &trajectory.labels[residue.start as usize].residue;
+        let is_alone = residue.len() == 1 || is_water(name);
+        residue.for_each(|atom| residue_of[atom as usize] = Some((k, is_alone)));
+    }
+    let goes = |of: Option<(usize, bool)>, other: Option<(usize, bool)>| {
+        of.is_some_and(|(_, is_alone)| is_alone) && of != other
+    };
+    bonds.retain(|&(i, j)| {
+        let (a, b) = (residue_of[i as usize], residue_of[j as usize]);
+        !goes(a, b) && !goes(b, a)
+    });
+}
+
 /// The bonds to draw for a trajectory: the ones its file states, and the ones the first frame's
 /// distances show, sorted, each once. Taken from the first frame and kept for the others: a
 /// trajectory's topology does not change when an atom strays, and a bond that flickered in and
 /// out from frame to frame would hide what the atoms are doing. Atoms of two structures, one laid
-/// over the other, are never bonded.
+/// over the other, are never bonded; nor, in a simulation's box, is a water or an ion to anything
+/// else, nor are two atoms a whole box apart that are beside each other across its faces.
 pub fn of(trajectory: &Trajectory) -> Vec<(u32, u32)> {
-    let mut bonds = detect(&trajectory.elements, &trajectory.frames.at(0).positions);
+    let first = trajectory.frames.first();
+    let mut bonds = detect(&trajectory.elements, &first.positions);
+    let cell = first.cell.filter(|cell| cell.filling != Filling::Crystal);
+    if cell.is_some() {
+        leave_alone(trajectory, &mut bonds);
+    }
     if trajectory.structures.len() > 1 {
         let of = |i: u32| trajectory.structure_of(i as usize);
         bonds.retain(|&(i, j)| of(i) == of(j));
     }
-    bonds.extend_from_slice(&trajectory.bonds);
+    let lattice = cell.map(|cell| Lattice::of(&cell));
+    let is_near = |&&(i, j): &&(u32, u32)| {
+        let apart = sub(first.positions[j as usize], first.positions[i as usize]);
+        let nearest = lattice.as_ref().map(|l| l.nearest(apart));
+        nearest.is_none_or(|nearest| length(apart) < length(nearest) + 1e-3)
+    };
+    bonds.extend(trajectory.bonds.iter().filter(is_near));
     bonds.sort_unstable();
     bonds.dedup();
     bonds

@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use crate::secondary::Span;
-use crate::{AtomLabel, Frame, Trajectory};
+use crate::{AtomLabel, Filling, Frame, Trajectory};
 
 /// Where a copy goes: turned, then moved, Å.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -184,8 +184,9 @@ impl Trajectory {
                 comment: frame.comment.clone(),
                 positions: parts.iter().flat_map(of_part).collect(),
                 time: frame.time,
-                // (its box is the crystal's, or the run's, and not a molecule's put together)
-                cell: None,
+                // (a crystal's stands where it did, beside copies that its symmetry placed; a
+                // run's is not the box of a molecule put together)
+                cell: frame.cell.filter(|cell| cell.filling == Filling::Crystal),
             }
         });
         let b_factors = match self.b_factors.is_empty() {

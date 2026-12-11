@@ -31,6 +31,7 @@
 //! - `_pdbx_struct_assembly`, `_pdbx_struct_assembly_gen` and `_pdbx_struct_oper_list`: the
 //!   biological assemblies ([`crate::assembly`]) — each one's `id` and what it is, the chains it
 //!   is made of (`label_asym_id`s) and the operations that place them.
+//! - `_cell`: the crystal's unit cell, by its lengths and angles.
 //! - `_struct.title`: the frames' comment.
 //!
 //! Only the first data block is read. A small-molecule CIF, whose atoms are in fractional
@@ -39,12 +40,12 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::cif::{Reader, Statement, Token};
-use super::common::{assemble, symbol, Alternates, Model};
+use super::common::{assemble, stated_cell, symbol, Alternates, Model};
 use super::{error, ParseError};
 use crate::assembly::{Assembly, Operation};
 use crate::dictionary;
 use crate::secondary::{Secondary, Span};
-use crate::{AtomLabel, Element, Trajectory};
+use crate::{AtomLabel, Element, Filling, Trajectory, UnitCell};
 
 /// The bonds of each kind of residue, a standard one's double and triple ones alone, by its name
 /// and the name of the atom at one end: the other end's name, and the order.
@@ -70,8 +71,11 @@ const ASSEMBLY: &str = "_pdbx_struct_assembly";
 const ASSEMBLY_GEN: &str = "_pdbx_struct_assembly_gen";
 const OPER: &str = "_pdbx_struct_oper_list";
 
+/// The category that states the unit cell.
+const CELL: &str = "_cell";
+
 /// The small categories, each read into a [`Table`].
-const TABLES: [&str; 5] = [CONF, SHEET_RANGE, ASSEMBLY, ASSEMBLY_GEN, OPER];
+const TABLES: [&str; 6] = [CONF, SHEET_RANGE, ASSEMBLY, ASSEMBLY_GEN, OPER, CELL];
 
 /// The category that states how a predicted structure's quality is measured (ModelCIF).
 const METRIC: &str = "_ma_qa_metric";
@@ -490,6 +494,21 @@ fn span<'a>(category: &str, get: impl Fn(&str) -> Option<&'a str>) -> Option<Spa
     })
 }
 
+/// The `_cell` row's unit cell, if it has the whole of one.
+fn unit_cell<'a>(get: impl Fn(&str) -> Option<&'a str>) -> Option<UnitCell> {
+    // (a number's uncertainty may follow it, in brackets)
+    let number = |item: &str| get(item)?.split('(').next()?.parse::<f64>().ok();
+    let sides = [
+        number("length_a")?,
+        number("length_b")?,
+        number("length_c")?,
+    ];
+    let angles = ["angle_alpha", "angle_beta", "angle_gamma"].map(number);
+    // (right angles where the file leaves them out, as the dictionary has it)
+    let angles = angles.map(|angle| angle.unwrap_or(90.0));
+    stated_cell(sides, angles).map(|cell| cell.filled(Filling::Crystal))
+}
+
 /// The assemblies the tables of [`ASSEMBLY`], [`ASSEMBLY_GEN`] and [`OPER`] state, of atoms whose
 /// `label_asym_id`s are `chains`. One that cannot be made as stated — an operation the file does
 /// not give, or no atoms — is left out: a part of a molecule would be taken for the whole.
@@ -639,7 +658,9 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
         .iter()
         .filter_map(|[a, b]| Some((atoms.index(a)?, atoms.index(b)?)));
     let mut stated: Vec<(u32, u32)> = stated.collect();
-    let [conf, sheets, named, made_of, operations] = &tables;
+    let [conf, sheets, named, made_of, operations, cell] = &tables;
+    let cell = cell.rows().next().and_then(unit_cell);
+    atoms.models.iter_mut().for_each(|model| model.cell = cell);
     let spans = [(CONF, conf), (SHEET_RANGE, sheets)]
         .into_iter()
         .flat_map(|(category, table)| table.rows().filter_map(move |get| span(category, get)));
@@ -992,6 +1013,24 @@ ATOM 4 H H1 . HOH A . 1.46 0.0 0.0 1 2
         assert_eq!(
             (e.line, e.message.as_str()),
             (20, "model 1's atoms go on after another model's")
+        );
+    }
+
+    #[test]
+    fn the_unit_cell_is_the_crystal_s() {
+        let cell = |items: &str| {
+            let row = "ATOM 1 O O . HOH A . 0.0 0.0 0.0 1 1\n";
+            let text = format!("data_x\n{items}\n#\n{ATOM_SITE}{row}");
+            parse(&text).expect("it reads").frames.first().cell
+        };
+        let sides = "_cell.length_a 40.960\n_cell.length_b 18.650(3)\n_cell.length_c 22.520\n";
+        let found = cell(&format!("{sides}_cell.angle_beta 90.77")).expect("a cell");
+        assert_eq!(found.filling, Filling::Crystal);
+        let stated = UnitCell::of_sides([40.96, 18.65, 22.52], [90.0, 90.77, 90.0]);
+        assert_eq!(Some(found.edges), stated.map(|cell| cell.edges));
+        assert_eq!(
+            cell("_cell.length_a ?\n_cell.length_b ?\n_cell.length_c ?"),
+            None
         );
     }
 

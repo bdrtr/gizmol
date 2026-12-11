@@ -114,6 +114,21 @@ impl Frames {
         Ok(frame)
     }
 
+    /// Frame `k`, not kept if it has to be read: for what is made of it, which is kept instead.
+    ///
+    /// # Panics
+    ///
+    /// If there is no such frame.
+    pub(crate) fn once(&self, k: usize) -> Result<Arc<Frame>, String> {
+        match &self.0 {
+            Kind::Read(reading) if !self.has(k) => {
+                assert!(k < reading.source.count(), "frame {k} is past the last");
+                reading.source.read(k).map(Arc::new)
+            }
+            _ => self.get(k),
+        }
+    }
+
     /// Frame `k`; where it cannot be read the first, and [`fault`](Self::fault) says why. For what
     /// is drawn of a frame that [`get`](Self::get) had.
     ///
@@ -171,7 +186,7 @@ impl Frames {
     pub fn map(&self, make: impl Fn(&Frame) -> Frame + Send + Sync + 'static) -> Frames {
         let of = self.clone();
         Frames::made(std::slice::from_ref(self), self.count(), move |k| {
-            Ok(make(&*of.get(k)?))
+            Ok(make(&*of.once(k)?))
         })
     }
 
@@ -369,7 +384,9 @@ mod tests {
         let made = frames.map(moved);
         assert_eq!((made.count(), read(), made.are_held()), (1000, 1, false));
         assert_eq!(made.at(9).positions, [[9.0, 1.0, 0.0]; 2]);
-        assert_eq!(read(), 2);
+        assert_eq!(made.at(9), made.at(9));
+        // Kept once, as what it was made into.
+        assert_eq!((read(), made.has(9), frames.has(9)), (2, true, false));
         assert!(made.get(5).is_err());
         assert_eq!(made.at_hand().len(), 1);
         let held = Frames::held(vec![frame(0, 1), frame(1, 1)]);

@@ -9,7 +9,7 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use gizmol_core::{bonds, formats};
+use gizmol_core::{bonds, formats, Filling};
 
 fn main() {
     let paths: Vec<String> = std::env::args().skip(1).collect();
@@ -57,7 +57,16 @@ fn main() {
         println!("  bounds    centre {centre:.3?} Å, radius {radius:.3} Å");
         println!("  comment   {}", t.frames.first().comment);
         if let Some(cell) = t.frames.first().cell {
-            println!("  box       {:.3?} Å", cell.edges);
+            let (sides, angles) = cell.sides();
+            println!("  box       {sides:.3?} Å, {angles:.2?}°");
+            println!(
+                "  molecules {}",
+                match (cell.filling, t.whole()) {
+                    (Filling::Crystal, _) => "in a crystal".into(),
+                    (_, Ok(_)) => "can be made whole".into(),
+                    (_, Err(why)) => why.to_string(),
+                }
+            );
         }
         match t.frames.get(t.frames.count() - 1).map(|last| last.time) {
             Ok(Some(time)) => println!("  last      {time} ps"),

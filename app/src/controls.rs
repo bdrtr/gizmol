@@ -125,6 +125,10 @@ pub enum Action {
     NextAssembly,
     /// Lays the structures shown over the first of them, or back where their files have them.
     Superpose,
+    /// Draws the box of a simulation or of a crystal, or takes it away.
+    Box,
+    /// Has a simulation's molecules whole, or as its box breaks them.
+    Whole,
 }
 
 impl Action {
@@ -180,6 +184,8 @@ impl Action {
             Action::Parts => "the list of what is drawn",
             Action::NextAssembly => "the next assembly, or the file's atoms",
             Action::Superpose => "structures laid over the first",
+            Action::Box => "the box, or the unit cell",
+            Action::Whole => "molecules whole across the box",
         };
         let mut letters = label.chars();
         let first = letters.next().map(|c| c.to_uppercase().to_string());
@@ -314,6 +320,8 @@ pub const BINDINGS: &[Binding] = &[
     bind(KeyCode::KeyD, Action::Add, "D"),
     bind(KeyCode::KeyF, Action::Fetch, "F"),
     bind(KeyCode::KeyM, Action::Superpose, "M"),
+    bind(KeyCode::KeyU, Action::Box, "U"),
+    bind(KeyCode::KeyJ, Action::Whole, "J"),
     bind(KeyCode::KeyW, Action::Words, "W"),
     bind(KeyCode::KeyZ, Action::Centre, "Z"),
     bind(KeyCode::Escape, Action::ClearPicks, "Esc"),
@@ -383,6 +391,8 @@ pub fn menus() -> Vec<Menu> {
                 Action::Keep,
                 Action::NextAssembly,
                 Action::Superpose,
+                Action::Box,
+                Action::Whole,
                 Action::Parts,
                 Action::Sequence,
             ],
