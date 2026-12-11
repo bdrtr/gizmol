@@ -30,11 +30,14 @@ rfd = "0.17.2"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 dirs = "6"
 serde_json = "1"
-gizmo-engine = { git = "https://github.com/bdrtr/Gizmo", rev = "19c8cc223dc29850b874a11038bae2b4ee2df5b5", default-features = false, features = ["window", "render", "physics", "ui"] }
+# For Windows, the icon and the manifest in the program's file: run while building, not in gizmol.
+winresource = { version = "0.1", default-features = false }
+gizmo-engine = { git = "https://github.com/bdrtr/Gizmo", rev = "71b3849f76e253b3a66e82245c467b401986b8d7", default-features = false, features = ["window", "render", "physics", "ui", "bundled-font"] }
 
 [workspace.lints.rust]
 missing_docs = "warn"
-unsafe_code = "forbid"
+# `app/src/console.rs` allows itself the two calls Windows needs.
+unsafe_code = "deny"
 
 # As Gizmo's: full DWARF swells target/ to hundreds of GB; this only touches debug info.
 [profile.dev]
@@ -63,4 +66,4 @@ codegen-units = 256
 # Gizmo's patched wgpu-hal (a device-wide framebuffer cache): a dependency's [patch] only takes
 # effect in the root workspace, so it is repeated here. See Gizmo's vendor/README.md.
 [patch.crates-io]
-wgpu-hal = { git = "https://github.com/bdrtr/Gizmo", rev = "19c8cc223dc29850b874a11038bae2b4ee2df5b5" }
+wgpu-hal = { git = "https://github.com/bdrtr/Gizmo", rev = "71b3849f76e253b3a66e82245c467b401986b8d7" }

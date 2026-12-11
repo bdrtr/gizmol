@@ -31,6 +31,7 @@ use gizmol_core::style::{Ball, Scope, Style};
 use gizmol_core::{bonds, cartoon, surface, Trajectory};
 
 use crate::background::{Background, EXPOSURE};
+use crate::console;
 use crate::controls::{Action, BINDINGS};
 use crate::draw::{self, Drawing};
 use crate::fetch::{self, Entry, Fetching};
@@ -41,7 +42,7 @@ use crate::open::Choosing;
 use crate::orbit::Orbit;
 use crate::sequence;
 use crate::skin::{Of, Paint, Skin, Skins};
-use crate::still::{self, Picture};
+use crate::still::{self, Picture, Sheet};
 
 /// Frames played per second.
 pub const PLAY_FPS: f32 = 30.0;
@@ -97,6 +98,13 @@ impl Default for Look {
 pub fn show_as(world: &mut World, look: Look) {
     if let Some(mut view) = world.get_resource_mut::<View>() {
         view.show(look);
+    }
+}
+
+/// Says `what` in the window, long enough to be read there first.
+pub fn tell(world: &mut World, what: String) {
+    if let Some(mut view) = world.get_resource_mut::<View>() {
+        view.notice = Some((what, 60.0));
     }
 }
 
@@ -220,7 +228,7 @@ pub struct View {
     choosing: Option<Choosing>,
     /// The entry being fetched, if one is.
     fetching: Option<Fetching>,
-    /// What the HUD says of the last picture, and for how many seconds more.
+    /// What the HUD says of the last picture, or of a file refused, and for how many seconds more.
     notice: Option<(String, f32)>,
     /// How far the mouse has moved since the left button went down, pixels.
     travel: f32,
@@ -631,7 +639,12 @@ impl View {
             .get_resource::<gizmo::core::window::WindowInfo>()
             .map_or((1280.0, 800.0), |w| (w.width, w.height));
         let size = still::picture_size(window);
-        self.picture = Some(Picture::start(self, &self.folder, size, cut_out));
+        let sheet = Sheet {
+            size,
+            transparent: cut_out,
+            interface: false,
+        };
+        self.picture = Some(Picture::start(self, &self.folder, sheet));
     }
 
     /// Opens the file dialog, unless it is open.
@@ -752,6 +765,11 @@ impl View {
         )
     }
 
+    /// Whether a file is shown, not the molecule built in.
+    pub fn shows_a_file(&self) -> bool {
+        self.watching
+    }
+
     /// Whether it draws proteins, DNA and RNA as ribbons.
     pub fn has_ribbons(&self) -> bool {
         self.style.has_ribbons(self.site.is_some())
@@ -813,11 +831,21 @@ fn file_name(path: &Path) -> String {
 }
 
 /// The folder a file is in, where its pictures go and the file dialog opens: `.` for a bare name,
-/// and for a fetched one, kept where no one would look for a picture.
+/// [`own_folder`] for a fetched one, kept where no one would look for a picture.
 fn folder_of(path: &Path) -> PathBuf {
-    path.parent()
-        .filter(|p| !p.as_os_str().is_empty() && *p != fetch::folder())
-        .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
+    match path.parent() {
+        Some(folder) if folder == fetch::folder() => own_folder(),
+        Some(folder) if !folder.as_os_str().is_empty() => folder.to_path_buf(),
+        _ => PathBuf::from("."),
+    }
+}
+
+/// Where the pictures of what is in no file of the user's go: the folder gizmol was started from in
+/// a terminal, else — by a click, from a folder no one chose — the user's pictures, or their home.
+fn own_folder() -> PathBuf {
+    let users = || dirs::picture_dir().or_else(dirs::home_dir);
+    let users = users().filter(|folder| !console::is_there() && folder.is_dir());
+    users.unwrap_or_else(|| PathBuf::from("."))
 }
 
 /// Builds the scene for `source`. A file that cannot be read is an error; once read, it is
@@ -831,7 +859,7 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
     let (name, trajectory, watching, folder) = match source {
         Source::File(path) => watched(&path, load(&path)?),
         Source::Read(path, data) => watched(&path, *data),
-        Source::Memory(name, trajectory) => (name, *trajectory, false, PathBuf::from(".")),
+        Source::Memory(name, trajectory) => (name, *trajectory, false, own_folder()),
     };
     let camera = world.spawn_bundle(CameraBundle {
         primary: true,

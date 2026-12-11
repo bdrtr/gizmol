@@ -9,7 +9,8 @@
 //! difference is how see-through each pixel is ([`cut_out`]).
 //!
 //! Either way the scene is the window's, made by the same [`view::setup`], on the machine's GPU;
-//! the text and the picked atoms' marks are left out. A few frames are drawn first, for what the
+//! the text and the picked atoms' marks are left out, unless a [`Sheet`] asks for the window's
+//! interface too (`--interface`: the window as someone at it sees it, for a manual or to check). A few frames are drawn first, for what the
 //! engine builds over frames (the meshes' upload, the ambient occlusion and anti-aliasing that
 //! settle) to be done.
 
@@ -29,27 +30,31 @@ const SETTLE: u32 = 32;
 /// smaller, the same shape.
 const LONGEST: f32 = 8192.0;
 
-/// Draws `source` as the viewer first shows it, or as `look` asks, `size` pixels, without text,
-/// and writes it to `out` as PNG; `transparent`, with nothing behind it.
-pub fn write(
-    source: Source,
-    look: view::Look,
-    out: &Path,
-    size: (u32, u32),
-    transparent: bool,
-) -> Result<(), String> {
-    let picture = draw(source, |view| view.show(look), size, transparent)?;
+/// What a picture is drawn on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Sheet {
+    /// Its width and height, pixels.
+    pub size: (u32, u32),
+    /// Nothing behind the molecule, whatever the view's background.
+    pub transparent: bool,
+    /// With the window's text, menus and panels, as someone at it would see them.
+    pub interface: bool,
+}
+
+/// Draws `source` as the viewer first shows it, or as `look` asks, on `sheet`, and writes it to
+/// `out` as PNG.
+pub fn write(source: Source, look: view::Look, out: &Path, sheet: Sheet) -> Result<(), String> {
+    let picture = draw(source, |view| view.show(look), sheet)?;
     save(&picture, out)
 }
 
-/// Draws `source`, `size` pixels, once `adjust` has set its view up; `transparent`, with nothing
-/// behind it.
+/// Draws `source` on `sheet`, once `adjust` has set its view up.
 fn draw(
     source: Source,
     adjust: impl FnOnce(&mut View),
-    size: (u32, u32),
-    transparent: bool,
+    sheet: Sheet,
 ) -> Result<image::RgbaImage, String> {
+    let size = sheet.size;
     let mut failed = None;
     let mut run = GpuFrames::new(size.0, size.1, |scene, _state| {
         let font = crate::prepare(scene.renderer);
@@ -57,7 +62,11 @@ fn draw(
             Ok(()) => {
                 if let Some(mut view) = scene.world.get_resource_mut::<View>() {
                     adjust(&mut view);
-                    view.text = false;
+                    view.text = sheet.interface;
+                }
+                if sheet.interface {
+                    crate::sequence::setup(scene.world, font);
+                    crate::menu::setup(scene.world, font);
                 }
             }
             Err(e) => failed = Some(e),
@@ -66,6 +75,9 @@ fn draw(
     .map_err(|e| format!("cannot draw without a window: {e}"))?;
     if let Some(e) = failed {
         return Err(e);
+    }
+    if sheet.interface {
+        run = run.add_plugin(gizmo::ui::UiPlugin);
     }
     // A surface is made on a thread of its own: until it is, the frames do not show it. Waited for
     // between frames, not through them: edges are smoothed over frames, a little differently in
@@ -86,7 +98,7 @@ fn draw(
         image::RgbaImage::from_raw(size.0, size.1, run.capture())
             .ok_or_else(|| "the frame read back is not the size asked for".to_string())
     };
-    if !transparent {
+    if !sheet.transparent {
         return drawn_on(None);
     }
     let black = drawn_on(Some(Background::Black))?;
@@ -106,13 +118,13 @@ pub struct Picture {
 }
 
 impl Picture {
-    /// Starts drawing `view` as it is shown now, `size` pixels, into a new file in `folder`
-    /// named after what is shown ([`free_path`]); `transparent`, with nothing behind it.
-    pub fn start(view: &View, folder: &Path, size: (u32, u32), transparent: bool) -> Picture {
+    /// Starts drawing `view` as it is shown now, on `sheet`, into a new file in `folder` named
+    /// after what is shown ([`free_path`]).
+    pub fn start(view: &View, folder: &Path, sheet: Sheet) -> Picture {
         let (source, pose) = view.snapshot();
         let out = free_path(folder, &view.name);
         let drawing = std::thread::spawn(move || {
-            let drawn = draw(source, |view| view.set_pose(pose), size, transparent);
+            let drawn = draw(source, |view| view.set_pose(pose), sheet);
             drawn.and_then(|picture| save(&picture, &out)).map(|()| out)
         });
         Picture { drawing }
@@ -156,6 +168,14 @@ mod tests {
     use super::*;
     use gizmol_core::style::Style;
 
+    fn small(transparent: bool) -> Sheet {
+        Sheet {
+            size: (320, 240),
+            transparent,
+            interface: false,
+        }
+    }
+
     /// An oxygen far from the camera, seen from above and from below: the light goes with the
     /// camera, so it is as red from either. Needs a GPU, and passes without one, saying so.
     #[test]
@@ -170,7 +190,7 @@ mod tests {
                 });
                 (view.orbit.pitch, view.orbit.distance) = (pitch, 60.0);
             };
-            draw(source, adjust, (320, 240), false).map(|picture| picture.get_pixel(160, 120).0)
+            draw(source, adjust, small(false)).map(|picture| picture.get_pixel(160, 120).0)
         };
         let (above, below) = match (seen_from(1.0), seen_from(-1.0)) {
             (Ok(above), Ok(below)) => (above, below),
@@ -193,7 +213,7 @@ mod tests {
                 background,
                 ..Default::default()
             };
-            draw(source, |view| view.show(look), (320, 240), transparent)
+            draw(source, |view| view.show(look), small(transparent))
         };
         let pictures = [
             drawn(Background::White, false),

@@ -8,6 +8,7 @@ use gizmo::renderer::components::Text;
 use gizmol_core::measure::{self, Measure};
 use gizmol_core::Trajectory;
 
+use crate::background;
 use crate::controls;
 use crate::sequence;
 use crate::view::View;
@@ -153,6 +154,9 @@ pub fn text(world: &World, view: &View) -> String {
             "the file was refused; showing what was last read:\n{error}"
         ));
     }
+    if !view.shows_a_file() {
+        lines.push("an example · open a file: O · or type an identifier above: 4HHB".to_string());
+    }
     lines.push(controls::MOUSE.to_string());
     lines.join("\n")
 }
@@ -163,8 +167,9 @@ pub fn show(world: &mut World, hud: Entity, text: String, ink: Vec4) {
         if t.content != text {
             t.content = text;
         }
-        if t.color != ink {
+        if t.color != ink || t.shadows.is_empty() {
             t.color = ink;
+            t.shadows = background::halo(ink);
         }
     }
 }

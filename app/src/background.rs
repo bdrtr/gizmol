@@ -6,6 +6,7 @@
 //! darker and a haze of sunlight lay over it all.
 
 use gizmo::prelude::*;
+use gizmo::renderer::components::TextShadow;
 use gizmo::renderer::gpu_types::TonemapCurve;
 use gizmo::renderer::{Fog, Renderer};
 
@@ -61,6 +62,15 @@ impl Background {
             Background::Grey | Background::Black => Vec4::ONE,
         }
     }
+}
+
+/// What is drawn around text in `ink`, so that it is read over a molecule of any colour: the other
+/// end of the scale, close about each letter.
+pub fn halo(ink: Vec4) -> Vec<TextShadow> {
+    let dark_ink = ink.x < 0.5;
+    let halo = Vec4::splat(if dark_ink { 1.0 } else { 0.0 });
+    let halo = TextShadow::new(Vec2::ZERO, 3.0, Vec4::new(halo.x, halo.y, halo.z, 1.0));
+    vec![halo; 3]
 }
 
 /// Has `renderer` show colours as they are given, and nothing between the molecule and the eye.

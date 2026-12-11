@@ -24,6 +24,8 @@
 //! Coordinates are Cartesian, in ångström, as `f64`: a trajectory's numbers are kept as the
 //! solver wrote them, and only the drawing rounds them to `f32`.
 
+#![forbid(unsafe_code)]
+
 pub mod assembly;
 pub mod bonds;
 pub mod borders;

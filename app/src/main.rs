@@ -10,7 +10,8 @@
 //!                              (P69905, AF-P69905-F1) is its structure from AlphaFold's database
 //! gizmol                       benzene, built in
 //! gizmol FILE --image OUT.png  draw FILE without a window into OUT.png, as the viewer first shows
-//!   [--size WIDTHxHEIGHT]      it but with no text, then exit (1600x1000 unless given)
+//!   [--size WIDTHxHEIGHT]      it but with no text, then exit (1600x1000 unless given);
+//!   [--interface]              with the window's text, menus and panels
 //! gizmol --test                the viewer driven without a window: its own checks
 //!
 //! --assembly 2 | none          which of the assemblies FILE states is shown, the first unless given;
@@ -23,6 +24,7 @@
 //! ```
 
 mod background;
+mod console;
 mod controls;
 mod draw;
 mod fetch;
@@ -48,7 +50,7 @@ use crate::background::Background;
 
 const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER] [--style STYLE] [--colour COLOURING] \
 [--background BACKGROUND] \
-[--assembly NUMBER] [--image OUT.png [--size WIDTHxHEIGHT]] | --test | --help
+[--assembly NUMBER] [--image OUT.png [--size WIDTHxHEIGHT] [--interface]] | --test | --help
   IDENTIFIER: an entry of the PDB (4hhb), or a UniProt accession (P69905) for AlphaFold's model
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
   COLOURING: standard, chain, rainbow, b-factor, confidence
@@ -70,9 +72,7 @@ enum Command {
         file: Option<PathBuf>,
         look: view::Look,
         out: PathBuf,
-        size: (u32, u32),
-        /// Nothing behind the molecule, whatever the look's background.
-        transparent: bool,
+        sheet: still::Sheet,
     },
 }
 
@@ -81,7 +81,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
     let mut file = None;
     let mut out = None;
     let mut size = None;
-    let mut transparent = false;
+    let (mut transparent, mut interface) = (false, false);
     let mut look = view::Look::default();
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -91,6 +91,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
             "--help" | "-h" => return Ok(Command::Help),
             "--image" => out = Some(PathBuf::from(value("--image")?)),
             "--size" => size = Some(pixels(value("--size")?)?),
+            "--interface" => interface = true,
             "--style" => {
                 let name = value("--style")?;
                 let style = Style::ALL
@@ -126,14 +127,21 @@ fn parse(args: &[String]) -> Result<Command, String> {
         }
     }
     match (out, size) {
+        (Some(_), _) if transparent && interface => {
+            Err("--interface is not for a transparent image".into())
+        }
         (Some(out), size) => Ok(Command::Image {
             file,
             look,
             out,
-            size: size.unwrap_or(IMAGE_SIZE),
-            transparent,
+            sheet: still::Sheet {
+                size: size.unwrap_or(IMAGE_SIZE),
+                transparent,
+                interface,
+            },
         }),
         (None, Some(_)) => Err("--size is for --image".into()),
+        (None, None) if interface => Err("--interface is for --image".into()),
         (None, None) if transparent => Err("--background transparent is for --image".into()),
         (None, None) => Ok(Command::View(file, look)),
     }
@@ -147,34 +155,33 @@ fn pixels(text: &str) -> Result<(u32, u32), String> {
     Ok((side(w).ok_or_else(bad)?, side(h).ok_or_else(bad)?))
 }
 
-/// What a file, or an entry of an archive, names: refused here with its line if it cannot be read,
-/// rather than in a window with nothing in it; the built-in molecule without one. A file there is
-/// goes before an entry of the same name. So is an assembly asked for that the file does not state.
-fn source(file: Option<PathBuf>, look: &view::Look) -> view::Source {
-    let give_up = |error: String| -> ! {
-        eprintln!("gizmol: {error}");
-        std::process::exit(1);
-    };
-    match file {
-        Some(mut path) => {
-            let entry = path.to_str().and_then(fetch::Entry::parse);
-            if let Some(entry) = entry.filter(|_| !path.exists()) {
-                eprintln!("gizmol: {}", entry.describe());
-                path = fetch::fetch(&entry).unwrap_or_else(|e| give_up(e));
-            }
-            let read = view::load(&path).unwrap_or_else(|e| give_up(e));
-            let stated = read.get().assemblies.len();
-            if let Some(k) = look.assembly.filter(|&k| k > 0 && k >= stated) {
-                let path = path.display();
-                give_up(format!("{path}: no assembly {}: it states {stated}", k + 1));
-            }
-            view::Source::Read(path, Box::new(read))
-        }
-        None => view::Source::Memory(
+/// What a file, or an entry of an archive, names; the built-in molecule without one. A file there
+/// is goes before an entry of the same name. One that cannot be read is an error, with its line; so
+/// is an assembly asked for that the file does not state.
+fn source(file: Option<PathBuf>, look: &view::Look) -> Result<view::Source, String> {
+    let Some(mut path) = file else {
+        return Ok(view::Source::Memory(
             "benzene (built in)".into(),
             Box::new(gizmol_core::samples::benzene()),
-        ),
+        ));
+    };
+    let entry = path.to_str().and_then(fetch::Entry::parse);
+    if let Some(entry) = entry.filter(|_| !path.exists()) {
+        eprintln!("gizmol: {}", entry.describe());
+        path = fetch::fetch(&entry)?;
     }
+    let read = view::load(&path)?;
+    let stated = read.get().assemblies.len();
+    if let Some(k) = look.assembly.filter(|&k| k > 0 && k >= stated) {
+        let path = path.display();
+        return Err(format!("{path}: no assembly {}: it states {stated}", k + 1));
+    }
+    Ok(view::Source::Read(path, Box::new(read)))
+}
+
+fn give_up(error: String) -> ! {
+    eprintln!("gizmol: {error}");
+    std::process::exit(1);
 }
 
 fn main() {
@@ -193,20 +200,28 @@ fn main() {
             file,
             look,
             out,
-            size,
-            transparent,
+            sheet,
         } => {
-            if let Err(e) = still::write(source(file, &look), look, &out, size, transparent) {
-                eprintln!("gizmol: {e}");
-                std::process::exit(1);
-            }
-            return;
+            let drawn = source(file, &look).and_then(|s| still::write(s, look, &out, sheet));
+            return drawn.unwrap_or_else(|e| give_up(e));
         }
         Command::View(file, look) => (file, look),
     };
-    let source = source(file, &look);
+    // What cannot be read is told where it was asked for: in the terminal, with no window; or, when
+    // the file was dropped on the program, in the window.
+    console::let_go_of_own();
+    let (source, refused) = match source(file, &look) {
+        Ok(source) => (source, None),
+        Err(e) if console::is_there() => give_up(e),
+        Err(e) => (
+            source(None, &look).expect("the molecule built in is read from nothing"),
+            Some(e),
+        ),
+    };
     App::<SimpleSceneState>::new("gizmol", 1280, 800)
         .add_plugin(gizmo::ui::UiPlugin)
+        .with_icon(include_bytes!("../../packaging/gizmol.png"))
+        .with_app_id("gizmol")
         .with_simple_scene(move |scene, _state| {
             let font = prepare(scene.renderer);
             if let Err(e) = view::setup(scene.world, font, source) {
@@ -215,6 +230,9 @@ fn main() {
             sequence::setup(scene.world, font);
             menu::setup(scene.world, font);
             view::show_as(scene.world, look);
+            if let Some(error) = refused {
+                view::tell(scene.world, error);
+            }
         })
         .replace_update(view::update)
         .run()
@@ -222,14 +240,10 @@ fn main() {
 }
 
 /// Readies the engine's renderer, for a window or a picture, and gives the font to write with: the
-/// system's, or the engine's own where there is none.
+/// system's, or the one gizmol carries where there is none.
 fn prepare(renderer: &mut gizmo::renderer::Renderer) -> gizmo::renderer::text::FontId {
     background::plain(renderer);
-    renderer.load_system_font().unwrap_or_else(|_| {
-        renderer
-            .load_font(gizmo::renderer::text::synthetic::synthetic_face())
-            .expect("the synthetic face always parses")
-    })
+    renderer.default_font()
 }
 
 #[cfg(test)]
@@ -289,8 +303,11 @@ mod tests {
                 file: Some("a.pdb".into()),
                 look: plain,
                 out: "out.png".into(),
-                size: IMAGE_SIZE,
-                transparent: false,
+                sheet: still::Sheet {
+                    size: IMAGE_SIZE,
+                    transparent: false,
+                    interface: false,
+                },
             })
         );
         assert_eq!(
@@ -299,8 +316,11 @@ mod tests {
                 file: None,
                 look: plain,
                 out: "o.png".into(),
-                size: (800, 600),
-                transparent: true,
+                sheet: still::Sheet {
+                    size: (800, 600),
+                    transparent: true,
+                    interface: false,
+                },
             })
         );
     }
@@ -316,6 +336,11 @@ mod tests {
             ("--colour red", "no colouring red"),
             ("--background pink", "no background pink"),
             ("--background transparent", "for --image"),
+            ("--interface", "for --image"),
+            (
+                "--image o.png --interface --background transparent",
+                "not for a transparent",
+            ),
             ("--style sticks", "no style sticks"),
             ("--assembly 0", "give its number"),
             ("--assembly dimer", "give its number"),

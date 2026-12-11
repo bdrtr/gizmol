@@ -18,6 +18,9 @@ dirs = { workspace = true }
 serde_json = { workspace = true }
 tracing = "0.1"
 
+[build-dependencies]
+winresource = { workspace = true }
+
 [dev-dependencies]
 flate2 = { workspace = true }
 
