@@ -1,8 +1,9 @@
 //! The list of what is drawn (L), on the right: a row for each structure, if there are several, then
 //! one for each part of the scene, saying what it is of and how it is drawn, in the order they lie
-//! over one another.
+//! over one another, and one for each measurement kept, with its value in the frame shown.
 //!
-//! A click on a structure's row selects it, and the button after it closes it.
+//! A click on a structure's row selects it, and the button after it closes it. A click on a
+//! measurement's selects its atoms.
 //!
 //! A click on a row selects what it is of, and the keys and menus of styles and colours are then
 //! for that part, where it is in the list. The mark before it turns it off and on; the buttons
@@ -11,12 +12,14 @@
 
 use gizmo::core::HierarchyExt;
 use gizmo::prelude::*;
-use gizmo::renderer::components::TextAnchor;
+use gizmo::renderer::components::{Text, TextAnchor};
 use gizmo::renderer::text::FontId;
 use gizmo::ui::{
     AlignItems, Clicked, ClipContent, FlexDirection, PositionType, Scroll, Style as Layout, UiRect,
     Val,
 };
+use gizmol_core::measure::Measure;
+use gizmol_core::notes::between;
 use gizmol_core::scene::{Part, Role};
 
 use crate::menu;
@@ -53,6 +56,9 @@ pub struct Panel {
     /// The parts', and a row for each.
     below: Entity,
     rows: Vec<Row>,
+    /// The measurements', and a row for each.
+    last: Entity,
+    measures: Vec<MeasureRow>,
     /// Whether L has it shown; none, as long as it was not asked.
     wanted: Option<bool>,
     /// What the rows were made for.
@@ -66,6 +72,8 @@ struct Listed {
     structures: Vec<(String, Second)>,
     /// The parts, and what is wrong with each.
     parts: Vec<(Part, Option<String>)>,
+    /// The measurements: what each is between, or what is wrong with it, and whether it is on.
+    measures: Vec<(Result<String, String>, bool)>,
 }
 
 /// A row's second line, and whether it tells of something wrong.
@@ -94,9 +102,18 @@ impl Listed {
             };
             (part.clone(), amiss)
         });
+        let measures = view.scene.measures.iter().zip(&view.plan.measures);
+        let measures = measures.map(|(measure, atoms)| {
+            let atoms = atoms.as_ref().map_err(Clone::clone);
+            (
+                atoms.map(|a| between(&view.trajectory, &view.polymer, a)),
+                measure.on,
+            )
+        });
         Listed {
             structures: structures.collect(),
             parts: parts.collect(),
+            measures: measures.collect(),
         }
     }
 }
@@ -105,6 +122,15 @@ impl Listed {
 struct StructureRow {
     row: Entity,
     close: Entity,
+}
+
+/// A measurement's nodes.
+struct MeasureRow {
+    row: Entity,
+    on: Entity,
+    /// The line its value is in.
+    value: Entity,
+    remove: Entity,
 }
 
 /// A part's nodes.
@@ -164,7 +190,7 @@ pub fn setup(world: &mut World, font: FontId) {
         },
         PANEL,
     ));
-    let [list, above, below] = [2.0 * GAP, GAP, GAP].map(|gap| {
+    let [list, above, below, last] = [2.0 * GAP, GAP, GAP, GAP].map(|gap| {
         world.spawn_bundle(plain(
             Layout {
                 flex_direction: FlexDirection::Column,
@@ -180,6 +206,7 @@ pub fn setup(world: &mut World, font: FontId) {
     let lists = [
         (above, "Structures"),
         (below, "What is drawn, later over earlier"),
+        (last, "Measurements"),
     ];
     for (column, text) in lists {
         let title = title(world, font, text);
@@ -194,6 +221,8 @@ pub fn setup(world: &mut World, font: FontId) {
         structures: Vec::new(),
         below,
         rows: Vec::new(),
+        last,
+        measures: Vec::new(),
         wanted: None,
         made_for: Listed::default(),
     });
@@ -247,6 +276,14 @@ pub fn structure(world: &World, k: usize) -> Option<(Entity, Entity)> {
     panel.structures.get(k).map(|row| (row.row, row.close))
 }
 
+/// The nodes of measurement `k`'s row — itself, the mark that turns it off and on, the line with its
+/// value and the button that takes it away — for the self-test.
+pub fn measure(world: &World, k: usize) -> Option<[Entity; 4]> {
+    let panel = world.get_resource::<Panel>()?;
+    let row = panel.measures.get(k)?;
+    Some([row.row, row.on, row.value, row.remove])
+}
+
 /// One frame: what was clicked done, and the rows brought up to the scene.
 pub fn update(world: &mut World, view: &mut View) {
     let Some(mut panel) = world.remove_resource::<Panel>() else {
@@ -266,7 +303,10 @@ pub fn update(world: &mut World, view: &mut View) {
     });
     let structures = panel.structures.iter().enumerate();
     let structures = structures.map(|(k, row)| (row.row, structure == Some(k), vec![row.close]));
-    for (row, chosen, buttons) in structures.chain(rows) {
+    let measure = view.chosen_measure();
+    let measures = panel.measures.iter().enumerate();
+    let measures = measures.map(|(k, m)| (m.row, measure == Some(k), vec![m.on, m.remove]));
+    for (row, chosen, buttons) in structures.chain(rows).chain(measures) {
         let colour = match chosen {
             true => CHOSEN,
             false if widgets::is_over(world, row) => [LIT[0], LIT[1], LIT[2], 0.4],
@@ -280,6 +320,20 @@ pub fn update(world: &mut World, view: &mut View) {
     }
     widgets::display(world, panel.root, panel.is_shown());
     widgets::display(world, panel.above, !panel.structures.is_empty());
+    widgets::display(world, panel.last, !panel.measures.is_empty());
+    let positions = &view.trajectory.frames[view.frame].positions;
+    let mut texts = world.query_mut::<&mut Text>();
+    for (row, atoms) in panel.measures.iter().zip(&view.plan.measures) {
+        let Ok(atoms) = atoms else {
+            continue;
+        };
+        let points: Vec<[f64; 3]> = atoms.iter().map(|&a| positions[a as usize]).collect();
+        let value = Measure::of(&points).map_or("it has no value here".into(), |m| m.value());
+        if let Some(mut text) = texts.get_mut(row.value).filter(|t| t.content != value) {
+            text.content = value;
+        }
+    }
+    drop(texts);
     let window = world.get_resource::<gizmo::core::window::WindowInfo>();
     let tallest = window.map_or(Val::Auto, |w| Val::Px((w.height * TALLEST).round()));
     let mut layouts = world.query_mut::<&mut Layout>();
@@ -295,6 +349,7 @@ impl Panel {
     fn is_shown(&self) -> bool {
         let listed = &self.made_for;
         let several = listed.parts.len() > 1 || listed.structures.len() > 1;
+        let several = several || !listed.measures.is_empty();
         self.wanted.unwrap_or(several)
     }
 
@@ -307,6 +362,17 @@ impl Panel {
             }
             if clicked(row.row) {
                 return view.choose_structure(k);
+            }
+        }
+        for (k, row) in self.measures.iter().enumerate() {
+            if clicked(row.remove) {
+                return view.remove_measure(k);
+            }
+            if clicked(row.on) {
+                return view.toggle_measure(k);
+            }
+            if clicked(row.row) {
+                return view.choose_measure(k);
             }
         }
         let buttons = self.rows.iter().enumerate();
@@ -324,15 +390,16 @@ impl Panel {
         }
     }
 
-    /// A row for each structure and for each part.
+    /// A row for each structure, each part and each measurement.
     fn make_rows(&mut self, world: &mut World) {
         let old = self.structures.drain(..).map(|row| row.row);
-        for row in old.chain(self.rows.drain(..).map(|row| row.row)) {
+        let old = old.chain(self.rows.drain(..).map(|row| row.row));
+        for row in old.chain(self.measures.drain(..).map(|row| row.row)) {
             world.despawn(row);
         }
         for (called, (said, wrong)) in &self.made_for.structures {
             let second = (said.as_str(), if *wrong { WRONG } else { QUIET });
-            let row = make_row(world, self.font, None, [(called, LABEL), second]);
+            let (row, _) = make_row(world, self.font, None, [(called, LABEL), second]);
             let [close] = add_buttons(world, self.font, row, ["×"]);
             world.add_child(self.above, row);
             self.structures.push(StructureRow { row, close });
@@ -342,16 +409,34 @@ impl Panel {
             world.add_child(self.below, row.row);
             self.rows.push(row);
         }
+        for (between, is_on) in &self.made_for.measures {
+            let name = if *is_on { LABEL } else { QUIET };
+            let lines = match between {
+                Ok(between) => [(between.as_str(), name), ("", QUIET)],
+                Err(amiss) => [("a measurement", name), (amiss.as_str(), WRONG)],
+            };
+            let on = make_mark(world, self.font, *is_on);
+            let (row, value) = make_row(world, self.font, Some(on), lines);
+            let [remove] = add_buttons(world, self.font, row, ["×"]);
+            world.add_child(self.last, row);
+            self.measures.push(MeasureRow {
+                row,
+                on,
+                value,
+                remove,
+            });
+        }
     }
 }
 
-/// A row of two lines, each a text and its colour, after the button `first` if there is one.
+/// A row of two lines, each a text and its colour, after the button `first` if there is one; and its
+/// second line.
 fn make_row(
     world: &mut World,
     font: FontId,
     first: Option<Entity>,
     lines: [(&str, [f32; 4]); 2],
-) -> Entity {
+) -> (Entity, Entity) {
     let row = world.spawn_bundle(button(
         Layout {
             height: Val::Px(2.0 * LINE + 4.0),
@@ -377,7 +462,7 @@ fn make_row(
         CLEAR,
     ));
     world.add_child(row, column);
-    for (text, colour) in lines {
+    let [_, second] = lines.map(|(text, colour)| {
         let line = world.spawn_bundle(plain(
             Layout {
                 height: Val::Px(LINE),
@@ -392,8 +477,14 @@ fn make_row(
         let text = shortened(text, LONGEST);
         world.add_component(line, label(&text, font, TextAnchor::CenterLeft, colour));
         world.add_child(column, line);
-    }
-    row
+        line
+    });
+    (row, second)
+}
+
+/// The button that turns something off and on, marked as it is.
+fn make_mark(world: &mut World, font: FontId, on: bool) -> Entity {
+    make_button(world, font, if on { "●" } else { "○" }, LABEL)
 }
 
 /// A small button with `sign` on it.
@@ -433,14 +524,15 @@ fn make_part_row(world: &mut World, font: FontId, part: &Part, amiss: Option<&st
         Role::Drawn(style, colouring) => format!("{}, {}", style.name(), colouring.name()),
         Role::Hidden => "hidden".into(),
         Role::Site => "nothing but this, in the cartoon".into(),
+        Role::Named(naming) => naming.name().into(),
     };
     let second = match amiss {
         Some(amiss) => (amiss, WRONG),
         None => (how.as_str(), QUIET),
     };
     let first = (of, if part.on { LABEL } else { QUIET });
-    let on = make_button(world, font, if part.on { "●" } else { "○" }, LABEL);
-    let row = make_row(world, font, Some(on), [first, second]);
+    let on = make_mark(world, font, part.on);
+    let (row, _) = make_row(world, font, Some(on), [first, second]);
     let [up, down, remove] = add_buttons(world, font, row, ["↑", "↓", "×"]);
     Row {
         row,

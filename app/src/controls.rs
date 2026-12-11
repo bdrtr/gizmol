@@ -105,6 +105,10 @@ pub enum Action {
     /// Hides what is selected, of picked atoms their whole chains; with nothing, shows what is
     /// hidden again.
     Hide,
+    /// Writes the names of what is selected beside it: its residues', then its atoms', then none.
+    Name,
+    /// Keeps the measurement between the atoms picked on the molecule.
+    Keep,
     /// Shows the sequence panel, or hides it.
     Sequence,
     /// Shows the list of what is drawn, or hides it.
@@ -158,6 +162,8 @@ impl Action {
             Action::Fetch => "fetch by identifier…",
             Action::FetchBeside => "add by identifier…",
             Action::Hide => "hide what is selected, or show all",
+            Action::Name => "its residues' names, its atoms', none",
+            Action::Keep => "keep what is measured",
             Action::Sequence => "sequence",
             Action::Parts => "the list of what is drawn",
             Action::NextAssembly => "the next assembly, or the file's atoms",
@@ -207,6 +213,8 @@ pub const BINDINGS: &[Binding] = &[
     bind(KeyCode::KeyR, Action::ResetView, "R"),
     bind(KeyCode::KeyN, Action::Site, "N"),
     bind(KeyCode::KeyH, Action::Hide, "H"),
+    bind(KeyCode::KeyI, Action::Name, "I"),
+    bind(KeyCode::KeyK, Action::Keep, "K"),
     bind(KeyCode::KeyS, Action::Sequence, "S"),
     bind(KeyCode::KeyL, Action::Parts, "L"),
     bind(KeyCode::KeyA, Action::NextAssembly, "A"),
@@ -276,6 +284,8 @@ pub fn menus() -> Vec<Menu> {
                 Action::Centre,
                 Action::Site,
                 Action::Hide,
+                Action::Name,
+                Action::Keep,
                 Action::NextAssembly,
                 Action::Superpose,
                 Action::Parts,

@@ -379,7 +379,7 @@ fn ball_transform(ball: &Ball) -> Mat4 {
 
 /// The engine's cylinder has radius 1 and runs from −1 to 1 on Y: centred on the stick, Y turned
 /// along it, stretched to its length.
-fn stick_transform(stick: &Stick) -> Mat4 {
+pub fn stick_transform(stick: &Stick) -> Mat4 {
     let (from, to) = (Vec3::from(stick.from), Vec3::from(stick.to));
     let along = to - from;
     let length = along.length();

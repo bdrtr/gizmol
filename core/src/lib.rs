@@ -22,6 +22,7 @@
 //! - [`colour`]: colourings — by element and structure, by chain, or a rainbow along each chain.
 //! - [`pick`]: which ball the pointer is on, and the atoms a click picks.
 //! - [`measure`]: who a picked atom is, and the distance, angle or dihedral angle between them.
+//! - [`notes`]: the names written beside residues and atoms, and the measurements that stay.
 //! - [`site`]: the residues within reach of picked ones — a ligand's binding pocket.
 //! - [`samples`]: small molecules built from textbook geometry.
 //!
@@ -42,6 +43,7 @@ pub mod formats;
 pub mod measure;
 pub mod mesh;
 pub mod model;
+pub mod notes;
 mod parallel;
 pub mod pick;
 pub mod polymer;

@@ -10,6 +10,7 @@ the window, with its key beside it.
 - [Styles](#styles): [cartoon](#cartoon), [surface](#surface)
 - [Colours](#colours)
 - [One part another way](#one-part-another-way)
+- [Names and measurements that stay](#names-and-measurements-that-stay)
 - [Sites and hidden parts](#sites-and-hidden-parts)
 - [The sequence](#the-sequence)
 - [Several structures](#several-structures)
@@ -53,7 +54,8 @@ atom, residue, the authors' residue number, chain, its number in the file and it
 
 Two picked atoms give a distance, three the angle at the second, four a dihedral angle (with IUPAC's
 sign). They are measured in the frame shown, so a measurement can be followed while a trajectory
-plays. A click on a picked atom lets it go; a click on nothing, or Esc, lets them all go.
+plays. A click on a picked atom lets it go; a click on nothing, or Esc, lets them all go. K
+[keeps](#names-and-measurements-that-stay) what is measured.
 
 ## Selecting
 
@@ -168,6 +170,20 @@ it is.
 A surface of some residues is their patch of the surface of the whole chains they are in, so a
 pocket is open on the side its ligand is on.
 
+## Names and measurements that stay
+
+**I** writes the names of what is selected beside it: the residues', as `His87`, `dA5` or `HEM`; with
+I again its atoms', as `NE2`; and again, none. Only what is drawn is named. If the residues are of
+several chains, each says which: `Asp25(B)`. I with nothing selected takes every name away.
+
+**K** keeps what is measured between the atoms picked: a dashed line and the value on the molecule,
+and a row in the list on the right, where it can be turned off, selected or taken away. There can be
+as many as you like, and each follows the frames of a trajectory.
+
+Names move aside for one another, and are drawn over everything. At most 500 are written. Names and
+measurements are in pictures too, as large beside the molecule as in the window; in a transparent
+picture they are dark with a white edge, to be read on any background.
+
 ## Sites and hidden parts
 
 **N** narrows the view to the residues within 5 Å of what is selected: click one atom of a ligand to
@@ -246,6 +262,10 @@ gizmol [FILE or IDENTIFIER]... [options]
 --draw "SELECTION as STYLE, COLOURING"              some of it another way, as often as you like;
                                                     the colouring may be left out
 --hide "SELECTION"                                  some of it not at all
+--label "SELECTION"                                 its residues' names beside them;
+--label-atoms "SELECTION"                           its atoms'
+--measure "#12 to #40"                              a distance drawn; between three atoms an angle,
+                                                    between four a dihedral
 --around "SELECTION"                                only the residues within 5 Å of it
 --select "SELECTION"                                selected as the window opens
 
@@ -272,14 +292,15 @@ Nor does it need a graphics card: on a server or a cluster's node Mesa's softwar
 (`mesa-vulkan-drivers` on Debian and Ubuntu) draws the same picture with the processor, in seconds
 instead of a moment.
 
-A drug in its pocket, a surface round it and the residues it touches in sticks. The order counts:
-the sticks come after the surface that would cover them.
+A drug in its pocket, a surface round it and the residues it touches in sticks, named. The order
+counts: the sticks come after the surface that would cover them.
 
 ```bash
 gizmol 1hsg --background white --image pocket.png \
   --draw "polymer and residues within 6 of ligand as see-through surface, chain" \
   --draw "polymer and residues within 4 of ligand as licorice, chain" \
-  --draw "ligand as licorice"
+  --draw "ligand as licorice" \
+  --label "polymer and residues within 3.5 of ligand"
 ```
 
 ## What is read from a file

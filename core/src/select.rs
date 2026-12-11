@@ -497,7 +497,7 @@ impl Kind {
 }
 
 /// Whether an atom of a protein, or of DNA or RNA where `nucleic`, is of its backbone, by its name.
-fn is_backbone(name: &str, nucleic: bool) -> bool {
+pub(crate) fn is_backbone(name: &str, nucleic: bool) -> bool {
     if nucleic {
         // The sugar's atoms end in a prime, or a star in older files; the rest is the phosphate's.
         let phosphate = [
@@ -618,6 +618,35 @@ pub fn of_residues(trajectory: &Trajectory, atoms: &[u32]) -> Option<String> {
         .map(of_structure)
         .collect();
     (!said.is_empty()).then(|| said.join(" or "))
+}
+
+/// The selection of atom `atom` alone: by its residue and its name, `chain A and 87 and atom NE2`, so
+/// that it is found again in another version of the file; by its number where that is not enough.
+pub fn of_atom(trajectory: &Trajectory, polymer: &Polymer, atom: u32) -> Selection {
+    let i = atom as usize;
+    let [residue] = &residues_of_one(trajectory, &[atom])[..] else {
+        unreachable!("one atom is in one residue");
+    };
+    let number = format!("#{}", trajectory.number_of(i));
+    let chain = trajectory.labels.get(i).filter(|l| !l.chain.is_empty());
+    let chain = chain.map(|l| format!("chain {} and ", language::quoted(&l.chain)));
+    let name = trajectory.labels.get(i).filter(|l| !l.name.is_empty());
+    let name = name.map(|l| format!("{residue} and atom {}", language::quoted(&l.name)));
+    let ways = name.into_iter().chain([
+        number.clone(),
+        format!("{}{number}", chain.unwrap_or_default()),
+    ]);
+    let structure = trajectory.structure_of(i);
+    let ways = ways.map(|said| in_structure(trajectory, structure, &[said]));
+    let ways: Vec<Selection> = ways
+        .filter_map(|said| Selection::parse(&said).ok())
+        .collect();
+    let is_it_alone = |of: &&Selection| {
+        let found = of.atoms(trajectory, polymer, 0);
+        found.is_ok_and(|atoms| atoms[i] && atoms.iter().filter(|&&a| a).count() == 1)
+    };
+    let last = ways.last().expect("a number is a selection");
+    ways.iter().find(is_it_alone).unwrap_or(last).clone()
 }
 
 /// The residues `atoms` are in, in their order and of one structure: a text for each chain.

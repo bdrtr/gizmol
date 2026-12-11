@@ -42,7 +42,9 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   yarıçap arayla) üçüncü bir komşunun düzleminde, yoksa herhangi dik yönde. `together.rs`: birkaç yapı tek sistem (`Trajectory::structures`: ad + atom aralığı); bağ, hidrojen bağı, zincir, yüzey iki
   yapıyı birleştirmez, adı aynı olan zincirler `chain_of` ile ayrılır. `superpose.rs`: en iyi hizalanan zincir çifti (BLOSUM62),
   Horn'un dördeyleri, 2 Å'dan uzak çiftler matchmaker'ın hızıyla atılır; ölçüt: numpy SVD ile son basamağa kadar aynı (4AKE/1AKE
-  112/214 çiftte 1,083 Å, 1HHO/4HHB). `vector.rs` ortak vektör işlemleri, `samples.rs`. `formats::read` `.gz`'yi açar (flate2, saf Rust; Gizmo'da zaten vardı).
+  112/214 çiftte 1,083 Å, 1HHO/4HHB). `notes.rs`: adlar (`Role::Named`, listede bir parça; yalnız çizilen adlandırılır, en çok 500) ve kalan ölçümler
+  (`Scene::measures`; atomlar numarayla değil seçimle tutulur, `select::of_atom`, dosya yeniden okununca da bulunsun diye);
+  `Spread` yazıları birbirinden kaçırır, dönerken yer değiştirmesinler diye son yerlerini korur. `vector.rs` ortak vektör işlemleri, `samples.rs`. `formats::read` `.gz`'yi açar (flate2, saf Rust; Gizmo'da zaten vardı).
 - `app/` (`gizmol`): `view.rs` durum ve kare döngüsü, `models.rs` gösterilen yapılar (`Model`: izlenen dosyası, birimi, nereye
   yatırıldığı; `Models::system` hepsini tek `Trajectory` yapar; adlar burada tekilleşir, kapatınca değişmesin diye), `draw.rs` şekiller → varlıklar, şerit ve yüzey (iki ayrı varlık;
   yüzeyin malzemesi 6'da saydam + `with_single_layer`: yalnız en yakın katman) → `MeshData::changing`
@@ -58,9 +60,10 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   açılır; satır seçiliyken biçim tuşları o parçayı yerinde değiştirir: `Selected::part`), `widgets.rs` çubuğun ve listenin
   ortak kutuları, `selected.rs` seçili olan
   (tıklanan atomların kalıntıları, ya da sözle/Ctrl'le/dizide sürüklemeyle söylenen: hep bir `Selection`) ve noktalarının
-  yeri, `marks.rs` tıklanan atomların haleleri (her şeyin üstünde) ve numaraları, seçilenlerin noktaları, `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
+  yeri, `marks.rs` tıklanan atomların haleleri (her şeyin üstünde) ve numaraları, seçilenlerin noktaları, `notes.rs` molekülün üstündeki yazılar ve kesik çizgiler (resimlerde de var: `View::letters` boyu,
+  `View::inked_for` saydam resmin mürekkebi), `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
   üstteki çubuk (menüler + kimlik ve seçim alanları; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold), `hud.rs`, `orbit.rs`,
-  `selftest.rs` (`--test`, 60 denetim; yeni konular `selftest/` altında kendi dosyasında, `several.rs` gibi; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
+  `selftest.rs` (`--test`, 63 denetim; yeni konular `selftest/` altında kendi dosyasında, `several.rs` gibi; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
   `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son altısı yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Renk doğruluğu (`app/src/background.rs`): ton eğrisi kapalı (`TonemapCurve::None`), parıltı, kenar karartması, gren ve
@@ -93,7 +96,7 @@ Işık `Generic`: gölge yok, bilerek (derinliği SSAO veriyor).
 
 ```bash
 cargo test --release --workspace   # çekirdek
-./target/release/gizmol --test     # görüntüleyici, 60 denetim
+./target/release/gizmol --test     # görüntüleyici, 63 denetim
 cargo fmt --all                    # biçim (rustfmt varsayılanı, 100 sütun)
 cargo clippy --workspace --all-targets -- -D warnings
 ```

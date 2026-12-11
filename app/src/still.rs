@@ -31,6 +31,10 @@ const SETTLE: u32 = 32;
 /// smaller, the same shape.
 const LONGEST: f32 = 8192.0;
 
+/// A window's usual height, pixels. What is written on the molecule is as large in a picture as it
+/// would be if this were drawn as large as that.
+const WINDOW_HEIGHT: f32 = 800.0;
+
 /// What a picture is drawn on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sheet {
@@ -50,7 +54,13 @@ pub fn write(
     out: &Path,
     sheet: Sheet,
 ) -> Result<(), String> {
-    let picture = draw(sources, |view| view.show(look), sheet)?;
+    let adjust = |view: &mut View| {
+        if !sheet.interface {
+            view.letters = sheet.size.1 as f32 / WINDOW_HEIGHT;
+        }
+        view.show(look)
+    };
+    let picture = draw(sources, adjust, sheet)?;
     save(&picture, out)
 }
 
@@ -73,6 +83,9 @@ fn draw(
                 if let Some(mut view) = scene.world.get_resource_mut::<View>() {
                     failed = adjust(&mut view).err();
                     view.text = sheet.interface;
+                    // Drawn on black and on white, it has to be written in the same ink on both:
+                    // the one for paper.
+                    view.inked_for = sheet.transparent.then_some(Background::White);
                 }
                 if sheet.interface {
                     crate::sequence::setup(scene.world, font);
@@ -133,13 +146,14 @@ pub struct Picture {
 
 impl Picture {
     /// Starts drawing `view` as it is shown now, on `sheet`, into a new file in `folder` named
-    /// after what is shown ([`free_path`]).
-    pub fn start(view: &View, folder: &Path, sheet: Sheet) -> Picture {
+    /// after what is shown ([`free_path`]); what is written on it `scale` times as large.
+    pub fn start(view: &View, folder: &Path, sheet: Sheet, scale: f32) -> Picture {
         let (source, pose) = view.snapshot();
         let out = free_path(folder, &view.models().names());
         let drawing = std::thread::spawn(move || {
             let adjust = |view: &mut View| {
                 view.set_pose(pose);
+                view.letters = scale;
                 Ok(())
             };
             let drawn = draw(vec![source], adjust, sheet);

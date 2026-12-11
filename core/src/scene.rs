@@ -14,6 +14,7 @@
 
 use crate::colour::Colouring;
 use crate::model::ChainOf;
+use crate::notes::{self, Label, Measured, Naming};
 use crate::polymer::{is_water, Polymer};
 use crate::secondary::Secondary;
 use crate::select::{SelectError, Selection};
@@ -43,6 +44,8 @@ pub enum Role {
     Hidden,
     /// Nothing else is, but a cartoon's ribbons and ligands about them.
     Site,
+    /// The names of their residues, or their own, are written beside them.
+    Named(Naming),
 }
 
 impl Part {
@@ -91,7 +94,7 @@ impl Part {
     pub fn look(&self) -> Option<(Style, Colouring)> {
         match self.role {
             Role::Drawn(style, colouring) => Some((style, colouring)),
-            Role::Hidden | Role::Site => None,
+            Role::Hidden | Role::Site | Role::Named(_) => None,
         }
     }
 }
@@ -101,6 +104,8 @@ impl Part {
 pub struct Scene {
     /// Its parts, each over the ones before it.
     pub parts: Vec<Part>,
+    /// The measurements drawn on it.
+    pub measures: Vec<Measured>,
 }
 
 /// How a part is drawn.
@@ -115,6 +120,7 @@ impl Scene {
                 Role::Drawn(style, colouring),
                 0,
             )],
+            measures: Vec::new(),
         }
     }
 
@@ -164,6 +170,29 @@ impl Scene {
         self.parts.push(Part::new(of, Role::Site, frame));
     }
 
+    /// What is written beside `of`, if it is that very selection that was named.
+    pub fn naming(&self, of: &Selection) -> Option<Naming> {
+        self.parts.iter().rev().find_map(|part| match part.role {
+            Role::Named(naming) if part.of == *of => Some(naming),
+            _ => None,
+        })
+    }
+
+    /// Writes names beside `of`, found in frame `frame`, over what others have there; or none.
+    pub fn write(&mut self, of: Selection, naming: Option<Naming>, frame: usize) {
+        self.parts
+            .retain(|p| !matches!(p.role, Role::Named(_)) || p.of != of);
+        let part = naming.map(|naming| Part::new(of, Role::Named(naming), frame));
+        self.parts.extend(part);
+    }
+
+    /// Writes no names; whether there were any.
+    pub fn write_nothing(&mut self) -> bool {
+        let before = self.parts.len();
+        self.parts.retain(|p| !matches!(p.role, Role::Named(_)));
+        self.parts.len() < before
+    }
+
     /// Lets every part for `role` go: hides nothing more, or narrows to no site.
     pub fn let_go(&mut self, role: Role) {
         self.parts.retain(|p| p.role != role);
@@ -209,12 +238,30 @@ impl Scene {
             found,
             hidden,
             site,
+            labels: Vec::new(),
+            label_count: 0,
+            measures: Vec::new(),
         };
         for (k, part) in self.parts.iter().enumerate().filter(|(_, part)| part.on) {
             if let Some((style, _)) = part.look() {
                 plan.draw(k, style, trajectory, polymer);
             }
         }
+        let parts = self.parts.iter().zip(&plan.found);
+        let named: Vec<(Naming, &[bool])> = parts
+            .filter_map(|(part, atoms)| match part.role {
+                Role::Named(naming) if part.on => Some((naming, atoms.as_deref().ok()?)),
+                _ => None,
+            })
+            .collect();
+        let drawn = match named.is_empty() {
+            true => Vec::new(),
+            false => plan.drawn(polymer),
+        };
+        let (labels, count) = notes::labels(trajectory, polymer, &named, &drawn, &plan.balls);
+        let measures = self.measures.iter();
+        let measures = measures.map(|m| m.atoms(trajectory, polymer)).collect();
+        (plan.labels, plan.label_count, plan.measures) = (labels, count, measures);
         plan
     }
 }
@@ -235,6 +282,12 @@ pub struct Plan {
     pub ribbons: Vec<Option<usize>>,
     /// The surfaces drawn.
     pub surfaces: Vec<Skin>,
+    /// The names written, the first [`notes::MOST`] of them.
+    pub labels: Vec<Label>,
+    /// How many there would be.
+    pub label_count: usize,
+    /// The atoms of each measurement, on or not, or why it has none.
+    pub measures: Vec<Result<Vec<u32>, String>>,
     /// Each part's style and colouring.
     looks: Vec<Option<(Style, Colouring)>>,
 }
@@ -525,6 +578,13 @@ mod tests {
         (t, polymer)
     }
 
+    fn of_parts(parts: Vec<Part>) -> Scene {
+        Scene {
+            parts,
+            ..Scene::default()
+        }
+    }
+
     const PROTEIN: std::ops::Range<usize> = 0..48;
     const LIGAND: std::ops::Range<usize> = 48..51;
     const WATERS: std::ops::Range<usize> = 52..54;
@@ -539,7 +599,7 @@ mod tests {
 
     fn plan(parts: Vec<Part>) -> Plan {
         let (t, polymer) = system();
-        Scene { parts }.plan(&t, &polymer)
+        of_parts(parts).plan(&t, &polymer)
     }
 
     fn marked(marks: &[bool]) -> Vec<usize> {
@@ -617,7 +677,7 @@ mod tests {
     fn what_is_drawn_is_the_balls_the_ribbons_and_the_surfaces() {
         let (t, polymer) = system();
         let drawn = |parts: Vec<Part>| {
-            let drawn = Scene { parts }.plan(&t, &polymer).drawn(&polymer);
+            let drawn = of_parts(parts).plan(&t, &polymer).drawn(&polymer);
             (0..54).filter(|&i| drawn[i]).collect::<Vec<usize>>()
         };
         let all = |style| part("all", style, Colouring::Standard);

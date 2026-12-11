@@ -130,6 +130,12 @@ pub fn text(world: &World, view: &View) -> String {
             "hidden: {hidden} · H with nothing selected: all shown"
         ));
     }
+    let (written, count) = (view.plan.labels.len(), view.plan.label_count);
+    if written < count {
+        lines.push(format!(
+            "names: the first {written} of {count}; select less to name"
+        ));
+    }
     // A picture being drawn, or where the last one went.
     if let Some(notice) = view.notice() {
         lines.push(notice);
@@ -148,7 +154,7 @@ pub fn text(world: &World, view: &View) -> String {
         .map(|&a| t.frames[view.frame].positions[a as usize])
         .collect();
     if let Some(measured) = Measure::of(&points) {
-        lines.push(measured.to_string());
+        lines.push(format!("{measured} · K: keep it"));
     }
     // What is selected, which the keys and menus of styles and colours are for.
     if let Some(found) = view.selected() {

@@ -22,6 +22,7 @@ use gizmo::renderer::text::FontId;
 use gizmo::simple::{sync_transforms, SimpleSceneState};
 use gizmol_core::colour::Colouring;
 use gizmol_core::mesh::TriMesh;
+use gizmol_core::notes::{Measured, Naming};
 use gizmol_core::pick::{self, Picks};
 use gizmol_core::polymer::Polymer;
 use gizmol_core::scene::{Part, Plan, Role, Scene};
@@ -39,6 +40,7 @@ use crate::hud;
 use crate::marks::Marks;
 use crate::menu::{self, Asked};
 use crate::models::{folder_of, Model, Models, Source};
+use crate::notes::Notes;
 use crate::open::Choosing;
 use crate::orbit::Orbit;
 use crate::parts;
@@ -80,6 +82,8 @@ pub struct Look {
     pub colouring: Colouring,
     /// What of it is drawn another way, or not at all.
     pub parts: Vec<Part>,
+    /// What is measured on it.
+    pub measures: Vec<Measured>,
     /// What is selected.
     pub selected: Option<Selection>,
     /// What is behind it.
@@ -95,6 +99,7 @@ impl Default for Look {
             style: None,
             colouring: Colouring::default(),
             parts: Vec::new(),
+            measures: Vec::new(),
             selected: None,
             background: Background::default(),
         }
@@ -173,6 +178,14 @@ pub struct View {
     on_panel: bool,
     /// Their halos and numbers.
     pub marks: Marks,
+    /// The names and the values written on the molecule.
+    pub notes: Notes,
+    /// What they were made for: the drawing's count, and the background their ink is for.
+    noted: (u64, Background),
+    /// That background, if not the one there is.
+    pub inked_for: Option<Background>,
+    /// How many times as large as in a window they are written: larger in a picture for print.
+    pub letters: f32,
     /// The frame shown, from 0.
     pub frame: usize,
     /// Whether the frames advance by themselves.
@@ -322,6 +335,8 @@ impl View {
         let has = self.plan.found.iter().map(some);
         let mut stays = had.into_iter().zip(has).map(|(had, has)| has || !had);
         self.scene.parts.retain(|_| stays.next() != Some(false));
+        let mut stays = self.plan.measures.iter().map(Result::is_ok);
+        self.scene.measures.retain(|_| stays.next() == Some(true));
         self.replan();
         self.hold_all();
     }
@@ -525,6 +540,56 @@ impl View {
         }
     }
 
+    /// Writes the names of what is selected beside it: its residues', then its atoms', then none. With
+    /// nothing selected, takes every name away.
+    fn name(&mut self) {
+        let Some(found) = self.selected.found() else {
+            if !self.scene.write_nothing() {
+                let said =
+                    "select what to name first: I writes its residues' names, then its atoms'";
+                self.notice = Some((said.into(), NOTICE_SECONDS));
+            }
+            return;
+        };
+        let next = match self.scene.naming(&found.of) {
+            None => Some(Naming::Residues),
+            Some(Naming::Residues) => Some(Naming::Atoms),
+            Some(Naming::Atoms) => None,
+        };
+        self.scene.write(found.of.clone(), next, found.frame);
+        self.selected.move_part(|_| None);
+    }
+
+    /// Selects the atoms measurement `k` is between: a click on its row of the list. A second lets
+    /// them go.
+    pub fn choose_measure(&mut self, k: usize) {
+        if self.chosen_measure() == Some(k) {
+            return self.select_nothing();
+        }
+        let of = self.scene.measures[k].of();
+        self.picks.clear();
+        self.selected.say(Some((of, 0)));
+    }
+
+    /// Which measurement's atoms are what is selected.
+    pub fn chosen_measure(&self) -> Option<usize> {
+        let (said, _) = self.selected.said()?;
+        self.scene.measures.iter().position(|m| m.of() == *said)
+    }
+
+    /// Turns measurement `k` off, or on again.
+    pub fn toggle_measure(&mut self, k: usize) {
+        let measure = &mut self.scene.measures[k];
+        measure.on = !measure.on;
+        self.replan();
+    }
+
+    /// Measures `k` no more.
+    pub fn remove_measure(&mut self, k: usize) {
+        self.scene.measures.remove(k);
+        self.replan();
+    }
+
     fn act(&mut self, action: Action) {
         self.follow_selection();
         let last = self.trajectory.frames.len() - 1;
@@ -574,6 +639,24 @@ impl View {
                 self.selected.move_part(|_| None);
                 self.replan();
                 self.turn_about_site();
+            }
+            Action::Name => {
+                self.name();
+                self.replan();
+            }
+            Action::Keep => {
+                let picked = self.picks.atoms();
+                match Measured::new(&self.trajectory, &self.polymer, picked) {
+                    Some(measured) => {
+                        self.scene.measures.push(measured);
+                        self.select_nothing();
+                        self.replan();
+                    }
+                    None => {
+                        let said = "pick two to four atoms first: K keeps what is measured there";
+                        self.notice = Some((said.into(), NOTICE_SECONDS));
+                    }
+                }
             }
             Action::Style(style) => self.restyle((style, self.look().1)),
             Action::ClearPicks => self.select_nothing(),
@@ -704,6 +787,7 @@ impl View {
         let style = look.style.unwrap_or(self.scene.look().0);
         self.scene = Scene::of_all(style, look.colouring);
         self.scene.parts.extend(look.parts);
+        self.scene.measures = look.measures;
         self.background = look.background;
         self.replan();
         match self.plan.site.is_some() {
@@ -716,6 +800,8 @@ impl View {
             Some(format!("{}: {error}", part.of.text()))
         });
         let mut amiss: Vec<String> = amiss.collect();
+        let measures = self.plan.measures.iter().filter_map(|m| m.clone().err());
+        amiss.extend(measures);
         let selected = look.selected.map(|of| self.select(of.text()));
         amiss.extend(selected.and_then(Result::err));
         match amiss.is_empty() {
@@ -823,6 +909,10 @@ impl View {
             for part in parts.filter(|part| !part.of.is_all()) {
                 part.of = part.of.in_structure(&name);
             }
+            let measures = self.scene.measures.iter_mut();
+            for atom in measures.flat_map(|m| &mut m.between) {
+                *atom = atom.in_structure(&name);
+            }
             let said = self.selected.said();
             if let Some((of, frame)) = said.map(|(of, frame)| (of.in_structure(&name), *frame)) {
                 self.selected.say(Some((of, frame)));
@@ -891,7 +981,8 @@ impl View {
             transparent: cut_out,
             interface: false,
         };
-        self.picture = Some(Picture::start(self, &self.folder, sheet));
+        let scale = size.1 as f32 / window.1.max(1.0);
+        self.picture = Some(Picture::start(self, &self.folder, sheet, scale));
     }
 
     /// Opens the file dialog, unless it is open, for files to be opened `beside` what is shown or in
@@ -1116,6 +1207,10 @@ pub fn setup(
         loaded: 0,
         on_panel: false,
         marks: Marks::new(world, font),
+        notes: Notes::new(world, font),
+        noted: (0, Background::default()),
+        inked_for: None,
+        letters: 1.0,
         frame: 0,
         playing: false,
         orbit: Orbit::framing(0.0),
@@ -1297,6 +1392,17 @@ fn refresh(world: &mut World, view: &mut View) {
     let ink = view.background.ink();
     view.marks
         .show(world, &picked, view.orbit.rotation() * Vec3::X, ink);
+    let background = view.inked_for.unwrap_or(view.background);
+    let noted = (view.drawn, background);
+    if view.noted != noted {
+        view.noted = noted;
+        let on = view.on_screen();
+        let measures = view.scene.measures.iter().map(|m| m.on);
+        let (system, at) = ((&*view.trajectory, &*on.plan), (on.frame, on.centre));
+        view.notes
+            .take_in(world, system, measures, at, background.ink());
+    }
+    view.notes.show(world, background.ink(), view.letters);
     let dotted = (view.selected.version(), view.drawn);
     if view.dotted != dotted {
         view.dotted = dotted;

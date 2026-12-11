@@ -48,6 +48,16 @@ impl Measure {
     }
 }
 
+impl Measure {
+    /// The value alone, as it is written on a drawing: `2.05 Å`, `104.5°`.
+    pub fn value(&self) -> String {
+        match self {
+            Measure::Distance(d) => format!("{d:.2} Å"),
+            Measure::Angle(a) | Measure::Dihedral(a) => format!("{a:.1}°"),
+        }
+    }
+}
+
 impl fmt::Display for Measure {
     /// As the HUD shows it, the atoms named by the order they were picked in: `distance 1–2:
     /// 0.958 Å`.

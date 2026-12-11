@@ -9,7 +9,9 @@ any of them may change how something works.
   `chain A and 40-60` or `residues within 5 of ligand`.
 - A part of a structure can be drawn its own way: styles and colours are for what is selected. A
   list on the right has every part, to turn off, move, restyle or take away.
-- `--draw`, `--hide` and `--around` say the same on the command line.
+- I writes the names of residues or atoms beside them, and K keeps a measurement on the molecule, with
+  as many others as you like. Both are in pictures.
+- `--draw`, `--hide`, `--around`, `--label` and `--measure` say the same on the command line.
 - Several structures at once (D, or `+ 1hho` in the identifier field), each in a colour of its own if
   you like, and M lays the others over the first and gives the RMSD. `gizmol 1ake 4ake --superpose`
   on the command line.

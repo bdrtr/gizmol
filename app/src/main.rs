@@ -26,6 +26,10 @@
 //! --draw "ligand as licorice"  over that, some of it another way; may be given more than once
 //! --draw "chain B as surface, rainbow"
 //! --hide "water"               some of it not at all
+//! --label "ligand"             the names of its residues written beside them; --label-atoms, its
+//!                              atoms'
+//! --measure "#12 to #40"        a distance drawn and written; of three atoms an angle, of four a
+//!                              dihedral
 //! --around "ligand"            only the residues within 5 Å of some of it
 //! --select "ligand"            selected as the window opens
 //! ```
@@ -39,6 +43,7 @@ mod hud;
 mod marks;
 mod menu;
 mod models;
+mod notes;
 mod open;
 mod orbit;
 mod parts;
@@ -55,6 +60,7 @@ use std::path::PathBuf;
 use gizmo::prelude::*;
 use gizmo::simple::{SimpleAppExt, SimpleSceneState};
 use gizmol_core::colour::Colouring;
+use gizmol_core::notes::{Measured, Naming};
 use gizmol_core::scene::{Part, Role};
 use gizmol_core::select::Selection;
 use gizmol_core::site;
@@ -66,12 +72,14 @@ use crate::models::Source;
 const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER]... [--superpose] [--style STYLE] [--colour COLOURING] \
 [--background BACKGROUND] \
 [--assembly NUMBER] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
+[--label SELECTION] [--label-atoms SELECTION] [--measure 'ATOM to ATOM...'] \
 [--around SELECTION] [--select SELECTION] [--image OUT.png [--size WIDTHxHEIGHT] [--interface]] | --test | --help
   IDENTIFIER: an entry of the PDB (4hhb), or a UniProt accession (P69905) for AlphaFold's model
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
   COLOURING: standard, chain, rainbow, b-factor, confidence, structure (each of several a colour)
   BACKGROUND: grey, white, black, transparent (with --image)
   SELECTION: which atoms, as in chain A and 40-60, ligand, HEM, within 5 of ligand
+  ATOM: a selection of one, as in chain A and 87 and atom NE2, or #657
   NUMBER: which of the biological assemblies FILE states, from 1; none for its atoms as listed";
 
 /// An image's size when `--size` does not give one, pixels.
@@ -122,6 +130,14 @@ fn parse(args: &[String]) -> Result<Command, String> {
             }
             "--draw" => drawn.push(value("--draw")?),
             "--hide" => others.push(Part::new(selection(value("--hide")?)?, Role::Hidden, 0)),
+            "--label" | "--label-atoms" => {
+                let naming = match arg.as_str() {
+                    "--label" => Naming::Residues,
+                    _ => Naming::Atoms,
+                };
+                others.push(Part::new(selection(value(arg)?)?, Role::Named(naming), 0));
+            }
+            "--measure" => look.measures.push(Measured::read(value("--measure")?)?),
             "--around" => {
                 let around = site::around(&selection(value("--around")?)?);
                 others.push(Part::new(around, Role::Site, 0));
@@ -347,7 +363,8 @@ mod tests {
         assert_eq!(
             parsed(
                 "--draw 'HEM as licorice' --around 'chain A and 87' --colour chain --hide water \
-                 --draw 'chain B as surface, rainbow'"
+                 --draw 'chain B as surface, rainbow' --label ligand --label-atoms HEM \
+                 --measure '#1 to #2'"
             ),
             Ok(Command::View(
                 Vec::new(),
@@ -358,7 +375,10 @@ mod tests {
                         part("chain B", Role::Drawn(Style::Surface, Colouring::Rainbow)),
                         part("residues within 5 of (chain A and 87)", Role::Site),
                         part("water", Role::Hidden),
+                        part("ligand", Role::Named(Naming::Residues)),
+                        part("HEM", Role::Named(Naming::Atoms)),
                     ],
+                    measures: vec![Measured::read("#1 to #2").expect("two atoms")],
                     ..plain.clone()
                 }
             ))
@@ -441,6 +461,7 @@ mod tests {
             ("--shade dark", "no option --shade"),
             ("--draw ligand", "as in `ligand as licorice`"),
             ("--hide 'chain'", "chain: "),
+            ("--measure '#1'", "two to four"),
             ("--image o.png --select ligand", "for a window"),
         ] {
             let error = parsed(line).expect_err(line);
