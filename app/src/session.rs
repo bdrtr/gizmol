@@ -111,7 +111,9 @@ impl Session {
     pub fn missing(&self) -> Vec<Entry> {
         let files = self.state.arranged.each.iter();
         let files = files.filter_map(|shown| match &shown.from {
-            Origin::File(files) if !files.structure.exists() => fetch::entry_at(&files.structure),
+            Origin::File(files) if !fetch::found(&files.structure).exists() => {
+                fetch::entry_at(&files.structure)
+            }
             _ => None,
         });
         files.collect()

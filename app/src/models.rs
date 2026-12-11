@@ -113,8 +113,9 @@ pub fn load(files: &Files) -> Result<Watched, String> {
         };
         read.map(Arc::new)
     };
-    let paths = std::iter::once(&files.structure).chain(&files.run);
-    HotData::load(paths.cloned(), read).map_err(|e| e.to_string())
+    let structure = std::iter::once(crate::fetch::found(&files.structure));
+    let paths = structure.chain(files.run.iter().cloned());
+    HotData::load(paths, read).map_err(|e| e.to_string())
 }
 
 /// How the frames of a run are laid over one of them, as it was asked for.

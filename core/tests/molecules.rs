@@ -100,7 +100,7 @@ fn a_file_is_read_by_its_extension() {
     assert!(
         unknown.contains(
             "not a format gizmol reads yet (XYZ: .xyz; PDB: .pdb, .ent; mmCIF: .cif, .mmcif; \
-             GRO: .gro; SDF: .sdf, .sd, .mol; MOL2: .mol2; Gaussian cube: .cube, .cub; any of them \
+             BinaryCIF: .bcif; GRO: .gro; SDF: .sdf, .sd, .mol; MOL2: .mol2; Gaussian cube: .cube, .cub; any of them \
              gzipped, .gz; over one of them XTC: .xtc; TRR: .trr; DCD: .dcd; and maps, CCP4/MRC: \
              .ccp4, .map, .mrc; Gaussian cube: .cube, .cub; OpenDX: .dx)"
         ),

@@ -1,7 +1,8 @@
 //! The file formats gizmol reads, one module each, all listed in [`FORMATS`].
 //!
-//! **Adding a format** is a module here with a `parse(&str) -> Result<Trajectory, ParseError>`
-//! and a line in [`FORMATS`]; [`read`] then opens it by extension and the viewer shows it. The
+//! **Adding a format** is a module here with a `parse(&str) -> Result<Trajectory, ParseError>`, or
+//! `parse(&[u8])` for one that is not text, and a line in [`FORMATS`]; [`read`] then opens it by
+//! extension and the viewer shows it. The
 //! readers share one rule: lenient where writers differ, strict where a mistake would be drawn as
 //! if it were data — a refused file names the line, so the person who wrote it can fix it.
 //!
@@ -16,6 +17,7 @@
 //! A map is numbers on a grid: its formats are in [`MAPS`], and [`read_maps`] opens one. A Gaussian
 //! cube is in both lists, being a molecule and what surrounds it.
 
+pub mod bcif;
 mod ccp4;
 pub mod cif;
 mod common;
@@ -26,7 +28,9 @@ pub mod gro;
 pub mod mmcif;
 pub mod mol2;
 mod molecules;
+mod msgpack;
 pub mod pdb;
+mod rows;
 pub mod sdf;
 mod stored;
 mod trr;
@@ -44,8 +48,14 @@ use crate::frames::{Frames, Joined, Source};
 use crate::map::{Kind, Map, Unit};
 use crate::Trajectory;
 
-/// What reads a whole file's text.
-type Parse = fn(&str) -> Result<Trajectory, ParseError>;
+/// What reads a whole file.
+#[derive(Clone, Copy, Debug)]
+pub enum Parse {
+    /// One of text.
+    Text(fn(&str) -> Result<Trajectory, ParseError>),
+    /// One that is not.
+    Bytes(fn(&[u8]) -> Result<Trajectory, ParseError>),
+}
 
 /// A file format gizmol reads.
 #[derive(Clone, Copy, Debug)]
@@ -54,7 +64,7 @@ pub struct Format {
     pub name: &'static str,
     /// The file extensions that mean it, lower case, without the dot.
     pub extensions: &'static [&'static str],
-    /// Reads a whole file's text: of residues in several conformations, the first.
+    /// Reads a whole file: of residues in several conformations, the first.
     pub parse: Parse,
     /// The same with all of their conformations, for a format that has several.
     pub parse_all: Option<Parse>,
@@ -65,43 +75,49 @@ pub const FORMATS: &[Format] = &[
     Format {
         name: "XYZ",
         extensions: &["xyz"],
-        parse: xyz::parse,
+        parse: Parse::Text(xyz::parse),
         parse_all: None,
     },
     Format {
         name: "PDB",
         extensions: &["pdb", "ent"],
-        parse: pdb::parse,
-        parse_all: Some(pdb::parse_all),
+        parse: Parse::Text(pdb::parse),
+        parse_all: Some(Parse::Text(pdb::parse_all)),
     },
     Format {
         name: "mmCIF",
         extensions: &["cif", "mmcif"],
-        parse: mmcif::parse,
-        parse_all: Some(mmcif::parse_all),
+        parse: Parse::Text(mmcif::parse),
+        parse_all: Some(Parse::Text(mmcif::parse_all)),
+    },
+    Format {
+        name: "BinaryCIF",
+        extensions: &["bcif"],
+        parse: Parse::Bytes(bcif::parse),
+        parse_all: Some(Parse::Bytes(bcif::parse_all)),
     },
     Format {
         name: "GRO",
         extensions: &["gro"],
-        parse: gro::parse,
+        parse: Parse::Text(gro::parse),
         parse_all: None,
     },
     Format {
         name: "SDF",
         extensions: &["sdf", "sd", "mol"],
-        parse: sdf::parse,
+        parse: Parse::Text(sdf::parse),
         parse_all: None,
     },
     Format {
         name: "MOL2",
         extensions: &["mol2"],
-        parse: mol2::parse,
+        parse: Parse::Text(mol2::parse),
         parse_all: None,
     },
     Format {
         name: "Gaussian cube",
         extensions: &["cube", "cub"],
-        parse: cube::parse,
+        parse: Parse::Text(cube::parse),
         parse_all: None,
     },
 ];
@@ -216,7 +232,7 @@ fn is_gzipped(path: &Path) -> bool {
 /// Why a file was refused, and where.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ParseError {
-    /// 1-based line number.
+    /// 1-based line number; 0 where there is none to name, as in a file that is not text.
     pub line: usize,
     /// What was wrong there.
     pub message: String,
@@ -224,7 +240,10 @@ pub struct ParseError {
 
 impl fmt::Display for ParseError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "line {}: {}", self.line, self.message)
+        match self.line {
+            0 => f.write_str(&self.message),
+            line => write!(f, "line {line}: {}", self.message),
+        }
     }
 }
 
@@ -356,12 +375,15 @@ fn read_with(path: &Path, conformations: Conformations) -> Result<Trajectory, Re
         return Ok(Trajectory::single("", Vec::new(), Vec::new()).named(name_of(path)));
     }
     let format = for_path(path).ok_or_else(unknown)?;
-    let text = text(path).map_err(|e| ReadError::Io(path.to_path_buf(), e))?;
+    let io = |e| ReadError::Io(path.to_path_buf(), e);
     let parse = match conformations {
         Conformations::First => format.parse,
         Conformations::All => format.parse_all.unwrap_or(format.parse),
     };
-    let read = parse(&text);
+    let read = match parse {
+        Parse::Text(parse) => parse(&text(path).map_err(io)?),
+        Parse::Bytes(parse) => parse(&bytes(path).map_err(io)?),
+    };
     let read = read.map_err(|e| ReadError::Parse(path.to_path_buf(), format, e))?;
     Ok(read.named(name_of(path)))
 }
@@ -404,13 +426,7 @@ pub fn read_maps(path: &Path) -> Result<Vec<Map>, ReadError> {
     let io = |e| ReadError::Io(path.to_path_buf(), e);
     let stored = match is_gzipped(path) {
         false => Stored::open(path).map_err(io)?,
-        true => {
-            let file = std::fs::File::open(path).map_err(io)?;
-            let mut bytes = Vec::new();
-            let mut inside = flate2::read::MultiGzDecoder::new(std::io::BufReader::new(file));
-            inside.read_to_end(&mut bytes).map_err(io)?;
-            Stored::held(bytes)
-        }
+        true => Stored::held(bytes(path).map_err(io)?),
     };
     let maps = (format.read)(stored);
     let mut maps = maps.map_err(|why| ReadError::Map(path.to_path_buf(), format, why))?;
@@ -444,10 +460,25 @@ fn text(path: &Path) -> std::io::Result<String> {
     if !is_gzipped(path) {
         return std::fs::read_to_string(path);
     }
-    let file = std::fs::File::open(path)?;
     let mut text = String::new();
-    flate2::read::MultiGzDecoder::new(std::io::BufReader::new(file)).read_to_string(&mut text)?;
+    unzipped(path)?.read_to_string(&mut text)?;
     Ok(text)
+}
+
+/// The same of a file that is not text.
+fn bytes(path: &Path) -> std::io::Result<Vec<u8>> {
+    if !is_gzipped(path) {
+        return std::fs::read(path);
+    }
+    let mut bytes = Vec::new();
+    unzipped(path)?.read_to_end(&mut bytes)?;
+    Ok(bytes)
+}
+
+/// What is in the gzipped file at `path`.
+fn unzipped(path: &Path) -> std::io::Result<impl Read> {
+    let file = std::io::BufReader::new(std::fs::File::open(path)?);
+    Ok(flate2::read::MultiGzDecoder::new(file))
 }
 
 #[cfg(test)]
@@ -474,6 +505,7 @@ mod tests {
         assert_eq!(name("1CRN.PDB"), Some("PDB"));
         assert_eq!(name("pdb1crn.ent"), Some("PDB"));
         assert_eq!(name("1crn.cif"), Some("mmCIF"));
+        assert_eq!(name("1CRN.bcif.gz"), Some("BinaryCIF"));
         assert_eq!(name("poses.sdf.gz"), Some("SDF"));
         assert_eq!(name("benzene.mol2"), Some("MOL2"));
         assert_eq!(name("benzene.cml"), None);

@@ -30,6 +30,12 @@ fn crambin_reads_the_same_from_pdb_and_mmcif() {
 }
 
 #[test]
+fn crambin_reads_the_same_from_mmcif_and_binarycif() {
+    // All of it: its B factors, its helices and its assembly too.
+    assert_eq!(entry("1crn.bcif.gz"), entry("1crn.cif"));
+}
+
+#[test]
 fn crambin_s_disulfides_join_its_six_sulphurs() {
     let t = entry("1crn.cif");
     let sulphur = |i: u32| t.elements[i as usize].symbol() == "S";

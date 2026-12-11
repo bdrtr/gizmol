@@ -2,6 +2,7 @@
 //! frames, and the bonds a file states made into sorted pairs.
 
 use std::collections::HashMap;
+use std::hash::Hash;
 
 use super::{error, ParseError};
 use crate::conformations::Conformations;
@@ -76,15 +77,15 @@ fn letters(name: &str) -> impl Iterator<Item = char> + '_ {
 
 /// Which alternate locations are read: the atoms of a residue that was modelled in several places
 /// are listed once for each, under a letter.
-pub(crate) struct Alternates<'a> {
+pub(crate) struct Alternates<K> {
     read: Conformations,
     /// The first letter of each residue that has one — its chain, its number, its insertion code —
     /// and whether it has others.
-    of: HashMap<[&'a str; 3], (&'a str, bool)>,
+    of: HashMap<[K; 3], (K, bool)>,
 }
 
-impl<'a> Alternates<'a> {
-    pub fn new(read: Conformations) -> Alternates<'a> {
+impl<K: Copy + Eq + Hash> Alternates<K> {
+    pub fn new(read: Conformations) -> Alternates<K> {
         Alternates {
             read,
             of: HashMap::new(),
@@ -92,7 +93,7 @@ impl<'a> Alternates<'a> {
     }
 
     /// Whether an atom of `residue` listed under `letter` is read.
-    pub fn reads(&mut self, residue: [&'a str; 3], letter: &'a str) -> bool {
+    pub fn reads(&mut self, residue: [K; 3], letter: K) -> bool {
         let (first, has_others) = self.of.entry(residue).or_insert((letter, false));
         *has_others |= *first != letter;
         self.read == Conformations::All || *first == letter

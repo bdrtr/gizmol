@@ -12,6 +12,9 @@ any of them may change how something works.
   as `--scale` or its line in the list says.
 - SDF and MOL2 files, with the bonds, their orders and the charges they state. A docked ligand's poses
   are gone through beside their protein, each with its score, and so are the molecules of a library.
+- BinaryCIF files, an mmCIF file in fewer bytes: entries are fetched as such, the largest in half the
+  bytes, and opened sooner.
+- A link that an mmCIF file states alone, its only one, is drawn also where distances do not show it.
 - X draws the hydrogen bonds, salt bridges and hydrophobic contacts of what is selected, or of the
   ligands, by published criteria that the corner names, with hydrogens placed where the file has none;
   `--contacts` and `--polar-contacts` on the command line.
@@ -38,8 +41,8 @@ any of them may change how something works.
   bracket.
 - Structures of millions of atoms turn smoothly in other styles than a cartoon too: space-filling, the HIV-1
   capsid's 2.4 million atoms go from 3 frames a second to 30.
-- Large structures open in half the time, and reading them takes a fifth of the memory: the capsid is there
-  after 9 seconds, where it took about 20.
+- Large structures open in a third of the time and in less memory: the capsid is there after 7 seconds in
+  2 GB, where it took 20 and 3 GB, and as balls and sticks in a third of the graphics card's memory.
 - What a window shows is kept by itself: closed before that was saved, or cut off, it is there again with
   File, As it was the last time.
 - Enter opens a line to type commands into, with their answers over it.

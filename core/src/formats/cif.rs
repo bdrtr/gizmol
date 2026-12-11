@@ -9,7 +9,9 @@
 //! follows it, so `'O5''` is not closed early by the `'` in it), or text fields — lines between a
 //! `;` at the start of a line and the next such `;`. `#` begins a comment where a value could.
 
+use super::rows::Rows;
 use super::{error, ParseError};
+use crate::Name;
 
 /// A tag or a value as the file writes it, with where it is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -167,6 +169,33 @@ impl<'a> Reader<'a> {
         Ok(self.columns > 0)
     }
 
+    /// The next category of the data block, whether it is a loop or, of one row, items; `None` once the
+    /// block is done.
+    pub(super) fn category(&mut self) -> Result<Option<Category<'_, 'a>>, ParseError> {
+        let (tags, items) = match self.statement()? {
+            None | Some(Statement::Data(_)) => return Ok(None),
+            Some(Statement::Loop(tags)) => (tags, None),
+            Some(Statement::Item(tag, value)) => {
+                let (mut tags, mut values) = (vec![tag], vec![value]);
+                let is_of_it =
+                    |t: &Token| t.is_tag() && name_of(t).eq_ignore_ascii_case(name_of(&tag));
+                while self.peek()?.as_ref().is_some_and(is_of_it) {
+                    if let Some(Statement::Item(tag, value)) = self.statement()? {
+                        tags.push(tag);
+                        values.push(value);
+                    }
+                }
+                (tags, Some(values))
+            }
+        };
+        Ok(Some(Category {
+            reader: self,
+            tags,
+            items,
+            row: Vec::new(),
+        }))
+    }
+
     fn peek(&mut self) -> Result<Option<Token<'a>>, ParseError> {
         if self.peeked.is_none() {
             self.peeked = self.token()?;
@@ -260,6 +289,76 @@ impl<'a> Reader<'a> {
             line,
             quoted: false,
         }))
+    }
+}
+
+/// The category a tag names, `_cell` of `_cell.length_a`: all of it in a tag without a dot.
+fn name_of<'a>(tag: &Token<'a>) -> &'a str {
+    tag.text.split_once('.').map_or(tag.text, |(name, _)| name)
+}
+
+/// A category as the text has it, whose [`Rows`] are read as they are asked for.
+pub(super) struct Category<'r, 'a> {
+    reader: &'r mut Reader<'a>,
+    /// Its items' tags: one at least.
+    pub tags: Vec<Token<'a>>,
+    /// The values of one written as items, until its row is asked for.
+    items: Option<Vec<Token<'a>>>,
+    row: Vec<Token<'a>>,
+}
+
+impl<'a> Category<'_, 'a> {
+    /// What it is called: `_atom_site`.
+    pub fn name(&self) -> &'a str {
+        name_of(&self.tags[0])
+    }
+}
+
+impl Rows for Category<'_, '_> {
+    fn items(&self) -> Vec<String> {
+        let items = self.tags.iter().filter_map(|tag| tag.text.split_once('.'));
+        items.map(|(_, item)| item.to_ascii_lowercase()).collect()
+    }
+
+    fn texts(&mut self, item: &str) -> Option<usize> {
+        let name = self.name();
+        let is_it = |(category, tagged): (&str, &str)| {
+            category.eq_ignore_ascii_case(name) && tagged.eq_ignore_ascii_case(item)
+        };
+        let mut tags = self.tags.iter();
+        tags.position(|tag| tag.text.split_once('.').is_some_and(is_it))
+    }
+
+    fn numbers(&mut self, item: &str) -> Option<usize> {
+        self.texts(item)
+    }
+
+    fn advance(&mut self) -> Result<bool, ParseError> {
+        if let Some(items) = self.items.take() {
+            self.row = items;
+            return Ok(true);
+        }
+        self.reader.row(&mut self.row)
+    }
+
+    fn text(&self, column: usize) -> Option<&str> {
+        self.row[column].value()
+    }
+
+    fn name(&self, column: usize) -> Option<Name> {
+        self.row[column].value().map(Name::new)
+    }
+
+    fn number(&self, column: usize) -> Option<f64> {
+        self.row[column].value()?.parse().ok()
+    }
+
+    fn said(&self, column: usize) -> String {
+        self.row[column].text.into()
+    }
+
+    fn line(&self) -> usize {
+        self.row.first().unwrap_or(&self.tags[0]).line
     }
 }
 

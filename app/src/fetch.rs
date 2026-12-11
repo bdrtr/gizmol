@@ -47,12 +47,13 @@ impl Entry {
         }
     }
 
-    /// The name of the file it is kept in.
-    fn file_name(&self) -> String {
-        match self {
-            Entry::Pdb(id) => format!("{}.cif.gz", id.to_ascii_lowercase()),
-            Entry::AlphaFold(protein) => format!("AF-{protein}-F1.cif"),
-        }
+    /// The names of the file it is kept in: as BinaryCIF, smaller and sooner read, and as text, which
+    /// gizmol 0.1 fetched and which is fetched still where there is no other.
+    fn file_names(&self) -> [String; 2] {
+        ["bcif", "cif"].map(|kind| match self {
+            Entry::Pdb(id) => format!("{}.{kind}.gz", id.to_ascii_lowercase()),
+            Entry::AlphaFold(protein) => format!("AF-{protein}-F1.{kind}"),
+        })
     }
 }
 
@@ -82,8 +83,9 @@ fn is_accession(text: &str) -> bool {
 
 /// Where the archives are.
 struct Archives {
-    /// The PDB's files, `ID.cif.gz` after it.
-    pdb: String,
+    /// The PDB's files as BinaryCIF, `ID.bcif.gz` after it, and as text, `ID.cif.gz`: every entry it
+    /// has had is there, also one that another took the place of.
+    pdb: [String; 2],
     /// AlphaFold's database's predictions, the accession after it: it answers with where their
     /// files are.
     alphafold: String,
@@ -92,7 +94,10 @@ struct Archives {
 impl Default for Archives {
     fn default() -> Self {
         Archives {
-            pdb: "https://files.rcsb.org/download/".into(),
+            pdb: [
+                "https://models.rcsb.org/".into(),
+                "https://files.rcsb.org/download/".into(),
+            ],
             alphafold: "https://alphafold.ebi.ac.uk/api/prediction/".into(),
         }
     }
@@ -106,16 +111,33 @@ pub fn folder() -> PathBuf {
         .join("gizmol")
 }
 
-/// The file `entry` is kept in once it is fetched.
+/// The file `entry` is kept in, or will be once it is fetched; but see [`found`].
 pub fn path_of(entry: &Entry) -> PathBuf {
-    folder().join(entry.file_name())
+    let [first, _] = entry.file_names();
+    kept(&folder(), entry).unwrap_or_else(|| folder().join(first))
+}
+
+/// The file in `folder` that `entry` is kept in, if it is.
+fn kept(folder: &Path, entry: &Entry) -> Option<PathBuf> {
+    let mut files = entry.file_names().into_iter().map(|name| folder.join(name));
+    files.find(|file| file.exists())
+}
+
+/// The file at `path`; where there is none and it is an entry's, the one that is kept in after all:
+/// which that is, is known once it has been fetched.
+pub fn found(path: &Path) -> PathBuf {
+    match entry_at(path).filter(|_| !path.exists()) {
+        Some(entry) => path_of(&entry),
+        None => path.to_path_buf(),
+    }
 }
 
 /// The entry kept in the file at `path`, if it is one of those fetched.
 pub fn entry_at(path: &Path) -> Option<Entry> {
     let name = path.file_name()?.to_str()?;
     let entry = Entry::parse(name.split('.').next()?)?;
-    (path_of(&entry) == path).then_some(entry)
+    let files = entry.file_names().map(|name| folder().join(name));
+    files.iter().any(|file| file == path).then_some(entry)
 }
 
 /// The file of `entry`, fetched unless it is kept already; or why there is none.
@@ -124,41 +146,58 @@ pub fn fetch(entry: &Entry) -> Result<PathBuf, String> {
 }
 
 fn fetch_into(folder: &Path, archives: &Archives, entry: &Entry) -> Result<PathBuf, String> {
-    let kept = folder.join(entry.file_name());
-    if kept.exists() {
+    if let Some(kept) = kept(folder, entry) {
         return Ok(kept);
     }
     std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-    let address = match entry {
-        Entry::Pdb(id) => format!("{}{id}.cif.gz", archives.pdb),
+    let addresses = match entry {
+        Entry::Pdb(id) => {
+            let [binary, text] = &archives.pdb;
+            [
+                format!("{binary}{id}.bcif.gz"),
+                format!("{text}{id}.cif.gz"),
+            ]
+            .map(Some)
+        }
         Entry::AlphaFold(protein) => {
             let answer = get(&format!("{}{protein}", archives.alphafold), entry)?
                 .read_to_string()
                 .map_err(|e| format!("{}: {e}", entry.describe()))?;
-            file_address(&answer)
-                .ok_or_else(|| format!("{}: its answer names no file", entry.describe()))?
+            file_addresses(&answer)
         }
     };
+    // Where the first is not to be had, the other; and why not, if neither is.
+    let mut fetched = Err(format!("{}: its answer names no file", entry.describe()));
+    for (address, name) in addresses.iter().zip(entry.file_names()) {
+        if let Some(address) = address.as_ref().filter(|_| fetched.is_err()) {
+            fetched = fetch_file(address, entry, &folder.join(name));
+        }
+    }
+    fetched
+}
+
+/// Has the file of `entry` at `address` kept in `kept`, if it is a structure.
+fn fetch_file(address: &str, entry: &Entry, kept: &Path) -> Result<PathBuf, String> {
     // Under another name until it is whole and has been read: neither half a file nor some
     // network's page in its place is kept as the entry.
-    let part = folder.join(format!("part-{}-{}", std::process::id(), entry.file_name()));
-    let fetched = save(&address, entry, &part).and_then(|()| {
+    let name = kept.file_name().unwrap_or_default().to_string_lossy();
+    let part = kept.with_file_name(format!("part-{}-{name}", std::process::id()));
+    let fetched = save(address, entry, &part).and_then(|()| {
         gizmol_core::read(&part).map_err(|e| format!("{}: not a structure: {e}", entry.describe()))
     });
-    let moved = fetched.and_then(|_| {
-        std::fs::rename(&part, &kept).map_err(|e| format!("{}: {e}", kept.display()))
-    });
+    let moved = fetched
+        .and_then(|_| std::fs::rename(&part, kept).map_err(|e| format!("{}: {e}", kept.display())));
     if moved.is_err() {
         std::fs::remove_file(&part).ok();
     }
-    moved.map(|()| kept)
+    moved.map(|()| kept.to_path_buf())
 }
 
-/// The address of the first prediction's mmCIF file in the database's answer, a list of them.
-fn file_address(answer: &str) -> Option<String> {
-    let answer: serde_json::Value = serde_json::from_str(answer).ok()?;
-    let address = answer.get(0)?.get("cifUrl")?.as_str()?;
-    Some(address.to_string())
+/// The addresses of the first prediction's files, as [`Entry::file_names`] has them, in the database's
+/// answer, a list of predictions.
+fn file_addresses(answer: &str) -> [Option<String>; 2] {
+    let answer: serde_json::Value = serde_json::from_str(answer).unwrap_or_default();
+    ["bcifUrl", "cifUrl"].map(|name| Some(answer.get(0)?.get(name)?.as_str()?.to_string()))
 }
 
 /// What the server at `address` sends, or why not, in words.
@@ -264,7 +303,10 @@ mod tests {
         for id in ["4HHB", "P69905"] {
             let entry = Entry::parse(id).expect(id);
             assert_eq!(entry.id(), id);
-            assert_eq!(entry_at(&path_of(&entry)), Some(entry));
+            assert_eq!(entry_at(&path_of(&entry)).as_ref(), Some(&entry));
+            for name in entry.file_names() {
+                assert_eq!(entry_at(&folder().join(name)).as_ref(), Some(&entry));
+            }
         }
         assert_eq!(entry_at(Path::new("4hhb.cif.gz")), None, "someone's own");
         assert_eq!(entry_at(&folder().join("notes.txt")), None);
@@ -314,27 +356,31 @@ mod tests {
     #[test]
     fn an_entry_is_fetched_once_and_only_a_structure_is_kept() {
         let crambin = include_str!("../../core/tests/data/1crn.cif");
+        let binary = include_bytes!("../../core/tests/data/1crn.bcif.gz");
+        let page = b"<html>Log in to the network</html>".to_vec();
         let (address, asked) = server(vec![
-            ("/1CRN.cif.gz", 200, gzipped(crambin)),
-            (
-                "/2CRN.cif.gz",
-                200,
-                b"<html>Log in to the network</html>".to_vec(),
-            ),
+            ("/1CRN.bcif.gz", 200, binary.to_vec()),
+            ("/2CRN.bcif.gz", 200, page.clone()),
+            ("/2CRN.cif.gz", 200, page),
             ("/3CRN.cif.gz", 503, Vec::new()),
+            ("/5CRN.cif.gz", 200, gzipped(crambin)),
         ]);
         let folder = std::env::temp_dir().join(format!("gizmol-fetch-{}", std::process::id()));
         let archives = Archives {
-            pdb: address,
+            pdb: [address.clone(), address],
             ..Archives::default()
         };
         let fetch = |id: &str| fetch_into(&folder, &archives, &Entry::Pdb(id.into()));
 
         let path = fetch("1CRN").expect("it is there");
-        assert_eq!(path, folder.join("1crn.cif.gz"));
+        assert_eq!(path, folder.join("1crn.bcif.gz"));
         let t = gizmol_core::read(&path).expect("it reads");
         assert_eq!(t.elements.len(), 327);
         assert_eq!((fetch("1CRN"), asked()), (Ok(path), 1), "kept");
+        // One that is there as text alone, which is kept as that.
+        let path = fetch("5CRN").expect("it is there");
+        assert_eq!(path, folder.join("5crn.cif.gz"));
+        assert_eq!((fetch("5CRN"), asked()), (Ok(path), 3), "kept");
 
         for (id, says) in [
             ("2CRN", "not a structure"),
@@ -344,11 +390,12 @@ mod tests {
             let error = fetch(id).expect_err(id);
             assert!(error.contains(says) && error.contains(id), "{error}");
         }
-        let kept: Vec<_> = std::fs::read_dir(&folder)
+        let mut kept: Vec<_> = std::fs::read_dir(&folder)
             .expect("the folder")
             .map(|f| f.expect("a file").file_name())
             .collect();
-        assert_eq!(kept, ["1crn.cif.gz"]);
+        kept.sort();
+        assert_eq!(kept, ["1crn.bcif.gz", "5crn.cif.gz"]);
         std::fs::remove_dir_all(&folder).ok();
     }
 

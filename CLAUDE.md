@@ -8,7 +8,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
 
 - `core/` (`gizmol-core`): motordan bağımsız model; pencere olmadan karar verilebilen her şey burada ve burada
   test edilir. `model.rs` (Trajectory/Frame; PDB/mmCIF'te atomların kimliği `AtomLabel`, yazarların numarası; metinleri `name.rs`'in `Name`'i: her metin programda bir kez, atomda 4 bayt), `element.rs` (118 element; tablo ASE 3.30 veri dosyalarından
-  üretildi, kaynaklar dosyada), `formats/` (`FORMATS` listesi: XYZ, PDB, mmCIF, GRO, SDF, MOL2; `cif.rs` akış hâlinde CIF sözdizimi, `molecules.rs` SDF ile MOL2'nin ortağı: aynı molekülün kayıtları kare olur, farklı moleküllerde her kare bir molekülün atomlarını taşır, ötekiler `NOWHERE`'dedir (`Frame::has`, `Trajectory::is_of_several`); `common.rs` okuyucuların ortağı, adından element bulma `guessed`; hata satır numaralı. `MOTIONS` listesi: XTC, TRR, DCD — atomların kimliği olmayan kareler, `read_over` ile bir yapının üstüne açılır; `stored.rs` dosyayı parça parça okur ve karelerin yerini bulur: büyük dosyada aynı anda birçok yerden, parçalar birleşmezse baştan sırayla), `frames.rs` (`Frames`: bellekte ya da istendiğinde okunan kareler; `at(k)` ile sorulur, döngü içinde atom başına değil bir kez; kareden kare yapan `map`/`made` kaynağı `once` ile okur: yalnız sonuç saklanır; oynarken sonraki kare `ahead` ile ayrı iş parçacığında), `unit_cell.rs`
+  üretildi, kaynaklar dosyada), `formats/` (`FORMATS` listesi: XYZ, PDB, mmCIF, BinaryCIF, GRO, SDF, MOL2; kategorilerin anlamı yalnız `mmcif.rs`'te (`Entry`), satırları `rows.rs`'in `Rows`'undan okur: `cif.rs` akış hâlinde CIF sözdizimi, `bcif.rs` sütunları sorulunca çözer (`msgpack.rs` üstünde; tek fark, RCSB'nin 5 basamaklı konumları 3'e yuvarlaması), `molecules.rs` SDF ile MOL2'nin ortağı: aynı molekülün kayıtları kare olur, farklı moleküllerde her kare bir molekülün atomlarını taşır, ötekiler `NOWHERE`'dedir (`Frame::has`, `Trajectory::is_of_several`); `common.rs` okuyucuların ortağı, adından element bulma `guessed`; hata satır numaralı. `MOTIONS` listesi: XTC, TRR, DCD — atomların kimliği olmayan kareler, `read_over` ile bir yapının üstüne açılır; `stored.rs` dosyayı parça parça okur ve karelerin yerini bulur: büyük dosyada aynı anda birçok yerden, parçalar birleşmezse baştan sırayla), `frames.rs` (`Frames`: bellekte ya da istendiğinde okunan kareler; `at(k)` ile sorulur, döngü içinde atom başına değil bir kez; kareden kare yapan `map`/`made` kaynağı `once` ile okur: yalnız sonuç saklanır; oynarken sonraki kare `ahead` ile ayrı iş parçacığında), `unit_cell.rs`
   (`Filling`: `Box` dosyanın benzetim kutusu, `Crystal` birim hücre, `Compact` bütünlenmiş moleküllerin doldurduğu Wigner–Seitz
   hücresi; `Lattice::nearest` en yakın görüntü), `whole.rs` (`Trajectory::whole`: moleküller ilk karede bir kez bulunur — kutudan
   geçen bağlar `bonds::across` ve kalıntılar — her karede bütünlenir, 5 Å'dan yakın protein/DNA/RNA tek parça sayılır ve ortaya
@@ -86,7 +86,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   yalnız yolu tutulur, geri gelirken yeniden okunur), `session.rs` aynı durum TOML dosyası olarak
   (`serde` ile okunur, sırası ve açıklamaları belli olsun diye elle yazılır; kamera sayıları bire bir, resim piksel piksel aynı:
   `still.rs`'teki `a_session_is_drawn_as_it_was`; yeni bir anahtar ya da başka anlam `VERSION`'ı artırır), `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
-  üstteki çubuk (menüler + kimlik ve seçim alanları; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold), `hud.rs`, `orbit.rs` (kamera; `eye_for` molekülü pencerenin
+  üstteki çubuk (menüler + kimlik ve seçim alanları; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold; önce BinaryCIF, yoksa metin: dosyanın adı indikten sonra belli olur, `found`), `hud.rs`, `orbit.rs` (kamera; `eye_for` molekülü pencerenin
   panellerden, çerçeveden ve anahtardan kalan yerinin ortasına alır),
   `selftest.rs` (`--test`, 124 denetim; yeni konular `selftest/` altında kendi dosyasında, `several.rs` gibi; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
@@ -140,9 +140,11 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
 karşılaştırır: rastgele bin girdide (2026-12-11) reddedilen ve bozuk çizim yok; fark veren iki girdi (5WTF, 8U50) dosyaların
 kendi bildirdiği birimler. Alternatif konum kalıntı başına seçilir (ilk harf), dosya başına değil: yalnız `B` ile yazılmış
 ligand ve sular var (girdilerin %5'i).
-`core/tests/data/`: gerçek PDB girdileri (CC0), kaynakları README'de; `tests/entries.rs` krambini iki biçimde karşılaştırır.
+`core/tests/data/`: gerçek PDB girdileri (CC0), kaynakları README'de; `tests/entries.rs` krambini üç biçimde karşılaştırır.
 
-Büyük yapılar: toplar ve yarım bağlar iki örnek kümesi (Gizmo'nun `MeshInstances`'ı, `draw.rs`), varlık başına iş yok.
+Büyük yapılar: toplar ve yarım bağlar iki örnek kümesi (Gizmo'nun `MeshInstances::compact`'ı, `draw.rs`), varlık başına iş yok.
+Bir kopya bellekte de kartta da 32 bayt (`CompactInstance`); ölçek, dönüş ve renk 16 bitlik: testlerde renk ve yarıçap `KEPT` payıyla
+karşılaştırılır.
 200 bin kopyadan sonra (`copies.rs`) her biri Morton sırasında 8192'lik parçalar olur: görünmeyeni motor eler, her parçanın
 ayrıntısı toplarının ekranda kaç piksel olduğuna bakar, pencerede 12 milyon üçgen bütçesiyle ve karede en çok 16 parça
 değişerek; resimde bütçe yok. Ölçüm: `GIZMOL_TURNED=dosya cargo test --release -p gizmol how_fast_it -- --ignored --nocapture`.

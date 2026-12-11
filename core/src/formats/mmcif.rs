@@ -40,8 +40,9 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
-use super::cif::{Reader, Statement, Token};
+use super::cif::{Reader, Statement};
 use super::common::{assemble, gather, stated_cell, symbol, Alternates, Model};
+use super::rows::Rows;
 use super::{error, ParseError};
 use crate::assembly::{Assembly, Operation};
 use crate::bonds::Order;
@@ -83,15 +84,6 @@ const TABLES: [&str; 6] = [CONF, SHEET_RANGE, ASSEMBLY, ASSEMBLY_GEN, OPER, CELL
 /// The category that states how a predicted structure's quality is measured (ModelCIF).
 const METRIC: &str = "_ma_qa_metric";
 
-/// The column of `category.item` among a loop's tags, in any case.
-fn column(tags: &[Token], category: &str, item: &str) -> Option<usize> {
-    tags.iter().position(|t| {
-        t.text
-            .split_once('.')
-            .is_some_and(|(c, i)| c.eq_ignore_ascii_case(category) && i.eq_ignore_ascii_case(item))
-    })
-}
-
 /// How `_struct_conn` names a residue: chain (`label_asym_id`), kind (`label_comp_id`), its number
 /// (`label_seq_id`, `.` for a ligand or a water), and the author's number (`auth_seq_id`, which
 /// tells apart the sugars of one glycan, alike in the rest). Missing parts are empty.
@@ -113,10 +105,10 @@ struct Known {
 }
 
 /// What `_atom_site` held, as it is read.
-struct Atoms<'a> {
+struct Atoms {
     models: Vec<Model>,
-    model_names: Vec<&'a str>,
-    alternates: Alternates<'a>,
+    model_names: Vec<Name>,
+    alternates: Alternates<Name>,
     /// How many atoms the first model lists, those that are left out too.
     listed: u32,
     /// The first model's atoms.
@@ -142,8 +134,8 @@ struct Partner {
     is_here: bool,
 }
 
-impl<'a> Atoms<'a> {
-    fn new(conformations: Conformations) -> Atoms<'a> {
+impl Atoms {
+    fn new(conformations: Conformations) -> Atoms {
         Atoms {
             models: Vec::new(),
             model_names: Vec::new(),
@@ -321,113 +313,114 @@ impl<'a> Atoms<'a> {
 }
 
 fn element(
-    row: &[Token],
+    row: &impl Rows,
     type_symbol: Option<usize>,
     name: Option<usize>,
 ) -> Result<Element, ParseError> {
-    if let Some(t) = type_symbol.map(|i| row[i]).filter(|t| t.value().is_some()) {
-        let letters = t.text.trim_end_matches(|c: char| !c.is_ascii_alphabetic());
-        return symbol(letters).ok_or_else(|| {
-            error(
-                t.line,
-                format!("type_symbol `{}` is not an element", t.text),
-            )
-        });
+    if let Some(text) = type_symbol.and_then(|c| row.text(c)) {
+        let letters = text.trim_end_matches(|c: char| !c.is_ascii_alphabetic());
+        let refused = || format!("type_symbol `{text}` is not an element");
+        return symbol(letters).ok_or_else(|| error(row.line(), refused()));
     }
-    if let Some(t) = name.map(|i| row[i]).filter(|t| t.value().is_some()) {
-        let first = t.text.chars().find(|c| c.is_ascii_alphabetic());
+    if let Some(text) = name.and_then(|c| row.text(c)) {
+        let first = text.chars().find(|c| c.is_ascii_alphabetic());
+        let refused = || format!("no element in the atom name `{text}`");
         return first
             .and_then(|c| symbol(&c.to_string()))
-            .ok_or_else(|| error(t.line, format!("no element in the atom name `{}`", t.text)));
+            .ok_or_else(|| error(row.line(), refused()));
     }
     Err(error(
-        row[0].line,
+        row.line(),
         "an atom with no type_symbol and no label_atom_id",
     ))
 }
 
-fn coordinate(token: Token, item: &str) -> Result<f64, ParseError> {
-    let value = token.value().and_then(|v| v.parse::<f64>().ok());
-    value.filter(|v| v.is_finite()).ok_or_else(|| {
-        error(
-            token.line,
-            format!("{item} is `{}`, not a coordinate", token.text),
-        )
+fn coordinate(row: &impl Rows, column: usize, item: &str) -> Result<f64, ParseError> {
+    let value = row.number(column).filter(|v| v.is_finite());
+    value.ok_or_else(|| {
+        let said = row.said(column);
+        error(row.line(), format!("{item} is `{said}`, not a coordinate"))
     })
 }
 
-fn read_atoms<'a>(
-    reader: &mut Reader<'a>,
-    tags: &[Token<'a>],
-    atoms: &mut Atoms<'a>,
-) -> Result<(), ParseError> {
-    let col = |item: &str| column(tags, "_atom_site", item);
+fn read_atoms(rows: &mut impl Rows, atoms: &mut Atoms) -> Result<(), ParseError> {
     let axes = ["Cartn_x", "Cartn_y", "Cartn_z"];
-    let [Some(x), Some(y), Some(z)] = axes.map(col) else {
+    let [Some(x), Some(y), Some(z)] = axes.map(|item| rows.numbers(item)) else {
+        let line = rows.line();
+        // (why, if it has them and they cannot be read)
+        rows.advance()?;
         return Err(error(
-            tags[0].line,
+            line,
             "_atom_site has no Cartn_x, Cartn_y and Cartn_z columns",
         ));
     };
+    let [b_factor, occupancy] = ["B_iso_or_equiv", "occupancy"].map(|item| rows.numbers(item));
+    let mut col = |item: &str| rows.texts(item);
     let (type_symbol, name) = (col("type_symbol"), col("label_atom_id"));
-    if type_symbol.is_none() && name.is_none() {
-        return Err(error(
-            tags[0].line,
-            "_atom_site has neither type_symbol nor label_atom_id: no elements",
-        ));
-    }
     let alt = col("label_alt_id");
     let model = col("pdbx_PDB_model_num");
-    let b_factor = col("B_iso_or_equiv");
-    let occupancy = col("occupancy");
-    let key_columns = [
-        col("label_asym_id"),
-        col("label_comp_id"),
-        col("label_seq_id"),
-        col("auth_seq_id"),
-        name,
-    ];
-    atoms.has_auth_seq = key_columns[3].is_some();
+    let label_chain = col("label_asym_id");
+    let label_kind = col("label_comp_id");
+    let label_seq = col("label_seq_id");
+    let auth_seq = col("auth_seq_id");
+    let key_columns = [label_chain, label_kind, label_seq, auth_seq, name];
+    atoms.has_auth_seq = auth_seq.is_some();
     // Who each atom is, as its authors numbered it (what a PDB file of the entry says), else as
     // the archive does.
-    let either = |item: &str| [col(&format!("auth_{item}")), col(&format!("label_{item}"))];
-    let label_columns = ["atom_id", "comp_id", "seq_id", "asym_id"].map(either);
+    let auth_chain = col("auth_asym_id");
+    let label_columns = [
+        [col("auth_atom_id"), name],
+        [col("auth_comp_id"), label_kind],
+        [auth_seq, label_seq],
+        [auth_chain, label_chain],
+    ];
     let insertion = col("pdbx_PDB_ins_code");
-    let [_, _, [auth_seq, label_seq], [auth_chain, label_chain]] = label_columns;
     let residue_columns = [
         auth_chain.or(label_chain),
         auth_seq.or(label_seq),
         insertion,
     ];
+    if type_symbol.is_none() && name.is_none() {
+        let line = rows.line();
+        rows.advance()?;
+        return Err(error(
+            line,
+            "_atom_site has neither type_symbol nor label_atom_id: no elements",
+        ));
+    }
 
-    let mut row = Vec::new();
-    while reader.row(&mut row)? {
-        let get = |c: Option<usize>| c.and_then(|i| row[i].value());
+    let first_name = Name::new("1");
+    while rows.advance()? {
+        let row = &*rows;
+        let get = |c: Option<usize>| c.and_then(|c| row.name(c));
+        let number = |c: Option<usize>| c.and_then(|c| row.number(c));
         let letter = get(alt);
-        let residue = residue_columns.map(|c| get(c).unwrap_or(""));
-        let model_name = get(model).unwrap_or("1");
+        let model_name = get(model).unwrap_or(first_name);
         let place = atoms.listed;
         let is_of_first = atoms.model_names.first().is_none_or(|m| *m == model_name);
         atoms.listed += u32::from(is_of_first);
-        if letter.is_some_and(|l| !atoms.alternates.reads(residue, l)) {
-            continue;
+        if let Some(letter) = letter {
+            let residue = residue_columns.map(|c| get(c).unwrap_or_default());
+            if !atoms.alternates.reads(residue, letter) {
+                continue;
+            }
         }
-        let element = element(&row, type_symbol, name)?;
+        let element = element(row, type_symbol, name)?;
         let mut position = [0.0; 3];
         for (k, c) in [x, y, z].into_iter().enumerate() {
-            position[k] = coordinate(row[c], axes[k])?;
+            position[k] = coordinate(row, c, axes[k])?;
         }
         if atoms.model_names.last() != Some(&model_name) {
             if atoms.model_names.contains(&model_name) {
                 return Err(error(
-                    row[0].line,
+                    row.line(),
                     format!("model {model_name}'s atoms go on after another model's"),
                 ));
             }
             atoms.model_names.push(model_name);
             atoms
                 .models
-                .push(Model::new(Some(model_name.to_string()), row[0].line));
+                .push(Model::new(Some(model_name.to_string()), row.line()));
         }
         let first_model = atoms.models.len() == 1;
         let model = atoms
@@ -435,46 +428,41 @@ fn read_atoms<'a>(
             .last_mut()
             .expect("a model was just found or made");
         if first_model {
-            let part = |[auth, label]: [Option<usize>; 2]| {
-                Name::new(get(auth).or_else(|| get(label)).unwrap_or(""))
-            };
-            let [name, residue, number, chain] = label_columns.map(part);
+            let part = |[auth, label]: [Option<usize>; 2]| get(auth).or_else(|| get(label));
+            let [name, residue, number_of, chain] =
+                label_columns.map(|columns| part(columns).unwrap_or_default());
             model.labels.push(AtomLabel {
                 name,
                 residue,
                 number: match get(insertion) {
-                    Some(code) => format!("{number}{code}").into(),
-                    None => number,
+                    Some(code) => format!("{number_of}{code}").into(),
+                    None => number_of,
                 },
                 chain,
                 alternate: letter.and_then(|l| l.chars().next()),
             });
-            let b = get(b_factor).and_then(|b| b.parse::<f32>().ok());
+            let b = number(b_factor).map(|b| b as f32);
             model
                 .b_factors
                 .push(b.filter(|b| b.is_finite()).unwrap_or(0.0));
-            let occupancy = get(occupancy).and_then(|o| o.parse::<f32>().ok());
+            let occupancy = number(occupancy).map(|o| o as f32);
             model.occupancies.push(occupancy.unwrap_or(1.0));
             model.places.push(place);
-            let chain = get(key_columns[0]).or_else(|| get(label_columns[3][0]));
-            atoms.chains.push(chain.unwrap_or("").into());
+            let chain = get(label_chain).or_else(|| get(auth_chain));
+            atoms.chains.push(chain.unwrap_or_default());
         }
         model.elements.push(element);
         model.positions.push(position);
         if first_model {
-            let key = key_columns.map(|c| Name::new(get(c).unwrap_or("")));
-            atoms.know(key, letter.unwrap_or("").into());
+            let key = key_columns.map(|c| get(c).unwrap_or_default());
+            atoms.know(key, letter.unwrap_or_default());
         }
     }
     Ok(())
 }
 
-fn read_links<'a>(
-    reader: &mut Reader<'a>,
-    tags: &[Token<'a>],
-    links: &mut Vec<[Partner; 2]>,
-) -> Result<(), ParseError> {
-    let col = |item: String| column(tags, "_struct_conn", &item);
+fn read_links(rows: &mut impl Rows, links: &mut Vec<[Partner; 2]>) -> Result<(), ParseError> {
+    let mut col = |item: String| rows.texts(&item);
     let kind = col("conn_type_id".into());
     let partner_columns = [1, 2].map(|p| {
         let residue = [
@@ -489,26 +477,26 @@ fn read_links<'a>(
         (residue, name, alt, symmetry)
     });
     // Without a chain and an atom name a partner cannot be found: these rows only add bonds, so
-    // the loop is passed over.
+    // the category is passed over.
     if partner_columns
         .iter()
         .any(|(residue, name, ..)| residue[0].is_none() || name.is_none())
     {
         return Ok(());
     }
-    let mut row = Vec::new();
-    while reader.row(&mut row)? {
-        let get = |c: Option<usize>| c.and_then(|i| row[i].value());
-        if let Some(k) = get(kind) {
+    while rows.advance()? {
+        let row = &*rows;
+        let get = |c: Option<usize>| c.and_then(|c| row.name(c));
+        if let Some(k) = kind.and_then(|c| row.text(c)) {
             if !BOND_TYPES.iter().any(|b| b.eq_ignore_ascii_case(k)) {
                 continue;
             }
         }
         links.push(
             partner_columns.map(|(residue, name, alt, symmetry)| Partner {
-                residue: residue.map(|c| get(c).unwrap_or("").into()),
-                name: get(name).unwrap_or("").into(),
-                alt: get(alt).map(Name::new),
+                residue: residue.map(|c| get(c).unwrap_or_default()),
+                name: get(name).unwrap_or_default(),
+                alt: get(alt),
                 is_here: get(symmetry).is_none_or(|s| s == "1_555"),
             }),
         );
@@ -516,44 +504,38 @@ fn read_links<'a>(
     Ok(())
 }
 
-/// The bonds of a `_chem_comp_bond` loop that [`Templates`] hold.
-fn read_templates<'a>(
-    reader: &mut Reader<'a>,
-    tags: &[Token<'a>],
-    templates: &mut Templates,
-) -> Result<(), ParseError> {
-    let col = |item: &str| column(tags, "_chem_comp_bond", item);
-    let items = ["comp_id", "atom_id_1", "atom_id_2", "value_order"].map(col);
-    // Without these, no bond can be placed; they only add to the drawing, so the loop is passed over.
+/// The bonds of `_chem_comp_bond` that [`Templates`] hold.
+fn read_templates(rows: &mut impl Rows, templates: &mut Templates) -> Result<(), ParseError> {
+    let items = ["comp_id", "atom_id_1", "atom_id_2", "value_order"].map(|item| rows.texts(item));
+    // Without these, no bond can be placed; they only add to the drawing, so the category is passed over.
     let [Some(residue), Some(one), Some(other), Some(order)] = items else {
         return Ok(());
     };
-    let mut row = Vec::new();
-    while reader.row(&mut row)? {
-        let get = |c: usize| row[c].value();
-        let order = match get(order).map(str::to_ascii_lowercase).as_deref() {
+    while rows.advance()? {
+        let order = match rows.text(order).map(str::to_ascii_lowercase).as_deref() {
             Some("doub") => Some(Order::Double),
             Some("trip") => Some(Order::Triple),
             Some("arom") => Some(Order::Aromatic),
-            _ if get(residue).is_some_and(dictionary::is_standard) => continue,
+            _ if rows.text(residue).is_some_and(dictionary::is_standard) => continue,
             _ => None,
         };
-        if let (Some(residue), Some(one), Some(other)) = (get(residue), get(one), get(other)) {
+        let named = [residue, one, other].map(|c| rows.name(c));
+        if let [Some(residue), Some(one), Some(other)] = named {
             templates
-                .entry((residue.into(), one.into()))
+                .entry((residue, one))
                 .or_default()
-                .push((other.into(), order));
+                .push((other, order));
         }
     }
     Ok(())
 }
 
-/// Whether a `_ma_qa_metric` loop names pLDDT.
-fn read_metrics(reader: &mut Reader<'_>, tags: &[Token<'_>]) -> Result<bool, ParseError> {
-    let names = ["name", "type"].map(|item| column(tags, METRIC, item));
-    let (mut row, mut found) = (Vec::new(), false);
-    while reader.row(&mut row)? {
-        let mut named = names.into_iter().flatten().filter_map(|i| row[i].value());
+/// Whether a `_ma_qa_metric` category names pLDDT.
+fn read_metrics(rows: &mut impl Rows) -> Result<bool, ParseError> {
+    let names = ["name", "type"].map(|item| rows.texts(item));
+    let mut found = false;
+    while rows.advance()? {
+        let mut named = names.into_iter().flatten().filter_map(|c| rows.text(c));
         found |= named.any(is_plddt);
     }
     Ok(found)
@@ -563,52 +545,42 @@ fn is_plddt(metric: &str) -> bool {
     metric.eq_ignore_ascii_case("pLDDT")
 }
 
-/// A small category read whole, its items looked up by name once the file has been read: written
-/// as a loop, or as items where it has a single row.
+/// A small category read whole, its items looked up by name once the file has been read.
 #[derive(Default)]
-struct Table<'a> {
+struct Table {
     /// The columns' names, lower case: `id`.
     items: Vec<String>,
     /// Each row's values, none where the file has none.
-    rows: Vec<Vec<Option<&'a str>>>,
+    rows: Vec<Vec<Option<String>>>,
 }
 
-impl<'a> Table<'a> {
-    fn read_loop(&mut self, reader: &mut Reader<'a>, tags: &[Token<'a>]) -> Result<(), ParseError> {
-        self.items = tags.iter().map(|t| item_of(t.text)).collect();
-        let mut row = Vec::new();
-        while reader.row(&mut row)? {
-            self.rows.push(row.iter().map(|t| t.value()).collect());
+impl Table {
+    fn read(rows: &mut impl Rows) -> Result<Table, ParseError> {
+        let mut table = Table::default();
+        let mut columns = Vec::new();
+        for item in rows.items() {
+            if let Some(column) = rows.texts(&item) {
+                columns.push(column);
+                table.items.push(item);
+            }
         }
-        Ok(())
-    }
-
-    fn read_item(&mut self, tag: &str, value: Token<'a>) {
-        self.items.push(item_of(tag));
-        if self.rows.is_empty() {
-            self.rows.push(Vec::new());
+        while rows.advance()? {
+            let row = columns.iter().map(|&c| rows.text(c).map(String::from));
+            table.rows.push(row.collect());
         }
-        self.rows[0].push(value.value());
+        Ok(table)
     }
 
     /// Each row, as a look-up of its items by name.
-    fn rows(&self) -> impl Iterator<Item = impl Fn(&str) -> Option<&'a str> + '_> + '_ {
+    fn rows<'a>(&'a self) -> impl Iterator<Item = impl Fn(&str) -> Option<&'a str> + 'a> + 'a {
         self.rows.iter().map(|row| {
             |item: &str| {
-                let at = self
-                    .items
-                    .iter()
-                    .position(|i| i.eq_ignore_ascii_case(item))?;
-                row.get(at).copied().flatten()
+                let is_it = |i: &String| i.eq_ignore_ascii_case(item);
+                let at = self.items.iter().position(is_it)?;
+                row.get(at)?.as_deref()
             }
         })
     }
-}
-
-/// The item a tag names: `id` of `_struct_conf.id`, lower case.
-fn item_of(tag: &str) -> String {
-    let item = tag.split_once('.').map_or("", |(_, item)| item);
-    item.to_ascii_lowercase()
 }
 
 /// A `_struct_conf` row's helix or strand, or a `_struct_sheet_range` row's strand; `get` reads the
@@ -664,7 +636,7 @@ fn unit_cell<'a>(get: impl Fn(&str) -> Option<&'a str>) -> Option<UnitCell> {
 /// The assemblies the tables of [`ASSEMBLY`], [`ASSEMBLY_GEN`] and [`OPER`] state, of atoms whose
 /// `label_asym_id`s are `chains`. One that cannot be made as stated — an operation the file does
 /// not give, or no atoms — is left out: a part of a molecule would be taken for the whole.
-fn assemblies([named, made_of, operations]: [&Table<'_>; 3], chains: &[Name]) -> Vec<Assembly> {
+fn assemblies([named, made_of, operations]: [&Table; 3], chains: &[Name]) -> Vec<Assembly> {
     let operations: HashMap<&str, Operation> = operations
         .rows()
         .filter_map(|get| Some((get("id")?, operation(&get)?)))
@@ -766,87 +738,106 @@ fn read(text: &str, conformations: Conformations) -> Result<Trajectory, ParseErr
             "not a CIF file: it does not begin with a data_ block",
         ));
     }
-    let mut title = String::new();
-    let mut atoms = Atoms::new(conformations);
-    let mut links = Vec::new();
-    let mut templates = Templates::new();
-    let mut confidence = false;
-    let mut tables: [Table; TABLES.len()] = Default::default();
-    let category_of = |tag: &str| tag.split_once('.').map_or(tag, |(c, _)| c).to_string();
-    let table = |category: &str| TABLES.iter().position(|t| t.eq_ignore_ascii_case(category));
-    while let Some(statement) = reader.statement()? {
-        match statement {
-            Statement::Data(_) => break,
-            Statement::Item(tag, value) => {
-                if tag.text.eq_ignore_ascii_case("_struct.title") {
-                    let words: Vec<&str> = value.value().unwrap_or("").split_whitespace().collect();
-                    title = words.join(" ");
-                }
-                let category = category_of(tag.text);
-                if category.eq_ignore_ascii_case(METRIC) {
-                    confidence |= value.value().is_some_and(is_plddt);
-                }
-                if let Some(k) = table(&category) {
-                    tables[k].read_item(tag.text, value);
-                }
-            }
-            Statement::Loop(tags) => {
-                let category = tags[0]
-                    .text
-                    .split_once('.')
-                    .map_or(tags[0].text, |(c, _)| c);
-                if category.eq_ignore_ascii_case("_atom_site") {
-                    read_atoms(&mut reader, &tags, &mut atoms)?;
-                } else if category.eq_ignore_ascii_case("_struct_conn") {
-                    read_links(&mut reader, &tags, &mut links)?;
-                } else if category.eq_ignore_ascii_case("_chem_comp_bond") {
-                    read_templates(&mut reader, &tags, &mut templates)?;
-                } else if category.eq_ignore_ascii_case(METRIC) {
-                    confidence |= read_metrics(&mut reader, &tags)?;
-                } else if let Some(k) = table(category) {
-                    tables[k].read_loop(&mut reader, &tags)?;
-                } else if tags
-                    .iter()
-                    .any(|t| t.text.eq_ignore_ascii_case("_atom_site_fract_x"))
-                {
-                    return Err(error(
-                        tags[0].line,
-                        "a small-molecule CIF (fractional coordinates, _atom_site_fract_x): not read yet",
-                    ));
-                }
-            }
+    let mut entry = Entry::new(conformations);
+    while let Some(mut category) = reader.category()? {
+        let mut tags = category.tags.iter();
+        if tags.any(|t| t.text.eq_ignore_ascii_case("_atom_site_fract_x")) {
+            return Err(error(
+                category.tags[0].line,
+                "a small-molecule CIF (fractional coordinates, _atom_site_fract_x): not read yet",
+            ));
+        }
+        entry.take(category.name(), &mut category)?;
+    }
+    entry.finish()
+}
+
+/// An entry as its categories are read, in any order.
+pub(super) struct Entry {
+    title: String,
+    atoms: Atoms,
+    links: Vec<[Partner; 2]>,
+    templates: Templates,
+    confidence: bool,
+    tables: [Table; TABLES.len()],
+}
+
+impl Entry {
+    pub fn new(conformations: Conformations) -> Entry {
+        Entry {
+            title: String::new(),
+            atoms: Atoms::new(conformations),
+            links: Vec::new(),
+            templates: Templates::new(),
+            confidence: false,
+            tables: Default::default(),
         }
     }
-    atoms.gather();
-    let mut stated = atoms.linked(&links);
-    let [conf, sheets, named, made_of, operations, cell] = &tables;
-    let cell = cell.rows().next().and_then(unit_cell);
-    atoms.models.iter_mut().for_each(|model| model.cell = cell);
-    let spans = [(CONF, conf), (SHEET_RANGE, sheets)]
-        .into_iter()
-        .flat_map(|(category, table)| table.rows().filter_map(move |get| span(category, get)));
-    let spans = spans.collect();
-    let assemblies = assemblies([named, made_of, operations], &atoms.chains);
-    let orders = atoms.template_bonds(&templates);
-    let bonds = orders.iter().map(|&(bond, _)| bond);
-    stated.extend(bonds.filter(|&(a, _)| !atoms.is_standard(a)));
-    let alternates = atoms.alternates.count();
-    let mut trajectory = assemble(atoms.models, &title, stated, spans, "_atom_site rows")?;
-    let states_orders = templates
-        .values()
-        .flatten()
-        .any(|(_, order)| order.is_some());
-    trajectory.orders = match states_orders {
-        true => orders
+
+    /// Reads what `category` has, if that is of use.
+    pub fn take(&mut self, category: &str, rows: &mut impl Rows) -> Result<(), ParseError> {
+        let is = |name: &str| category.eq_ignore_ascii_case(name);
+        if let Some(k) = TABLES.iter().position(|name| is(name)) {
+            self.tables[k] = Table::read(rows)?;
+        } else if is("_atom_site") {
+            read_atoms(rows, &mut self.atoms)?;
+        } else if is("_struct_conn") {
+            read_links(rows, &mut self.links)?;
+        } else if is("_chem_comp_bond") {
+            read_templates(rows, &mut self.templates)?;
+        } else if is(METRIC) {
+            self.confidence |= read_metrics(rows)?;
+        } else if is("_struct") {
+            let title = rows.texts("title");
+            if rows.advance()? {
+                let words = title.and_then(|c| rows.text(c)).unwrap_or("");
+                self.title = words.split_whitespace().collect::<Vec<_>>().join(" ");
+            }
+        }
+        Ok(())
+    }
+
+    /// What it comes to once all of them have been read.
+    pub fn finish(self) -> Result<Trajectory, ParseError> {
+        let Entry {
+            title,
+            mut atoms,
+            links,
+            templates,
+            confidence,
+            tables,
+        } = self;
+        atoms.gather();
+        let mut stated = atoms.linked(&links);
+        let [conf, sheets, named, made_of, operations, cell] = &tables;
+        let cell = cell.rows().next().and_then(unit_cell);
+        atoms.models.iter_mut().for_each(|model| model.cell = cell);
+        let spans = [(CONF, conf), (SHEET_RANGE, sheets)]
             .into_iter()
-            .filter_map(|(bond, order)| Some((bond, order?)))
-            .collect(),
-        false => dictionary::orders(&trajectory.labels),
-    };
-    trajectory.confidence = confidence;
-    trajectory.alternates = alternates;
-    trajectory.assemblies = assemblies;
-    Ok(trajectory)
+            .flat_map(|(category, table)| table.rows().filter_map(move |get| span(category, get)));
+        let spans = spans.collect();
+        let assemblies = assemblies([named, made_of, operations], &atoms.chains);
+        let orders = atoms.template_bonds(&templates);
+        let bonds = orders.iter().map(|&(bond, _)| bond);
+        stated.extend(bonds.filter(|&(a, _)| !atoms.is_standard(a)));
+        let alternates = atoms.alternates.count();
+        let mut trajectory = assemble(atoms.models, &title, stated, spans, "_atom_site rows")?;
+        let states_orders = templates
+            .values()
+            .flatten()
+            .any(|(_, order)| order.is_some());
+        trajectory.orders = match states_orders {
+            true => orders
+                .into_iter()
+                .filter_map(|(bond, order)| Some((bond, order?)))
+                .collect(),
+            false => dictionary::orders(&trajectory.labels),
+        };
+        trajectory.confidence = confidence;
+        trajectory.alternates = alternates;
+        trajectory.assemblies = assemblies;
+        Ok(trajectory)
+    }
 }
 
 #[cfg(test)]
@@ -926,6 +917,38 @@ ATOM 7 O O . GLY A 1 14 0 0 2 1
         let double = Order::Double;
         assert_eq!(t.orders, [((1, 2), double), ((5, 6), double)].into());
         assert!(!crate::bonds::of(&t).contains(&(3, 4)));
+    }
+
+    #[test]
+    fn a_category_of_one_row_is_read_as_its_items() {
+        // As the archive writes a file's one link, and an ion's one atom.
+        let looped = zinc_site();
+        let (atoms, links) = looped
+            .split_once("loop_\n_struct_conn.id")
+            .expect("its links");
+        let mut lines = links.lines().skip(1);
+        let tags: Vec<&str> = lines.by_ref().take(15).collect();
+        let one = lines.next().expect("its first link");
+        let values = one.split_whitespace().skip(1);
+        let items = tags
+            .iter()
+            .zip(values)
+            .map(|(tag, value)| format!("{tag} {value}\n"));
+        let items = format!(
+            "{atoms}_struct_conn.id metalc1\n{}",
+            items.collect::<String>()
+        );
+        assert_eq!(parse(&items).expect("it reads").bonds, [(2, 3)]);
+        let items = "data_x
+_atom_site.type_symbol ZN
+_atom_site.label_atom_id ZN
+_atom_site.Cartn_x 1.5
+_atom_site.Cartn_y 0
+_atom_site.Cartn_z -2
+_cell.length_a 10
+";
+        let t = parse(items).expect("it reads");
+        assert_eq!(t.frames.at(0).positions, [[1.5, 0.0, -2.0]]);
     }
 
     #[test]

@@ -951,7 +951,8 @@ gizmol 1hsg --background white --image pocket.png \
 
 ## What is read from a file
 
-A file gzipped as the archives serve them (`1aon.cif.gz`, `pdb1crn.ent.gz`) is read as it is.
+A file gzipped as the archives serve them (`1aon.cif.gz`, `1aon.bcif.gz`, `pdb1crn.ent.gz`) is read as it
+is.
 
 - **XYZ**, with one frame or many, as quantum chemistry and simulation programs write it. An atom
   may be a symbol, an atomic number or a label such as `C12`. Further columns are ignored. The
@@ -962,6 +963,10 @@ A file gzipped as the archives serve them (`1aon.cif.gz`, `pdb1crn.ent.gz`) is r
   simulation's box.
 - **mmCIF** (PDBx): the same, with the bonds of each kind of residue and their orders, which the
   wwPDB's files carry, links between residues, and the unit cell.
+- **BinaryCIF** (`.bcif`): an mmCIF file in fewer bytes, read in less time. An entry asked for by its
+  identifier is fetched as one, from the RCSB PDB or AlphaFold's database, and as mmCIF where there is no
+  other. The RCSB's hold three decimals of a position, also of the few entries whose mmCIF file has more:
+  what is drawn and measured is then within 0.001 Å of it. The PDBe's state helices and strands of their own.
 - **GRO**, GROMACS' structures, of one frame or many: atoms, the box and the time. It names no
   elements, so they are worked out from the atoms' names: `CA` is a carbon in an amino acid, and
   calcium in a residue `CA`. The massless site of a water model, such as TIP4P's `MW`, is not drawn.
@@ -1001,15 +1006,16 @@ the inner one broken in the middle; most files write such a ring as double and s
 Hydrogens that a program wrote after all other atoms, as Open Babel does where it adds them, belong to
 the residue whose name and number they have.
 
-The readers are checked against a thousand entries of the Protein Data Bank picked at random, in
-both formats.
+The readers are checked against a thousand entries of the Protein Data Bank picked at random, as PDB,
+mmCIF and BinaryCIF files.
 
 ## Large structures
 
 On a laptop with an RTX 3050, in a window of 1920 × 1080, GroEL–GroES (1AON, 59,000 atoms) opens in under
 2 s and turns at 55 frames a second or more in every style.
 
-The HIV-1 capsid (3J3Q, 2.4 million atoms) opens as a cartoon in 15 to 20 s and uses 3 GB of memory. It turns
-at 60 frames a second as a cartoon, at 30 space-filling, at 12 in licorice and at 11 in balls and sticks. From
-200,000 balls on, each is drawn as finely as it is large on the screen, and in a window less finely where that
-would be slow; a picture has them as fine as they are seen to need, however long that takes.
+The HIV-1 capsid (3J3Q, 2.4 million atoms) opens as a cartoon in 7 s and uses 2 GB of memory, and 1.2 GB of the
+graphics card's; as balls and sticks in 8 s, 1.4 GB and 1 GB. It turns at 60 frames a second as a cartoon, at
+34 space-filling, at 14 in licorice and at 12 in balls and sticks. From 200,000 balls on, each is drawn as
+finely as it is large on the screen, and in a window less finely where that would be slow; a picture has them
+as fine as they are seen to need, however long that takes.
