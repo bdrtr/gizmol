@@ -9,20 +9,26 @@ for Linux, Windows and macOS.
 |:-:|:-:|:-:|
 | ![](docs/pictures/haemoglobin.png) | ![](docs/pictures/protease.png) | ![](docs/pictures/chaperonin.png) |
 | haemoglobin (4HHB) | HIV-1 protease and its inhibitor (1HSG) | GroEL–GroES (1AON) |
+| ![](docs/pictures/pocket.png) | ![](docs/pictures/density.png) | ![](docs/pictures/domains.png) |
+| what holds imatinib in the Abl kinase (1IEP) | its electron density | adenylate kinase, open (4AKE) and closed (1AKE) |
 
 - **Type an identifier and look at it.** `4HHB` comes from the Protein Data Bank, `P69905` from
-  AlphaFold's database. Or open a file of your own: PDB, mmCIF or XYZ, gzipped or not.
-- **Six styles**: ball and stick, space filling, licorice, cartoon, molecular surface, and a
-  see-through surface with the cartoon inside.
-- **Pick atoms** to measure distances, angles and dihedrals; press N for the binding site around a
-  ligand.
-- **Figures**: P saves what you see at twice the window's size, on grey, white or black; T with a
-  transparent background. `--image` does it from a script, without a window.
-- **Simulations**: play a trajectory, or open the output of one that is still running and follow it.
-- **Large structures** stay smooth: 59,000 atoms at 75 frames a second on a laptop.
+  AlphaFold's database. Or open a file of your own: PDB, mmCIF, BinaryCIF, GRO, SDF, MOL2 or XYZ.
+- **Say what to show**: `chain A and 40-60`, `residues within 5 of ligand`, each part in a style and
+  colours of its own. Several structures at once, one laid over another.
+- **Judge a ligand**: its hydrogen bonds, salt bridges and hydrophobic contacts, its fit to the electron
+  density, a docking's poses one after another, the electrostatic potential on the surface.
+- **Follow a simulation**: XTC, TRR and DCD trajectories larger than memory, molecules made whole across the
+  box, every frame laid over one, RMSD and RMSF as plots, distances and areas as tables.
+- **Figures and films** for papers: a size in millimetres, soft light, outlines, transparent backgrounds, a key
+  to the colours; MP4 films of a turn, a run, or from view to view.
+- **Once, and then by itself**: what was done in the window saves as a script that does it again, without a
+  window if you like, or drive it all [from Python](python/README.md).
+- **Large structures**: a virus capsid of 2.4 million atoms opens in 7 seconds and turns at 60 frames a second
+  on a laptop.
 
-It is young. [The roadmap](ROADMAP.md) says what is missing, selections and XTC/DCD trajectories
-first.
+What it works out is [held against](docs/CHECKED.md) the programs it is usually taken from. It is young:
+[the roadmap](ROADMAP.md) says what is to come.
 
 ## Install
 
@@ -80,4 +86,5 @@ If gizmol was of use in your research, please cite it: *Cite this repository* on
 
 ## Licence
 
-MIT or Apache-2.0, at your option. The structures in the pictures are from the Protein Data Bank.
+MIT or Apache-2.0, at your option. The structures in the pictures are from the Protein Data Bank, the
+electron density from the PDBe.

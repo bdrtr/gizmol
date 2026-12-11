@@ -4,9 +4,6 @@ Three things people open a molecular viewer for, each from an empty window to so
 where a drug sits, two shapes of one protein, and which parts of a protein move. A quarter of an hour for all
 three. The structures come from the Protein Data Bank by themselves, so there is nothing to prepare.
 
-(This is written for the version after 0.1.0, which is not out yet: until it is, [build
-it](../README.md#install).)
-
 Keys are named in bold. Each is in the menus too, with its name beside it, and [the guide](GUIDE.md) says what
 every one of them does.
 

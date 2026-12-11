@@ -8,8 +8,8 @@ pip install "gizmol @ git+https://github.com/bdrtr/gizmol#subdirectory=python"
 ```
 
 The package needs nothing but Python 3.10, and the program itself: on the `PATH`, or named in the environment
-variable `GIZMOL`. It has to be later than 0.1.0, which cannot be driven by another program; until there is
-such a release, [build it from the repository](https://github.com/bdrtr/gizmol/blob/main/CONTRIBUTING.md).
+variable `GIZMOL`. It has to be [0.2.0](https://github.com/bdrtr/gizmol/releases) or later: 0.1.0 cannot be driven by
+another program.
 
 ```python
 import gizmol

@@ -17,6 +17,6 @@ body:
     attributes:
       label: Version, system and graphics card
       description: "`gizmol --version` says the version; if it does not know that, it is 0.1.0."
-      placeholder: 0.1.0, Windows 11, Intel Iris Xe
+      placeholder: 0.2.0, Windows 11, Intel Iris Xe
     validations:
       required: true

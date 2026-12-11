@@ -33,7 +33,7 @@ from pathlib import Path
 from typing import Any, Iterator, List, NoReturn, Optional, Sequence, Tuple, Union
 
 __all__ = ["Error", "Film", "Picture", "Table", "View", "open", "program"]
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 
 Name = Union[str, "os.PathLike[str]"]
 

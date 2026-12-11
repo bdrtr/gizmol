@@ -812,7 +812,7 @@ Files are named there as seen from the folder gizmol was started in.
 shows, and the pictures, films, tables and sessions saved on the way to it, each from what was shown then:
 
 ```text
-# Made by gizmol 0.1.0.
+# Made by gizmol 0.2.0.
 defaults
 
 open 4hhb
@@ -850,7 +850,7 @@ is. `answer` is what was asked for, `note` what was done, and `error` why not; a
 with the next.
 
 ```text
-                                  {"gizmol":"0.1.0"}
+                                  {"gizmol":"0.2.0"}
 open 1crn                         {}
 measure #1 to #2                  {"answer":"1.50 Å"}
 picture crambin.png 800x600       {"note":"picture: crambin.png"}

@@ -4,10 +4,8 @@ Where gizmol is going, in the order it is meant to get there. A stage is done wh
 holds, not when its list is ticked: the list is the best guess at what that takes. Numbers are
 targets, not measurements.
 
-Today gizmol opens files (XYZ, PDB, mmCIF) and shows them well: six styles, secondary structure,
-the molecular surface, sites, measurements, the sequence, pictures without a window, 59,000 atoms
-at 75 frames/s. What it lacks is below. *(first)* marks a good first contribution: one module, with
-something beside it to copy.
+0.2.0 has what the stages 0.2 to 0.6 list, and most of 1.0. What gizmol lacks is below. *(first)* marks a
+good first contribution: one module, with something beside it to copy.
 
 ## 0.1 — The first five minutes
 
