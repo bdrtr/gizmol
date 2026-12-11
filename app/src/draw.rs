@@ -17,7 +17,7 @@ use std::sync::Arc;
 
 use gizmo::core::IsHidden;
 use gizmo::prelude::*;
-use gizmo::renderer::Vertex;
+use gizmo::renderer::gpu_types::CompactVertex;
 use gizmol_core::cartoon::Resolution;
 use gizmol_core::mesh::TriMesh;
 use gizmol_core::sky::Sky;
@@ -404,10 +404,11 @@ pub fn spacing_for(atoms: usize) -> f64 {
 /// the order [`TriMesh::owner`] numbers them), and its triangles as places among them. Each is the
 /// darker the less of the light from all around reaches it, where `open` says how much does.
 ///
-/// Uploaded as it is (`MeshData::changing`), each vertex once: the analysis the engine gives a
-/// lasting mesh — a coarser copy for the distance, whether it closes — took 0.55 s for 1AON's
-/// 516 000 triangles and would be redone whenever a trajectory's frame changes. Nor is it a flat
-/// list of triangles, with six of each vertex: that took three times as long to upload.
+/// Kept and uploaded as it is (`MeshData::compact`), each vertex once and in 28 bytes: its place, its
+/// normal and its colour are all it has. The analysis the engine gives a lasting mesh — a coarser copy
+/// for the distance, whether it closes — took 0.55 s for 1AON's 516 000 triangles and would be redone
+/// whenever a trajectory's frame changes. Nor is it a flat list of triangles, with six of each vertex:
+/// that took three times as long to upload.
 pub fn mesh_data(mesh: &TriMesh, colours: &[[f32; 3]], open: Option<&[f32]>) -> MeshData {
     // Converted once for each owner, not for each of its vertices.
     let colours: Vec<[f32; 3]> = colours.iter().map(|c| c.map(linear)).collect();
@@ -422,19 +423,15 @@ pub fn blended_mesh_data(mesh: &TriMesh, colours: &[[f32; 3]], open: Option<&[f3
 /// A mesh for the engine, each vertex in what `colour` says, linear, and as dark as `open` has it.
 fn coloured(mesh: &TriMesh, open: Option<&[f32]>, colour: impl Fn(usize) -> [f32; 3]) -> MeshData {
     // Made in place: a list of known length, shared as it is, not copied into an `Arc` after.
-    let vertices: Arc<[Vertex]> = (0..mesh.positions.len())
+    let vertices: Arc<[CompactVertex]> = (0..mesh.positions.len())
         .map(|v| {
             let light = open.map_or(1.0, |open| finish::shade_of_place(open[v]));
             let [red, green, blue] = colour(v).map(|c| c * light);
-            Vertex {
-                position: mesh.positions[v],
-                normal: mesh.normals[v],
-                color: [red, green, blue, 1.0],
-                ..Vertex::default()
-            }
+            let (place, normal) = (mesh.positions[v].into(), mesh.normals[v].into());
+            CompactVertex::new(place, normal).with_color(Vec4::new(red, green, blue, 1.0))
         })
         .collect();
-    MeshData::changing(vertices).with_indices(mesh.triangles.as_flattened())
+    MeshData::compact(vertices).with_indices(mesh.triangles.as_flattened())
 }
 
 /// The engine's sphere, whose radius is 1, where `ball` is and of this `radius`.

@@ -1014,8 +1014,9 @@ mmCIF and BinaryCIF files.
 On a laptop with an RTX 3050, in a window of 1920 × 1080, GroEL–GroES (1AON, 59,000 atoms) opens in under
 2 s and turns at 55 frames a second or more in every style.
 
-The HIV-1 capsid (3J3Q, 2.4 million atoms) opens as a cartoon in 7 s and uses 2 GB of memory, and 1.2 GB of the
-graphics card's; as balls and sticks in 8 s, 1.4 GB and 1 GB. It turns at 60 frames a second as a cartoon, at
+The HIV-1 capsid (3J3Q, 2.4 million atoms) opens as a cartoon in 6 s and uses 1.2 GB of memory, and 1 GB of the
+graphics card's; as balls and sticks in 8 s, 1.4 GB and 1 GB. Its surface takes 45 s to make, 4.4 GB while it
+is made, and 1.3 GB of the card's. It turns at 60 frames a second as a cartoon, at
 34 space-filling, at 14 in licorice and at 12 in balls and sticks. From 200,000 balls on, each is drawn as
 finely as it is large on the screen, and in a window less finely where that would be slow; a picture has them
 as fine as they are seen to need, however long that takes.

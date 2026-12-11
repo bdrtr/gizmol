@@ -307,7 +307,7 @@ fn surface_vertices(run: &HeadlessFrames) -> usize {
 
 fn vertices(run: &HeadlessFrames, mesh: Entity) -> usize {
     let data = run.world.query::<&MeshData>();
-    data.get(mesh).map_or(0, |d| d.vertices().len())
+    data.get(mesh).map_or(0, MeshData::vertex_count)
 }
 
 /// How many colours the vertices of `mesh` are in.

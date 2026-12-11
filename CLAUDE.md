@@ -145,6 +145,9 @@ ligand ve sular var (girdilerin %5'i).
 Büyük yapılar: toplar ve yarım bağlar iki örnek kümesi (Gizmo'nun `MeshInstances::compact`'ı, `draw.rs`), varlık başına iş yok.
 Bir kopya bellekte de kartta da 32 bayt (`CompactInstance`); ölçek, dönüş ve renk 16 bitlik: testlerde renk ve yarıçap `KEPT` payıyla
 karşılaştırılır.
+Şeritler ve yüzeyler (`draw.rs` `coloured`) Gizmo'nun `MeshData::compact`'ı: köşe başına 28 bayt (`CompactVertex`: yer, normal,
+renk; `GpuVertex`'inkilerle aynı bitler, resim baytı baytına aynı). Kapsidin şeridi 2,0 → 1,2 GB, kartta 1239 → 997 MB; yüzeyi
+kartta 2075 → 1299 MB (2026-12-11). Bu köşelerin CPU'da üçgen kopyası yok (`Mesh::cpu_vertices` boş).
 200 bin kopyadan sonra (`copies.rs`) her biri Morton sırasında 8192'lik parçalar olur: görünmeyeni motor eler, her parçanın
 ayrıntısı toplarının ekranda kaç piksel olduğuna bakar, pencerede 12 milyon üçgen bütçesiyle ve karede en çok 16 parça
 değişerek; resimde bütçe yok. Ölçüm: `GIZMOL_TURNED=dosya cargo test --release -p gizmol how_fast_it -- --ignored --nocapture`.

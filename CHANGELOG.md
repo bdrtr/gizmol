@@ -3,6 +3,13 @@
 What changed for someone who uses gizmol. Versions are [semantic](https://semver.org); before 1.0
 any of them may change how something works.
 
+## Unreleased
+
+- Ribbons and surfaces take less memory, and are drawn faster: each corner is kept in 28 bytes where it took
+  104, and as such on the graphics card, where it took 60. The HIV-1 capsid as a cartoon: 2.0 → 1.2 GB, and
+  1239 → 997 MB of the card's, each frame 12.8 ms of the card's time where it was 14.8; its surface 2075 →
+  1299 MB of the card's, each frame 32 ms where it was 43. The pictures are the same.
+
 ## [0.2.0] — 2026-12-11
 
 Selections, simulations, ligands and their density, figures and films, scripts and Python.
