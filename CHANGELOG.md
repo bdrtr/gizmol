@@ -11,6 +11,9 @@ any of them may change how something works.
   list on the right has every part, to turn off, move, restyle or take away.
 - I writes the names of residues or atoms beside them, and K keeps a measurement on the molecule, with
   as many others as you like. Both are in pictures.
+- Ctrl+Z undoes what was done to the drawing, structures closed or opened included, and Ctrl+Shift+Z
+  does it again.
+- `--version`.
 - `--draw`, `--hide`, `--around`, `--label` and `--measure` say the same on the command line.
 - Several structures at once (D, or `+ 1hho` in the identifier field), each in a colour of its own if
   you like, and M lays the others over the first and gives the RMSD. `gizmol 1ake 4ake --superpose`

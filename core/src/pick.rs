@@ -70,6 +70,12 @@ impl Picks {
         &self.atoms
     }
 
+    /// Those of them that a system of `count` atoms has.
+    pub fn within(mut self, count: usize) -> Picks {
+        self.atoms.retain(|&atom| (atom as usize) < count);
+        self
+    }
+
     /// Whether none is picked.
     pub fn is_empty(&self) -> bool {
         self.atoms.is_empty()

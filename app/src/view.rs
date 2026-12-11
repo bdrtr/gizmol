@@ -33,9 +33,10 @@ use gizmol_core::style::{Ball, Style};
 use gizmol_core::{bonds, cartoon, surface, Trajectory};
 
 use crate::background::{Background, EXPOSURE};
-use crate::controls::{Action, Choice, BINDINGS};
+use crate::controls::{Action, Choice, Held, BINDINGS};
 use crate::draw::{self, Drawing};
 use crate::fetch::{Entry, Fetching};
+use crate::history::{History, State, Way};
 use crate::hud;
 use crate::marks::Marks;
 use crate::menu::{self, Asked};
@@ -44,7 +45,7 @@ use crate::notes::Notes;
 use crate::open::Choosing;
 use crate::orbit::Orbit;
 use crate::parts;
-use crate::selected::{self, Found, Selected};
+use crate::selected::{self, Chosen, Found, Selected};
 use crate::sequence;
 use crate::skin::{Of, Paint, Skin, Skins, Wanted};
 use crate::still::{self, Picture, Sheet};
@@ -139,6 +140,8 @@ pub struct Pose {
 pub struct View {
     /// The structures shown, and where they are from.
     models: Models,
+    /// The steps made, for undo and redo.
+    history: History,
     /// What is drawn: all of them, as one system.
     pub trajectory: Arc<Trajectory>,
     /// The bonds drawn: [`bonds::of`] the trajectory.
@@ -257,6 +260,63 @@ impl View {
         &self.models
     }
 
+    /// What is shown, to be shown again.
+    pub fn state(&self) -> State {
+        State {
+            arranged: self.models.arranged(),
+            pose: self.pose(),
+            chosen: Chosen {
+                picks: self.picks.clone(),
+                said: self.selected.said().cloned(),
+                part: self.selected.part(),
+            },
+        }
+    }
+
+    /// Shows what `state` was of; or says why a structure of it cannot be read again, and changes
+    /// nothing. The camera stays where it is unless it is `seen` from where it was.
+    pub fn restore(&mut self, state: &State, seen: bool) -> Result<(), String> {
+        if state.arranged != self.models.arranged() {
+            self.models.arrange(&state.arranged)?;
+            self.folder = folder_of(self.models.each()[0].path());
+            self.surfaces.clear();
+            (self.playing, self.last_click) = (false, None);
+            self.read();
+        }
+        self.scene = state.pose.scene.clone();
+        self.background = state.pose.background;
+        self.replan();
+        if seen {
+            self.frame_drawn();
+            self.frame = state.pose.frame.min(self.trajectory.frames.len() - 1);
+            (self.orbit, self.centre) = (state.pose.orbit, state.pose.centre);
+        }
+        let chosen = state.chosen.clone();
+        self.picks = chosen.picks.within(self.trajectory.elements.len());
+        match chosen.part {
+            Some(k) => self.selected.say_part(k, chosen.said),
+            None => self.selected.say(chosen.said),
+        }
+        Ok(())
+    }
+
+    /// Undoes the last step, or does the last undone again.
+    fn go(&mut self, way: Way) {
+        let now = self.state();
+        let Some(next) = self.history.next(way).cloned() else {
+            let said = match way {
+                Way::Back => "there is nothing to undo",
+                Way::On => "there is nothing undone to do again",
+            };
+            self.notice = Some((said.into(), NOTICE_SECONDS));
+            return;
+        };
+        match self.restore(&next, next.is_seen_apart(&now)) {
+            Ok(()) => self.history.went(way, self.state()),
+            Err(e) => self.notice = Some((format!("not shown again: {e}"), NOTICE_SECONDS)),
+        }
+    }
+
     /// Takes in what the structures shown are now, as one system.
     fn read(&mut self) {
         let system = self.models.system();
@@ -276,6 +336,7 @@ impl View {
         if following {
             self.frame = self.trajectory.frames.len() - 1;
         }
+        self.history.take_in(self.state());
     }
 
     /// Which structure's assemblies A goes through: the one of what is selected, else the first
@@ -640,6 +701,8 @@ impl View {
                 self.replan();
                 self.turn_about_site();
             }
+            Action::Undo => self.go(Way::Back),
+            Action::Redo => self.go(Way::On),
             Action::Name => {
                 self.name();
                 self.replan();
@@ -1189,6 +1252,7 @@ pub fn setup(
     ),));
     let mut view = View {
         models,
+        history: History::default(),
         trajectory: Arc::new(Trajectory::single("", Vec::new(), Vec::new())),
         bonds: Vec::new(),
         polymer: Polymer::default(),
@@ -1271,9 +1335,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     // The right or the middle button moves the view, and so does the left with Shift, for a
     // touchpad; the left alone turns it.
     let [left, right, middle] = buttons.map(|b| input.is_mouse_button_pressed(b) && !view.on_panel);
-    let shift = [KeyCode::ShiftLeft, KeyCode::ShiftRight]
-        .iter()
-        .any(|&k| input.is_key_pressed(k as u32));
+    let shift = shifting(input);
     if left || right || middle {
         let (dx, dy) = input.mouse_delta();
         view.travel += dx.abs() + dy.abs();
@@ -1295,7 +1357,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     let released = input.is_mouse_button_just_released(mouse::LEFT);
     if released && !view.on_panel && view.travel < CLICK_TRAVEL {
         match pointed(world, &view) {
-            Some(atom) if adding(input) => view.gather(atom),
+            Some(atom) if commanding(input) => view.gather(atom),
             atom => view.click(atom),
         }
     }
@@ -1309,18 +1371,26 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
             .is_mouse_button_just_pressed(mouse::LEFT)
             .then(|| sequence::covers(world, cursor)),
         held: input.is_mouse_button_pressed(mouse::LEFT),
-        adding: adding(input),
+        adding: commanding(input),
     };
     sequence::update(world, &mut view, pointer);
     parts::update(world, &mut view);
+    view.history.follow(view.state());
 
     refresh(world, &mut view);
     world.insert_resource(view);
     sync_transforms(world);
 }
 
-/// Whether a click is to add to what is selected: with Ctrl, or the Mac's Command.
-fn adding(input: &Input) -> bool {
+/// Whether Shift is held.
+fn shifting(input: &Input) -> bool {
+    let keys = [KeyCode::ShiftLeft, KeyCode::ShiftRight];
+    keys.iter().any(|&k| input.is_key_pressed(k as u32))
+}
+
+/// Whether Ctrl is held, or the Mac's Command: a click then adds to what is selected, and a key
+/// does what it does with them.
+fn commanding(input: &Input) -> bool {
     let keys = [
         KeyCode::ControlLeft,
         KeyCode::ControlRight,
@@ -1345,8 +1415,9 @@ fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_menu: bool)
     if open && !on_menu && input.is_mouse_button_just_pressed(mouse::LEFT) {
         menu::close(world);
     }
+    let held = Held::now(commanding(input), shifting(input));
     for binding in BINDINGS.iter().filter(|_| !typing) {
-        if !input.is_key_just_pressed(binding.key as u32) {
+        if !input.is_key_just_pressed(binding.key as u32) || !binding.is_with(held) {
             continue;
         }
         // A menu is closed by any key, and by Escape alone nothing more.

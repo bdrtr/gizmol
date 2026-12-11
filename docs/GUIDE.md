@@ -12,6 +12,7 @@ the window, with its key beside it.
 - [One part another way](#one-part-another-way)
 - [Names and measurements that stay](#names-and-measurements-that-stay)
 - [Sites and hidden parts](#sites-and-hidden-parts)
+- [Undo](#undo)
 - [The sequence](#the-sequence)
 - [Several structures](#several-structures)
 - [Biological assemblies](#biological-assemblies)
@@ -194,6 +195,16 @@ of the surface with the ligand in it. N again, or R, shows everything.
 **H** hides what is selected, to see past it; where that is picked atoms, their whole chains. On a
 surface, the face the hidden chain was bound to is closed over and shows. H with nothing selected
 brings everything back.
+
+## Undo
+
+**Ctrl+Z** (Cmd+Z on a Mac) undoes the last change to what is drawn: a style or a colour, a part
+hidden, moved or taken away, names, measurements, the background, a structure added, closed or
+opened in place of another. What was selected then is selected again. **Ctrl+Shift+Z** or Ctrl+Y does
+it again. The last 200 changes are kept.
+
+Turning, moving and selecting are not changes to undo. The camera goes back only where undoing a
+site or a structure would leave it looking at nothing.
 
 ## The sequence
 

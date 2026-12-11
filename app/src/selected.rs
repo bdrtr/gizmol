@@ -49,6 +49,17 @@ impl Found {
     }
 }
 
+/// What was chosen to be selected, as it can be chosen again.
+#[derive(Clone, Default)]
+pub struct Chosen {
+    /// The atoms picked.
+    pub picks: Picks,
+    /// What was said or gathered, and the frame its distances are measured in.
+    pub said: Option<(Selection, usize)>,
+    /// The part of the scene it is, if its row of the list was clicked.
+    pub part: Option<usize>,
+}
+
 /// What is selected, worked out again when that, or how it is drawn, may have changed.
 pub struct Selected {
     /// What was said or gathered, and the frame its distances are measured in; without, the atoms

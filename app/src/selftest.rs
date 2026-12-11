@@ -2,6 +2,7 @@
 //! directory — loaded, played, stepped, turned, zoomed, its atoms picked and measured, replaced by
 //! another molecule, refused when broken, and recovered — then a protein in a cartoon.
 
+mod history;
 mod notes;
 mod several;
 
@@ -1611,6 +1612,7 @@ pub fn run() -> bool {
     assemblies(&dir, &mut checks);
     several::check(&dir, &mut checks);
     notes::check(&dir, &mut checks);
+    history::check(&dir, &mut checks);
     menu_bar(&dir, &mut checks);
     molecular_surface(&dir, &mut checks);
     std::fs::remove_dir_all(&dir).ok();

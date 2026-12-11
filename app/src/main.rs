@@ -39,6 +39,7 @@ mod console;
 mod controls;
 mod draw;
 mod fetch;
+mod history;
 mod hud;
 mod marks;
 mod menu;

@@ -48,7 +48,7 @@ same.
 - [x] A panel with that list.
 - [x] Several structures at once, one laid over another, with the RMSD.
 - [x] Labels on residues and atoms; measurements that stay, more than one at a time.
-- [ ] Undo and redo.
+- [x] Undo and redo.
 - [ ] Sessions: a text file, with a version in it, that opens as it was saved.
 
 ## 0.3 — Follow a simulation

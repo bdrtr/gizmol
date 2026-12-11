@@ -60,6 +60,59 @@ enum From {
     Memory(Arc<Trajectory>),
 }
 
+impl From {
+    /// What it holds.
+    fn trajectory(&self) -> &Arc<Trajectory> {
+        match self {
+            From::File(_, data) => data.get(),
+            From::Memory(trajectory) => trajectory,
+        }
+    }
+}
+
+/// Where a structure is from, kept to show it again: of a file its path alone, so that the atoms of
+/// one closed are not.
+#[derive(Clone)]
+pub enum Origin {
+    /// A file.
+    File(PathBuf),
+    /// A trajectory held in memory.
+    Memory(Arc<Trajectory>),
+}
+
+impl PartialEq for Origin {
+    /// Whether it is the same file, or the very same trajectory.
+    fn eq(&self, other: &Origin) -> bool {
+        match (self, other) {
+            (Origin::File(a), Origin::File(b)) => a == b,
+            (Origin::Memory(a), Origin::Memory(b)) => Arc::ptr_eq(a, b),
+            _ => false,
+        }
+    }
+}
+
+/// A structure as it is shown: what is needed to show it so again.
+#[derive(Clone, PartialEq)]
+pub struct Shown {
+    /// The file's name, or the sample's.
+    pub name: String,
+    /// What it is called among the others ([`Model::called`]).
+    pub called: String,
+    /// Where it is from.
+    pub from: Origin,
+    /// The assembly asked for ([`Model::assembly`]).
+    pub assembly: Option<usize>,
+}
+
+/// The structures shown, in their order, and whether the others are laid over the first.
+#[derive(Clone, Default, PartialEq)]
+pub struct Arranged {
+    /// Each of them.
+    pub each: Vec<Shown>,
+    /// Whether the others are laid over the first.
+    pub superposed: bool,
+}
+
 impl Model {
     /// The structure `source` names, or why it cannot be read. Of a file, the first assembly: what
     /// the authors say the molecule is, where they say it.
@@ -72,11 +125,12 @@ impl Model {
             Source::Read(path, data) => (file_name(&path), From::File(path, data)),
             Source::Memory(name, trajectory) => (name, From::Memory(Arc::from(trajectory))),
         };
+        let assembly = matches!(from, From::File(..)).then_some(0);
         let mut model = Model {
             called: String::new(),
             name,
-            assembly: matches!(from, From::File(..)).then_some(0),
-            drawn: Arc::new(Trajectory::single("", Vec::new(), Vec::new())),
+            assembly,
+            drawn: from.trajectory().clone(),
             laid: None,
             from,
         };
@@ -86,12 +140,40 @@ impl Model {
         Ok(model)
     }
 
+    /// The structure as `shown` says, read from its file; or why it cannot be.
+    fn again(shown: &Shown) -> Result<Model, String> {
+        let from = match &shown.from {
+            Origin::File(path) => From::File(path.clone(), Box::new(load(path)?)),
+            Origin::Memory(trajectory) => From::Memory(trajectory.clone()),
+        };
+        let mut model = Model {
+            name: shown.name.clone(),
+            called: shown.called.clone(),
+            assembly: shown.assembly,
+            drawn: from.trajectory().clone(),
+            laid: None,
+            from,
+        };
+        model.make();
+        Ok(model)
+    }
+
+    /// It as it is shown.
+    fn shown(&self) -> Shown {
+        Shown {
+            name: self.name.clone(),
+            called: self.called.clone(),
+            from: match &self.from {
+                From::File(path, _) => Origin::File(path.clone()),
+                From::Memory(trajectory) => Origin::Memory(trajectory.clone()),
+            },
+            assembly: self.assembly,
+        }
+    }
+
     /// What the file holds, whichever of its assemblies is shown.
     pub fn file(&self) -> &Arc<Trajectory> {
-        match &self.from {
-            From::File(_, data) => data.get(),
-            From::Memory(trajectory) => trajectory,
-        }
+        self.from.trajectory()
     }
 
     /// Its file, if it is from one.
@@ -252,6 +334,38 @@ impl Models {
         if self.each.len() > 1 {
             self.each.remove(k);
         }
+    }
+
+    /// What is shown, to be shown again.
+    pub fn arranged(&self) -> Arranged {
+        Arranged {
+            each: self.each.iter().map(Model::shown).collect(),
+            superposed: self.superposed,
+        }
+    }
+
+    /// Shows what `arranged` says, reading from their files those that are not shown now. An error
+    /// says which cannot be read, and what is shown stays.
+    pub fn arrange(&mut self, arranged: &Arranged) -> Result<(), String> {
+        let is = |model: &Model, shown: &Shown| {
+            let now = model.shown();
+            now.from == shown.from && now.called == shown.called
+        };
+        let is_here = |shown: &&Shown| self.each.iter().any(|model| is(model, shown));
+        let missing = arranged.each.iter().filter(|shown| !is_here(shown));
+        let read: Result<Vec<Model>, String> = missing.map(Model::again).collect();
+        let mut at_hand = read?;
+        at_hand.append(&mut self.each);
+        for shown in &arranged.each {
+            let here = at_hand.iter().position(|model| is(model, shown));
+            let mut model = at_hand.swap_remove(here.expect("it was here, or was read"));
+            if model.assembly != shown.assembly {
+                model.show_assembly(shown.assembly);
+            }
+            self.each.push(model);
+        }
+        self.superposed = arranged.superposed;
+        Ok(())
     }
 
     /// Whether the others are laid over the first.

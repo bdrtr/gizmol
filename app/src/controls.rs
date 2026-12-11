@@ -58,6 +58,10 @@ impl Choice {
 /// Something the viewer does, on a key or from a menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
+    /// What is drawn as it was before the last step.
+    Undo,
+    /// The last step undone, again.
+    Redo,
     /// Plays or pauses the frames.
     TogglePlay,
     /// One frame on.
@@ -131,6 +135,8 @@ impl Action {
     /// What it does, as its menu's item says it.
     pub fn label(self) -> String {
         let label = match self {
+            Action::Undo => "undo",
+            Action::Redo => "redo",
             Action::TogglePlay => "play or pause",
             Action::Next => "next frame",
             Action::Previous => "previous frame",
@@ -183,26 +189,91 @@ impl Action {
     }
 }
 
+/// What is held down with a key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Held {
+    /// Neither Ctrl nor the Mac's Command; perhaps Shift.
+    Nothing,
+    /// One of those.
+    Command,
+    /// One of those, and Shift.
+    CommandShift,
+}
+
+impl Held {
+    /// What is held, where Ctrl or Command is or is not, and Shift.
+    pub fn now(command: bool, shift: bool) -> Held {
+        match (command, shift) {
+            (false, _) => Held::Nothing,
+            (true, false) => Held::Command,
+            (true, true) => Held::CommandShift,
+        }
+    }
+}
+
 /// A key and the action it does.
 pub struct Binding {
     /// The key.
     pub key: KeyCode,
+    /// What is held down with it.
+    pub with: Held,
     /// What it does.
     pub action: Action,
     /// The key as a menu writes it.
     pub written: &'static str,
 }
 
-const fn bind(key: KeyCode, action: Action, written: &'static str) -> Binding {
-    Binding {
-        key,
-        action,
-        written,
+impl Binding {
+    /// Whether it is this key's with `held` down.
+    pub fn is_with(&self, held: Held) -> bool {
+        self.with == held
     }
 }
 
-/// Every key the viewer answers.
+const fn bind(key: KeyCode, action: Action, written: &'static str) -> Binding {
+    bind_with(Held::Nothing, key, action, [written; 2])
+}
+
+/// The same with more held down, written as a Mac has it and as others do.
+const fn bind_with(
+    with: Held,
+    key: KeyCode,
+    action: Action,
+    written: [&'static str; 2],
+) -> Binding {
+    let [mac, others] = written;
+    Binding {
+        key,
+        with,
+        action,
+        written: if cfg!(target_os = "macos") {
+            mac
+        } else {
+            others
+        },
+    }
+}
+
+/// Every key the viewer answers. Of two for one action the menu says the first.
 pub const BINDINGS: &[Binding] = &[
+    bind_with(
+        Held::Command,
+        KeyCode::KeyZ,
+        Action::Undo,
+        ["Cmd+Z", "Ctrl+Z"],
+    ),
+    bind_with(
+        Held::CommandShift,
+        KeyCode::KeyZ,
+        Action::Redo,
+        ["Cmd+Shift+Z", "Ctrl+Shift+Z"],
+    ),
+    bind_with(
+        Held::Command,
+        KeyCode::KeyY,
+        Action::Redo,
+        ["Cmd+Y", "Ctrl+Y"],
+    ),
     bind(KeyCode::Digit1, Action::Style(Style::ALL[0]), "1"),
     bind(KeyCode::Digit2, Action::Style(Style::ALL[1]), "2"),
     bind(KeyCode::Digit3, Action::Style(Style::ALL[2]), "3"),
@@ -260,6 +331,10 @@ pub fn menus() -> Vec<Menu> {
                 Action::Picture,
                 Action::CutOut,
             ],
+        },
+        Menu {
+            title: "Edit",
+            actions: vec![Action::Undo, Action::Redo],
         },
         Menu {
             title: "Style",
@@ -322,10 +397,8 @@ mod tests {
         let listed: Vec<Action> = menus().into_iter().flat_map(|m| m.actions).collect();
         for (i, a) in BINDINGS.iter().enumerate() {
             assert!(listed.contains(&a.action), "{:?}", a.action);
-            let again = BINDINGS[..i]
-                .iter()
-                .any(|b| b.key == a.key || b.action == a.action);
-            assert!(!again, "{:?}", a.key);
+            let again = |b: &Binding| (b.key, b.with) == (a.key, a.with);
+            assert!(!BINDINGS[..i].iter().any(again), "{:?}", a.key);
         }
         for (i, a) in listed.iter().enumerate() {
             assert!(!listed[..i].contains(a), "{a:?} twice");
