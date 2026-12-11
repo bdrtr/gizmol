@@ -61,6 +61,7 @@ pub mod secondary;
 pub mod select;
 pub mod sequence;
 pub mod site;
+pub mod smooth;
 pub mod style;
 pub mod superpose;
 pub mod surface;

@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 use gizmo::core::HierarchyExt;
 use gizmo::prelude::*;
-use gizmo::renderer::components::{Text, TextAnchor};
+use gizmo::renderer::components::TextAnchor;
 use gizmo::renderer::text::FontId;
 use gizmo::ui::{
     AlignItems, BorderRadius, Clicked, Display, FlexDirection, Node, PositionType, Style as Layout,
@@ -33,8 +33,11 @@ use crate::hud::when;
 use crate::measuring::{Course, Motion, Of};
 use crate::models::said_of;
 use crate::sequence;
+use crate::timeline;
 use crate::view::View;
-use crate::widgets::{self, button, label, plain, CLEAR, LABEL, LIT, QUIET};
+use crate::widgets::{
+    self, button, label, placed, plain, write, Pointer, CLEAR, LABEL, LIT, QUIET,
+};
 
 /// A line of text's height, pixels.
 const LINE: f32 = 20.0;
@@ -69,19 +72,6 @@ const BUTTON: [f32; 4] = [0.2, 0.22, 0.27, 1.0];
 const REACH_LAYER: i32 = 1;
 const LINE_LAYER: i32 = 2;
 const MARK_LAYER: i32 = 3;
-
-/// What the pointer does in a frame.
-#[derive(Clone, Copy, Debug)]
-pub struct Pointer {
-    /// Where it is, window pixels.
-    pub at: (f32, f32),
-    /// Whether its left button went down.
-    pub pressed: bool,
-    /// Whether that is down.
-    pub held: bool,
-    /// Whether a residue clicked is added to what is selected (Ctrl).
-    pub adding: bool,
-}
 
 /// Which of the two.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -134,22 +124,6 @@ struct Plot {
     drawn: Option<(Arc<Motion>, usize)>,
     /// The highest there is room for, Å.
     top: f64,
-}
-
-/// A box at a place of its own in another.
-fn placed(left: f32, top: f32, width: f32, height: f32) -> Layout {
-    Layout {
-        position_type: PositionType::Absolute,
-        inset: UiRect {
-            left: Val::Px(left),
-            top: Val::Px(top),
-            right: Val::Auto,
-            bottom: Val::Auto,
-        },
-        width: Val::Px(width),
-        height: Val::Px(height),
-        ..Default::default()
-    }
 }
 
 /// Makes the panel, for [`update`] to show.
@@ -406,6 +380,9 @@ impl Panel {
             self.asked = Some((view.loaded, what.clone()));
             self.ask(view, what);
         }
+        if let Some(course) = &self.course {
+            course.make_room(view.playing);
+        }
         match self.course.as_ref().and_then(Course::latest) {
             Some(Ok(motion)) => (self.motion, self.wrong) = (Some(motion), None),
             Some(Err(why)) => (self.motion, self.wrong) = (None, Some(why)),
@@ -491,15 +468,8 @@ impl Panel {
 
     /// Brings the nodes up to what is measured, what is marked and where the pointer is.
     fn show(&mut self, world: &mut World, view: &View) {
-        // Over the sequence, as high as that is.
-        let under = sequence::height(world);
-        {
-            let mut layouts = world.query_mut::<&mut Layout>();
-            let root = layouts.get_mut(self.root);
-            if let Some(mut root) = root.filter(|l| l.inset.bottom != Val::Px(under)) {
-                root.inset.bottom = Val::Px(under);
-            }
-        }
+        let under = timeline::height(world) + sequence::height(world);
+        widgets::raise(world, self.root, under);
         for (node, idle) in [(self.again, BUTTON), (self.close, CLEAR)] {
             let lit = widgets::is_over(world, node);
             widgets::fill(world, node, if lit { LIT } else { idle });
@@ -515,7 +485,7 @@ impl Panel {
             (Some(motion), _, Some((_, (what, _)))) => (describe(motion, what), QUIET),
             _ => ("measuring…".into(), QUIET),
         };
-        write(world, self.said, said, ink);
+        write(world, self.said, &said, ink);
         let system = &view.trajectory;
         let start = start_of(system, self.model);
         let frame = view.frame;
@@ -539,7 +509,7 @@ impl Panel {
             };
             plot.mark(world, motion, marked, over);
             let title = plot.title_of(motion, over.or(marked), system, start);
-            write(world, plot.title, title, LABEL);
+            write(world, plot.title, &title, LABEL);
         }
     }
 }
@@ -777,7 +747,7 @@ impl Plot {
         for &node in self.columns.iter().chain(&self.reaches).chain(&marks) {
             widgets::display(world, node, false);
         }
-        write(world, self.title, String::new(), LABEL);
+        write(world, self.title, "", LABEL);
     }
 }
 
@@ -925,16 +895,6 @@ fn describe(motion: &Motion, what: &Selection) -> String {
         said += &format!(" · measuring, {part} %");
     }
     said
-}
-
-/// Writes `text` into `node`'s, in `ink`, if either changed.
-fn write(world: &mut World, node: Entity, text: String, ink: [f32; 4]) {
-    let ink = crate::draw::translucent(ink);
-    let mut texts = world.query_mut::<&mut Text>();
-    let changed = |t: &Text| t.content != text || t.color != ink;
-    if let Some(mut shown) = texts.get_mut(node).filter(|t| changed(t)) {
-        (shown.content, shown.color) = (text, ink);
-    }
 }
 
 /// The first `NAME-WHAT.csv`, `NAME-WHAT-2.csv`… in `folder` not yet there.

@@ -187,6 +187,7 @@ impl Trajectory {
                 // (a crystal's stands where it did, beside copies that its symmetry placed; a
                 // run's is not the box of a molecule put together)
                 cell: frame.cell.filter(|cell| cell.filling == Filling::Crystal),
+                unsmoothed: None,
             }
         });
         let b_factors = match self.b_factors.is_empty() {

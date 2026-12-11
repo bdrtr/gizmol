@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::ops::Range;
 
-use crate::assembly::Assembly;
+use crate::assembly::{Assembly, Operation};
 use crate::frames::Frames;
 use crate::polymer::{is_water, residues};
 use crate::secondary::Span;
@@ -60,6 +60,32 @@ pub struct Frame {
     pub time: Option<f64>,
     /// The periodic box the atoms are in, if the file has one.
     pub cell: Option<UnitCell>,
+    /// Where the atoms are in this frame, if `positions` are means over several
+    /// ([`Trajectory::smoothed`]); see [`exact`](Self::exact).
+    pub unsmoothed: Option<Vec<[f64; 3]>>,
+}
+
+impl Frame {
+    /// Where the atoms are in this frame, whether or not they are drawn at their means over several:
+    /// what is measured is of these.
+    pub fn exact(&self) -> &[[f64; 3]] {
+        self.unsmoothed.as_ref().unwrap_or(&self.positions)
+    }
+
+    /// The same, moved by `operation`, with its box.
+    pub(crate) fn moved(&self, operation: &Operation) -> Frame {
+        let moved = |positions: &Vec<[f64; 3]>| {
+            let each = positions.iter().map(|p| operation.apply(*p));
+            each.collect()
+        };
+        Frame {
+            comment: self.comment.clone(),
+            positions: moved(&self.positions),
+            time: self.time,
+            cell: self.cell.map(|cell| cell.moved(operation)),
+            unsmoothed: self.unsmoothed.as_ref().map(moved),
+        }
+    }
 }
 
 /// One of the structures a system is put together of ([`Trajectory::together`]).

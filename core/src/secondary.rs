@@ -188,7 +188,7 @@ pub fn from_hydrogen_bonds(
     frame: usize,
 ) -> Vec<Vec<Secondary>> {
     let now = trajectory.frames.at(frame);
-    let p = &now.positions;
+    let p = now.exact();
     let at = |i: u32| p[i as usize];
     // Every amino acid, backbone after backbone; `start[b]` is backbone `b`'s first.
     let mut amides: Vec<Amide> = Vec::new();

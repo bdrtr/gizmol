@@ -41,6 +41,8 @@ enum Kind {
 struct Reading {
     source: Box<dyn Source>,
     first: Arc<Frame>,
+    /// See [`Frames::at_hand`].
+    at_hand: Vec<Arc<Frame>>,
     kept: Mutex<Kept>,
     /// Told whenever a frame under way was read, or could not be.
     read: Condvar,
@@ -71,9 +73,22 @@ impl Frames {
 
     /// Frames read from `source` when they are asked for; or why its first cannot be.
     pub fn read(source: Box<dyn Source>) -> Result<Frames, String> {
+        Frames::reading(source, None)
+    }
+
+    /// The same, of frames that are each near one of `those`.
+    pub(crate) fn read_near(source: Box<dyn Source>, those: &Frames) -> Result<Frames, String> {
+        Frames::reading(source, Some(those.at_hand()))
+    }
+
+    fn reading(
+        source: Box<dyn Source>,
+        at_hand: Option<Vec<Arc<Frame>>>,
+    ) -> Result<Frames, String> {
         let first = Arc::new(source.read(0)?);
         Ok(Frames(Kind::Read(Arc::new(Reading {
             source,
+            at_hand: at_hand.unwrap_or_else(|| vec![first.clone()]),
             first,
             kept: Mutex::default(),
             read: Condvar::new(),
@@ -212,11 +227,12 @@ impl Frames {
         matches!(self.0, Kind::Held(_))
     }
 
-    /// Those that can be looked through at once: all that are held, or of those read the first.
+    /// Those that can be looked through at once, for how far they reach: all that are held, or of
+    /// those read the first.
     pub fn at_hand(&self) -> Vec<Arc<Frame>> {
         match &self.0 {
             Kind::Held(frames) => frames.to_vec(),
-            Kind::Read(reading) => vec![reading.first.clone()],
+            Kind::Read(reading) => reading.at_hand.clone(),
         }
     }
 

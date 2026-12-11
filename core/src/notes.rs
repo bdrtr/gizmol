@@ -347,10 +347,12 @@ pub struct Drawn {
 }
 
 impl Drawn {
-    /// The measurement between `points`, in their order: a line from each to the next and, between
-    /// three, the arc of the angle. None where it has no value ([`Measure::of`]).
-    pub fn of(points: &[[f64; 3]]) -> Option<Drawn> {
+    /// The measurement between the atoms that are drawn at `points`, in their order: a line from each
+    /// to the next and, between three, the arc of the angle. Its value is of where they are
+    /// `exactly` ([`Frame::exact`](crate::Frame::exact)). None where it has none ([`Measure::of`]).
+    pub fn of(points: &[[f64; 3]], exactly: &[[f64; 3]]) -> Option<Drawn> {
         let measure = Measure::of(points)?;
+        let value = Measure::of(exactly)?.value();
         let lines = points.windows(2).flat_map(|ends| dashes(ends[0], ends[1]));
         let mut dashes: Vec<[[f64; 3]; 2]> = lines.collect();
         let half = |a, b| scale(add(a, b), 0.5);
@@ -363,11 +365,7 @@ impl Drawn {
             (Measure::Dihedral(_), &[_, b, c, _]) => half(b, c),
             _ => half(points[0], points[1]),
         };
-        Some(Drawn {
-            dashes,
-            at,
-            value: measure.value(),
-        })
+        Some(Drawn { dashes, at, value })
     }
 }
 
@@ -594,10 +592,14 @@ mod tests {
         assert_eq!(spread.over(&apart), apart.map(|(place, _)| place));
     }
 
+    fn drawn_of(points: &[[f64; 3]]) -> Option<Drawn> {
+        Drawn::of(points, points)
+    }
+
     #[test]
     fn a_line_begins_and_ends_with_a_dash() {
         let (a, b) = ([1.0, 2.0, 3.0], [1.0, 2.0, 5.05]);
-        let drawn = Drawn::of(&[a, b]).expect("a distance");
+        let drawn = drawn_of(&[a, b]).expect("a distance");
         assert_eq!(drawn.value, "2.05 Å");
         assert!((drawn.at[2] - 4.025).abs() < 1e-9);
         let dashes = &drawn.dashes;
@@ -607,14 +609,14 @@ mod tests {
         let lengths = dashes.iter().map(|[p, q]| distance(*p, *q));
         assert!(lengths.into_iter().all(|l| (0.2..0.3).contains(&l)));
         // Nearer than a dash is long: one, the whole of it.
-        let near_by = Drawn::of(&[a, [1.0, 2.0, 3.1]]).expect("a distance");
+        let near_by = drawn_of(&[a, [1.0, 2.0, 3.1]]).expect("a distance");
         assert_eq!(near_by.dashes, [[a, [1.0, 2.0, 3.1]]]);
     }
 
     #[test]
     fn an_angle_has_its_arc_and_a_dihedral_its_middle() {
         let (a, b, c) = ([2.0, 0.0, 0.0], [0.0; 3], [0.0, 3.0, 0.0]);
-        let drawn = Drawn::of(&[a, b, c]).expect("an angle");
+        let drawn = drawn_of(&[a, b, c]).expect("an angle");
         assert_eq!(drawn.value, "90.0°");
         let lines = dashes(a, b).len() + dashes(b, c).len();
         let arc = &drawn.dashes[lines..];
@@ -626,12 +628,12 @@ mod tests {
         assert!(arc.iter().all(|[p, _]| (length(*p) - radius).abs() < 1e-9));
         assert!((drawn.at[0] - drawn.at[1]).abs() < 1e-9 && drawn.at[0] > 0.0);
         // Straight, it goes round some way.
-        let straight = Drawn::of(&[a, b, [-2.0, 0.0, 0.0]]).expect("an angle");
+        let straight = drawn_of(&[a, b, [-2.0, 0.0, 0.0]]).expect("an angle");
         assert!(straight.at.iter().all(|v| v.is_finite()));
         let d = [1.0, 3.0, 1.0];
-        let drawn = Drawn::of(&[a, b, c, d]).expect("a dihedral");
+        let drawn = drawn_of(&[a, b, c, d]).expect("a dihedral");
         assert_eq!(drawn.at, [0.0, 1.5, 0.0]);
         assert!(drawn.value.ends_with('°'));
-        assert_eq!(Drawn::of(&[a, a, b]), None);
+        assert_eq!(drawn_of(&[a, a, b]), None);
     }
 }

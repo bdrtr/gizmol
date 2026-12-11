@@ -83,10 +83,7 @@ fn draw(
         // Before the first frame: what was drawn before would stay in the smoothed edges.
         view::make_ready(scene.world);
         if sheet.interface {
-            crate::sequence::setup(scene.world, font);
-            crate::plots::setup(scene.world, font);
-            crate::parts::setup(scene.world, font);
-            crate::menu::setup(scene.world, font);
+            view::setup_panels(scene.world, font);
         }
     })
     .map_err(|_| {
@@ -188,6 +185,7 @@ pub fn free_path(folder: &Path, shown: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::controls::Action;
     use crate::models::Source;
     use gizmol_core::colour::Colouring;
     use gizmol_core::notes::{Measured, Naming};
@@ -361,10 +359,7 @@ mod tests {
             let font = crate::prepare(scene.renderer);
             view::setup_on(scene.world, font, models);
             view::make_ready(scene.world);
-            crate::sequence::setup(scene.world, font);
-            crate::plots::setup(scene.world, font);
-            crate::parts::setup(scene.world, font);
-            crate::menu::setup(scene.world, font);
+            view::setup_panels(scene.world, font);
         })
         .expect("there is a graphics driver")
         .add_plugin(gizmo::ui::UiPlugin);
@@ -414,6 +409,36 @@ mod tests {
             for (said, playing) in [("standing still", false), ("played", true)] {
                 let [cpu, gpu] = timed(&mut run, playing);
                 println!("{name}, {said}: {cpu:.1} + {gpu:.1} ms");
+            }
+            if !plotted {
+                continue;
+            }
+            // As a cartoon still, over more and more frames, and at 30 and at 1000 of them a second.
+            let act = |run: &mut GpuFrames, action: Action| {
+                let mut view = run.world.get_resource_mut::<View>().expect("the view");
+                view.act(action);
+            };
+            act(&mut run, Action::Plots);
+            for fast in [false, true] {
+                for _ in 0..6 {
+                    let begun = Instant::now();
+                    let next = if fast {
+                        Action::LessSmooth
+                    } else {
+                        Action::Smoother
+                    };
+                    act(&mut run, next);
+                    run.frame(1.0 / 60.0, view::update);
+                    let took = begun.elapsed();
+                    let view = run.world.get_resource::<View>().expect("the view");
+                    let (over, pace) = (2 * view.models().beside() + 1, view.pace.speed());
+                    drop(view);
+                    let [cpu, gpu] = timed(&mut run, true);
+                    println!(
+                        "over {over} frames at {pace} a second: {cpu:.1} + {gpu:.1} ms, begun in {took:.0?}"
+                    );
+                }
+                (0..5).for_each(|_| act(&mut run, Action::Faster));
             }
         }
     }

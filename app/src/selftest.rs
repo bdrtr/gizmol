@@ -7,6 +7,7 @@ mod notes;
 mod session;
 mod several;
 mod simulation;
+mod timeline;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -1634,6 +1635,7 @@ pub fn run() -> bool {
     history::check(&dir, &mut checks);
     session::check(&dir, &mut checks);
     simulation::check(&dir, &mut checks);
+    timeline::check(&dir, &mut checks);
     menu_bar(&dir, &mut checks);
     molecular_surface(&dir, &mut checks);
     std::fs::remove_dir_all(&dir).ok();

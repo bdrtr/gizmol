@@ -90,6 +90,12 @@ pub fn text(world: &World, view: &View) -> String {
             false => said,
         }));
     }
+    if let Some(beside) = Some(view.models().beside()).filter(|&b| b > 0 && n > 1) {
+        let frames = 2 * beside + 1;
+        lines.push(format!(
+            "atoms drawn at their mean over {frames} frames, measured in this one · Q: fewer"
+        ));
+    }
     if let Some(cell) = now.cell.filter(|_| view.boxed) {
         lines.push(outline::said(&cell));
     }
@@ -180,7 +186,7 @@ pub fn text(world: &World, view: &View) -> String {
             measure::describe(t, view.frame, atom)
         ));
     }
-    let points: Vec<[f64; 3]> = picked.iter().map(|&a| now.positions[a as usize]).collect();
+    let points: Vec<[f64; 3]> = picked.iter().map(|&a| now.exact()[a as usize]).collect();
     if let Some(measured) = Measure::of(&points) {
         lines.push(format!("{measured} · K: keep it"));
     }

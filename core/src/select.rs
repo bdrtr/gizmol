@@ -470,7 +470,7 @@ impl System<'_> {
     /// The atoms within `reach` Å of one of `atoms`, those included.
     fn within(&self, reach: f64, atoms: Vec<bool>) -> Vec<bool> {
         let now = self.trajectory.frames.at(self.frame);
-        let positions = &now.positions;
+        let positions = now.exact();
         let sources: Vec<[f64; 3]> = positions
             .iter()
             .zip(&atoms)

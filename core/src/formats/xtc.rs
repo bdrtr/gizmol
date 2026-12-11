@@ -150,6 +150,7 @@ fn frame(bytes: &[u8]) -> Result<Frame, String> {
         positions,
         time: Some(f64::from(opening.time)),
         cell: UnitCell::new(opening.edges),
+        ..Frame::default()
     })
 }
 

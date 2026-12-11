@@ -14,7 +14,7 @@ pub(crate) fn in_parallel_on<T: Send>(
     count: usize,
     work: impl Fn(usize) -> T + Sync,
 ) -> Vec<T> {
-    let threads = threads.max(1);
+    let threads = threads.min(count).max(1);
     let few = (count / (threads * 8)).max(1);
     let next = AtomicUsize::new(0);
     let take = || {

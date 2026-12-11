@@ -75,7 +75,7 @@ impl fmt::Display for Measure {
 /// structures, which one it is of too.
 pub fn describe(trajectory: &Trajectory, frame: usize, atom: u32) -> String {
     let i = atom as usize;
-    let [x, y, z] = trajectory.frames.at(frame).positions[i];
+    let [x, y, z] = trajectory.frames.at(frame).exact()[i];
     let mut line = trajectory.elements[i].symbol().to_string();
     if trajectory.structures.len() > 1 {
         line += "  ";

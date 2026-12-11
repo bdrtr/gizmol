@@ -16,6 +16,11 @@ any of them may change how something works.
   of everything; `--fit` on the command line.
 - V plots each frame's RMSD and each residue's RMSF. A click goes to the frame or picks the residue, and
   a button writes the numbers as CSV; `--plot` on the command line.
+- A timeline along the bottom of the window, to click on and drag through a run, and its pace from 1 to
+  5000 frames a second (↑ and ↓).
+- E draws each atom at its mean over 3 to 31 frames, and Q over fewer; `--smooth 5` on the command line.
+  What is measured stays of the one frame.
+- What drifts far from where its run began is no longer cut off.
 - The molecule is in the middle of what the panels leave of the window, and no longer partly behind them.
 - Long runs of many atoms play faster: balls and sticks of 95,000 atoms in 34 ms a frame, 50 before.
   The next frame is read while the one before it is drawn, and a 10 GB trajectory opens in a second,

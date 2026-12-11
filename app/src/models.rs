@@ -163,6 +163,9 @@ pub struct Model {
     /// Whether a simulation's molecules are to be whole, and not as its box breaks them. One from no
     /// file is as it was given.
     pub whole: bool,
+    /// How many frames before and after each are in the mean that is drawn of it
+    /// ([`Trajectory::smoothed`]); none, each as it is.
+    pub beside: usize,
     /// Why they are not, where that was asked for and there is a box to break them.
     unmade: Option<Unmade>,
     /// How the frames of its run are to be laid over one another, if they are.
@@ -226,6 +229,8 @@ pub struct Shown {
     pub assembly: Option<usize>,
     /// Whether its molecules are to be whole ([`Model::whole`]).
     pub whole: bool,
+    /// Of how many frames on either side each is drawn the mean ([`Model::beside`]).
+    pub beside: usize,
     /// How its frames are to be laid over one another ([`Model::onto`]).
     pub onto: Option<Onto>,
 }
@@ -257,6 +262,7 @@ impl Model {
             name,
             assembly: is_file.then_some(0),
             whole: is_file,
+            beside: 0,
             unmade: None,
             onto: None,
             fitted: None,
@@ -282,6 +288,7 @@ impl Model {
             called: shown.called.clone(),
             assembly: shown.assembly,
             whole: shown.whole,
+            beside: shown.beside,
             unmade: None,
             onto: shown.onto.clone(),
             fitted: None,
@@ -305,6 +312,7 @@ impl Model {
             },
             assembly: self.assembly,
             whole: self.whole,
+            beside: self.beside,
             onto: self.onto.clone(),
         }
     }
@@ -397,7 +405,8 @@ impl Model {
         self.finish();
     }
 
-    /// Calls what is shown what it is called, and lays its frames over one another if they are to be.
+    /// Calls what is shown what it is called, lays its frames over one another if they are to be, and
+    /// smooths them then: what turns is smaller in the mean of its frames.
     fn finish(&mut self) {
         if let [alone] = &self.moving.structures[..] {
             if alone.name != self.called {
@@ -410,6 +419,9 @@ impl Model {
             Some(Ok((fit, _))) => Arc::new(self.moving.fitted(fit)),
             _ => self.moving.clone(),
         };
+        if self.beside > 0 && self.has_run() {
+            self.drawn = Arc::new(self.drawn.smoothed(self.beside));
+        }
     }
 
     /// Calls it `name` from now on.
@@ -600,7 +612,9 @@ impl Models {
         let others = || self.each.iter().map(|m| &m.called);
         let taken = |name: &str| others().any(|other| other.eq_ignore_ascii_case(name));
         let name = free_name(&model.called, taken);
-        if name != model.called {
+        let beside = self.beside();
+        if name != model.called || beside != model.beside {
+            model.beside = beside;
             model.call(name);
         }
         self.each.push(model);
@@ -638,9 +652,10 @@ impl Models {
             let mut model = at_hand.swap_remove(here.expect("it was here, or was read"));
             if (model.assembly, model.whole) != (shown.assembly, shown.whole) {
                 (model.whole, model.onto) = (shown.whole, shown.onto.clone());
+                model.beside = shown.beside;
                 model.show_assembly(shown.assembly);
-            } else if model.onto != shown.onto {
-                model.onto = shown.onto.clone();
+            } else if (&model.onto, model.beside) != (&shown.onto, shown.beside) {
+                (model.onto, model.beside) = (shown.onto.clone(), shown.beside);
                 model.finish();
             }
             self.each.push(model);
@@ -661,6 +676,20 @@ impl Models {
         for model in self.each.iter_mut().filter(|model| model.has_box()) {
             model.whole = whole;
             model.make();
+        }
+    }
+
+    /// How many frames on either side are in the mean drawn of each ([`Model::beside`]).
+    pub fn beside(&self) -> usize {
+        let each = self.each.iter().map(|model| model.beside);
+        each.max().unwrap_or(0)
+    }
+
+    /// Draws each frame of every run as the mean of it and of `beside` on either side.
+    pub fn smooth(&mut self, beside: usize) {
+        for model in &mut self.each {
+            model.beside = beside;
+            model.finish();
         }
     }
 
@@ -762,6 +791,12 @@ impl Models {
             model.laid = Some(superpose::lay(posed(&model.drawn, &polymer), onto));
         }
     }
+}
+
+/// How many frames on either side there are in a mean of `count`, the one between included; none
+/// where they are not as many on both.
+pub fn beside_of(count: usize) -> Option<usize> {
+    (count % 2 == 1).then_some(count / 2)
 }
 
 /// What is said of a run with no structure from a file to open it over.

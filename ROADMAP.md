@@ -60,7 +60,7 @@ frames/s, in no more memory than the first frame takes.
 - [x] Frames read as they are shown: a trajectory may be larger than memory.
 - [x] The unit cell: drawn, molecules broken across it made whole, the system centred.
 - [x] Every frame laid over a reference; RMSD and RMSF as plots, where a click goes to the frame.
-- [ ] A timeline to drag, the speed, smoothing.
+- [x] A timeline to drag, the speed, smoothing.
 
 ## 0.4 — See the chemistry
 

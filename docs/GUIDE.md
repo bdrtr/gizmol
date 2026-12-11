@@ -245,8 +245,12 @@ Copies of chain `A` are called `A-2`, `A-3` and so on. A picked atom keeps its n
 
 ## Trajectories
 
-Space plays the frames at 30 a second and pauses them, ← and → step, Home and End go to the first
-and the last.
+A run has a timeline along the bottom of the window: click on it to go to a frame, or drag through
+them. Space plays the frames and pauses them, ← and → step, Home and End go to the first and the last.
+
+They are played at 30 a second. ↑ and ↓, or the buttons beside the timeline, go from 1 a second to
+5000; faster than the window draws, frames are passed over, so a run of 100,000 is gone through in
+twenty seconds.
 
 **A simulation's run** is in two files: one says who the atoms are, such as GROMACS' `md.gro` or a
 PDB file, and the trajectory says where they are: XTC, TRR or DCD. Open them together, in the dialog
@@ -322,6 +326,18 @@ A long run is measured while the window goes on, all over it first and then in b
 shows at once. CSV, by each plot, writes its numbers beside the file: `md-rmsd.csv`, `md-rmsf.csv`.
 `--plot all` opens the plots from the command line, and with `--interface` draws them into a picture.
 
+### Smoothing
+
+Atoms shake faster than a protein moves. **E**, or the last button beside the timeline, draws each
+atom at its mean over the frame shown and its neighbours, as many before as after: over 3 frames, then
+5, 7, 11, 21 and 31. **Q** goes back, at last to each frame alone. `--smooth 5` does it from the command
+line, pictures too, and sessions keep it.
+
+Lay the frames over one another first (G): what turns is smaller in the mean of its frames. And look at
+a smoothed run for how its parts move, not for its details: a methyl's hydrogens that go round all have
+their mean on its axis, and water that wanders is drawn between the places it was at. So what is
+measured is not smoothed. Distances and angles, helices and strands, selections by distance, RMSD and RMSF are of each frame as it is.
+
 ## Sessions
 
 **Ctrl+S** (Cmd+S on a Mac) saves what is shown as a session: the structures, every part and how it
@@ -353,6 +369,9 @@ called = "1hsg"
 assembly = 1 # left out, the atoms as the file lists them
 # run = ["run/md.xtc"] # the files of a simulation's run over it
 # whole = false # its molecules as the file has them
+# fit = 1 # every frame laid over this one...
+# fit_by = "chain A" # ...by this, not by everything
+# smooth = 5 # each frame drawn as the mean of five
 
 [[part]]
 of = "all"
@@ -395,6 +414,9 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--image OUT.png ...]
 --superpose                                         of several files, the others over the first
 --box                                               the box of a simulation, or a unit cell
 --as-filed                                          molecules as a box breaks them, not whole
+--fit "SELECTION"                                   every frame of a run laid over the first by it
+--smooth 5                                          each frame drawn as the mean of five
+--plot "SELECTION"                                  the plots of how it moves, in the window
 
 --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
 --colour standard | chain | rainbow | b-factor | confidence | structure

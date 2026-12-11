@@ -187,7 +187,7 @@ pub(crate) fn assemble(
             comment,
             positions: model.positions,
             cell: model.cell,
-            time: None,
+            ..Frame::default()
         });
     }
     let mut bonds: Vec<(u32, u32)> = stated

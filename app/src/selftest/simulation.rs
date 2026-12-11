@@ -19,7 +19,12 @@ fn dcd(places: &[[f64; 3]], from: i32, frames: i32) -> Vec<u8> {
 }
 
 /// The same with each of `count` atoms where `place` has it in a frame.
-fn dcd_of(count: usize, from: i32, frames: i32, place: impl Fn(i32, usize) -> [f64; 3]) -> Vec<u8> {
+pub fn dcd_of(
+    count: usize,
+    from: i32,
+    frames: i32,
+    place: impl Fn(i32, usize) -> [f64; 3],
+) -> Vec<u8> {
     let record = |bytes: Vec<u8>| {
         let length = (bytes.len() as i32).to_le_bytes();
         [&length, &bytes[..], &length].concat()
@@ -133,7 +138,7 @@ fn boxed(run: &mut HeadlessFrames, dir: &Path, checks: &mut Vec<(&'static str, b
 }
 
 /// Goes a step back, as Ctrl+Z does.
-fn undo(run: &mut HeadlessFrames) {
+pub fn undo(run: &mut HeadlessFrames) {
     if let Some(mut view) = run.world.get_resource_mut::<View>() {
         view.go(Way::Back);
     }

@@ -30,6 +30,7 @@ use gizmol_core::Trajectory;
 
 use crate::draw::{opaque, translucent};
 use crate::selected::Found;
+use crate::timeline;
 use crate::view::View;
 use crate::widgets;
 
@@ -284,6 +285,7 @@ pub fn update(world: &mut World, view: &mut View, pointer: Pointer) {
     if let Some(mut layout) = world.query_mut::<&mut Layout>().get_mut(panel.root) {
         layout.display = display;
     }
+    widgets::raise(world, panel.root, timeline::height(world));
     world.insert_resource(panel);
 }
 

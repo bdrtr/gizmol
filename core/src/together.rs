@@ -68,13 +68,18 @@ impl Trajectory {
             let own: Vec<Arc<Frame>> = own.collect::<Result<_, _>>()?;
             let comments = own.iter().map(|f| f.comment.as_str());
             let comments: Vec<&str> = comments.filter(|c| !c.is_empty()).collect();
-            let positions = own.iter().zip(&placed).flat_map(|(frame, (_, operation))| {
-                let positions = frame.positions.iter();
-                positions.map(|p| operation.apply(*p))
-            });
+            let all = |of: fn(&Frame) -> &[[f64; 3]]| {
+                let each = own.iter().zip(&placed);
+                let each = each.flat_map(|(frame, (_, operation))| {
+                    of(frame).iter().map(|p| operation.apply(*p))
+                });
+                each.collect()
+            };
+            let smoothed = own.iter().any(|frame| frame.unsmoothed.is_some());
             Ok(Frame {
                 comment: comments.join(" | "),
-                positions: positions.collect(),
+                positions: all(|frame| &frame.positions),
+                unsmoothed: smoothed.then(|| all(Frame::exact)),
                 time: own.iter().find_map(|frame| frame.time),
                 // (one that was laid over another took its box's place with it)
                 cell: own

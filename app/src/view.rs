@@ -48,6 +48,7 @@ use crate::notes::Notes;
 use crate::open::Choosing;
 use crate::orbit::Orbit;
 use crate::outline::Outline;
+use crate::pace::Pace;
 use crate::parts;
 use crate::plots;
 use crate::selected::{self, Chosen, Found, Selected};
@@ -55,9 +56,8 @@ use crate::sequence;
 use crate::session::{self, Session};
 use crate::skin::{Of, Paint, Skin, Skins, Wanted};
 use crate::still::{self, Picture, Sheet};
-
-/// Frames played per second.
-pub const PLAY_FPS: f32 = 30.0;
+use crate::timeline;
+use crate::widgets;
 
 /// How far, in pixels, the mouse may move between a press and its release for them to be a click
 /// rather than a drag.
@@ -76,6 +76,10 @@ const NEAREST: f32 = 0.1;
 /// partly behind them, and not too small to be seen.
 const MOST_COVERED: f32 = 0.6;
 
+/// How many frames on either side there may be in the mean a frame is drawn as: none, for each as it
+/// is.
+const BESIDE: [usize; 7] = [0, 1, 2, 3, 5, 10, 15];
+
 /// Room left before and behind what the camera holds, Å: a ball's radius, and some.
 const CLIP_MARGIN: f32 = 2.5;
 
@@ -93,6 +97,8 @@ pub struct Look {
     pub whole: bool,
     /// What every frame of a run is laid over the first by, if they are.
     pub fit: Option<Selection>,
+    /// How many frames on either side are in the mean each is drawn as.
+    pub beside: usize,
     /// What the plots are of, if they are shown.
     pub plot: Option<Selection>,
     /// The style, if not the default for what is shown ([`Style::default_for`]).
@@ -128,6 +134,7 @@ impl Default for Look {
             boxed: false,
             whole: true,
             fit: None,
+            beside: 0,
             plot: None,
             style: None,
             colouring: Colouring::default(),
@@ -263,6 +270,8 @@ pub struct View {
     pub frame: usize,
     /// Whether the frames advance by themselves.
     pub playing: bool,
+    /// How fast they do.
+    pub pace: Pace,
     /// The camera's place.
     pub orbit: Orbit,
     /// The camera.
@@ -275,7 +284,6 @@ pub struct View {
     framed: ([f64; 3], f32),
     /// The middle of every atom, drawn or not, and the radius that holds them all, Å.
     extent: ([f64; 3], f32),
-    clock: f32,
     /// Whether the drawing must be made again: new atoms, bonds or style.
     stale: bool,
     /// What the drawing shows; none before the first.
@@ -552,6 +560,13 @@ impl View {
             self.notice = Some((format!("not laid over one another: {why}"), NOTICE_SECONDS));
             return;
         }
+        self.surfaces.clear();
+        self.read();
+    }
+
+    /// Draws each frame as the mean of it and of `beside` on either side.
+    fn smooth(&mut self, beside: usize) {
+        self.models.smooth(beside);
         self.surfaces.clear();
         self.read();
     }
@@ -857,7 +872,8 @@ impl View {
         self.replan();
     }
 
-    fn act(&mut self, action: Action) {
+    /// Does `action`, if it needs the view alone; [`perform`](Self::perform) does the others.
+    pub fn act(&mut self, action: Action) {
         self.follow_selection();
         let last = self.trajectory.frames.count() - 1;
         if action.needs_frames() && last == 0 {
@@ -866,7 +882,7 @@ impl View {
         match action {
             Action::TogglePlay => {
                 self.playing = !self.playing;
-                self.clock = 0.0;
+                self.pace.begin();
                 return;
             }
             Action::Next => self.frame = (self.frame + 1).min(last),
@@ -948,6 +964,18 @@ impl View {
             Action::Box => self.toggle_box(),
             Action::Whole => self.toggle_whole(),
             Action::Fit => self.toggle_fit(),
+            Action::Faster => self.pace.change(true),
+            Action::Slower => self.pace.change(false),
+            Action::Smoother | Action::LessSmooth => {
+                let now = self.models.beside();
+                let next = match action {
+                    Action::Smoother => BESIDE.iter().find(|b| **b > now),
+                    _ => BESIDE.iter().rev().find(|b| **b < now),
+                };
+                if let Some(&beside) = next {
+                    self.smooth(beside);
+                }
+            }
             Action::Plots => {
                 self.plotted = match self.plotted {
                     Some(_) => None,
@@ -1097,6 +1125,9 @@ impl View {
                 Ok(()) => self.read(),
                 Err(why) => amiss.push(format!("not laid over one another: {why}")),
             }
+        }
+        if look.beside != self.models.beside() {
+            self.smooth(look.beside);
         }
         self.plotted = look.plot.map(|of| (of, 0));
         self.replan();
@@ -1501,6 +1532,18 @@ impl View {
         draw::mesh_data(&ribbons, &colours)
     }
 
+    /// Takes in how far the frame shown reaches: of a run read as it is played, what the camera holds
+    /// was found in the first.
+    fn reach_out(&mut self) {
+        let now = self.trajectory.frames.at(self.frame);
+        let (middle, reach) = &mut self.extent;
+        let cell = now.cell.filter(|_| self.boxed);
+        let corners = cell.map_or(Vec::new(), |cell| cell.outline().concat());
+        let points = now.positions.iter().chain(&corners);
+        let farthest = points.map(|p| distance(*p, *middle)).fold(0.0, f64::max);
+        *reach = reach.max(farthest as f32);
+    }
+
     /// The text in the corner.
     pub fn hud(&self) -> Entity {
         self.hud
@@ -1510,19 +1553,12 @@ impl View {
         if !self.playing {
             return;
         }
-        self.clock += dt;
         // Where each frame's surface takes longer to make than the frame lasts, the frames that
         // pass meanwhile are left out: played at its pace, and none drawn half.
-        if self.is_behind() {
-            return;
-        }
-        let period = 1.0 / PLAY_FPS;
+        let steps = self.pace.pass(dt, !self.is_behind());
         let frames = &self.trajectory.frames;
-        while self.clock >= period {
-            self.clock -= period;
-            self.frame = (self.frame + 1) % frames.count();
-        }
-        frames.ahead((self.frame + 1) % frames.count());
+        self.frame = (self.frame + steps) % frames.count();
+        frames.ahead((self.frame + self.pace.next()) % frames.count());
     }
 }
 
@@ -1593,12 +1629,12 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         letters: 1.0,
         frame: 0,
         playing: false,
+        pace: Pace::default(),
         orbit: Orbit::framing(0.0),
         camera,
         centre: [0.0; 3],
         framed: ([0.0; 3], 0.0),
         extent: ([0.0; 3], 0.0),
-        clock: 0.0,
         stale: true,
         placed: None,
         light,
@@ -1623,6 +1659,15 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
     sync_transforms(world);
 }
 
+/// Makes the menus and the panels about what is drawn, for [`update`] to keep up with it.
+pub fn setup_panels(world: &mut World, font: FontId) {
+    sequence::setup(world, font);
+    plots::setup(world, font);
+    timeline::setup(world, font);
+    parts::setup(world, font);
+    menu::setup(world, font);
+}
+
 /// One frame: a reloaded file, the keys, the mouse, the playback, then the drawing.
 pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: &Input) {
     let Some(mut view) = world.remove_resource::<View>() else {
@@ -1644,6 +1689,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     let over_panel = on_menu
         || parts::covers(world, cursor)
         || plots::covers(world, cursor)
+        || timeline::covers(world, cursor)
         || sequence::covers(world, cursor);
     let buttons = [mouse::LEFT, mouse::RIGHT, mouse::MIDDLE];
     if buttons.map(|b| input.is_mouse_button_just_pressed(b)) != [false; 3] {
@@ -1693,16 +1739,18 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     };
     sequence::update(world, &mut view, pointer);
     parts::update(world, &mut view);
-    let pointer = plots::Pointer {
+    let pointer = widgets::Pointer {
         at: cursor,
         pressed: input.is_mouse_button_just_pressed(mouse::LEFT) && !on_menu,
         held: input.is_mouse_button_pressed(mouse::LEFT),
         adding: commanding(input),
     };
     plots::update(world, &mut view, pointer);
+    timeline::update(world, &mut view, pointer);
     let window = world.get_resource::<gizmo::core::window::WindowInfo>();
     let high = window.map_or(0.0, |w| w.height);
-    let under = sequence::height(world) + plots::height(world);
+    let panels = [timeline::height, sequence::height, plots::height];
+    let under: f32 = panels.iter().map(|height| height(world)).sum();
     view.covered = match high > 0.0 {
         true => (under / high).min(MOST_COVERED),
         false => 0.0,
@@ -1881,6 +1929,7 @@ fn redraw(world: &mut World, view: &mut View) {
     let ribbons = view.has_ribbons().then(|| view.ribbons_drawn());
     view.drawing.show_ribbons(world, ribbons);
     view.drawing.show_surfaces(world, &surfaces);
+    view.reach_out();
     let meshes = surfaces.into_iter().map(|(skin, see)| (skin.mesh, see));
     view.surfaces = meshes.collect();
     (view.stale, view.placed) = (false, Some(wanted));

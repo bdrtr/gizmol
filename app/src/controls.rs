@@ -133,12 +133,30 @@ pub enum Action {
     Fit,
     /// Shows the plots of how the run moves, of what is selected; or takes them away.
     Plots,
+    /// Plays the frames at the next faster pace.
+    Faster,
+    /// At the next slower.
+    Slower,
+    /// Draws each frame as the mean of more of those around it.
+    Smoother,
+    /// Of fewer, down to it alone.
+    LessSmooth,
 }
 
 impl Action {
     /// Whether the action only means something for a trajectory of several frames.
     pub fn needs_frames(self) -> bool {
-        matches!(self, Action::TogglePlay | Action::Fit | Action::Plots) || self.goes_to_a_frame()
+        let of_the_run = matches!(
+            self,
+            Action::TogglePlay
+                | Action::Fit
+                | Action::Plots
+                | Action::Faster
+                | Action::Slower
+                | Action::Smoother
+                | Action::LessSmooth
+        );
+        of_the_run || self.goes_to_a_frame()
     }
 
     /// Whether it goes to another frame, and so ends the playing.
@@ -197,6 +215,10 @@ impl Action {
             Action::Whole => "molecules whole across the box",
             Action::Fit => "every frame laid over this one",
             Action::Plots => "plots of how it moves",
+            Action::Faster => "play faster",
+            Action::Slower => "play slower",
+            Action::Smoother => "smoother: the mean of more frames",
+            Action::LessSmooth => "less smooth, down to each frame alone",
         };
         let mut letters = label.chars();
         let first = letters.next().map(|c| c.to_uppercase().to_string());
@@ -343,6 +365,10 @@ pub const BINDINGS: &[Binding] = &[
     bind(KeyCode::ArrowLeft, Action::Previous, "←"),
     bind(KeyCode::Home, Action::First, "Home"),
     bind(KeyCode::End, Action::Last, "End"),
+    bind(KeyCode::ArrowUp, Action::Faster, "↑"),
+    bind(KeyCode::ArrowDown, Action::Slower, "↓"),
+    bind(KeyCode::KeyE, Action::Smoother, "E"),
+    bind(KeyCode::KeyQ, Action::LessSmooth, "Q"),
 ];
 
 /// A menu: its title in the bar, and what it lists.
@@ -422,7 +448,11 @@ pub fn menus() -> Vec<Menu> {
                 Action::Previous,
                 Action::First,
                 Action::Last,
+                Action::Faster,
+                Action::Slower,
                 Action::Fit,
+                Action::Smoother,
+                Action::LessSmooth,
                 Action::Plots,
             ],
         },

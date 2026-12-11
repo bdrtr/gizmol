@@ -14,7 +14,8 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   geçen bağlar `bonds::across` ve kalıntılar — her karede bütünlenir, 5 Å'dan yakın protein/DNA/RNA tek parça sayılır ve ortaya
   alınır; kare sonradan döndürülmüş ama kutusu döndürülmemişse moleküller iç içe girer, orta ve son karede bakılır: `Unmade::Turned`.
   Gerçek dosyalarla da sına: MDAnalysis'in `adk_oplsaa`'sı, 3,2 Å'dan uzun bağ kalmamalı), `motion.rs` (kareler birinin üstüne yatırılır: `Fit`; `Measuring` RMSD ve RMSF'yi kareler hangi sırayla gelirse
-  gelsin biriktirir, `coarse_to_fine` önce bütün koşuyu seyrek gezer; ölçüt: numpy SVD ile 5e-7 Å içinde aynı), `plot.rs`
+  gelsin biriktirir, `coarse_to_fine` önce bütün koşuyu seyrek gezer; ölçüt: numpy SVD ile 5e-7 Å içinde aynı), `smooth.rs` (E/Q: kare, komşularının ortalaması; `Frame::exact` o karenin
+  kendisi ve ölçülen hep odur: uzaklık, DSSP, seçim. Atomun yolu kareden kareye izlenir, kalıntı ilk atomuyla gider: yoksa hızlı su kutuda kopar), `plot.rs`
   (grafiğin yuvarlak eksen sayıları ve her piksel sütununda çizginin en alçağı/en yükseği), `bonds.rs`
   (uzaklık + dosyanın CONECT'i), `style.rs` (gösterim biçimleri → Ball/Stick şekilleri; `SeeThrough` = şeridin çizdiği
   her şey + üstünde içi görünen yüzey, N'de şeritsiz, yalnız sitenin atomları), `pick.rs` (ışının ilk
@@ -55,7 +56,8 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
 - `app/` (`gizmol`): `view.rs` durum ve kare döngüsü, `models.rs` gösterilen yapılar (`Model`: izlenen dosyası, birimi, nereye
   yatırıldığı; `Models::system` hepsini tek `Trajectory` yapar; adlar burada tekilleşir, kapatınca değişmesin diye), `outline.rs` kutunun çizgileri (U; J `Model::whole`; bellekteki bir model — resim için alınan kopya — olduğu gibi kalır; G `Model::onto`: `moving` bütünlenmiş, `drawn` bir de yatırılmış hâli), `plots.rs` V'nin iki grafiği
   (arayüzde çizgi yok: her piksel sütunu bir kutu; `View::plotted` neyin ölçüldüğü), `measuring.rs` onların ölçümü (kendi iş parçacığında, işlemcinin dörtte
-  biriyle: bu dizüstünde 8+ çekirdek dolunca saat 4,8'den 0,95 GHz'e düşüyor, hepsiyle ölçmek daha yavaş), `draw.rs` şekiller → varlıklar, şerit ve yüzey (iki ayrı varlık;
+  biriyle, oynatılırken sekizde biriyle: bu dizüstünde 6+ iş parçacığı dolunca saat 4,7'den 0,95 GHz'e düşüyor, hepsiyle ölçmek daha yavaş), `timeline.rs`
+  alttaki zaman çizgisi (koşu varsa hep görünür; sıra alttan: o, dizi, grafikler: `widgets::raise`), `pace.rs` hangi kare sırada (↑/↓, saniyede 1–5000), `draw.rs` şekiller → varlıklar, şerit ve yüzey (iki ayrı varlık;
   yüzeyin malzemesi 6'da saydam + `with_single_layer`: yalnız en yakın katman) → `MeshData::changing`
   (analizsiz: 1AON'da açılışa 0,55 s kazandırıyor), `still.rs` resimler (pencere açmadan PNG, `GpuFrames`: `--image` ve P; P
   `View::snapshot` ile ilk kare + gösterilen kare ve `Pose`'u kendi iş parçacığına alır, pencere donmaz), `open.rs` (O:
@@ -77,7 +79,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   `still.rs`'teki `a_session_is_drawn_as_it_was`; yeni bir anahtar ya da başka anlam `VERSION`'ı artırır), `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
   üstteki çubuk (menüler + kimlik ve seçim alanları; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold), `hud.rs`, `orbit.rs` (kamera; alttaki paneller pencerenin
   ne kadarını örtüyorsa `eye_over` molekülü kalanın ortasına alır: `View::covered`),
-  `selftest.rs` (`--test`, 80 denetim; yeni konular `selftest/` altında kendi dosyasında, `several.rs` gibi; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
+  `selftest.rs` (`--test`, 85 denetim; yeni konular `selftest/` altında kendi dosyasında, `several.rs` gibi; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
   `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son altısı yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Renk doğruluğu (`app/src/background.rs`): ton eğrisi kapalı (`TonemapCurve::None`), parıltı, kenar karartması, gren ve
@@ -110,7 +112,7 @@ Işık `Generic`: gölge yok, bilerek (derinliği SSAO veriyor).
 
 ```bash
 cargo test --release --workspace   # çekirdek
-./target/release/gizmol --test     # görüntüleyici, 80 denetim
+./target/release/gizmol --test     # görüntüleyici, 85 denetim
 cargo fmt --all                    # biçim (rustfmt varsayılanı, 100 sütun)
 cargo clippy --workspace --all-targets -- -D warnings
 ```

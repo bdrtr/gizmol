@@ -149,13 +149,7 @@ impl Fit {
 
     /// `frame`, laid so, and its box with it.
     fn laid(&self, frame: &Frame) -> Frame {
-        let operation = self.of(frame);
-        let positions = frame.positions.iter().map(|p| operation.apply(*p));
-        Frame {
-            positions: positions.collect(),
-            cell: frame.cell.map(|cell| cell.moved(&operation)),
-            ..frame.clone()
-        }
+        frame.moved(&self.of(frame))
     }
 }
 

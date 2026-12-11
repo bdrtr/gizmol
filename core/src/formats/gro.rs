@@ -77,6 +77,7 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
             positions,
             time,
             cell,
+            ..Frame::default()
         });
     }
     if frames.is_empty() {

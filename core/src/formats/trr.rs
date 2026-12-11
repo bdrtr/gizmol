@@ -127,6 +127,7 @@ fn frame(bytes: &[u8]) -> Result<Frame, String> {
         positions: threes(opening.positions, head.atoms)?,
         time: Some(opening.time),
         cell: UnitCell::new([edges[0], edges[1], edges[2]]),
+        ..Frame::default()
     })
 }
 

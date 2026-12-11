@@ -17,7 +17,7 @@ use serde::Deserialize;
 use crate::background::Background;
 use crate::fetch::{self, Entry};
 use crate::history::State;
-use crate::models::{Arranged, Files, Onto, Origin, Shown};
+use crate::models::{self, Arranged, Files, Onto, Origin, Shown};
 use crate::orbit::Orbit;
 use crate::selected::Chosen;
 use crate::view::Pose;
@@ -166,6 +166,9 @@ impl Session {
                 if !by.is_all() {
                     line(format_args!("fit_by = {}", quoted(by.text())));
                 }
+            }
+            if shown.beside > 0 {
+                line(format_args!("smooth = {}", 2 * shown.beside + 1));
             }
         }
         if pose.scene.parts.is_empty() {
@@ -329,6 +332,8 @@ struct Structure {
     whole: bool,
     fit: Option<usize>,
     fit_by: Option<String>,
+    #[serde(default = "one")]
+    smooth: usize,
 }
 
 impl Structure {
@@ -362,8 +367,15 @@ impl Structure {
                 by: by.unwrap_or_else(Selection::all),
             }),
         };
+        let beside = models::beside_of(self.smooth).ok_or_else(|| {
+            let called = &self.called;
+            format!(
+                "{called}: `smooth` is the number of frames each is drawn the mean of: 3, 5, 7…"
+            )
+        })?;
         Ok(Shown {
             onto,
+            beside,
             name: files.name(),
             called: self.called,
             from: Origin::File(files),
@@ -516,6 +528,7 @@ mod tests {
             assembly,
             whole: assembly.is_some(),
             onto: None,
+            beside: 0,
         };
         let fetched = fetch::path_of(&Entry::parse("4hhb").expect("an entry"));
         let drawn = |style, colouring| Role::Drawn(style, colouring);
@@ -594,6 +607,7 @@ mod tests {
         };
         session.state.arranged.each[0].onto = onto(0, "all");
         session.state.arranged.each[1].onto = onto(4, "chain A and 1-30");
+        session.state.arranged.each[1].beside = 3;
         let path = folder.join("figure.gizmol");
         session.save(&path).expect("it is written");
         let read = Session::open(&path).expect("it is read");
@@ -614,6 +628,7 @@ mod tests {
             "as = \"atom names\"",
             "fit = 1",
             "fit_by = \"chain A and 1-30\"",
+            "smooth = 7",
             "frame = 12",
         ] {
             assert!(text.lines().any(|l| l == line), "{line}:\n{text}");

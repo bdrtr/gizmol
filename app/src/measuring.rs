@@ -19,9 +19,10 @@ use crate::models::{stand_for, Model, Onto};
 const A_WHILE: Duration = Duration::from_millis(40);
 const NEWS: Duration = Duration::from_millis(120);
 
-/// The share of the machine's threads that measures: the rest is for what is played meanwhile. A
-/// laptop whose processor slows down once all of it is busy measures no faster on more.
+/// The share of the machine's threads that measures, and while the run is played: the rest is for what
+/// is drawn. A laptop whose processor slows down once much of it is busy measures no faster on more.
 const SHARE: f64 = 0.25;
+const SHARE_PLAYED: f64 = 0.125;
 
 /// What is measured, and how.
 #[derive(Clone)]
@@ -96,6 +97,7 @@ pub struct Course {
     pub of: Of,
     latest: Arc<Mutex<Latest>>,
     given_up: Arc<AtomicBool>,
+    played: Arc<AtomicBool>,
     thread: JoinHandle<()>,
 }
 
@@ -104,13 +106,15 @@ impl Course {
     pub fn start(of: Of) -> Course {
         let latest = Arc::new(Mutex::new(None));
         let given_up = Arc::new(AtomicBool::new(false));
+        let played = Arc::new(AtomicBool::new(false));
         let (says, stop, what) = (latest.clone(), given_up.clone(), of.clone());
+        let is_played = played.clone();
         let say = move |news: Result<Motion, String>| {
             let mut latest = says.lock().unwrap_or_else(PoisonError::into_inner);
             *latest = Some(news.map(Arc::new));
         };
         let thread = std::thread::spawn(move || {
-            if let Err(why) = measure(&what, &stop, &say) {
+            if let Err(why) = measure(&what, [&stop, &is_played], &say) {
                 say(Err(why));
             }
         });
@@ -118,8 +122,14 @@ impl Course {
             of,
             latest,
             given_up,
+            played,
             thread,
         }
+    }
+
+    /// Has it leave more of the machine to what is drawn, while the run is `played`.
+    pub fn make_room(&self, played: bool) {
+        self.played.store(played, Ordering::Relaxed);
     }
 
     /// The last there is of it.
@@ -140,11 +150,11 @@ impl Drop for Course {
     }
 }
 
-/// Measures `of`, saying now and then how far it is, until it is done or to `stop`; or says why it
-/// cannot.
+/// Measures `of`, saying now and then how far it is, until it is done or to `stop`, with room made for
+/// the run while it is `played`; or says why it cannot.
 fn measure(
     of: &Of,
-    stop: &AtomicBool,
+    [stop, played]: [&AtomicBool; 2],
     say: &impl Fn(Result<Motion, String>),
 ) -> Result<(), String> {
     let (run, (what, frame)) = (&*of.run, &of.what);
@@ -164,7 +174,11 @@ fn measure(
     while through < order.len() && !stop.load(Ordering::Relaxed) {
         let began = Instant::now();
         let next = &order[through..order.len().min(through + few)];
-        measuring.measure(next, SHARE);
+        let share = match played.load(Ordering::Relaxed) {
+            true => SHARE_PLAYED,
+            false => SHARE,
+        };
+        measuring.measure(next, share);
         through += next.len();
         // As many at once as take a while: of a small system that is thousands.
         match began.elapsed() {

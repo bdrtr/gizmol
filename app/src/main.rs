@@ -57,6 +57,7 @@ mod notes;
 mod open;
 mod orbit;
 mod outline;
+mod pace;
 mod parts;
 mod plots;
 mod selected;
@@ -65,6 +66,7 @@ mod sequence;
 mod session;
 mod skin;
 mod still;
+mod timeline;
 mod view;
 mod widgets;
 
@@ -86,7 +88,7 @@ use crate::view::First;
 
 const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose] [--style STYLE] [--colour COLOURING] \
 [--background BACKGROUND] \
-[--assembly NUMBER] [--box] [--as-filed] [--fit SELECTION] [--plot SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
+[--assembly NUMBER] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--plot SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--label SELECTION] [--label-atoms SELECTION] [--measure 'ATOM to ATOM...'] \
 [--around SELECTION] [--select SELECTION] [--image OUT.png [--size WIDTHxHEIGHT] [--interface]] | --test | --version | --help
   FILE: a structure, a trajectory, or a session saved by gizmol (.gizmol), opened by itself
@@ -97,10 +99,14 @@ const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose
   BACKGROUND: grey, white, black, transparent (with --image)
   SELECTION: which atoms, as in chain A and 40-60, ligand, HEM, within 5 of ligand
   ATOM: a selection of one, as in chain A and 87 and atom NE2, or #657
+  FRAMES: how many each frame of a run is drawn the mean of, 3, 5, 7…: it, and as many before as after
   NUMBER: which of the biological assemblies FILE states, from 1; none for its atoms as listed";
 
 /// An image's size when `--size` does not give one, pixels.
 const IMAGE_SIZE: (u32, u32) = (1600, 1000);
+
+/// What a run is smoothed over, for who gave another number.
+const ODD: &str = "give how many frames each is drawn the mean of: 3, 5, 7…";
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq)]
@@ -141,6 +147,11 @@ fn parse(args: &[String]) -> Result<Command, String> {
             "--box" => look.boxed = true,
             "--as-filed" => look.whole = false,
             "--fit" => look.fit = Some(selection(value("--fit")?)?),
+            "--smooth" => {
+                let count = value("--smooth")?;
+                let beside = count.parse().ok().and_then(models::beside_of);
+                look.beside = beside.ok_or_else(|| format!("--smooth {count}: {ODD}"))?;
+            }
             "--plot" => look.plot = Some(selection(value("--plot")?)?),
             "--style" => {
                 let name = value("--style")?;
@@ -345,10 +356,7 @@ fn main() {
             let font = prepare(scene.renderer);
             let misgiving = misgiving(scene.renderer).map(String::from);
             view::setup_on(scene.world, font, models);
-            sequence::setup(scene.world, font);
-            plots::setup(scene.world, font);
-            parts::setup(scene.world, font);
-            menu::setup(scene.world, font);
+            view::setup_panels(scene.world, font);
             let shown = view::begin(scene.world, first);
             if let Some(told) = refused.or(shown.err()).or(misgiving) {
                 view::tell(scene.world, told);
@@ -411,13 +419,14 @@ mod tests {
             ))
         );
         assert_eq!(
-            parsed("md.gro --box --as-filed --fit 'chain A' --plot all"),
+            parsed("md.gro --box --as-filed --fit 'chain A' --smooth 5 --plot all"),
             Ok(Command::View(
                 vec!["md.gro".into()],
                 view::Look {
                     boxed: true,
                     whole: false,
                     fit: Some(Selection::parse("chain A").expect("a chain")),
+                    beside: 2,
                     plot: Some(Selection::all()),
                     ..plain.clone()
                 }
@@ -542,6 +551,8 @@ mod tests {
             ("--measure '#1'", "two to four"),
             ("--image o.png --select ligand", "for a window"),
             ("--image o.png --plot all", "for a window"),
+            ("--smooth 4", "3, 5, 7"),
+            ("--smooth some", "3, 5, 7"),
         ] {
             let error = parsed(line).expect_err(line);
             assert!(error.contains(says), "{line}: {error}");

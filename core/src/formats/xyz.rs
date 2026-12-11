@@ -120,7 +120,7 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
             comment: comment.trim().to_string(),
             positions,
             cell: lattice(comment),
-            time: None,
+            ..Frame::default()
         });
     }
 

@@ -256,6 +256,7 @@ impl Dcd {
             positions,
             time: self.step.map(|ps| ps * step as f64),
             cell,
+            ..Frame::default()
         })
     }
 }

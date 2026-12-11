@@ -5,10 +5,24 @@ use gizmo::prelude::*;
 use gizmo::renderer::components::{Text, TextAnchor};
 use gizmo::renderer::text::FontId;
 use gizmo::ui::{
-    BackgroundColor, ButtonBundle, Display, Interaction, Node, NodeBundle, Style as Layout,
+    BackgroundColor, ButtonBundle, Display, Interaction, Node, NodeBundle, PositionType,
+    Style as Layout, UiRect, Val,
 };
 
 use crate::draw::translucent;
+
+/// What the pointer does in a frame.
+#[derive(Clone, Copy, Debug)]
+pub struct Pointer {
+    /// Where it is, window pixels.
+    pub at: (f32, f32),
+    /// Whether its left button went down.
+    pub pressed: bool,
+    /// Whether that is down.
+    pub held: bool,
+    /// Whether a residue clicked is added to what is selected (Ctrl).
+    pub adding: bool,
+}
 
 /// Text's size in them, pixels.
 pub const TEXT_PX: f32 = 15.0;
@@ -42,6 +56,22 @@ pub fn button(style: Layout, colour: [f32; 4]) -> ButtonBundle {
     ButtonBundle {
         style,
         background_color: BackgroundColor(translucent(colour)),
+        ..Default::default()
+    }
+}
+
+/// A box at a place of its own in another.
+pub fn placed(left: f32, top: f32, width: f32, height: f32) -> Layout {
+    Layout {
+        position_type: PositionType::Absolute,
+        inset: UiRect {
+            left: Val::Px(left),
+            top: Val::Px(top),
+            right: Val::Auto,
+            bottom: Val::Auto,
+        },
+        width: Val::Px(width),
+        height: Val::Px(height),
         ..Default::default()
     }
 }
@@ -83,6 +113,25 @@ pub fn display(world: &mut World, node: Entity, shown: bool) {
     let mut layouts = world.query_mut::<&mut Layout>();
     if let Some(mut layout) = layouts.get_mut(node).filter(|l| l.display != display) {
         layout.display = display;
+    }
+}
+
+/// Has `node`, which stands on the window's foot, stand `under` pixels over it: on the panels there.
+pub fn raise(world: &mut World, node: Entity, under: f32) {
+    let under = Val::Px(under);
+    let mut layouts = world.query_mut::<&mut Layout>();
+    if let Some(mut layout) = layouts.get_mut(node).filter(|l| l.inset.bottom != under) {
+        layout.inset.bottom = under;
+    }
+}
+
+/// Writes `text` into `node`'s, in `ink`, if either changed.
+pub fn write(world: &mut World, node: Entity, text: &str, ink: [f32; 4]) {
+    let ink = translucent(ink);
+    let mut texts = world.query_mut::<&mut Text>();
+    let changed = |t: &Text| t.content != text || t.color != ink;
+    if let Some(mut shown) = texts.get_mut(node).filter(|t| changed(t)) {
+        (shown.content, shown.color) = (text.into(), ink);
     }
 }
 

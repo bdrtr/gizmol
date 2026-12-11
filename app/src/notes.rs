@@ -73,14 +73,17 @@ impl Notes {
         ink: Vec4,
     ) {
         let now = trajectory.frames.at(frame);
-        let positions = &now.positions;
+        let positions = &now.positions[..];
         let place = |p: [f64; 3]| [0, 1, 2].map(|k| (p[k] - origin[k]) as f32);
         self.written.clear();
         let mut dashes = Vec::new();
         let measures = plan.measures.iter().zip(on).filter(|(_, on)| *on);
         for atoms in measures.filter_map(|(atoms, _)| atoms.as_ref().ok()) {
-            let points: Vec<[f64; 3]> = atoms.iter().map(|&a| positions[a as usize]).collect();
-            let Some(drawn) = Drawn::of(&points) else {
+            let [points, exactly] = [positions, now.exact()].map(|positions| {
+                let points = atoms.iter().map(|&a| positions[a as usize]);
+                points.collect::<Vec<[f64; 3]>>()
+            });
+            let Some(drawn) = Drawn::of(&points, &exactly) else {
                 continue;
             };
             dashes.extend(drawn.dashes.iter().map(|&[from, to]| {
