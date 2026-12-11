@@ -274,7 +274,7 @@ fn nucleotide(trajectory: &Trajectory, atoms: Range<u32>) -> Option<Nucleotide> 
         let old = name.replace('\'', "*");
         of_one.clone().find(|&i| {
             let label = &trajectory.labels[i as usize].name;
-            trajectory.elements[i as usize] == element && (*label == name || *label == old)
+            trajectory.elements[i as usize] == element && (*label == name || *label == *old)
         })
     };
     find("C1'", Element::C)?;
@@ -473,7 +473,7 @@ mod tests {
             if label.name == "O4'" {
                 label.name = "O2'".into();
             }
-            label.name = label.name.replace('\'', "*");
+            label.name = label.name.replace('\'', "*").into();
         }
         let polymer = Polymer::of(&t);
         assert_eq!(polymer.nucleotide_count(), 24);

@@ -849,7 +849,7 @@ fn residues_along(
             continue;
         };
         if motion.atoms.kind == Kind::Atoms {
-            marks.push((x, label.name.clone()));
+            marks.push((x, label.name.to_string()));
             continue;
         }
         let number = label.number.parse::<i64>().ok();
@@ -862,7 +862,7 @@ fn residues_along(
             x,
             match of {
                 Some(chain) => format!("{chain} {}", label.number),
-                None => label.number.clone(),
+                None => label.number.to_string(),
             },
         ));
     }

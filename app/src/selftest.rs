@@ -354,7 +354,7 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let ca = view(&run).polymer.backbones[0].residues[9].ca;
     click_atom(&mut run, ca);
     let picked = view(&run).picks.atoms().to_vec();
-    let name = |a: &u32| view(&run).trajectory.labels[*a as usize].name.clone();
+    let name = |a: &u32| view(&run).trajectory.labels[*a as usize].name;
     checks.push((
         "a click on the ribbon picks an alpha carbon",
         picked.len() == 1 && name(&picked[0]) == "CA" && hud(&run).contains("\n1  C  CA "),
@@ -515,7 +515,7 @@ fn dna(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let c4 = view(&run).polymer.nucleic[0].nucleotides[5].c4;
     click_atom(&mut run, c4);
     let picked = view(&run).picks.atoms().to_vec();
-    let name = |a: u32| view(&run).trajectory.labels[a as usize].name.clone();
+    let name = |a: u32| view(&run).trajectory.labels[a as usize].name;
     checks.push((
         "DNA opens as a cartoon, its water hidden; a click on the tube picks a C4'",
         shown && picked.len() == 1 && name(picked[0]) == "C4'",
@@ -750,7 +750,7 @@ fn sequence_panel(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     } = panel(&run);
     let chain_of = |run: &HeadlessFrames, k: usize| {
         let trace = chains[chosen].monomers[k].trace;
-        view(run).trajectory.labels[trace as usize].chain.clone()
+        view(run).trajectory.labels[trace as usize].chain
     };
     let strand_b = chosen == 1 && cells.len() == 12 && chain_of(&run, 0) == "B";
     let c4 = view(&run).polymer.nucleic[0].nucleotides[5].c4;

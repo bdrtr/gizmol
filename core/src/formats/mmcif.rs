@@ -37,7 +37,8 @@
 //! Only the first data block is read. A small-molecule CIF, whose atoms are in fractional
 //! coordinates (`_atom_site_fract_x`), is refused by name: it is not read yet.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
 use super::cif::{Reader, Statement, Token};
 use super::common::{assemble, gather, stated_cell, symbol, Alternates, Model};
@@ -47,11 +48,11 @@ use crate::bonds::Order;
 use crate::conformations::Conformations;
 use crate::dictionary;
 use crate::secondary::{Secondary, Span};
-use crate::{AtomLabel, Element, Filling, Trajectory, UnitCell};
+use crate::{AtomLabel, Element, Filling, Name, Trajectory, UnitCell};
 
 /// The bonds of each kind of residue, a standard one's double and triple ones alone, by its name
 /// and the name of the atom at one end: the other end's name, and the order where it is not single.
-type Templates<'a> = HashMap<(&'a str, &'a str), Vec<(&'a str, Option<Order>)>>;
+type Templates = HashMap<(Name, Name), Vec<(Name, Option<Order>)>>;
 
 /// The `_struct_conn` types that are bonds.
 const BOND_TYPES: [&str; 6] = [
@@ -91,15 +92,24 @@ fn column(tags: &[Token], category: &str, item: &str) -> Option<usize> {
     })
 }
 
-/// How `_struct_conn` names an atom: chain (`label_asym_id`), residue (`label_comp_id`), its
-/// number (`label_seq_id`, `.` for a ligand or a water), the author's residue number
-/// (`auth_seq_id`, which tells apart the sugars of one glycan, alike in the rest), and the atom's
-/// name (`label_atom_id`). Missing parts are empty.
-type Key<'a> = [&'a str; 5];
+/// How `_struct_conn` names a residue: chain (`label_asym_id`), kind (`label_comp_id`), its number
+/// (`label_seq_id`, `.` for a ligand or a water), and the author's number (`auth_seq_id`, which
+/// tells apart the sugars of one glycan, alike in the rest). Missing parts are empty.
+type Residue = [Name; 4];
 
 /// The same without the author's number, for a file that does not give it on both sides.
-fn short<'a>(key: &Key<'a>) -> [&'a str; 4] {
-    [key[0], key[1], key[2], key[4]]
+fn short([chain, kind, number, _]: Residue) -> [Name; 3] {
+    [chain, kind, number]
+}
+
+/// An atom of the first model, as links and templates name it.
+struct Known {
+    /// Its residue, by its place in [`Atoms::residues`].
+    residue: u32,
+    /// Its name, `label_atom_id`.
+    name: Name,
+    /// The letter of its conformation, empty for none.
+    letter: Name,
 }
 
 /// What `_atom_site` held, as it is read.
@@ -109,23 +119,27 @@ struct Atoms<'a> {
     alternates: Alternates<'a>,
     /// How many atoms the first model lists, those that are left out too.
     listed: u32,
-    /// Key and the letter of its conformation, empty for none → index in the first model; `None`
-    /// once two atoms share them, so that a link naming one is not given to the other.
-    by_key: HashMap<(Key<'a>, &'a str), Option<u32>>,
-    by_short_key: HashMap<([&'a str; 4], &'a str), Option<u32>>,
-    /// The letters the atoms that have one were read under, as they were met.
-    letters: HashMap<[&'a str; 4], Vec<&'a str>>,
+    /// The first model's atoms.
+    known: Vec<Known>,
+    /// Their residues, as they were met, and the place of each.
+    residues: Vec<Residue>,
+    places: HashMap<Residue, u32>,
+    /// The letters the atoms that have one were read under, as they were met: of the atom of a name
+    /// in a residue.
+    letters: HashMap<([Name; 3], Name), Vec<Name>>,
     has_auth_seq: bool,
     /// Each atom's chain as the archive names it, `label_asym_id`, in the first model: what the
     /// assemblies are stated in.
-    chains: Vec<&'a str>,
+    chains: Vec<Name>,
 }
 
 /// One partner of a `_struct_conn` row.
-struct Partner<'a> {
-    key: Key<'a>,
-    alt: Option<&'a str>,
-    symmetry: Option<&'a str>,
+struct Partner {
+    residue: Residue,
+    name: Name,
+    alt: Option<Name>,
+    /// Whether it is in the asymmetric unit drawn, and not a copy of it that symmetry makes.
+    is_here: bool,
 }
 
 impl<'a> Atoms<'a> {
@@ -135,45 +149,107 @@ impl<'a> Atoms<'a> {
             model_names: Vec::new(),
             alternates: Alternates::new(conformations),
             listed: 0,
-            by_key: HashMap::new(),
-            by_short_key: HashMap::new(),
+            known: Vec::new(),
+            residues: Vec::new(),
+            places: HashMap::new(),
             letters: HashMap::new(),
             has_auth_seq: false,
             chains: Vec::new(),
         }
     }
 
-    /// The bonds `templates` give each residue read, by its atoms' names, with their orders: in each
-    /// conformation, its own atoms' and those with what is in one place alone. An atom whose key two
-    /// atoms share is passed over, as for links.
-    fn template_bonds(&self, templates: &Templates<'a>) -> BTreeMap<(u32, u32), Option<Order>> {
-        let mut orders = BTreeMap::new();
-        for (&(key, letter), &atom) in &self.by_key {
-            let (Some(i), Some(bonds)) = (atom, templates.get(&(key[1], key[4]))) else {
-                continue;
-            };
-            for &(other, order) in bonds {
-                let mut partner = key;
-                partner[4] = other;
-                let letters = match letter {
-                    "" => self.letters_of(&partner),
-                    _ => std::slice::from_ref(&letter),
+    /// Where each residue's atoms are, by its place in `residues` and sorted by that: mostly all in
+    /// one run.
+    fn runs(&self) -> Vec<(u32, Range<u32>)> {
+        let mut runs: Vec<(u32, Range<u32>)> = Vec::new();
+        for (i, atom) in (0..).zip(&self.known) {
+            match runs.last_mut() {
+                Some((residue, atoms)) if *residue == atom.residue => atoms.end = i + 1,
+                _ => runs.push((atom.residue, i..i + 1)),
+            }
+        }
+        runs.sort_by_key(|&(residue, _)| residue);
+        runs
+    }
+
+    /// The bonds `templates` give each residue read, by its atoms' names, with their orders, sorted:
+    /// in each conformation, its own atoms' and those with what is in one place alone. Atoms of one
+    /// residue that have the same name and letter are passed over, as for links.
+    fn template_bonds(&self, templates: &Templates) -> Vec<((u32, u32), Option<Order>)> {
+        let mut bonds = Vec::new();
+        if templates.is_empty() {
+            return bonds;
+        }
+        // Of the residue in hand: the atom of each name and letter, `None` once two have them, and
+        // the letters.
+        let mut named: HashMap<(Name, Name), Option<u32>> = HashMap::new();
+        let mut letters: Vec<Name> = Vec::new();
+        for runs in self.runs().chunk_by(|(a, _), (b, _)| a == b) {
+            named.clear();
+            letters.clear();
+            let atoms = || runs.iter().flat_map(|(_, atoms)| atoms.clone());
+            for i in atoms() {
+                let Known { name, letter, .. } = self.known[i as usize];
+                let first = named.entry((name, letter));
+                first.and_modify(|seen| *seen = None).or_insert(Some(i));
+                if !letter.is_empty() && !letters.contains(&letter) {
+                    letters.push(letter);
+                }
+            }
+            let [_, kind, _, _] = self.residues[runs[0].0 as usize];
+            for i in atoms() {
+                let Known { name, letter, .. } = self.known[i as usize];
+                let Some(others) = templates.get(&(kind, name)) else {
+                    continue;
                 };
-                for letter in letters.iter().copied().chain([""]) {
-                    if let Some(&Some(j)) = self.by_key.get(&(partner, letter)) {
-                        if i != j {
-                            orders.insert((i.min(j), i.max(j)), order);
+                if named[&(name, letter)] != Some(i) {
+                    continue;
+                }
+                let with = match letter.is_empty() {
+                    true => letters.as_slice(),
+                    false => std::slice::from_ref(&letter),
+                };
+                for &(other, order) in others {
+                    for &letter in with.iter().chain([&Name::default()]) {
+                        if let Some(&Some(j)) = named.get(&(other, letter)) {
+                            if i != j {
+                                bonds.push(((i.min(j), i.max(j)), order));
+                            }
                         }
                     }
                 }
             }
         }
-        orders
+        bonds.sort_by_key(|&(bond, _)| bond);
+        bonds.dedup_by_key(|&mut (bond, _)| bond);
+        bonds
     }
 
-    /// The letters the atom `key` names was read under.
-    fn letters_of(&self, key: &Key<'a>) -> &[&'a str] {
-        self.letters.get(&short(key)).map_or(&[], Vec::as_slice)
+    /// The first model's next atom: of a residue, under a name, and the letter of its conformation.
+    fn know(&mut self, [chain, kind, number, auth, name]: [Name; 5], letter: Name) {
+        let residue = [chain, kind, number, auth];
+        // (mostly the last one's)
+        let last = self.known.last().map(|atom| atom.residue);
+        let same = last.filter(|&last| self.residues[last as usize] == residue);
+        let place = same.unwrap_or_else(|| {
+            let next = self.residues.len() as u32;
+            let place = *self.places.entry(residue).or_insert(next);
+            if place == next {
+                self.residues.push(residue);
+            }
+            place
+        });
+        if !letter.is_empty() {
+            let letters = self.letters.entry((short(residue), name)).or_default();
+            if !letters.contains(&letter) {
+                letters.push(letter);
+            }
+        }
+        self.known.push(Known {
+            residue: place,
+            name,
+            letter,
+        });
     }
 
     /// Has the conformations of each residue together ([`gather`]), and knows where each atom went.
@@ -183,9 +259,9 @@ impl<'a> Atoms<'a> {
         };
         let mut now = vec![0; order.len()];
         (0..).zip(&order).for_each(|(k, &i)| now[i as usize] = k);
-        let named = self.by_key.values_mut();
-        let named = named.chain(self.by_short_key.values_mut()).flatten();
-        named.for_each(|index| *index = now[*index as usize]);
+        let mut known: Vec<(u32, Known)> = now.into_iter().zip(self.known.drain(..)).collect();
+        known.sort_unstable_by_key(|&(now, _)| now);
+        self.known = known.into_iter().map(|(_, atom)| atom).collect();
         self.chains = order.iter().map(|&i| self.chains[i as usize]).collect();
     }
 
@@ -196,24 +272,51 @@ impl<'a> Atoms<'a> {
         label.is_some_and(|l| dictionary::is_standard(&l.residue))
     }
 
-    /// The atom a link partner names, if it was read and is in the asymmetric unit drawn.
-    fn index(&self, partner: &Partner<'a>) -> Option<u32> {
-        if partner.symmetry.is_some_and(|s| s != "1_555") {
-            return None;
+    /// The bonds `links` state: between two atoms that were read, in the asymmetric unit drawn.
+    fn linked(&self, links: &[[Partner; 2]]) -> Vec<(u32, u32)> {
+        if links.is_empty() {
+            return Vec::new();
         }
-        let under = |letter: &'a str| {
-            let found = if self.has_auth_seq && !partner.key[3].is_empty() {
-                self.by_key.get(&(partner.key, letter))
-            } else {
-                self.by_short_key.get(&(short(&partner.key), letter))
-            };
-            found.copied().flatten()
+        let runs = self.runs();
+        let atoms_of = |residue: u32| {
+            let from = runs.partition_point(|&(r, _)| r < residue);
+            let of_it = runs[from..].iter().take_while(move |&&(r, _)| r == residue);
+            of_it.flat_map(|(_, atoms)| atoms.clone())
         };
-        // (one of a conformation that was left out is not the atom of that name that was read)
-        under("").or_else(|| match partner.alt {
-            Some(letter) => under(letter),
-            None => self.letters_of(&partner.key).iter().find_map(|l| under(l)),
-        })
+        let mut alike: HashMap<[Name; 3], Vec<u32>> = HashMap::new();
+        for (place, residue) in (0..).zip(&self.residues) {
+            alike.entry(short(*residue)).or_default().push(place);
+        }
+        let index = |partner: &Partner| {
+            let Partner { residue, name, .. } = *partner;
+            let residues: &[u32] = match self.has_auth_seq && !residue[3].is_empty() {
+                true => std::slice::from_ref(self.places.get(&residue)?),
+                false => alike.get(&short(residue))?,
+            };
+            let named: Vec<u32> = residues
+                .iter()
+                .flat_map(|&residue| atoms_of(residue))
+                .filter(|&i| self.known[i as usize].name == name)
+                .collect();
+            // One alone: a link naming one of two alike is not given to the other.
+            let under = |letter: Name| {
+                let mut of_it = named
+                    .iter()
+                    .filter(|&&i| self.known[i as usize].letter == letter);
+                of_it.next().filter(|_| of_it.next().is_none()).copied()
+            };
+            // (one of a conformation that was left out is not the atom of that name that was read)
+            under(Name::default()).or_else(|| match partner.alt {
+                Some(letter) => under(letter),
+                None => {
+                    let letters = self.letters.get(&(short(residue), name))?;
+                    letters.iter().find_map(|&letter| under(letter))
+                }
+            })
+        };
+        let here = links.iter().filter(|link| link.iter().all(|p| p.is_here));
+        here.filter_map(|[a, b]| Some((index(a)?, index(b)?)))
+            .collect()
     }
 }
 
@@ -333,13 +436,16 @@ fn read_atoms<'a>(
             .expect("a model was just found or made");
         if first_model {
             let part = |[auth, label]: [Option<usize>; 2]| {
-                get(auth).or_else(|| get(label)).unwrap_or("").to_string()
+                Name::new(get(auth).or_else(|| get(label)).unwrap_or(""))
             };
             let [name, residue, number, chain] = label_columns.map(part);
             model.labels.push(AtomLabel {
                 name,
                 residue,
-                number: number + get(insertion).unwrap_or(""),
+                number: match get(insertion) {
+                    Some(code) => format!("{number}{code}").into(),
+                    None => number,
+                },
                 chain,
                 alternate: letter.and_then(|l| l.chars().next()),
             });
@@ -351,30 +457,14 @@ fn read_atoms<'a>(
             model.occupancies.push(occupancy.unwrap_or(1.0));
             model.places.push(place);
             let chain = get(key_columns[0]).or_else(|| get(label_columns[3][0]));
-            atoms.chains.push(chain.unwrap_or(""));
-            let index = model.elements.len() as u32;
-            let key = key_columns.map(|c| get(c).unwrap_or(""));
-            if let Some(letter) = letter {
-                let letters = atoms.letters.entry(short(&key)).or_default();
-                if !letters.contains(&letter) {
-                    letters.push(letter);
-                }
-            }
-            let letter = letter.unwrap_or("");
-            let ambiguous = |seen: &mut Option<u32>| *seen = None;
-            atoms
-                .by_key
-                .entry((key, letter))
-                .and_modify(ambiguous)
-                .or_insert(Some(index));
-            atoms
-                .by_short_key
-                .entry((short(&key), letter))
-                .and_modify(ambiguous)
-                .or_insert(Some(index));
+            atoms.chains.push(chain.unwrap_or("").into());
         }
         model.elements.push(element);
         model.positions.push(position);
+        if first_model {
+            let key = key_columns.map(|c| Name::new(get(c).unwrap_or("")));
+            atoms.know(key, letter.unwrap_or("").into());
+        }
     }
     Ok(())
 }
@@ -382,27 +472,27 @@ fn read_atoms<'a>(
 fn read_links<'a>(
     reader: &mut Reader<'a>,
     tags: &[Token<'a>],
-    links: &mut Vec<[Partner<'a>; 2]>,
+    links: &mut Vec<[Partner; 2]>,
 ) -> Result<(), ParseError> {
     let col = |item: String| column(tags, "_struct_conn", &item);
     let kind = col("conn_type_id".into());
     let partner_columns = [1, 2].map(|p| {
-        let key = [
+        let residue = [
             col(format!("ptnr{p}_label_asym_id")),
             col(format!("ptnr{p}_label_comp_id")),
             col(format!("ptnr{p}_label_seq_id")),
             col(format!("ptnr{p}_auth_seq_id")),
-            col(format!("ptnr{p}_label_atom_id")),
         ];
+        let name = col(format!("ptnr{p}_label_atom_id"));
         let alt = col(format!("pdbx_ptnr{p}_label_alt_id"));
         let symmetry = col(format!("ptnr{p}_symmetry"));
-        (key, alt, symmetry)
+        (residue, name, alt, symmetry)
     });
     // Without a chain and an atom name a partner cannot be found: these rows only add bonds, so
     // the loop is passed over.
     if partner_columns
         .iter()
-        .any(|(key, _, _)| key[0].is_none() || key[4].is_none())
+        .any(|(residue, name, ..)| residue[0].is_none() || name.is_none())
     {
         return Ok(());
     }
@@ -414,11 +504,14 @@ fn read_links<'a>(
                 continue;
             }
         }
-        links.push(partner_columns.map(|(key, alt, symmetry)| Partner {
-            key: key.map(|c| get(c).unwrap_or("")),
-            alt: get(alt),
-            symmetry: get(symmetry),
-        }));
+        links.push(
+            partner_columns.map(|(residue, name, alt, symmetry)| Partner {
+                residue: residue.map(|c| get(c).unwrap_or("").into()),
+                name: get(name).unwrap_or("").into(),
+                alt: get(alt).map(Name::new),
+                is_here: get(symmetry).is_none_or(|s| s == "1_555"),
+            }),
+        );
     }
     Ok(())
 }
@@ -427,7 +520,7 @@ fn read_links<'a>(
 fn read_templates<'a>(
     reader: &mut Reader<'a>,
     tags: &[Token<'a>],
-    templates: &mut Templates<'a>,
+    templates: &mut Templates,
 ) -> Result<(), ParseError> {
     let col = |item: &str| column(tags, "_chem_comp_bond", item);
     let items = ["comp_id", "atom_id_1", "atom_id_2", "value_order"].map(col);
@@ -447,9 +540,9 @@ fn read_templates<'a>(
         };
         if let (Some(residue), Some(one), Some(other)) = (get(residue), get(one), get(other)) {
             templates
-                .entry((residue, one))
+                .entry((residue.into(), one.into()))
                 .or_default()
-                .push((other, order));
+                .push((other.into(), order));
         }
     }
     Ok(())
@@ -571,7 +664,7 @@ fn unit_cell<'a>(get: impl Fn(&str) -> Option<&'a str>) -> Option<UnitCell> {
 /// The assemblies the tables of [`ASSEMBLY`], [`ASSEMBLY_GEN`] and [`OPER`] state, of atoms whose
 /// `label_asym_id`s are `chains`. One that cannot be made as stated — an operation the file does
 /// not give, or no atoms — is left out: a part of a molecule would be taken for the whole.
-fn assemblies([named, made_of, operations]: [&Table<'_>; 3], chains: &[&str]) -> Vec<Assembly> {
+fn assemblies([named, made_of, operations]: [&Table<'_>; 3], chains: &[Name]) -> Vec<Assembly> {
     let operations: HashMap<&str, Operation> = operations
         .rows()
         .filter_map(|get| Some((get("id")?, operation(&get)?)))
@@ -586,9 +679,10 @@ fn assemblies([named, made_of, operations]: [&Table<'_>; 3], chains: &[&str]) ->
             .rows()
             .filter(|get| get("assembly_id") == Some(name));
         for get in parts {
-            let listed: HashSet<&str> = get("asym_id_list")?.split(',').map(str::trim).collect();
+            let listed = get("asym_id_list")?.split(',').map(|id| id.trim().into());
+            let listed: HashSet<Name> = listed.collect();
             for operation in placed(get("oper_expression")?, &operations)? {
-                assembly.add(operation, chains.len(), |i| listed.contains(chains[i]));
+                assembly.add(operation, chains.len(), |i| listed.contains(&chains[i]));
             }
         }
         (assembly.atom_count() > 0).then_some(assembly)
@@ -724,10 +818,7 @@ fn read(text: &str, conformations: Conformations) -> Result<Trajectory, ParseErr
         }
     }
     atoms.gather();
-    let stated = links
-        .iter()
-        .filter_map(|[a, b]| Some((atoms.index(a)?, atoms.index(b)?)));
-    let mut stated: Vec<(u32, u32)> = stated.collect();
+    let mut stated = atoms.linked(&links);
     let [conf, sheets, named, made_of, operations, cell] = &tables;
     let cell = cell.rows().next().and_then(unit_cell);
     atoms.models.iter_mut().for_each(|model| model.cell = cell);
@@ -737,7 +828,8 @@ fn read(text: &str, conformations: Conformations) -> Result<Trajectory, ParseErr
     let spans = spans.collect();
     let assemblies = assemblies([named, made_of, operations], &atoms.chains);
     let orders = atoms.template_bonds(&templates);
-    stated.extend(orders.keys().filter(|&&(a, _)| !atoms.is_standard(a)));
+    let bonds = orders.iter().map(|&(bond, _)| bond);
+    stated.extend(bonds.filter(|&(a, _)| !atoms.is_standard(a)));
     let alternates = atoms.alternates.count();
     let mut trajectory = assemble(atoms.models, &title, stated, spans, "_atom_site rows")?;
     let states_orders = templates

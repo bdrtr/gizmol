@@ -201,7 +201,7 @@ mod tests {
         let count = atoms.len();
         let mut t = Trajectory::single("", vec![Element::C; count], vec![[0.0; 3]; count]);
         let label = |&(number, residue, alternate): &(u32, &str, Option<char>)| AtomLabel {
-            number: number.to_string(),
+            number: number.to_string().into(),
             residue: residue.into(),
             chain: "A".into(),
             alternate,

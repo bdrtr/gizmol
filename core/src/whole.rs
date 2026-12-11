@@ -412,7 +412,7 @@ mod tests {
                 t.labels.push(AtomLabel {
                     name: name.into(),
                     residue: "SOL".into(),
-                    number: serial.to_string(),
+                    number: serial.to_string().into(),
                     ..AtomLabel::default()
                 });
             }
@@ -559,7 +559,7 @@ mod tests {
     #[test]
     fn an_ion_among_water_is_bonded_to_none_of_it() {
         let mut t = in_water(include_str!("../tests/data/1crn.pdb"), dodecahedron());
-        let water = t.labels[327].clone();
+        let water = t.labels[327];
         assert_eq!(water.name, "OW");
         let near = t.frames.first().positions[327];
         t.elements.push(Element::from_number(11).expect("sodium"));

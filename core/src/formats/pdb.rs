@@ -49,12 +49,15 @@ use crate::{AtomLabel, Element, Filling, Trajectory};
 /// Who an `ATOM` or `HETATM` record's atom is: its name (columns 13–16), its conformation's letter
 /// (17), its residue's name (18–20), chain (22), number (23–26) and insertion code (27).
 fn label(line: &str) -> AtomLabel {
-    let part = |from, to| columns(line, from, to).trim().to_string();
+    let part = |from, to| columns(line, from, to).trim();
     AtomLabel {
-        name: part(13, 16),
-        residue: part(18, 20),
-        number: part(23, 26) + columns(line, 27, 27).trim(),
-        chain: part(22, 22),
+        name: part(13, 16).into(),
+        residue: part(18, 20).into(),
+        number: match part(27, 27) {
+            "" => part(23, 26).into(),
+            code => format!("{}{code}", part(23, 26)).into(),
+        },
+        chain: part(22, 22).into(),
         alternate: part(17, 17).chars().next(),
     }
 }

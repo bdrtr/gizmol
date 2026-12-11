@@ -35,7 +35,9 @@ impl<'a> Token<'a> {
     }
 
     fn is_keyword(&self) -> bool {
-        if self.quoted {
+        // (most values are numbers: asked of every one, and answered by its first letter)
+        let first = self.text.bytes().next().map(|b| b.to_ascii_lowercase());
+        if self.quoted || !matches!(first, Some(b'l' | b'd' | b's' | b'g')) {
             return false;
         }
         let starts = |prefix: &str| {
@@ -249,7 +251,8 @@ impl<'a> Reader<'a> {
         }
 
         let length = rest
-            .find(|c: char| c.is_ascii_whitespace())
+            .bytes()
+            .position(|b| b.is_ascii_whitespace())
             .unwrap_or(rest.len());
         self.position = start + length;
         Ok(Some(Token {

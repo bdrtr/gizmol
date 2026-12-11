@@ -181,7 +181,7 @@ pub(crate) fn gather(models: &mut [Model]) -> Option<Vec<u32>> {
             keys.push((i, 0, i));
             continue;
         };
-        let rank = names.iter().position(|name| *name == label.residue);
+        let rank = names.iter().position(|name| label.residue == *name);
         let rank = rank.unwrap_or_else(|| {
             if names.is_empty() {
                 *first = i;
@@ -206,41 +206,47 @@ pub(crate) fn stated_cell(sides: [f64; 3], angles: [f64; 3]) -> Option<UnitCell>
     UnitCell::of_sides(sides, angles).filter(|_| sides != [1.0; 3])
 }
 
+/// `values`, taken, without the room a list has that grew one by one: up to as much again.
+fn kept<T>(values: &mut Vec<T>) -> Vec<T> {
+    let mut values = std::mem::take(values);
+    values.shrink_to_fit();
+    values
+}
+
 /// A trajectory from a file's models — one frame each, every one holding the first model's atoms
 /// — its title, the bonds it states, as index pairs in any order and repeated as files repeat
 /// them, and the helices and strands it states. `what` names the records atoms come from, for the
 /// error when there are none.
 pub(crate) fn assemble(
-    models: Vec<Model>,
+    mut models: Vec<Model>,
     title: &str,
     stated: impl IntoIterator<Item = (u32, u32)>,
     secondary: Vec<Span>,
     what: &str,
 ) -> Result<Trajectory, ParseError> {
-    let Some(first) = models.first() else {
+    let Some(first) = models.first_mut() else {
         return Err(error(1, format!("no atoms: the file has no {what}")));
     };
     let elements = first.elements.clone();
-    let labels = if first.labels.len() == elements.len() {
-        first.labels.clone()
-    } else {
-        Vec::new()
-    };
-    let mut b_factors = first.b_factors.clone();
+    let mut labels = kept(&mut first.labels);
+    if labels.len() != elements.len() {
+        labels = Vec::new();
+    }
+    let mut b_factors = kept(&mut first.b_factors);
     if b_factors.len() != elements.len() || b_factors.iter().all(|&b| b == 0.0) {
         b_factors = Vec::new();
     }
-    let mut occupancies = first.occupancies.clone();
+    let mut occupancies = kept(&mut first.occupancies);
     if occupancies.len() != elements.len() || occupancies.iter().all(|&o| o == 1.0) {
         occupancies = Vec::new();
     }
-    let mut copied = first.places.clone();
+    let mut copied = kept(&mut first.places);
     if copied.len() != elements.len() || (0..).zip(&copied).all(|(i, &place)| i == place) {
         copied = Vec::new();
     }
     let several = models.len() > 1;
     let mut frames = Vec::with_capacity(models.len());
-    for (k, model) in models.into_iter().enumerate() {
+    for (k, mut model) in models.into_iter().enumerate() {
         let name = model.name.unwrap_or_else(|| (k + 1).to_string());
         if model.elements.len() != elements.len() {
             return Err(error(
@@ -270,7 +276,7 @@ pub(crate) fn assemble(
         };
         frames.push(Frame {
             comment,
-            positions: model.positions,
+            positions: kept(&mut model.positions),
             cell: model.cell,
             ..Frame::default()
         });

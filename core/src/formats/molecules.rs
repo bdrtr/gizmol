@@ -107,15 +107,16 @@ pub(super) fn trajectory(molecules: Vec<Molecule>) -> Trajectory {
     let each = || different.iter().copied();
     let several = different.len() > 1;
     let numbered = |(k, (_, molecule)): (usize, (u32, &Molecule))| {
-        let residue = |label: &AtomLabel| (label.residue.clone(), label.number.clone());
+        let residue = |label: &AtomLabel| (label.residue, label.number);
         let first = molecule.labels.first().map(residue);
         let mut residues = molecule.labels.iter().map(residue);
         // A ligand by its place among them: two may be called the same, and have the same number.
-        let place = (several && residues.all(|of| Some(of) == first)).then(|| (k + 1).to_string());
-        let labels = molecule.labels.iter().cloned();
+        let place =
+            (several && residues.all(|of| Some(of) == first)).then(|| (k + 1).to_string().into());
+        let labels = molecule.labels.iter();
         let labels = labels.map(move |label| AtomLabel {
-            number: place.clone().unwrap_or(label.number),
-            ..label
+            number: place.unwrap_or(label.number),
+            ..*label
         });
         labels.collect::<Vec<_>>()
     };

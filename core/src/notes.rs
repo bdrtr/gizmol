@@ -112,7 +112,7 @@ pub(crate) fn labels(
                 Some(letter) if together.is_one_of_several(atom) => {
                     format!("{} {letter}", label.name)
                 }
-                _ => label.name.clone(),
+                _ => label.name.to_string(),
             },
             None => symbol_and_number(trajectory, atom),
         },

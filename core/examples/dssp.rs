@@ -16,10 +16,10 @@ use std::path::PathBuf;
 use gizmol_core::polymer::Polymer;
 use gizmol_core::secondary::{self, Secondary};
 use gizmol_core::surface::Sphere;
-use gizmol_core::{area, Element, Trajectory};
+use gizmol_core::{area, Element, Name, Trajectory};
 
 /// An amino acid's chain and number.
-type Who = (String, String);
+type Who = (Name, Name);
 
 /// What DSSP says of each amino acid in one of its files: its letter, and its area in whole Å².
 fn read(text: &str) -> HashMap<Who, (char, f64)> {
@@ -34,7 +34,7 @@ fn read(text: &str) -> HashMap<Who, (char, f64)> {
             continue;
         }
         let part = |from: usize, to: usize| letters[from..to].iter().collect::<String>();
-        let who = (part(11, 12), part(5, 11).trim().to_string());
+        let who = (Name::from(part(11, 12)), Name::new(part(5, 11).trim()));
         let area = part(34, 38).trim().parse().expect("an area");
         said.insert(who, (letters[16], area));
     }
@@ -47,7 +47,7 @@ fn read(text: &str) -> HashMap<Who, (char, f64)> {
 fn areas(trajectory: &Trajectory, said: &HashMap<Who, (char, f64)>) -> HashMap<Who, f64> {
     let who = |atom: usize| {
         let label = &trajectory.labels[atom];
-        (label.chain.clone(), label.number.clone())
+        (label.chain, label.number)
     };
     let frame = trajectory.frames.at(0);
     let of = (0..trajectory.elements.len())
@@ -129,7 +129,7 @@ fn main() {
         for (backbone, found) in polymer.backbones.iter().zip(&found) {
             for (residue, found) in backbone.residues.iter().zip(found) {
                 let label = &trajectory.labels[residue.ca as usize];
-                let who = (label.chain.clone(), label.number.clone());
+                let who = (label.chain, label.number);
                 let Some(&(theirs, _)) = said.get(&who) else {
                     unsaid += 1;
                     if !each.is_empty() {

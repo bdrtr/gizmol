@@ -7,7 +7,7 @@ Yol haritası `ROADMAP.md`'de (sahibin isteği, 2026-12-11: olgun bir program ol
 bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan değiştirme.
 
 - `core/` (`gizmol-core`): motordan bağımsız model; pencere olmadan karar verilebilen her şey burada ve burada
-  test edilir. `model.rs` (Trajectory/Frame; PDB/mmCIF'te atomların kimliği `AtomLabel`, yazarların numarası), `element.rs` (118 element; tablo ASE 3.30 veri dosyalarından
+  test edilir. `model.rs` (Trajectory/Frame; PDB/mmCIF'te atomların kimliği `AtomLabel`, yazarların numarası; metinleri `name.rs`'in `Name`'i: her metin programda bir kez, atomda 4 bayt), `element.rs` (118 element; tablo ASE 3.30 veri dosyalarından
   üretildi, kaynaklar dosyada), `formats/` (`FORMATS` listesi: XYZ, PDB, mmCIF, GRO, SDF, MOL2; `cif.rs` akış hâlinde CIF sözdizimi, `molecules.rs` SDF ile MOL2'nin ortağı: aynı molekülün kayıtları kare olur, farklı moleküllerde her kare bir molekülün atomlarını taşır, ötekiler `NOWHERE`'dedir (`Frame::has`, `Trajectory::is_of_several`); `common.rs` okuyucuların ortağı, adından element bulma `guessed`; hata satır numaralı. `MOTIONS` listesi: XTC, TRR, DCD — atomların kimliği olmayan kareler, `read_over` ile bir yapının üstüne açılır; `stored.rs` dosyayı parça parça okur ve karelerin yerini bulur: büyük dosyada aynı anda birçok yerden, parçalar birleşmezse baştan sırayla), `frames.rs` (`Frames`: bellekte ya da istendiğinde okunan kareler; `at(k)` ile sorulur, döngü içinde atom başına değil bir kez; kareden kare yapan `map`/`made` kaynağı `once` ile okur: yalnız sonuç saklanır; oynarken sonraki kare `ahead` ile ayrı iş parçacığında), `unit_cell.rs`
   (`Filling`: `Box` dosyanın benzetim kutusu, `Crystal` birim hücre, `Compact` bütünlenmiş moleküllerin doldurduğu Wigner–Seitz
   hücresi; `Lattice::nearest` en yakın görüntü), `whole.rs` (`Trajectory::whole`: moleküller ilk karede bir kez bulunur — kutudan
@@ -37,7 +37,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   olana kadar ekrandaki çizim bütünüyle kalır (`View::is_behind`); kamera, haleler ve tıklama istenene değil
   ekrandakine bakar (`Placed`), oynatma bekler. Testte 5/H/kare sonrası `settle`. N'de yalnız sitenin yaması çizilir:
   motor arka yüzleri çizmediği için öndeki duvar kendiliğinden açık), `mesh.rs` (`TriMesh`: şerit ve yüzeyin ortak örgüsü,
-  `owner` = amino asit ya da atom), `cells.rs` (27 hücrelik komşu arama: bağlar, DSSP, yüzey), `colour.rs` (standart / zincir / gökkuşağı: atomların ve amino asitlerin
+  `owner` = amino asit ya da atom), `cells.rs` (27 hücrelik komşu arama, tek parça sıralı liste: bağlar, DSSP, yüzey), `colour.rs` (standart / zincir / gökkuşağı: atomların ve amino asitlerin
   renkleri), `select.rs` (seçim dili; metin hâliyle
   saklanır, tıklama da metin yazar: `of_residues`, `of_chains`), `scene.rs` (çizim listesi: `Scene` = `Part`'lar — seçim,
   rol, uzaklıkların ölçüldüğü kare — ve ondan `Plan`: her atomu ve kalıntıyı hangi parça çiziyor. Bir atomu son parçası

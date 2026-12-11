@@ -485,7 +485,7 @@ mod tests {
             .map(|(i, a)| AtomLabel {
                 name: a.1.into(),
                 residue: "ALA".into(),
-                number: (i / 4 + 1).to_string(),
+                number: (i / 4 + 1).to_string().into(),
                 chain: "A".into(),
                 alternate: None,
             })

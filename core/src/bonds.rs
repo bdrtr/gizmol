@@ -10,6 +10,7 @@
 
 use crate::cells::Cells;
 use crate::conformations::Together;
+use crate::parallel::in_parallel;
 use crate::polymer::is_water;
 use crate::unit_cell::Lattice;
 use crate::vector::{length, sub};
@@ -46,7 +47,7 @@ fn bonded(a: Element, b: Element, pa: [f64; 3], pb: [f64; 3]) -> bool {
 /// bond to nothing.
 pub fn detect(elements: &[Element], positions: &[[f64; 3]]) -> Vec<(u32, u32)> {
     assert_eq!(elements.len(), positions.len(), "one position per atom");
-    among(elements, positions, &|i| i)
+    among(elements, positions, |i| i)
 }
 
 /// The longest a bond between two of `elements` can be, Å.
@@ -57,20 +58,29 @@ fn longest(elements: &[Element]) -> f64 {
 
 /// The bonds of the first of `points`, one per element, to any of them, each the place of the atom
 /// `of` says.
-fn among(elements: &[Element], points: &[[f64; 3]], of: &dyn Fn(u32) -> u32) -> Vec<(u32, u32)> {
+fn among(
+    elements: &[Element],
+    points: &[[f64; 3]],
+    of: impl Fn(u32) -> u32 + Sync,
+) -> Vec<(u32, u32)> {
+    /// How many atoms a thread takes at a time.
+    const SOME: usize = 4096;
     let cells = Cells::new(points.iter().copied(), longest(elements));
-    let mut bonds = Vec::new();
-    for (i, p) in points[..elements.len()].iter().enumerate() {
-        for k in cells.near(*p) {
-            let j = of(k);
-            let other = elements[j as usize];
-            if j as usize > i && bonded(elements[i], other, *p, points[k as usize]) {
-                bonds.push((i as u32, j));
+    let of_some = |part: usize| {
+        let mut bonds = Vec::new();
+        for i in part * SOME..((part + 1) * SOME).min(elements.len()) {
+            for k in cells.near(points[i]) {
+                let j = of(k);
+                let other = elements[j as usize];
+                if j as usize > i && bonded(elements[i], other, points[i], points[k as usize]) {
+                    bonds.push((i as u32, j));
+                }
             }
         }
-    }
-    bonds.sort_unstable();
-    bonds
+        bonds.sort_unstable();
+        bonds
+    };
+    in_parallel(elements.len().div_ceil(SOME), of_some).concat()
 }
 
 /// The bonds of `trajectory`'s first frame, those that go from one face of `cell` in at the other
@@ -79,7 +89,7 @@ pub(crate) fn across(trajectory: &Trajectory, cell: &UnitCell) -> Vec<(u32, u32)
     let (elements, first) = (&trajectory.elements, trajectory.frames.first());
     let reach = longest(elements);
     let (points, of) = Lattice::of(cell).with_images(&first.positions, reach);
-    let mut bonds = among(elements, &points, &|k| of[k as usize]);
+    let mut bonds = among(elements, &points, |k| of[k as usize]);
     bonds.retain(|&(i, _)| !trajectory.states_bonds_of(i as usize));
     keep_apart(trajectory, &mut bonds);
     leave_alone(trajectory, &mut bonds);

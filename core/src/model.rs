@@ -9,21 +9,21 @@ use crate::bonds::Order;
 use crate::frames::Frames;
 use crate::polymer::{is_water, residues};
 use crate::secondary::Span;
-use crate::{Element, UnitCell};
+use crate::{Element, Name, UnitCell};
 
 /// Who an atom is in a biomolecule, as PDB and mmCIF name it: which atom of which residue of
 /// which chain. A part the file leaves out is empty.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct AtomLabel {
     /// The atom's name in its residue: `CA`, `OG1`, `FE`.
-    pub name: String,
+    pub name: Name,
     /// The residue's name, or the ligand's: `THR`, `HEM`, `HOH`.
-    pub residue: String,
+    pub residue: Name,
     /// The residue's number as the file's authors numbered it, with its insertion code if it has
     /// one: `12`, `52A`.
-    pub number: String,
+    pub number: Name,
     /// The chain: `A`.
-    pub chain: String,
+    pub chain: Name,
     /// The letter of the conformation it is of, where its residue was modelled in several and it is
     /// not in one place in all of them: `A` ([`crate::conformations`]).
     pub alternate: Option<char>,

@@ -38,6 +38,8 @@ any of them may change how something works.
   bracket.
 - Structures of millions of atoms turn smoothly in other styles than a cartoon too: space-filling, the HIV-1
   capsid's 2.4 million atoms go from 3 frames a second to 30.
+- Large structures open in half the time, and reading them takes a fifth of the memory: the capsid is there
+  after 9 seconds, where it took about 20.
 - What a window shows is kept by itself: closed before that was saved, or cut off, it is there again with
   File, As it was the last time.
 - Enter opens a line to type commands into, with their answers over it.

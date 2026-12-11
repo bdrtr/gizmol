@@ -197,10 +197,10 @@ impl Reading {
             let said = self.residues.get(number).cloned().unwrap_or_default();
             let (kind, own) = named(name, &said.kind);
             label.residue = kind.into();
-            label.chain = said.chain;
+            label.chain = said.chain.into();
             label.number = match own.is_empty() && !alone {
                 // Which of the file's substructures it is, where its name has no number.
-                true => number.clone(),
+                true => number.as_str().into(),
                 false => own.into(),
             };
         }

@@ -13,7 +13,7 @@ use std::ops::Range;
 
 use crate::bonds::Order;
 use crate::secondary::Span;
-use crate::{AtomLabel, Filling, Frame, Trajectory};
+use crate::{AtomLabel, Filling, Frame, Name, Trajectory};
 
 /// Where a copy goes: turned, then moved, Å.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -148,13 +148,13 @@ impl Trajectory {
             }
             if named {
                 let atoms = copied[start..].iter().map(|&a| &self.labels[a as usize]);
-                let renamed = names.of_copy(atoms.clone().map(|l| l.chain.as_str()));
+                let renamed = names.of_copy(atoms.clone().map(|l| l.chain));
                 labels.extend(atoms.map(|label| AtomLabel {
-                    chain: renamed[label.chain.as_str()].clone(),
-                    ..label.clone()
+                    chain: renamed[&label.chain],
+                    ..*label
                 }));
                 secondary.extend(self.secondary.iter().filter_map(|span| {
-                    let chain = renamed.get(span.chain.as_str())?.clone();
+                    let chain = renamed.get(&Name::new(&span.chain))?.to_string();
                     Some(Span {
                         chain,
                         ..span.clone()
@@ -223,36 +223,36 @@ impl Trajectory {
 }
 
 /// The names given to copies of a file's chains.
-struct Names<'a> {
+struct Names {
     /// The file's chains, whose names no copy is given.
-    taken: HashSet<&'a str>,
+    taken: HashSet<Name>,
     /// How many copies each has so far.
-    copies: HashMap<&'a str, usize>,
+    copies: HashMap<Name, usize>,
 }
 
-impl<'a> Names<'a> {
-    fn new(file: &'a Trajectory) -> Names<'a> {
+impl Names {
+    fn new(file: &Trajectory) -> Names {
         Names {
-            taken: file.labels.iter().map(|l| l.chain.as_str()).collect(),
+            taken: file.labels.iter().map(|l| l.chain).collect(),
             copies: HashMap::new(),
         }
     }
 
     /// The names in the next copy of `chains`, which may repeat.
-    fn of_copy(&mut self, chains: impl Iterator<Item = &'a str>) -> HashMap<&'a str, String> {
+    fn of_copy(&mut self, chains: impl Iterator<Item = Name>) -> HashMap<Name, Name> {
         let mut names = HashMap::new();
         for chain in chains {
-            if names.contains_key(chain) {
+            if names.contains_key(&chain) {
                 continue;
             }
             let copy = self.copies.entry(chain).or_default();
             *copy += 1;
-            let mut name = chain.to_string();
+            let mut name = chain;
             if *copy > 1 {
-                name = format!("{chain}-{copy}");
-                while self.taken.contains(name.as_str()) {
+                name = format!("{chain}-{copy}").into();
+                while self.taken.contains(&name) {
                     *copy += 1;
-                    name = format!("{chain}-{copy}");
+                    name = format!("{chain}-{copy}").into();
                 }
             }
             names.insert(chain, name);

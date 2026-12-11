@@ -728,7 +728,7 @@ fn residues_of_one(trajectory: &Trajectory, atoms: &[u32]) -> Vec<String> {
     for (place, range) in trajectory.sites().into_iter().enumerate() {
         if wanted(&range) {
             let label = &trajectory.labels[range.start as usize];
-            let of_chain = match chains.iter_mut().find(|(c, _)| *c == label.chain) {
+            let of_chain = match chains.iter_mut().find(|(c, _)| label.chain == *c) {
                 Some((_, residues)) => residues,
                 None => {
                     chains.push((&label.chain, Vec::new()));

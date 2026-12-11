@@ -116,7 +116,7 @@ fn position(line: &str, width: usize) -> Result<[f64; 3], String> {
 }
 
 fn label(line: &str) -> AtomLabel {
-    let columns = |from: usize| line.get(from..from + 5).unwrap_or("").trim().to_string();
+    let columns = |from: usize| line.get(from..from + 5).unwrap_or("").trim().into();
     AtomLabel {
         number: columns(0),
         residue: columns(5),
