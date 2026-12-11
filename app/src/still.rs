@@ -306,7 +306,13 @@ mod tests {
                 (view.orbit.yaw, view.orbit.pitch, view.orbit.distance) = (0.0, 0.0, 40.0);
                 Ok(())
             };
-            draw_rightly(source, from_the_front, small(transparent))
+            // So large that a line is more than two pixels wide: a thinner one is as dark as the
+            // smoothing leaves it where it happens to lie.
+            let sheet = Sheet {
+                size: (1600, 1200),
+                ..small(transparent)
+            };
+            draw_rightly(source, from_the_front, sheet)
         };
         let pictures = [
             drawn(false, false, false),
@@ -324,30 +330,30 @@ mod tests {
         // Each atom's pixels, along the row through both.
         let of = |picture: &image::RgbaImage, colour: [u8; 3]| {
             let near = |x: &u32| {
-                let seen = picture.get_pixel(*x, 120).0;
+                let seen = picture.get_pixel(*x, 600).0;
                 // (a step of what the engine keeps of a colour, where it is dark)
                 (0..3).all(|k| seen[k].abs_diff(colour[k]) <= 8)
             };
-            (0..320).filter(near).collect::<Vec<u32>>()
+            (0..1600).filter(near).collect::<Vec<u32>>()
         };
         for colour in colours {
             let (bare, inked) = (of(&plain, colour), of(&lined, colour));
-            assert!(bare.len() > 12, "{colour:?}: {bare:?}");
+            assert!(bare.len() > 60, "{colour:?}: {bare:?}");
             // (what the smoothing of its edge mixes in is another line's)
             assert!(inked.len() + 2 >= bare.len(), "{inked:?} of {bare:?}");
             let (left, right) = (bare[0], bare[bare.len() - 1]);
-            for beside in [left - 4..left + 1, right..right + 5] {
+            for beside in [left - 8..left + 1, right..right + 9] {
                 let darkest = |picture: &image::RgbaImage| {
-                    let at = beside.clone().map(|x| picture.get_pixel(x, 120).0);
+                    let at = beside.clone().map(|x| picture.get_pixel(x, 600).0);
                     at.map(|p| f32::from(p[0])).fold(255.0, f32::min)
                 };
                 let (without, with) = (darkest(&plain), darkest(&lined));
-                assert!(with < 0.8 * without, "{with} of {without}");
+                assert!(with < 0.7 * without, "{with} of {without}");
             }
         }
         let opacity = [colours[0], colours[1]].map(|colour| {
             let at = of(&plain, colour);
-            faded.get_pixel(at[at.len() / 2], 120).0[3]
+            faded.get_pixel(at[at.len() / 2], 600).0[3]
         });
         assert!(
             opacity[0] > 235 && (60..180).contains(&opacity[1]),
