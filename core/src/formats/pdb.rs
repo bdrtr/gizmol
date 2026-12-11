@@ -61,6 +61,7 @@ fn span(line: &str, kind: Secondary, first: [usize; 4], last: [usize; 4]) -> Opt
     };
     let ((chain, first), (end_chain, last)) = (residue(first), residue(last));
     (!first.is_empty() && !last.is_empty() && chain == end_chain).then_some(Span {
+        structure: 0,
         kind,
         chain,
         first,
@@ -418,6 +419,7 @@ REMARK 350   BIOMT3   1  0.000000  0.000000  ********        0.00000";
         let atom = atom("ATOM", 1, " CA ", ' ', "GLY", [0.0; 3], "C");
         let t = parse(&[helix, sheet, across, atom].join("\n")).expect("it reads");
         let span = |kind, chain: &str, first: &str, last: &str| Span {
+            structure: 0,
             kind,
             chain: chain.into(),
             first: first.into(),

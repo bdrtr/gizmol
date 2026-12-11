@@ -140,11 +140,23 @@ impl std::error::Error for ReadError {
 }
 
 /// Reads a structure or trajectory file, its format chosen by extension, unzipped first if it is
-/// gzipped.
+/// gzipped. It is called what the file is, its extensions left out ([`name_of`]).
 pub fn read(path: &Path) -> Result<Trajectory, ReadError> {
     let format = for_path(path).ok_or_else(|| ReadError::UnknownFormat(path.to_path_buf()))?;
     let text = text(path).map_err(|e| ReadError::Io(path.to_path_buf(), e))?;
-    (format.parse)(&text).map_err(|e| ReadError::Parse(path.to_path_buf(), format, e))
+    let read = (format.parse)(&text);
+    let read = read.map_err(|e| ReadError::Parse(path.to_path_buf(), format, e))?;
+    Ok(read.named(name_of(path)))
+}
+
+/// What the structure in the file at `path` is called: `4hhb` for `4hhb.cif.gz`.
+pub fn name_of(path: &Path) -> String {
+    let stem = |path: &Path| path.file_stem().map(PathBuf::from);
+    let mut name = stem(path).unwrap_or_default();
+    if is_gzipped(path) {
+        name = stem(&name).unwrap_or(name);
+    }
+    name.display().to_string()
 }
 
 /// A file's text, unzipped if its name ends in `.gz`. Several gzip members one after another (as

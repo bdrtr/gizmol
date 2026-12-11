@@ -61,11 +61,16 @@ impl fmt::Display for Measure {
 }
 
 /// How atom `atom` is named in frame `frame`: its element, who it is if the file says, its number
-/// in the file, and where it is, Å — `O  OG1 THR 12 A  #93  (12.351, -3.210, 8.765)`.
+/// in the file, and where it is, Å — `O  OG1 THR 12 A  #93  (12.351, -3.210, 8.765)`. Of several
+/// structures, which one it is of too.
 pub fn describe(trajectory: &Trajectory, frame: usize, atom: u32) -> String {
     let i = atom as usize;
     let [x, y, z] = trajectory.frames[frame].positions[i];
     let mut line = trajectory.elements[i].symbol().to_string();
+    if trajectory.structures.len() > 1 {
+        line += "  ";
+        line += &trajectory.structures[trajectory.structure_of(i)].name;
+    }
     if let Some(label) = trajectory.labels.get(i) {
         let label = label.to_string();
         if !label.is_empty() {
@@ -74,8 +79,11 @@ pub fn describe(trajectory: &Trajectory, frame: usize, atom: u32) -> String {
         }
     }
     line += &format!("  #{}  ({x:.3}, {y:.3}, {z:.3})", trajectory.number_of(i));
-    if let Some(b) = trajectory.b_factors.get(i) {
-        let what = if trajectory.confidence { "pLDDT" } else { "B" };
+    if let Some(b) = trajectory.b_factors.get(i).filter(|b| b.is_finite()) {
+        let what = match trajectory.is_confidence(i) {
+            true => "pLDDT",
+            false => "B",
+        };
         line += &format!("  {what} {b:.2}");
     }
     line

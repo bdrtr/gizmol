@@ -53,7 +53,7 @@ pub(super) fn parse(text: &str) -> Result<Expression, SelectError> {
     }
 }
 
-/// `name` as a selection has it after `chain`: in quotes unless it is read as that name without.
+/// `name` as a selection has it after `chain` or `structure`: in quotes unless it is read as that name without.
 pub(super) fn quoted(name: &str) -> String {
     let plain = |c: char| c.is_alphanumeric() || "-_'".contains(c);
     match !name.is_empty() && name.chars().all(plain) {
@@ -117,6 +117,8 @@ enum Word {
     Not,
     /// Chains' names follow.
     Chain,
+    /// Structures' names or numbers follow.
+    Structure,
     /// Residues' numbers or names follow.
     Residue,
     /// Residues' names follow.
@@ -165,6 +167,7 @@ fn word(text: &str) -> Option<Word> {
         "or" | "|" => Some(Word::Or),
         "not" | "!" => Some(Word::Not),
         "chain" | "segid" => Some(Word::Chain),
+        "structure" | "structures" | "model" | "models" => Some(Word::Structure),
         "residue" | "resi" | "resid" | "resnum" => Some(Word::Residue),
         "resname" | "resn" => Some(Word::ResidueName),
         "atom" | "atoms" | "name" => Some(Word::Atom),
@@ -319,6 +322,7 @@ impl<'a> Parser<'a> {
                 }
             }
             Word::Chain => Expression::Chain(self.names("a chain's name", true)?),
+            Word::Structure => Expression::Of(self.names("a structure's name or number", false)?),
             Word::ResidueName => Expression::Residue(self.names("a residue's name", false)?),
             Word::Residue => self.residues_or_names()?,
             Word::Atom => Expression::Atom(self.names("an atom's name", false)?),

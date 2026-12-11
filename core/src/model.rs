@@ -2,8 +2,10 @@
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::ops::Range;
 
 use crate::assembly::Assembly;
+use crate::polymer::residues;
 use crate::secondary::Span;
 use crate::Element;
 
@@ -20,6 +22,14 @@ pub struct AtomLabel {
     pub number: String,
     /// The chain: `A`.
     pub chain: String,
+}
+
+impl AtomLabel {
+    /// Whether the file says nothing of the atom, as an XYZ file.
+    pub fn is_blank(&self) -> bool {
+        let parts = [&self.name, &self.residue, &self.number, &self.chain];
+        parts.iter().all(|p| p.is_empty())
+    }
 }
 
 impl fmt::Display for AtomLabel {
@@ -46,6 +56,22 @@ pub struct Frame {
     /// One position per atom, Å, in the order of [`Trajectory::elements`].
     pub positions: Vec<[f64; 3]>,
 }
+
+/// One of the structures a system is put together of ([`Trajectory::together`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Structure {
+    /// What it is called: its file's name, without its extensions.
+    pub name: String,
+    /// Its atoms.
+    pub atoms: Range<u32>,
+    /// Whether its [`Trajectory::b_factors`] are a prediction's confidence, as
+    /// [`Trajectory::confidence`] says of one structure alone.
+    pub confidence: bool,
+}
+
+/// Which chain an atom is of: its structure's place among [`Trajectory::structures`], and the
+/// chain's name. Two structures' chains `A` are two chains.
+pub type ChainOf<'a> = (usize, &'a str);
 
 /// A system's atoms and one or more frames of their positions. A single structure is a
 /// trajectory of one frame. The atoms are the same in every frame: a file that changes them
@@ -86,6 +112,10 @@ pub struct Trajectory {
     /// Which of the file's atoms each is a copy of, in an assembly made from them; empty where the
     /// atoms are the file's own.
     pub copied: Vec<u32>,
+    /// The structures it is of, in the order of their atoms, which are all of the atoms: one for a
+    /// file read by its name, several for a system put together of several. Empty where it has no
+    /// name; it is one structure then too.
+    pub structures: Vec<Structure>,
 }
 
 impl Trajectory {
@@ -109,6 +139,7 @@ impl Trajectory {
             secondary: Vec::new(),
             assemblies: Vec::new(),
             copied: Vec::new(),
+            structures: Vec::new(),
         }
     }
 
@@ -158,6 +189,52 @@ impl Trajectory {
         self.copied.get(i).map_or(i, |&atom| atom as usize) + 1
     }
 
+    /// Which of [`structures`](Self::structures) atom `i` is of, from 0.
+    pub fn structure_of(&self, i: usize) -> usize {
+        let before = |s: &Structure| s.atoms.end as usize <= i;
+        self.structures.partition_point(before)
+    }
+
+    /// The chain atom `i` is of, in a file that names its atoms.
+    pub fn chain_of(&self, i: usize) -> ChainOf<'_> {
+        (self.structure_of(i), self.labels[i].chain.as_str())
+    }
+
+    /// Whether atom `i`'s B factor is a prediction's confidence.
+    pub fn is_confidence(&self, i: usize) -> bool {
+        let own = self.structures.get(self.structure_of(i));
+        own.map_or(self.confidence, |s| s.confidence)
+    }
+
+    /// Each structure's atoms: all of them, where there is one.
+    pub fn wholes(&self) -> Vec<Range<u32>> {
+        if self.structures.is_empty() {
+            return std::iter::once(0..self.elements.len() as u32).collect();
+        }
+        self.structures.iter().map(|s| s.atoms.clone()).collect()
+    }
+
+    /// The residues: runs of atoms that share a structure, a chain, a number and a residue name.
+    /// None in a file that names no atoms.
+    pub(crate) fn residues(&self) -> impl Iterator<Item = Range<u32>> + '_ {
+        let named = self.labels.len() == self.elements.len();
+        let wholes = self.wholes().into_iter().filter(move |_| named);
+        wholes.flat_map(|whole| {
+            let labels = &self.labels[whole.start as usize..whole.end as usize];
+            residues(labels).map(move |r| whole.start + r.start..whole.start + r.end)
+        })
+    }
+
+    /// The same called `name`: as one structure, whatever it was put together of.
+    pub fn named(mut self, name: impl Into<String>) -> Trajectory {
+        self.structures = vec![Structure {
+            name: name.into(),
+            atoms: 0..self.elements.len() as u32,
+            confidence: self.confidence,
+        }];
+        self
+    }
+
     /// The same with only the frames `kept`, in that order: a copy of what is shown without the rest
     /// of a long trajectory.
     ///
@@ -177,6 +254,7 @@ impl Trajectory {
             secondary: self.secondary.clone(),
             assemblies: self.assemblies.clone(),
             copied: self.copied.clone(),
+            structures: self.structures.clone(),
         }
     }
 }

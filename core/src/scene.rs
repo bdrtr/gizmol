@@ -13,6 +13,7 @@
 //! plays.
 
 use crate::colour::Colouring;
+use crate::model::ChainOf;
 use crate::polymer::{is_water, Polymer};
 use crate::secondary::Secondary;
 use crate::select::{SelectError, Selection};
@@ -285,27 +286,40 @@ impl Plan {
             }
         }
         if style.has_surface() {
-            // A patch of a surface there already is cut from that one, and fits it.
-            let holds = |skin: &&Skin| enclosed.iter().zip(&skin.round).all(|(e, r)| !e || *r);
-            let round = match self.surfaces.iter().find(holds) {
-                Some(skin) => skin.round.clone(),
-                None => around(trajectory, polymer, &enclosed, &self.hidden),
-            };
-            let in_site = |i: usize| self.site.as_ref().is_none_or(|s| s.atoms[i]);
-            let shown = enclosed.iter().enumerate().map(|(i, &e)| e && in_site(i));
-            let shown: Vec<bool> = shown.collect();
-            for skin in &mut self.surfaces {
-                let theirs = skin.shown.get_or_insert_with(|| skin.round.clone());
-                theirs.iter_mut().zip(&shown).for_each(|(t, s)| *t &= !s);
+            // Each structure's is its own, where one is laid over another.
+            for whole in trajectory.wholes() {
+                let mut own = vec![false; enclosed.len()];
+                let range = whole.start as usize..whole.end as usize;
+                own[range.clone()].copy_from_slice(&enclosed[range]);
+                if own.contains(&true) {
+                    self.cover(k, own, trajectory, polymer);
+                }
             }
-            self.surfaces.retain(|skin| skin.covers().contains(&true));
-            if shown.contains(&true) {
-                self.surfaces.push(Skin {
-                    part: k,
-                    shown: (shown != round).then_some(shown),
-                    round,
-                });
-            }
+        }
+    }
+
+    /// Has part `k` draw the surface of `enclosed`, atoms of one structure.
+    fn cover(&mut self, k: usize, enclosed: Vec<bool>, trajectory: &Trajectory, polymer: &Polymer) {
+        // A patch of a surface there already is cut from that one, and fits it.
+        let holds = |skin: &&Skin| enclosed.iter().zip(&skin.round).all(|(e, r)| !e || *r);
+        let round = match self.surfaces.iter().find(holds) {
+            Some(skin) => skin.round.clone(),
+            None => around(trajectory, polymer, &enclosed, &self.hidden),
+        };
+        let in_site = |i: usize| self.site.as_ref().is_none_or(|s| s.atoms[i]);
+        let shown = enclosed.iter().enumerate().map(|(i, &e)| e && in_site(i));
+        let shown: Vec<bool> = shown.collect();
+        for skin in &mut self.surfaces {
+            let theirs = skin.shown.get_or_insert_with(|| skin.round.clone());
+            theirs.iter_mut().zip(&shown).for_each(|(t, s)| *t &= !s);
+        }
+        self.surfaces.retain(|skin| skin.covers().contains(&true));
+        if shown.contains(&true) {
+            self.surfaces.push(Skin {
+                part: k,
+                shown: (shown != round).then_some(shown),
+                round,
+            });
         }
     }
 
@@ -463,15 +477,14 @@ fn around(
     {
         return enclosed.to_vec();
     }
-    let labels = &trajectory.labels;
-    let chains: std::collections::HashSet<&str> = enclosed
+    let chains: std::collections::HashSet<ChainOf> = enclosed
         .iter()
         .enumerate()
         .filter(|(_, &e)| e)
-        .map(|(i, _)| labels[i].chain.as_str())
+        .map(|(i, _)| trajectory.chain_of(i))
         .collect();
     (0..enclosed.len())
-        .map(|i| in_polymer(i) && !hidden[i] && chains.contains(labels[i].chain.as_str()))
+        .map(|i| in_polymer(i) && !hidden[i] && chains.contains(&trajectory.chain_of(i)))
         .collect()
 }
 

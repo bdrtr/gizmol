@@ -188,7 +188,7 @@ impl Trajectory {
             true => Vec::new(),
             false => copied.iter().map(|&a| self.b_factors[a as usize]).collect(),
         };
-        Trajectory {
+        let made = Trajectory {
             elements: copied.iter().map(|&a| self.elements[a as usize]).collect(),
             labels,
             b_factors,
@@ -199,6 +199,11 @@ impl Trajectory {
             secondary,
             assemblies: Vec::new(),
             copied,
+            structures: Vec::new(),
+        };
+        match self.structures.first() {
+            Some(one) => made.named(one.name.clone()),
+            None => made,
         }
     }
 }
@@ -275,6 +280,7 @@ mod tests {
         t.bonds = vec![(0, 1), (0, 2)];
         t.orders = [((0, 1), 2)].into();
         t.secondary = vec![Span {
+            structure: 0,
             kind: Secondary::Helix,
             chain: "A".into(),
             first: "1".into(),

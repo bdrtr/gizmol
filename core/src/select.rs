@@ -17,6 +17,7 @@
 //! | `backbone`, `sidechain` | of proteins; of DNA and RNA, the sugars and phosphates, and the bases |
 //! | `helix`, `strand`, `coil` | of proteins, as drawn in the frame |
 //! | `chain A`, `chain A, B` | |
+//! | `structure 4hhb`, `structure 2` | of several, by its file's name or its place among them; `model` is the same |
 //! | `40`, `40-60`, `52A`, `-5--1` | residues by number; `residue 40-60` is the same |
 //! | `HEM`, `ALA, GLY` | residues by name; `resname HEM` is the same, for a name that is a word here |
 //! | `atom CA`, `atom H*` | atoms by name, `*` standing for any ending |
@@ -34,12 +35,13 @@
 mod language;
 
 use std::cell::OnceCell;
+use std::collections::HashSet;
 use std::fmt;
 use std::ops::{Range, RangeInclusive};
 
 use crate::cells::Cells;
-use crate::model::distance;
-use crate::polymer::{is_water, residues, Polymer};
+use crate::model::{distance, ChainOf, Structure};
+use crate::polymer::{is_water, Polymer};
 use crate::secondary::{self, Secondary};
 use crate::{AtomLabel, Element, Trajectory};
 
@@ -92,6 +94,8 @@ enum Expression {
     Sidechain,
     Structure(Secondary),
     Chain(Vec<Pattern>),
+    /// Structures, by name or place.
+    Of(Vec<Pattern>),
     /// Residues by name.
     Residue(Vec<Pattern>),
     /// A word that is none of the language's: a residue's name, which a file has to have.
@@ -234,7 +238,7 @@ impl Selection {
             frame,
             named,
             residues: match named {
-                true => residues(&trajectory.labels).collect(),
+                true => trajectory.residues().collect(),
                 // An atom the file puts in no residue is one of its own.
                 false => (0..trajectory.elements.len() as u32)
                     .map(|i| i..i + 1)
@@ -308,6 +312,7 @@ impl System<'_> {
                 self.needs_names()?;
                 self.of_residues(|_, label| names.iter().any(|n| n.matches(&label.chain)))
             }
+            Expression::Of(names) => self.of_structures(names)?,
             Expression::Residue(names) => {
                 self.needs_names()?;
                 self.of_residues(|_, label| names.iter().any(|n| n.matches(&label.residue)))
@@ -359,16 +364,40 @@ impl System<'_> {
             Expression::Chains(x) => {
                 self.needs_names()?;
                 let atoms = self.atoms(x)?;
-                let taken: Vec<&String> = self
-                    .residues
-                    .iter()
-                    .filter(|r| any(&atoms, r))
-                    .map(|r| &t.labels[r.start as usize].chain)
-                    .collect();
-                let taken: std::collections::HashSet<&String> = taken.into_iter().collect();
-                self.of_residues(|_, label| taken.contains(&label.chain))
+                let chain = |r: &Range<u32>| t.chain_of(r.start as usize);
+                let taken = self.residues.iter().filter(|r| any(&atoms, r)).map(chain);
+                let taken: HashSet<ChainOf> = taken.collect();
+                self.of_residues(|r, _| taken.contains(&chain(&self.residues[r])))
             }
         })
+    }
+
+    /// The atoms of the structures `names` says: by their names, or, where none has it, by their
+    /// places from 1.
+    fn of_structures(&self, names: &[Pattern]) -> Result<Vec<bool>, SelectError> {
+        let structures = &self.trajectory.structures;
+        let mut atoms = vec![false; self.trajectory.elements.len()];
+        for pattern in names {
+            let mut found: Vec<&Structure> = structures
+                .iter()
+                .filter(|s| pattern.matches(&s.name))
+                .collect();
+            if found.is_empty() {
+                let place = pattern.name.parse::<usize>().ok().filter(|_| !pattern.open);
+                let there = place.and_then(|k| structures.get(k.checked_sub(1)?));
+                found.extend(there);
+            }
+            if found.is_empty() {
+                let there = structures.iter().map(|s| s.name.as_str());
+                let there = there.collect::<Vec<_>>().join(", ");
+                return Err(SelectError {
+                    message: format!("no structure `{}` here: {there}", pattern.name),
+                    at: None,
+                });
+            }
+            found.iter().for_each(|s| mark(&mut atoms, &s.atoms));
+        }
+        Ok(atoms)
     }
 
     fn needs_names(&self) -> Result<(), SelectError> {
@@ -420,7 +449,7 @@ impl System<'_> {
             let kind = |r: &Range<u32>| {
                 of_atom[r.start as usize].unwrap_or(match &labels[r.start as usize].residue {
                     name if is_water(name) => Kind::Water,
-                    _ if r.len() == 1 => Kind::Ion,
+                    name if r.len() == 1 && !name.is_empty() => Kind::Ion,
                     _ => Kind::Ligand,
                 })
             };
@@ -481,12 +510,41 @@ fn any(atoms: &[bool], range: &Range<u32>) -> bool {
 /// The selection of the chains `atoms` are in: `chain A, B`. None for no atoms, or in a file that
 /// names no chains.
 pub fn of_chains(trajectory: &Trajectory, atoms: &[u32]) -> Option<String> {
-    let label = |&a: &u32| trajectory.labels.get(a as usize);
-    let mut chains: Vec<&str> = atoms.iter().filter_map(label).map(|l| &*l.chain).collect();
+    if trajectory.labels.len() != trajectory.elements.len() {
+        return None;
+    }
+    let mut chains: Vec<ChainOf> = atoms
+        .iter()
+        .map(|&a| trajectory.chain_of(a as usize))
+        .collect();
     chains.sort_unstable();
     chains.dedup();
-    let names: Vec<String> = chains.into_iter().map(language::quoted).collect();
-    (!names.is_empty()).then(|| format!("chain {}", names.join(", ")))
+    let of_structure = |own: &[ChainOf]| {
+        let names: Vec<String> = own.iter().map(|c| language::quoted(c.1)).collect();
+        in_structure(
+            trajectory,
+            own[0].0,
+            &[format!("chain {}", names.join(", "))],
+        )
+    };
+    let said: Vec<String> = chains
+        .chunk_by(|a, b| a.0 == b.0)
+        .map(of_structure)
+        .collect();
+    (!said.is_empty()).then(|| said.join(" or "))
+}
+
+/// `said`, one or the other, of the structure in place `k`, which is named where there are several.
+fn in_structure(trajectory: &Trajectory, k: usize, said: &[String]) -> String {
+    let text = said.join(" or ");
+    if trajectory.structures.len() < 2 {
+        return text;
+    }
+    let name = language::quoted(&trajectory.structures[k].name);
+    match said.len() {
+        1 => format!("structure {name} and {text}"),
+        _ => format!("structure {name} and ({text})"),
+    }
 }
 
 /// What is selected once the residues of `atoms` are added to `selected` — a selection, and whether
@@ -500,7 +558,8 @@ pub fn changed(
     let count = trajectory.elements.len();
     // The atoms that come and go together: a residue's, or each alone where a file names none.
     let groups: Vec<Range<usize>> = match trajectory.labels.len() == count {
-        true => residues(&trajectory.labels)
+        true => trajectory
+            .residues()
             .map(|r| r.start as usize..r.end as usize)
             .collect(),
         false => (0..count).map(|i| i..i + 1).collect(),
@@ -533,22 +592,35 @@ pub fn changed(
 
 /// The selection of the residues `atoms` are in, as someone would write it: `chain A and 40-42, 45
 /// or chain B and 7`. What clicks in the molecule or the sequence say. In a file that names no
-/// residues, the atoms: `#1, 7`. None for no atoms.
+/// residues, the atoms: `#1, 7`. Of several structures, with which: `structure 4hhb and chain A and
+/// 40`. None for no atoms.
 pub fn of_residues(trajectory: &Trajectory, atoms: &[u32]) -> Option<String> {
     let mut atoms = atoms.to_vec();
     atoms.sort_unstable();
     atoms.dedup();
-    if atoms.is_empty() {
-        return None;
-    }
-    if trajectory.labels.len() != trajectory.elements.len() {
+    let of = |atom: &u32| trajectory.structure_of(*atom as usize);
+    let of_structure = |own: &[u32]| {
+        let said = residues_of_one(trajectory, own);
+        in_structure(trajectory, of(&own[0]), &said)
+    };
+    let said: Vec<String> = atoms
+        .chunk_by(|a, b| of(a) == of(b))
+        .map(of_structure)
+        .collect();
+    (!said.is_empty()).then(|| said.join(" or "))
+}
+
+/// The residues `atoms` are in, in their order and of one structure: a text for each chain.
+fn residues_of_one(trajectory: &Trajectory, atoms: &[u32]) -> Vec<String> {
+    let label = trajectory.labels.get(atoms[0] as usize);
+    if label.is_none_or(AtomLabel::is_blank) {
         let mut numbers: Vec<usize> = atoms
             .iter()
             .map(|&a| trajectory.number_of(a as usize))
             .collect();
         numbers.sort_unstable();
         numbers.dedup();
-        return Some(format!("#{}", runs(&numbers)));
+        return vec![format!("#{}", runs(&numbers))];
     }
     let wanted = |r: &Range<u32>| {
         let at = atoms.partition_point(|&a| a < r.start);
@@ -557,7 +629,7 @@ pub fn of_residues(trajectory: &Trajectory, atoms: &[u32]) -> Option<String> {
     // Each chain in the order it is met, with its residues in theirs: a run of residues one after
     // another in the file is written as its ends if the numbers between say no other.
     let mut chains: Vec<(&str, Vec<(usize, &str)>)> = Vec::new();
-    for (place, range) in residues(&trajectory.labels).enumerate() {
+    for (place, range) in trajectory.residues().enumerate() {
         if wanted(&range) {
             let label = &trajectory.labels[range.start as usize];
             let of_chain = match chains.iter_mut().find(|(c, _)| *c == label.chain) {
@@ -593,7 +665,7 @@ pub fn of_residues(trajectory: &Trajectory, atoms: &[u32]) -> Option<String> {
             .collect();
         format!("chain {} and {}", language::quoted(chain), spans.join(", "))
     });
-    Some(said.collect::<Vec<_>>().join(" or "))
+    said.collect()
 }
 
 /// `1, 3-5` for 1, 3, 4, 5.

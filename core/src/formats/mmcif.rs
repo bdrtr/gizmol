@@ -482,6 +482,7 @@ fn span<'a>(category: &str, get: impl Fn(&str) -> Option<&'a str>) -> Option<Spa
     };
     let ((chain, first), (end_chain, last)) = (end("beg")?, end("end")?);
     (chain == end_chain).then_some(Span {
+        structure: 0,
         kind,
         chain,
         first,
@@ -834,6 +835,7 @@ _pdbx_struct_assembly_gen.asym_id_list
     fn helices_and_strands_from_a_loop_or_a_single_row() {
         let atom = "ATOM 1 C CA . GLY A 1 0 0 0 1 1\n";
         let span = |kind, chain: &str, first: &str, last: &str| Span {
+            structure: 0,
             kind,
             chain: chain.into(),
             first: first.into(),

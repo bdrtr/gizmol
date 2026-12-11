@@ -113,10 +113,10 @@ impl Polymer {
         }
         let positions = &trajectory.frames[0].positions;
         let apart = |a: u32, b: u32| distance(positions[a as usize], positions[b as usize]);
-        let chain_of = |atom: u32| trajectory.labels[atom as usize].chain.as_str();
+        let chain_of = |atom: u32| trajectory.chain_of(atom as usize);
         let mut protein: Vec<Residue> = Vec::new();
         let mut nucleic: Vec<Nucleotide> = Vec::new();
-        for atoms in residues(&trajectory.labels) {
+        for atoms in trajectory.residues() {
             if let Some(residue) = amino_acid(trajectory, atoms.clone()) {
                 let joined = protein.last().is_some_and(|last| {
                     chain_of(last.ca) == chain_of(residue.ca)
@@ -188,10 +188,11 @@ impl Polymer {
     }
 }
 
-/// The residues: runs of atoms sharing a chain, a number and a residue name.
+/// The residues in one structure's `labels`: runs of atoms sharing a chain, a number and a residue
+/// name. An atom its file names nothing of is one of its own.
 pub(crate) fn residues(labels: &[AtomLabel]) -> impl Iterator<Item = Range<u32>> + '_ {
     let same = |a: &AtomLabel, b: &AtomLabel| {
-        a.chain == b.chain && a.number == b.number && a.residue == b.residue
+        a.chain == b.chain && a.number == b.number && a.residue == b.residue && !a.is_blank()
     };
     let mut start = 0;
     std::iter::from_fn(move || {

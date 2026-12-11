@@ -17,7 +17,7 @@
 //! --assembly 2 | none          which of the assemblies FILE states is shown, the first unless given;
 //!                              none, the atoms as FILE lists them
 //! --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
-//! --colour standard | chain | rainbow | b-factor | confidence
+//! --colour standard | chain | rainbow | b-factor | confidence | structure
 //! --background grey | white | black | transparent
 //!                              how FILE is first shown, in a window or an image; transparent is
 //!                              for an image
@@ -65,7 +65,7 @@ const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER] [--style STYLE] [--colou
 [--around SELECTION] [--select SELECTION] [--image OUT.png [--size WIDTHxHEIGHT] [--interface]] | --test | --help
   IDENTIFIER: an entry of the PDB (4hhb), or a UniProt accession (P69905) for AlphaFold's model
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
-  COLOURING: standard, chain, rainbow, b-factor, confidence
+  COLOURING: standard, chain, rainbow, b-factor, confidence, structure (each of several a colour)
   BACKGROUND: grey, white, black, transparent (with --image)
   SELECTION: which atoms, as in chain A and 40-60, ligand, HEM, within 5 of ligand
   NUMBER: which of the biological assemblies FILE states, from 1; none for its atoms as listed";

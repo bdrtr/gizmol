@@ -6,7 +6,6 @@
 //! bridges it to its protein with them.
 
 use crate::model::distance;
-use crate::polymer::residues;
 use crate::select::Selection;
 use crate::Trajectory;
 
@@ -45,7 +44,8 @@ impl Site {
         let taken: Vec<[f64; 3]> = taken.map(|(p, _)| *p).collect();
         let (centre, radius) = bounds(&taken);
         let residues = match trajectory.labels.len() == atoms.len() {
-            true => residues(&trajectory.labels)
+            true => trajectory
+                .residues()
                 .filter(|r| atoms[r.start as usize..r.end as usize].contains(&true))
                 .count(),
             false => taken.len(),
@@ -94,7 +94,7 @@ mod tests {
     #[test]
     fn a_site_is_the_residues_within_reach_of_the_picked_ones() {
         let t = pdb::parse(include_str!("../tests/data/1crn.pdb")).expect("crambin reads");
-        let ranges: Vec<Range<u32>> = residues(&t.labels).collect();
+        let ranges: Vec<Range<u32>> = t.residues().collect();
         let tyr = &ranges[28];
         assert_eq!(t.labels[tyr.start as usize].residue, "TYR");
         let site = site(&t, "residues within 5 of 29").expect("a site");

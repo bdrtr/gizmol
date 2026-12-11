@@ -13,6 +13,8 @@ use crate::Trajectory;
 /// One chain's sequence.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Chain {
+    /// Which of the system's structures it is of, from 0.
+    pub structure: usize,
     /// Its name, as the file gives it; empty for a file that names none.
     pub name: String,
     /// Its amino acids and nucleotides, in order.
@@ -86,7 +88,8 @@ pub fn letter(name: &str, nucleotide: bool) -> char {
 }
 
 /// Each chain's sequence, the chains in the order their first stretch comes in [`Polymer`]:
-/// proteins, then DNA and RNA. Empty for a file that names no atoms.
+/// proteins, then DNA and RNA. Empty for a file that names no atoms. Chains of two structures are
+/// two, whatever their names.
 pub fn chains(trajectory: &Trajectory, polymer: &Polymer) -> Vec<Chain> {
     if trajectory.labels.len() != trajectory.elements.len() {
         return Vec::new();
@@ -107,12 +110,14 @@ pub fn chains(trajectory: &Trajectory, polymer: &Polymer) -> Vec<Chain> {
     let mut chains: Vec<Chain> = Vec::new();
     let mut index = 0;
     for (stretch, nucleotide) in stretches {
-        let name = &trajectory.labels[stretch[0].1 as usize].chain;
-        let at = match chains.iter().position(|c| &c.name == name) {
+        let (structure, name) = trajectory.chain_of(stretch[0].1 as usize);
+        let same = |c: &Chain| (c.structure, c.name.as_str()) == (structure, name);
+        let at = match chains.iter().position(same) {
             Some(at) => at,
             None => {
                 chains.push(Chain {
-                    name: name.clone(),
+                    structure,
+                    name: name.into(),
                     monomers: Vec::new(),
                 });
                 chains.len() - 1

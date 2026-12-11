@@ -53,9 +53,14 @@ pub fn detect(elements: &[Element], positions: &[[f64; 3]]) -> Vec<(u32, u32)> {
 /// The bonds to draw for a trajectory: the ones its file states, and the ones the first frame's
 /// distances show, sorted, each once. Taken from the first frame and kept for the others: a
 /// trajectory's topology does not change when an atom strays, and a bond that flickered in and
-/// out from frame to frame would hide what the atoms are doing.
+/// out from frame to frame would hide what the atoms are doing. Atoms of two structures, one laid
+/// over the other, are never bonded.
 pub fn of(trajectory: &Trajectory) -> Vec<(u32, u32)> {
     let mut bonds = detect(&trajectory.elements, &trajectory.frames[0].positions);
+    if trajectory.structures.len() > 1 {
+        let of = |i: u32| trajectory.structure_of(i as usize);
+        bonds.retain(|&(i, j)| of(i) == of(j));
+    }
     bonds.extend_from_slice(&trajectory.bonds);
     bonds.sort_unstable();
     bonds.dedup();

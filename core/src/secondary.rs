@@ -17,7 +17,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crate::cells::Cells;
-use crate::model::distance;
+use crate::model::{distance, ChainOf};
 use crate::polymer::Polymer;
 use crate::Trajectory;
 
@@ -60,6 +60,8 @@ impl Secondary {
 pub struct Span {
     /// [`Secondary::Helix`] or [`Secondary::Sheet`].
     pub kind: Secondary,
+    /// Which of the system's structures it is in, from 0.
+    pub structure: usize,
     /// The chain.
     pub chain: String,
     /// The first residue's number.
@@ -70,13 +72,31 @@ pub struct Span {
 
 /// Each amino acid's structure in frame `frame`, backbone by backbone in `polymer`'s order: as
 /// the trajectory's file states it, if it states any ([`Trajectory::secondary`]), else from the
-/// hydrogen bonds.
+/// hydrogen bonds. Of several structures, each as its own file has it.
 pub fn assign(trajectory: &Trajectory, polymer: &Polymer, frame: usize) -> Vec<Vec<Secondary>> {
-    if trajectory.secondary.is_empty() {
-        from_hydrogen_bonds(trajectory, polymer, frame)
-    } else {
-        from_spans(trajectory, polymer, &trajectory.secondary)
+    let stated = stated(trajectory);
+    if !stated.contains(&false) {
+        return from_spans(trajectory, polymer, &trajectory.secondary);
     }
+    let mut out = from_hydrogen_bonds(trajectory, polymer, frame);
+    if stated.contains(&true) {
+        let spans = from_spans(trajectory, polymer, &trajectory.secondary);
+        for ((own, spans), backbone) in out.iter_mut().zip(spans).zip(&polymer.backbones) {
+            if stated[trajectory.structure_of(backbone.residues[0].ca as usize)] {
+                *own = spans;
+            }
+        }
+    }
+    out
+}
+
+/// Whether the file of each of the system's structures states helices and strands.
+pub fn stated(trajectory: &Trajectory) -> Vec<bool> {
+    let mut stated = vec![false; trajectory.structures.len().max(1)];
+    for span in &trajectory.secondary {
+        stated[span.structure] = true;
+    }
+    stated
 }
 
 /// Each amino acid's structure as `spans` state it. A span whose first or last residue is not in
@@ -96,18 +116,20 @@ pub fn from_spans(
         .collect();
     let who = |(b, r): (usize, usize)| {
         let label = &trajectory.labels[polymer.backbones[b].residues[r].ca as usize];
-        (label.chain.as_str(), label.number.as_str())
+        let structure = trajectory.structure_of(polymer.backbones[b].residues[r].ca as usize);
+        ((structure, label.chain.as_str()), label.number.as_str())
     };
-    let mut place: HashMap<(&str, &str), usize> = HashMap::new();
+    let mut place: HashMap<(ChainOf, &str), usize> = HashMap::new();
     for (k, &at) in order.iter().enumerate() {
         place.entry(who(at)).or_insert(k);
     }
     for span in spans {
-        let Some(&from) = place.get(&(span.chain.as_str(), span.first.as_str())) else {
+        let chain = (span.structure, span.chain.as_str());
+        let Some(&from) = place.get(&(chain, span.first.as_str())) else {
             continue;
         };
         let Some(to) = (from..order.len())
-            .take_while(|&k| who(order[k]).0 == span.chain)
+            .take_while(|&k| who(order[k]).0 == chain)
             .find(|&k| who(order[k]).1 == span.last)
         else {
             continue;
@@ -199,12 +221,19 @@ pub fn from_hydrogen_bonds(
         (j < count && backbone_of[j] == backbone_of[i]).then_some(j)
     };
 
-    // Pairs of amino acids whose alpha carbons are near, from a grid of cells that wide.
+    // Pairs of amino acids of one structure whose alpha carbons are near, from a grid of cells that
+    // wide.
+    let structure_of = |i: usize| {
+        let backbone = &polymer.backbones[backbone_of[i]];
+        trajectory.structure_of(backbone.residues[0].ca as usize)
+    };
+    let several = trajectory.structures.len() > 1;
+    let together = |i, j| !several || structure_of(i) == structure_of(j);
     let cells = Cells::new(amides.iter().map(|a| a.ca), NEAR);
     let mut near: Vec<(usize, usize)> = Vec::new();
     for (i, a) in amides.iter().enumerate() {
         for j in cells.near(a.ca).map(|j| j as usize) {
-            if j > i && distance(a.ca, amides[j].ca) < NEAR {
+            if j > i && distance(a.ca, amides[j].ca) < NEAR && together(i, j) {
                 near.push((i, j));
             }
         }
@@ -437,6 +466,7 @@ mod tests {
         let t = crambin();
         let polymer = Polymer::of(&t);
         let span = |chain: &str, first: &str, last: &str| Span {
+            structure: 0,
             kind: Secondary::Helix,
             chain: chain.into(),
             first: first.into(),

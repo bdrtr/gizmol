@@ -15,12 +15,16 @@
 //!   ends are where a twentieth of the atoms but water's are beyond, so that a few loose ones do
 //!   not turn the rest one blue;
 //! - **confidence**: a predicted structure's, in the four steps and colours AlphaFold's database
-//!   shows it in.
+//!   shows it in;
+//! - **structure**: where there are several, each of them a colour, as **chain** gives each chain
+//!   one: what is seen where one is laid over another.
 //!
 //! An atom the file does not name (XYZ) keeps its element's colour in every colouring.
 
 use std::collections::HashMap;
+use std::ops::Range;
 
+use crate::model::ChainOf;
 use crate::polymer::{is_water, NucleicAcid, Polymer};
 use crate::secondary::Secondary;
 use crate::{Element, Trajectory};
@@ -39,6 +43,8 @@ pub enum Colouring {
     BFactor,
     /// By the same, taken as a prediction's confidence.
     Confidence,
+    /// By structure, of several.
+    Structure,
 }
 
 /// The B factors' scale, sRGB 0–1: lowest, middle and highest (Moreland's cool to warm, 2009). Told
@@ -167,12 +173,13 @@ const CHAINS: [[f32; 3]; 10] = [
 
 impl Colouring {
     /// Every colouring, in the order a viewer steps through them.
-    pub const ALL: [Colouring; 5] = [
+    pub const ALL: [Colouring; 6] = [
         Colouring::Standard,
         Colouring::Chain,
         Colouring::Rainbow,
         Colouring::BFactor,
         Colouring::Confidence,
+        Colouring::Structure,
     ];
 
     /// Its name, for a viewer to show.
@@ -183,6 +190,7 @@ impl Colouring {
             Colouring::Rainbow => "rainbow",
             Colouring::BFactor => "B factor",
             Colouring::Confidence => "confidence",
+            Colouring::Structure => "structure",
         }
     }
 
@@ -196,9 +204,12 @@ impl Colouring {
     /// nor of them as what they are not.
     pub fn suits(self, trajectory: &Trajectory) -> bool {
         let given = !trajectory.b_factors.is_empty();
+        let mut starts = trajectory.wholes().into_iter().map(|w| w.start as usize);
+        let mut is_confidence = |wanted| starts.any(|i| trajectory.is_confidence(i) == wanted);
         match self {
-            Colouring::BFactor => given && !trajectory.confidence,
-            Colouring::Confidence => given && trajectory.confidence,
+            Colouring::BFactor => given && is_confidence(false),
+            Colouring::Confidence => given && is_confidence(true),
+            Colouring::Structure => trajectory.structures.len() > 1,
             _ => true,
         }
     }
@@ -228,7 +239,7 @@ impl Colouring {
             "confidence (pLDDT): blue above 90, light blue above 70, yellow above 50, orange below"
                 .to_string()
         } else {
-            let (low, high) = b_range(trajectory);
+            let (low, high) = b_range(trajectory, &self.valued(trajectory));
             format!("B factor: blue {low:.1} or less, through grey, red {high:.1} or more")
         })
     }
@@ -243,8 +254,8 @@ impl Colouring {
             Colouring::Chain if labelled => {
                 let chains = chain_colours(trajectory);
                 for (i, colour) in colours.iter_mut().enumerate() {
-                    if carbon(i) {
-                        *colour = chains[trajectory.labels[i].chain.as_str()];
+                    if carbon(i) && !trajectory.labels[i].is_blank() {
+                        *colour = chains[&trajectory.chain_of(i)];
                     }
                 }
             }
@@ -259,9 +270,20 @@ impl Colouring {
                 }
             }
             Colouring::BFactor | Colouring::Confidence if !trajectory.b_factors.is_empty() => {
-                colours = self.by_b(trajectory);
+                let by_b = self.by_b(trajectory);
+                let valued = colours.iter_mut().zip(by_b);
+                valued.for_each(|(colour, b)| *colour = b.unwrap_or(*colour));
             }
-            Colouring::Chain | Colouring::BFactor | Colouring::Confidence => {}
+            Colouring::Structure if trajectory.structures.len() > 1 => {
+                for (k, whole) in trajectory.wholes().into_iter().enumerate() {
+                    let atoms = (whole.start as usize..whole.end as usize).filter(|&i| carbon(i));
+                    atoms.for_each(|i| colours[i] = CHAINS[k % CHAINS.len()]);
+                }
+            }
+            Colouring::Chain
+            | Colouring::BFactor
+            | Colouring::Confidence
+            | Colouring::Structure => {}
         }
         colours
     }
@@ -290,26 +312,52 @@ impl Colouring {
                 let chains = chain_colours(trajectory);
                 polymer
                     .monomers()
-                    .map(|(_, trace)| chains[trajectory.labels[trace as usize].chain.as_str()])
+                    .map(|(_, trace)| chains[&trajectory.chain_of(trace as usize)])
                     .collect()
             }
             Colouring::Rainbow => rainbow(trajectory, polymer),
             Colouring::BFactor | Colouring::Confidence => {
+                let standard = Colouring::Standard.residues(trajectory, polymer, structure);
                 if trajectory.b_factors.is_empty() {
-                    return Colouring::Standard.residues(trajectory, polymer, structure);
+                    return standard;
                 }
                 let atoms = self.by_b(trajectory);
-                polymer
-                    .monomers()
-                    .map(|(_, trace)| atoms[trace as usize])
+                let traces = polymer.monomers().enumerate();
+                traces
+                    .map(|(k, (_, trace))| {
+                        let without = || standard.get(k).copied().unwrap_or([0.5; 3]);
+                        atoms[trace as usize].unwrap_or_else(without)
+                    })
                     .collect()
             }
+            Colouring::Structure if trajectory.structures.len() > 1 => {
+                let of = |trace| trajectory.structure_of(trace as usize);
+                let traces = polymer.monomers().map(|(_, trace)| trace);
+                traces.map(|t| CHAINS[of(t) % CHAINS.len()]).collect()
+            }
+            Colouring::Structure => Colouring::Standard.residues(trajectory, polymer, structure),
         }
     }
 
-    /// Each atom's colour by its B factor, or by it as a confidence.
-    fn by_b(self, trajectory: &Trajectory) -> Vec<[f32; 3]> {
-        let (low, high) = b_range(trajectory);
+    /// Whether each atom's B factor is what this colours by: of a prediction laid over a crystal's
+    /// structure one is a confidence and the other is not. Where all are the same, it was asked for.
+    fn valued(self, trajectory: &Trajectory) -> Vec<bool> {
+        let wanted = self == Colouring::Confidence;
+        let wholes = trajectory.wholes();
+        let is = |w: &Range<u32>| trajectory.is_confidence(w.start as usize) == wanted;
+        let mixed = wholes.iter().any(&is) && !wholes.iter().all(&is);
+        let finite = trajectory.b_factors.iter().map(|b| b.is_finite());
+        let mut valued: Vec<bool> = finite.collect();
+        for whole in wholes.iter().filter(|w| mixed && !is(w)) {
+            valued[whole.start as usize..whole.end as usize].fill(false);
+        }
+        valued
+    }
+
+    /// Each atom's colour by its B factor, or by it as a confidence; none where it has none.
+    fn by_b(self, trajectory: &Trajectory) -> Vec<Option<[f32; 3]>> {
+        let valued = self.valued(trajectory);
+        let (low, high) = b_range(trajectory, &valued);
         let colour = |&b: &f32| {
             if self == Colouring::Confidence {
                 let step = CONFIDENCES.iter().find(|(above, _)| b > *above);
@@ -328,21 +376,27 @@ impl Colouring {
             };
             [0, 1, 2].map(|k| from[k] * (1.0 - by) + to[k] * by)
         };
-        trajectory.b_factors.iter().map(colour).collect()
+        let colours = trajectory.b_factors.iter().map(colour);
+        let colours = colours.zip(valued);
+        colours.map(|(colour, has)| has.then_some(colour)).collect()
     }
 }
 
-/// The B factors a twentieth of the atoms are below, and a twentieth above; water's left out,
-/// unless there is nothing else.
-fn b_range(trajectory: &Trajectory) -> (f32, f32) {
+/// The B factors a twentieth of the atoms `valued` are below, and a twentieth above; water's left
+/// out, unless there is nothing else.
+fn b_range(trajectory: &Trajectory, valued: &[bool]) -> (f32, f32) {
     let b = &trajectory.b_factors;
     let wet = |i: usize| {
         let label = trajectory.labels.get(i);
         label.is_some_and(|l| is_water(&l.residue))
     };
-    let mut kept: Vec<f32> = (0..b.len()).filter(|&i| !wet(i)).map(|i| b[i]).collect();
+    let of = |wanted: &dyn Fn(usize) -> bool| -> Vec<f32> {
+        let atoms = (0..b.len()).filter(|&i| valued[i] && wanted(i));
+        atoms.map(|i| b[i]).collect()
+    };
+    let mut kept = of(&|i| !wet(i));
     if kept.is_empty() {
-        kept.clone_from(b);
+        kept = of(&|_| true);
     }
     if kept.is_empty() {
         return (0.0, 0.0);
@@ -354,12 +408,13 @@ fn b_range(trajectory: &Trajectory) -> (f32, f32) {
 }
 
 /// Each chain's colour, the chains in the order the file first names them.
-fn chain_colours(trajectory: &Trajectory) -> HashMap<&str, [f32; 3]> {
+fn chain_colours(trajectory: &Trajectory) -> HashMap<ChainOf<'_>, [f32; 3]> {
     let mut colours = HashMap::new();
-    for label in &trajectory.labels {
+    let named = |i: &usize| !trajectory.labels[*i].is_blank();
+    for i in (0..trajectory.labels.len()).filter(named) {
         let next = colours.len();
         colours
-            .entry(label.chain.as_str())
+            .entry(trajectory.chain_of(i))
             .or_insert(CHAINS[next % CHAINS.len()]);
     }
     colours
@@ -368,20 +423,20 @@ fn chain_colours(trajectory: &Trajectory) -> HashMap<&str, [f32; 3]> {
 /// Each amino acid's and nucleotide's rainbow colour, as [`Polymer::monomers`] gives them: its
 /// place along its chain, gaps and all, from blue to red.
 fn rainbow(trajectory: &Trajectory, polymer: &Polymer) -> Vec<[f32; 3]> {
-    let residues: Vec<&str> = polymer
+    let residues: Vec<ChainOf> = polymer
         .monomers()
-        .map(|(_, trace)| trajectory.labels[trace as usize].chain.as_str())
+        .map(|(_, trace)| trajectory.chain_of(trace as usize))
         .collect();
-    let mut length: HashMap<&str, usize> = HashMap::new();
+    let mut length: HashMap<ChainOf, usize> = HashMap::new();
     for &chain in &residues {
         *length.entry(chain).or_default() += 1;
     }
-    let mut seen: HashMap<&str, usize> = HashMap::new();
+    let mut seen: HashMap<ChainOf, usize> = HashMap::new();
     residues
         .iter()
         .map(|&chain| {
             let place = seen.entry(chain).or_default();
-            let along = *place as f32 / (length[chain] - 1).max(1) as f32;
+            let along = *place as f32 / (length[&chain] - 1).max(1) as f32;
             *place += 1;
             // Hue from 240° (blue) to 0° (red).
             hsv((1.0 - along) * 240.0, 0.85, 0.95)
@@ -481,7 +536,7 @@ mod tests {
         let mut sorted = t.b_factors.clone();
         sorted.sort_by(f32::total_cmp);
         let (low, high) = (sorted[16], sorted[326 - 16]);
-        assert_eq!(b_range(&t), (low, high));
+        assert_eq!(b_range(&t, &[true; 327]), (low, high));
         let colours = Colouring::BFactor.atoms(&t, &polymer);
         for (colour, &b) in colours.iter().zip(&t.b_factors) {
             let middle = (low + high) / 2.0;
@@ -518,9 +573,9 @@ mod tests {
         let mut t = Trajectory::single("", vec![Element::O; 4], vec![[0.0; 3]; 4]);
         t.labels = vec![label("GLY"), label("GLY"), label("HOH"), label("HOH")];
         t.b_factors = vec![10.0, 20.0, 90.0, 80.0];
-        assert_eq!(b_range(&t), (10.0, 20.0));
+        assert_eq!(b_range(&t, &[true; 4]), (10.0, 20.0));
         t.labels = vec![label("HOH"); 4];
-        assert_eq!(b_range(&t), (10.0, 90.0));
+        assert_eq!(b_range(&t, &[true; 4]), (10.0, 90.0));
     }
 
     #[test]

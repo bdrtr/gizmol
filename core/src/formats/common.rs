@@ -141,6 +141,7 @@ pub(crate) fn assemble(
         secondary,
         assemblies: Vec::new(),
         copied: Vec::new(),
+        structures: Vec::new(),
     })
 }
 

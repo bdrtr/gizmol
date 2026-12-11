@@ -6,6 +6,8 @@
 //! - [`element`]: the elements and their radii and colours, with sources.
 //! - [`formats`]: the readers and writers, chosen by extension; [`read`] opens a file.
 //! - [`assembly`]: the biological assemblies a file states, and their making.
+//! - [`together`]: several structures as one system, and none of them joined to another.
+//! - [`superpose`]: one structure laid over another, and how near they come.
 //! - [`bonds`]: bonds from distances, and the file's own.
 //! - [`dictionary`]: the standard residues' double bonds, for a file that states none.
 //! - [`polymer`]: proteins as chains of amino acids, and where each chain runs unbroken.
@@ -50,7 +52,9 @@ pub mod select;
 pub mod sequence;
 pub mod site;
 pub mod style;
+pub mod superpose;
 pub mod surface;
+pub mod together;
 mod vector;
 
 pub use element::Element;
