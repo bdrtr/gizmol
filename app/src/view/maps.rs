@@ -3,7 +3,8 @@
 use std::sync::Arc;
 
 use gizmo::prelude::*;
-use gizmol_core::contour::Contour;
+use gizmol_core::colour::Colouring;
+use gizmol_core::contour::{Contour, Dial};
 use gizmol_core::map::Map;
 use gizmol_core::select::Selection;
 
@@ -11,11 +12,16 @@ use super::{View, NOTICE_SECONDS};
 use crate::contours::{Contours, Wanted};
 use crate::controls::Action;
 use crate::maps::{Maps, Opened, Shown};
+use crate::skin::Potential;
 
 /// How thick a map's lines are, of how far the camera is: a pixel and a third in a window of 800.
 const THIN: f32 = 0.0019;
 /// How many times as far the camera goes before they are made thicker.
 const COARSER: f32 = 1.2;
+
+/// What is said where a surface is to be coloured by a potential and there is none.
+pub(super) const NO_POTENTIAL: &str =
+    "potential: none is shown to colour by: open its map, such as the .dx that APBS writes";
 
 /// What a view has of maps.
 #[derive(Default)]
@@ -29,6 +35,8 @@ pub struct Mapped {
     near: Near,
     /// What is left of a wheel's turn that was no whole step of a level.
     turned: f32,
+    /// What the surfaces on the screen were last asked to be coloured by.
+    painted: Option<Potential>,
 }
 
 /// The atoms each map is shown near, and what that was found for.
@@ -123,6 +131,36 @@ impl Mapped {
         chosen.or_else(on).or((!self.shown.is_empty()).then_some(0))
     }
 
+    /// Which of them colours surfaces: the first that is a potential.
+    pub(super) fn potential(&self) -> Option<usize> {
+        let is_one = |s: &Shown| self.map(s).is_some_and(|map| map.kind.is_potential());
+        self.shown.iter().position(is_one)
+    }
+
+    /// It, and how far its colours go.
+    pub(super) fn painted(&self) -> Option<Potential> {
+        let shown = &self.shown[self.potential()?];
+        let map = self.map(shown)?;
+        Some(Potential {
+            map: map.clone(),
+            ends: shown.contour.scale(map)?,
+        })
+    }
+
+    /// Takes the potential's own surface out of the way of those it colours.
+    pub(super) fn give_way(&mut self) {
+        if let Some(k) = self.potential() {
+            self.shown[k].contour.on = false;
+        }
+    }
+
+    /// Has the colours go as far as `scale`, if that is said.
+    pub(super) fn set_scale(&mut self, scale: Option<f64>) {
+        if let (Some(k), Some(_)) = (self.potential(), scale) {
+            self.shown[k].contour.scale = scale;
+        }
+    }
+
     /// The corners of those that are somewhere, Å: of a crystal's, which is everywhere, the unit
     /// cell's where there are `no_atoms` for it to be near.
     pub(super) fn corners(&self, no_atoms: bool) -> Vec<[f64; 3]> {
@@ -184,10 +222,74 @@ impl View {
         self.mapped.files.keep(&self.mapped.shown);
     }
 
-    /// Sets the level of map `k` to the one `along` what it can be, from 0 to 1.
-    pub fn set_level(&mut self, k: usize, along: f64) {
+    /// What of map `k` there is to set: its level and, of the potential that colours a surface, how
+    /// far the colours go — that alone if it is not shown itself. The first is what the keys set.
+    pub fn dials(&self, k: usize) -> Vec<Dial> {
+        let colours = self.mapped.potential() == Some(k) && self.is_coloured_by_potential();
+        let is_on = self.mapped.shown.get(k).is_some_and(|s| s.contour.on);
+        match (is_on, colours) {
+            (true, true) => vec![Dial::Level, Dial::Scale],
+            (false, true) => vec![Dial::Scale],
+            _ => vec![Dial::Level],
+        }
+    }
+
+    /// Sets `dial` of map `k` to what is `along` what it can be, from 0 to 1.
+    pub fn set_dial(&mut self, k: usize, dial: Dial, along: f64) {
         self.mapped
-            .change(k, |map, contour| contour.set_along(map, along));
+            .change(k, |map, contour| contour.set_along(map, dial, along));
+    }
+
+    /// Whether some part is to be coloured by a potential.
+    pub(super) fn is_coloured_by_potential(&self) -> bool {
+        let mut looks = self.scene.parts.iter().filter_map(|part| part.look());
+        looks.any(|(_, colouring)| colouring == Colouring::Potential)
+    }
+
+    /// Whether `colouring` says something of what is shown.
+    pub(super) fn suits(&self, colouring: Colouring) -> bool {
+        match colouring {
+            Colouring::Potential => {
+                self.look().0.has_surface() && self.mapped.potential().is_some()
+            }
+            _ => colouring.suits(&self.trajectory),
+        }
+    }
+
+    /// Has the drawing made again if the potential that colours it is another, or its colours go
+    /// further.
+    pub(super) fn follow_potential(&mut self) {
+        let painted = match self.is_coloured_by_potential() {
+            true => self.mapped.painted(),
+            false => None,
+        };
+        if self.mapped.painted != painted {
+            self.mapped.painted = painted;
+            self.stale = true;
+        }
+    }
+
+    /// What the colours by a potential say, and whether some of a surface `is_beyond` its map.
+    pub(super) fn potential_said(&self, is_beyond: bool) -> String {
+        let said = self.mapped.potential().and_then(|k| {
+            let shown = &self.mapped.shown[k];
+            let map = self.mapped.map(shown)?;
+            Some((map.name.as_str(), shown.contour.scale_written(map)?))
+        });
+        let Some((name, scale)) = said else {
+            return NO_POTENTIAL.into();
+        };
+        if self.plan.surfaces.is_empty() {
+            return "potential: it colours surfaces alone (5)".into();
+        }
+        let beyond = if is_beyond {
+            " · dark grey where the map does not reach"
+        } else {
+            ""
+        };
+        format!(
+            "potential 1.4 Å off the surface ({name}): red under zero, blue over it, to {scale}{beyond}"
+        )
     }
 
     /// Raises the level the wheel is for by `notches` of it. Whether there is one.
@@ -198,8 +300,9 @@ impl View {
         self.mapped.turned += notches;
         let steps = self.mapped.turned.trunc();
         self.mapped.turned -= steps;
+        let dial = self.dials(k)[0];
         self.mapped
-            .change(k, |map, contour| contour.raise(map, steps as i32));
+            .change(k, |map, contour| contour.raise(map, dial, steps as i32));
         true
     }
 
@@ -211,9 +314,10 @@ impl View {
             return;
         };
         let selected = self.selected.found().map(|f| (f.of.clone(), f.frame));
+        let dial = self.dials(k)[0];
         self.mapped.change(k, |map, contour| match action {
-            Action::Higher => contour.raise(map, 1),
-            Action::Lower => contour.raise(map, -1),
+            Action::Higher => contour.raise(map, dial, 1),
+            Action::Lower => contour.raise(map, dial, -1),
             Action::Shape(shape) => contour.shape = shape,
             Action::NextShape => contour.shape = contour.shape.next(),
             Action::BothSides => contour.both = !contour.both,

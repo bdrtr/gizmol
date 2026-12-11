@@ -8,6 +8,8 @@ any of them may change how something works.
 - Electron densities, cryo-EM maps, orbitals and electrostatic potentials, from CCP4, MRC, Gaussian cube
   and OpenDX files: as lines or a surface, near the atoms drawn or those selected, at a level to drag
   in the list or turn with Ctrl+wheel; `--level` on the command line.
+- A surface in the colours of an electrostatic potential, such as APBS writes: `--colour potential`, as far
+  as `--scale` or its line in the list says.
 - SDF and MOL2 files, with the bonds, their orders and the charges they state. A docked ligand's poses
   are gone through beside their protein, each with its score, and so are the molecules of a library.
 - X draws the hydrogen bonds, salt bridges and hydrophobic contacts of what is selected, or of the

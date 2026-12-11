@@ -1,7 +1,7 @@
 //! OpenDX maps of scalars on a regular grid: what APBS writes the electrostatic potential in, kT/e.
 
 use super::{error, ParseError, Stored};
-use crate::map::{Grid, Kind, Map};
+use crate::map::{Grid, Kind, Map, Unit};
 
 /// The most points a grid may have.
 const MOST: usize = 1 << 30;
@@ -93,7 +93,7 @@ fn map(text: &str) -> Result<Map, ParseError> {
         origin,
         steps,
     };
-    Map::new(Kind::Potential, grid, values, false).map_err(|why| error(begun, why))
+    Map::new(Kind::Potential(Unit::Thermal), grid, values, false).map_err(|why| error(begun, why))
 }
 
 #[cfg(test)]
@@ -122,7 +122,10 @@ object \"regular positions regular connections\" class field
     #[test]
     fn a_potential_apbs_wrote() {
         let map = map(FILE).expect("a map");
-        assert_eq!((map.kind, map.grid().size), (Kind::Potential, [2, 3, 2]));
+        assert_eq!(
+            (map.kind, map.grid().size),
+            (Kind::Potential(Unit::Thermal), [2, 3, 2])
+        );
         assert_eq!(map.range(), [-6.0, 11.0]);
         assert_eq!(map.at([-1.0, 2.0, 5.0]), Some(1.0));
         assert_eq!(map.at([-1.0, 4.0, 3.0]), Some(4.0));

@@ -26,14 +26,38 @@ pub enum Kind {
     Orbital,
     /// An electron density that such a program works out, in atomic units.
     Electrons,
-    /// An electrostatic potential, kT/e.
-    Potential,
+    /// An electrostatic potential.
+    Potential(Unit),
+}
+
+/// What an electrostatic potential is counted in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Unit {
+    /// kT/e, as programs for molecules in water write it: 25.7 mV at 25 °C.
+    Thermal,
+    /// Hartree per elementary charge, as a quantum chemist's do.
+    Atomic,
+}
+
+impl Unit {
+    /// Its name.
+    pub fn name(self) -> &'static str {
+        match self {
+            Unit::Thermal => "kT/e",
+            Unit::Atomic => "a.u.",
+        }
+    }
 }
 
 impl Kind {
     /// Whether it is the density of what is there to be modelled: of atoms, it is shown near them.
     pub fn is_measured(self) -> bool {
         matches!(self, Kind::Crystal | Kind::Volume)
+    }
+
+    /// Whether it is a potential: what a surface can be coloured by.
+    pub fn is_potential(self) -> bool {
+        matches!(self, Kind::Potential(_))
     }
 }
 
@@ -609,9 +633,12 @@ mod tests {
 
     #[test]
     fn a_number_is_between_those_around_it_and_none_outside() {
-        let map = made(Kind::Potential, (11, SKEWED), [1.0, 1.0, 1.0], |p| {
-            2.0 * p[0] - p[1] + 0.5 * p[2]
-        });
+        let map = made(
+            Kind::Potential(Unit::Thermal),
+            (11, SKEWED),
+            [1.0, 1.0, 1.0],
+            |p| 2.0 * p[0] - p[1] + 0.5 * p[2],
+        );
         let inside = (0..3).fold([1.0; 3], |p, k| add(p, scale(SKEWED[k], 3.7)));
         let expected = 2.0 * inside[0] - inside[1] + 0.5 * inside[2];
         assert!((map.at(inside).expect("inside") - expected).abs() < 1e-5);

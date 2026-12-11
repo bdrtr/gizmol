@@ -6,7 +6,7 @@
 //! are written together at each point.
 
 use super::{error, ParseError, Stored};
-use crate::map::{Grid, Kind, Map};
+use crate::map::{Grid, Kind, Map, Unit};
 use crate::{Element, Trajectory};
 
 /// A bohr, Å (CODATA 2018).
@@ -84,15 +84,25 @@ fn maps(text: &str) -> Result<Vec<Map>, ParseError> {
         // Where the file does not say: a density is written a little below zero where it is none, and
         // an orbital but for the lowest has as much there as over it.
         let [low, high] = map.range();
-        if orbital.is_some() || low < -0.02 * high {
-            map.kind = Kind::Orbital;
-        }
+        map.kind = match orbital {
+            None if is_potential(&head.title) => Kind::Potential(Unit::Atomic),
+            None if low >= -0.02 * high => Kind::Electrons,
+            _ => Kind::Orbital,
+        };
         if let Some(number) = orbital {
             map.name = format!("orbital {number}");
         }
         Ok(map)
     });
     maps.collect()
+}
+
+/// Whether `said` of a file's numbers, in its title or its name, is that they are an electrostatic
+/// potential.
+pub(super) fn is_potential(said: &str) -> bool {
+    let said = said.to_lowercase();
+    let mut words = said.split(|c: char| !c.is_alphanumeric());
+    said.contains("electrostatic potential") || words.any(|word| word == "esp")
 }
 
 /// A file's lines, counted.
@@ -257,6 +267,29 @@ mod tests {
         };
         assert!((at([1.0, 2.0, 3.0]).expect("inside") - 23.0).abs() < 1e-4);
         assert!((at([0.0, 1.0, 2.0]).expect("inside") - 6.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn a_potential_is_known_by_what_the_file_says() {
+        for said in [
+            "Electrostatic potential from Total SCF Density",
+            "Property: ESP [Eh/e]",
+            "ch3cl-esp",
+        ] {
+            assert!(is_potential(said), "{said}");
+        }
+        for said in [
+            "Electron density from Total SCF Density",
+            "especially",
+            "homo",
+        ] {
+            assert!(!is_potential(said), "{said}");
+        }
+        let text = file(2, 2, "", 1, 24);
+        let (_, rest) = text.split_once('\n').expect("two lines of titles");
+        let text = format!("Molecular electrostatic potential in real space\n{rest}");
+        let maps = maps(&text).expect("a potential");
+        assert_eq!(maps[0].kind, Kind::Potential(Unit::Atomic));
     }
 
     #[test]

@@ -1,6 +1,6 @@
 //! How a [map](crate::map) is shown: at which level, as lines or a surface, near which atoms.
 
-use crate::map::{Kind, Map};
+use crate::map::{Kind, Map, Unit};
 use crate::select::Selection;
 
 /// As what a level of a map is drawn.
@@ -53,8 +53,20 @@ pub struct Contour {
     /// The atoms it is shown near alone, and the frame distances in that are measured in; none, all
     /// that are drawn or, of a map that does not repeat, all of it.
     pub near: Option<(Selection, usize)>,
+    /// How far on either side of zero the colours go that a potential gives a molecule's surface
+    /// ([`crate::colour::by_potential`]), in its own unit; none, as far as is usual.
+    pub scale: Option<f64>,
     /// Whether it is shown.
     pub on: bool,
+}
+
+/// What of a [`Contour`] is a number to set.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Dial {
+    /// Its level.
+    Level,
+    /// How far a potential's colours go.
+    Scale,
 }
 
 /// What was asked for of a [`Contour`]: the rest is as is usual for the map.
@@ -110,7 +122,7 @@ impl Contour {
     pub fn of(map: &Map) -> Contour {
         let both = match map.kind {
             Kind::Crystal => is_of_differences(&map.name),
-            Kind::Orbital | Kind::Potential => true,
+            Kind::Orbital | Kind::Potential(_) => true,
             Kind::Volume | Kind::Electrons => false,
         };
         Contour {
@@ -121,6 +133,7 @@ impl Contour {
                 _ => Shape::SeeThrough,
             },
             near: None,
+            scale: None,
             on: true,
         }
     }
@@ -133,7 +146,7 @@ impl Contour {
             both: usual.both || asked.both,
             shape: asked.shape.unwrap_or(usual.shape),
             near: asked.near.clone().map(|of| (of, 0)),
-            on: true,
+            ..usual
         }
     }
 
@@ -154,7 +167,7 @@ impl Contour {
             Kind::Crystal | Kind::Volume => [[0.36, 0.60, 0.95], [0.95, 0.45, 0.30]],
             Kind::Orbital | Kind::Electrons => [[0.30, 0.55, 0.95], [0.95, 0.55, 0.15]],
             // Positive blue and negative red, as everyone's potentials.
-            Kind::Potential => [[0.25, 0.42, 0.95], [0.93, 0.27, 0.27]],
+            Kind::Potential(_) => [[0.25, 0.42, 0.95], [0.93, 0.27, 0.27]],
         }
     }
 
@@ -162,7 +175,7 @@ impl Contour {
     pub fn colour_names(&self, kind: Kind) -> [&'static str; 2] {
         match kind {
             Kind::Crystal if self.both => ["green", "red"],
-            Kind::Potential => ["blue", "red"],
+            Kind::Potential(_) => ["blue", "red"],
             _ => ["blue", "orange"],
         }
     }
@@ -174,7 +187,7 @@ impl Contour {
             Kind::Crystal | Kind::Electrons => "electron density",
             Kind::Volume => "density",
             Kind::Orbital => "orbital",
-            Kind::Potential => "electrostatic potential",
+            Kind::Potential(_) => "electrostatic potential",
         }
     }
 
@@ -184,7 +197,7 @@ impl Contour {
         let level = self.level;
         match map.kind {
             Kind::Crystal => format!("{sign}{level:.2} σ"),
-            Kind::Potential => format!("{sign}{} kT/e", three_digits(level)),
+            Kind::Potential(unit) => format!("{sign}{} {}", three_digits(level), unit.name()),
             Kind::Volume => {
                 let sigmas = map.in_sigmas(level);
                 format!("{sign}{} ({sigmas:.1} σ)", three_digits(level))
@@ -193,38 +206,81 @@ impl Contour {
         }
     }
 
-    /// Where its level is between the least and the most it can be set to, from 0 to 1: of σ evenly,
-    /// of the others by how many times it is as much, as an orbital's are a hundredth and a
+    /// How far the colours go that `map` gives a surface, in its unit: 5 kT/e, if nothing
+    /// else was said. None of a map that is no potential.
+    pub fn scale(&self, map: &Map) -> Option<f64> {
+        let usual = match map.kind {
+            Kind::Potential(Unit::Thermal) => 5.0,
+            Kind::Potential(Unit::Atomic) => 0.05,
+            _ => return None,
+        };
+        Some(self.scale.unwrap_or(usual))
+    }
+
+    /// That in words: `±5 kT/e`.
+    pub fn scale_written(&self, map: &Map) -> Option<String> {
+        let Kind::Potential(unit) = map.kind else {
+            return None;
+        };
+        Some(format!(
+            "±{} {}",
+            three_digits(self.scale(map)?),
+            unit.name()
+        ))
+    }
+
+    /// Where `dial` is between the least and the most it can be set to, from 0 to 1: a level in σ
+    /// evenly, all else by how many times it is as much, as an orbital's are a hundredth and a
     /// thousandth.
-    pub fn along(&self, map: &Map) -> f64 {
-        let [least, most] = levels(map);
-        let along = match map.kind {
-            Kind::Crystal => (self.level - least) / (most - least),
-            _ => (self.level.max(least) / least).ln() / (most / least).ln(),
+    pub fn along(&self, map: &Map, dial: Dial) -> f64 {
+        let ([least, most], now) = (reach_of(map, dial), self.at(map, dial));
+        let along = match is_in_sigmas(map, dial) {
+            true => (now - least) / (most - least),
+            false => (now.max(least) / least).ln() / (most / least).ln(),
         };
         along.clamp(0.0, 1.0)
     }
 
-    /// Sets its level to the one that is there.
-    pub fn set_along(&mut self, map: &Map, along: f64) {
-        let [least, most] = levels(map);
+    /// Sets `dial` to what is there.
+    pub fn set_along(&mut self, map: &Map, dial: Dial, along: f64) {
+        let [least, most] = reach_of(map, dial);
         let along = along.clamp(0.0, 1.0);
-        self.level = match map.kind {
+        let there = match is_in_sigmas(map, dial) {
             // To a twentieth of σ: a finer one is seen no better, and is remembered worse.
-            Kind::Crystal => ((least + along * (most - least)) * 20.0).round() / 20.0,
-            _ => least * (most / least).powf(along),
+            true => ((least + along * (most - least)) * 20.0).round() / 20.0,
+            false => least * (most / least).powf(along),
         };
+        self.set(dial, there);
     }
 
-    /// Raises its level by `steps`, each a tenth of σ or a tenth of the level itself.
-    pub fn raise(&mut self, map: &Map, steps: i32) {
-        let [least, most] = levels(map);
-        let raised = match map.kind {
-            Kind::Crystal => self.level + 0.1 * f64::from(steps),
-            _ => self.level * 1.1_f64.powi(steps),
+    /// Raises `dial` by `steps`, each a tenth of σ or a tenth of what it is.
+    pub fn raise(&mut self, map: &Map, dial: Dial, steps: i32) {
+        let ([least, most], now) = (reach_of(map, dial), self.at(map, dial));
+        let raised = match is_in_sigmas(map, dial) {
+            true => now + 0.1 * f64::from(steps),
+            false => now * 1.1_f64.powi(steps),
         };
-        self.level = raised.clamp(least, most);
+        self.set(dial, raised.clamp(least, most));
     }
+
+    fn at(&self, map: &Map, dial: Dial) -> f64 {
+        match dial {
+            Dial::Level => self.level,
+            Dial::Scale => self.scale(map).unwrap_or(1.0),
+        }
+    }
+
+    fn set(&mut self, dial: Dial, to: f64) {
+        match dial {
+            Dial::Level => self.level = to,
+            Dial::Scale => self.scale = Some(to),
+        }
+    }
+}
+
+/// Whether `dial` of `map` is counted in σ.
+fn is_in_sigmas(map: &Map, dial: Dial) -> bool {
+    map.kind == Kind::Crystal && dial == Dial::Level
 }
 
 /// The most of `map`, whichever its sign.
@@ -242,11 +298,13 @@ fn most(map: &Map) -> f64 {
     }
 }
 
-/// The least and the most a level of `map` can be set to.
-fn levels(map: &Map) -> [f64; 2] {
-    match map.kind {
-        Kind::Crystal => [0.0, most(map).min(10.0)],
-        _ => [most(map) * 1e-3, most(map)],
+/// The least and the most `dial` of `map` can be set to.
+fn reach_of(map: &Map, dial: Dial) -> [f64; 2] {
+    match (dial, map.kind) {
+        (Dial::Scale, Kind::Potential(Unit::Atomic)) => [0.001, 1.0],
+        (Dial::Scale, _) => [0.1, 100.0],
+        (Dial::Level, Kind::Crystal) => [0.0, most(map).min(10.0)],
+        (Dial::Level, _) => [most(map) * 1e-3, most(map)],
     }
 }
 
@@ -257,10 +315,11 @@ fn usual_level(map: &Map, both: bool) -> f64 {
         Kind::Crystal => 1.5,
         Kind::Orbital => 0.02,
         Kind::Electrons => 0.002,
-        Kind::Potential => 1.0,
+        Kind::Potential(Unit::Thermal) => 1.0,
+        Kind::Potential(Unit::Atomic) => 0.02,
         // There is none: a reconstruction's numbers are in no unit. Its molecule fills about this
         // much of its box.
-        Kind::Volume => return map.over(0.01).max(levels(map)[0]),
+        Kind::Volume => return map.over(0.01).max(reach_of(map, Dial::Level)[0]),
     };
     if usual < most(map) {
         usual
@@ -358,6 +417,32 @@ mod tests {
     }
 
     #[test]
+    fn a_potential_has_a_scale_of_colours_beside_its_level() {
+        let potential = peak(Kind::Potential(Unit::Thermal), 40.0);
+        let mut contour = Contour::of(&potential);
+        assert_eq!(contour.written(&potential), "±1 kT/e");
+        assert_eq!(contour.scale(&potential), Some(5.0));
+        assert_eq!(
+            contour.scale_written(&potential).as_deref(),
+            Some("±5 kT/e")
+        );
+        contour.raise(&potential, Dial::Scale, 1);
+        assert_eq!(
+            contour.scale_written(&potential).as_deref(),
+            Some("±5.5 kT/e")
+        );
+        contour.set_along(&potential, Dial::Scale, 0.5);
+        assert!((contour.scale(&potential).expect("a scale") - 10f64.sqrt()).abs() < 1e-9);
+        assert!((contour.along(&potential, Dial::Scale) - 0.5).abs() < 1e-9);
+        assert_eq!(contour.level, 1.0, "its level is its own");
+        let small = peak(Kind::Potential(Unit::Atomic), 1.0);
+        let contour = Contour::of(&small);
+        assert_eq!(contour.written(&small), "±0.02 a.u.");
+        assert_eq!(contour.scale(&small), Some(0.05));
+        assert_eq!(contour.scale(&peak(Kind::Orbital, 1.0)), None);
+    }
+
+    #[test]
     fn a_level_is_set_along_a_line_and_by_steps() {
         for (map, level) in [
             (peak(Kind::Crystal, 1.0), 2.35),
@@ -365,17 +450,17 @@ mod tests {
         ] {
             let mut contour = Contour::of(&map);
             contour.level = level;
-            let along = contour.along(&map);
-            contour.set_along(&map, along);
+            let along = contour.along(&map, Dial::Level);
+            contour.set_along(&map, Dial::Level, along);
             assert!((contour.level / level - 1.0).abs() < 1e-9, "{level}");
-            contour.set_along(&map, 7.0);
-            assert_eq!(contour.along(&map), 1.0);
-            contour.raise(&map, -1000);
-            assert_eq!(contour.along(&map), 0.0);
+            contour.set_along(&map, Dial::Level, 7.0);
+            assert_eq!(contour.along(&map, Dial::Level), 1.0);
+            contour.raise(&map, Dial::Level, -1000);
+            assert_eq!(contour.along(&map, Dial::Level), 0.0);
         }
         let density = peak(Kind::Crystal, 1.0);
         let mut contour = Contour::of(&density);
-        contour.raise(&density, 3);
+        contour.raise(&density, Dial::Level, 3);
         assert!((contour.level - 1.8).abs() < 1e-9);
     }
 

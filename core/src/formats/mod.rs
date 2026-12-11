@@ -40,7 +40,7 @@ use std::path::{Path, PathBuf};
 pub use stored::Stored;
 
 use crate::frames::{Frames, Joined, Source};
-use crate::map::Map;
+use crate::map::{Kind, Map, Unit};
 use crate::Trajectory;
 
 /// A file format gizmol reads.
@@ -388,6 +388,11 @@ pub fn read_maps(path: &Path) -> Result<Vec<Map>, ReadError> {
     let maps = (format.read)(stored);
     let mut maps = maps.map_err(|why| ReadError::Map(path.to_path_buf(), format, why))?;
     for map in &mut maps {
+        // Where a cube does not say what is in it, its name may.
+        let is_unsaid = matches!(map.kind, Kind::Electrons | Kind::Orbital) && map.name.is_empty();
+        if is_unsaid && cube::is_potential(&name_of(path)) {
+            map.kind = Kind::Potential(Unit::Atomic);
+        }
         map.name = match map.name.as_str() {
             "" => name_of(path),
             which => format!("{}, {which}", name_of(path)),

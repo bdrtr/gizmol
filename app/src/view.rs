@@ -117,6 +117,8 @@ pub struct Look {
     pub measures: Vec<Measured>,
     /// How the maps opened with it are drawn, in their order; those past the last, as is usual.
     pub maps: Vec<AskedOfMap>,
+    /// How far a surface's colours by a potential go, if not as usual.
+    pub scale: Option<f64>,
     /// What is selected.
     pub selected: Option<Selection>,
     /// What is behind it, if not the usual.
@@ -149,6 +151,7 @@ impl Default for Look {
             parts: Vec::new(),
             measures: Vec::new(),
             maps: Vec::new(),
+            scale: None,
             selected: None,
             background: None,
         }
@@ -835,6 +838,9 @@ impl View {
     /// Draws what is selected as `look`, or, with nothing, everything.
     fn restyle(&mut self, look: (Style, Colouring)) {
         let before = self.scene.clone();
+        if look.1 == Colouring::Potential && self.look().1 != Colouring::Potential {
+            self.mapped.give_way();
+        }
         let part = self.selected.part().map(|k| &mut self.scene.parts[k]);
         match (
             part.filter(|part| part.look().is_some()),
@@ -1016,7 +1022,7 @@ impl View {
             Action::Colour(colouring) => self.restyle((self.look().0, colouring)),
             Action::NextColouring => {
                 let (style, colouring) = self.look();
-                self.restyle((style, colouring.next(&self.trajectory)));
+                self.restyle((style, colouring.next(|c| self.suits(c))));
             }
             Action::NextAssembly => self.next_assembly(),
             Action::Superpose => self.superpose(),
@@ -1185,6 +1191,14 @@ impl View {
         self.scene = Scene::of_all(style, look.colouring);
         self.scene.parts.extend(look.parts);
         self.scene.measures = look.measures;
+        self.mapped.set_scale(look.scale);
+        if self.is_coloured_by_potential() {
+            let k = self.mapped.potential();
+            let level = k.and_then(|k| look.maps.get(k)?.level);
+            if level.is_none() {
+                self.mapped.give_way();
+            }
+        }
         self.background = look.background.unwrap_or_default();
         self.boxed = look.boxed;
         let mut amiss = Vec::new();
@@ -1206,6 +1220,9 @@ impl View {
         }
         let selected = look.selected.map(|of| self.select(of.text()));
         amiss.extend(selected.and_then(Result::err));
+        if self.is_coloured_by_potential() && self.mapped.potential().is_none() {
+            amiss.push(maps::NO_POTENTIAL.into());
+        }
         self.amiss(amiss)
     }
 
@@ -1589,6 +1606,12 @@ impl View {
     /// seen through. None while one is being made, which this begins.
     fn surfaces_drawn(&mut self) -> Option<Vec<(Skin, bool)>> {
         let plan = &self.plan;
+        let potential = self.mapped.painted();
+        let by = |colouring| {
+            potential
+                .clone()
+                .filter(|_| colouring == Colouring::Potential)
+        };
         let wanted = plan.surfaces.iter().map(|skin| Wanted {
             of: Of {
                 loaded: self.loaded,
@@ -1597,6 +1620,7 @@ impl View {
             },
             paint: Paint {
                 colouring: plan.look(skin.part).1,
+                potential: by(plan.look(skin.part).1),
                 shown: skin.shown.clone(),
                 centre: self.centre,
             },
@@ -2000,6 +2024,7 @@ pub fn make_ready(world: &mut World) {
 /// Brings the drawing, the camera and the text up to the view.
 fn refresh(world: &mut World, view: &mut View) {
     view.follow_selection();
+    view.follow_potential();
     if view.is_stale() {
         redraw(world, view);
     }
@@ -2053,7 +2078,12 @@ fn redraw(world: &mut World, view: &mut View) {
     let (t, plan) = (&view.trajectory, &view.plan);
     let colours = plan.atom_colours(t, &view.polymer);
     let legends = plan.drawing().into_iter().map(|part| plan.look(part).1);
-    let mut legend: Vec<String> = legends.filter_map(|c| c.legend(t)).collect();
+    let is_beyond = surfaces.iter().any(|(skin, _)| skin.is_beyond);
+    let legends = legends.filter_map(|c| match c {
+        Colouring::Potential => Some(view.potential_said(is_beyond)),
+        c => c.legend(t),
+    });
+    let mut legend: Vec<String> = legends.collect();
     legend.sort();
     legend.dedup();
     view.legend = legend;

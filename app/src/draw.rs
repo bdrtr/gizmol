@@ -363,10 +363,20 @@ pub fn spacing_for(atoms: usize) -> f64 {
 pub fn mesh_data(mesh: &TriMesh, colours: &[[f32; 3]]) -> MeshData {
     // Converted once for each owner, not for each of its vertices.
     let colours: Vec<[f32; 3]> = colours.iter().map(|c| c.map(linear)).collect();
+    coloured(mesh, |v| colours[mesh.owner[v] as usize])
+}
+
+/// The same, each vertex in its own of `colours` (sRGB), which blend between them.
+pub fn blended_mesh_data(mesh: &TriMesh, colours: &[[f32; 3]]) -> MeshData {
+    coloured(mesh, |v| colours[v].map(linear))
+}
+
+/// A mesh for the engine, each vertex in what `colour` says, linear.
+fn coloured(mesh: &TriMesh, colour: impl Fn(usize) -> [f32; 3]) -> MeshData {
     // Made in place: a list of known length, shared as it is, not copied into an `Arc` after.
     let vertices: Arc<[Vertex]> = (0..mesh.positions.len())
         .map(|v| {
-            let [red, green, blue] = colours[mesh.owner[v] as usize];
+            let [red, green, blue] = colour(v);
             Vertex {
                 position: mesh.positions[v],
                 normal: mesh.normals[v],

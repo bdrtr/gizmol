@@ -1,16 +1,17 @@
-//! The maps' rows in the list: which each is, how it is drawn, and its level on a line to be dragged
-//! along.
+//! The maps' rows in the list: which each is, how it is drawn, and its level, or how far the colours
+//! of a potential go, on a line to be dragged along.
 
 use gizmo::core::HierarchyExt;
 use gizmo::prelude::*;
+use gizmo::renderer::components::TextAnchor;
 use gizmo::renderer::text::FontId;
 use gizmo::ui::{AlignItems, FlexDirection, Style as Layout, UiRect, Val};
-use gizmol_core::contour::Contour;
+use gizmol_core::contour::{Contour, Dial};
 use gizmol_core::map::Map;
 
 use super::{add_buttons, make_mark, make_row};
 use crate::slider::Slider;
-use crate::widgets::{self, plain, shortened, Pointer, CLEAR, LABEL, QUIET};
+use crate::widgets::{self, label, plain, shortened, Pointer, CLEAR, LABEL, QUIET};
 
 /// The level's line's height, pixels.
 const LINE: f32 = 18.0;
@@ -26,15 +27,17 @@ pub struct MapRow {
     /// What turns it off and on, and what takes it away.
     pub on: Entity,
     pub remove: Entity,
-    /// The line that says how it is drawn.
-    pub said: Entity,
-    /// Its level.
-    pub level: Slider,
+    /// What of it there is to set, in their order: each with the text that says it.
+    pub dials: Vec<(Dial, Entity, Slider)>,
 }
 
 impl MapRow {
-    /// Makes the row of a map called `name`.
-    pub fn new(world: &mut World, font: FontId, name: &str, is_on: bool) -> MapRow {
+    /// Makes the row of a map called `name`, with a line for each of `dials`.
+    pub fn new(
+        world: &mut World,
+        font: FontId,
+        (name, is_on, dials): (&str, bool, &[Dial]),
+    ) -> MapRow {
         let whole = world.spawn_bundle(plain(
             Layout {
                 flex_direction: FlexDirection::Column,
@@ -46,52 +49,85 @@ impl MapRow {
         let ink = if is_on { LABEL } else { QUIET };
         let (row, said) = make_row(world, font, Some(on), [(name, ink), ("", QUIET)]);
         let [remove] = add_buttons(world, font, row, ["×"]);
-        // As wide as the text over it: the buttons beside that are as wide as this is in.
-        let aside = super::BUTTON + 6.0;
-        let under = world.spawn_bundle(plain(
-            Layout {
-                align_items: Some(AlignItems::Center),
-                padding: UiRect {
-                    left: Val::Px(aside),
-                    right: Val::Px(aside),
-                    ..UiRect::ZERO
-                },
-                ..Default::default()
-            },
-            CLEAR,
-        ));
-        let level = Slider::new(world, LINE);
-        world.add_child(under, level.track);
         world.add_child(whole, row);
-        world.add_child(whole, under);
+        let mut made = Vec::with_capacity(dials.len());
+        for (k, dial) in dials.iter().enumerate() {
+            // The first is said on the row's own second line.
+            let text = match k {
+                0 => said,
+                _ => {
+                    let text = world.spawn_bundle(plain(
+                        Layout {
+                            height: Val::Px(super::LINE),
+                            flex_grow: 1.0,
+                            ..Default::default()
+                        },
+                        CLEAR,
+                    ));
+                    world.add_component(text, label("", font, TextAnchor::CenterLeft, QUIET));
+                    put_under(world, whole, text);
+                    text
+                }
+            };
+            let line = Slider::new(world, LINE);
+            put_under(world, whole, line.track);
+            made.push((*dial, text, line));
+        }
         MapRow {
             whole,
             row,
             on,
             remove,
-            said,
-            level,
+            dials: made,
         }
     }
 
-    /// Follows the pointer on its level's line: how far along it the level is to be, if it is
-    /// dragged there.
-    pub fn dragged(&mut self, world: &World, pointer: Pointer) -> Option<f64> {
-        let (along, dragged) = self.level.point(world, pointer)?;
-        dragged.then_some(along)
+    /// Follows the pointer on its lines: which is dragged, and how far along.
+    pub fn dragged(&mut self, world: &World, pointer: Pointer) -> Option<(Dial, f64)> {
+        self.dials.iter_mut().find_map(|(dial, _, line)| {
+            let (along, dragged) = line.point(world, pointer)?;
+            dragged.then_some((*dial, along))
+        })
     }
 
     /// Brings it up to how `map` is drawn.
     pub fn show(&self, world: &mut World, map: &Map, contour: &Contour) {
-        let near = contour.near.as_ref();
-        let near = near.map(|(of, _)| format!(", near {}", shortened(of.text(), LONGEST)));
-        let said = format!(
-            "{} · {}{}",
-            contour.written(map),
-            contour.shape.name(),
-            near.unwrap_or_default()
-        );
-        widgets::write(world, self.said, &said, QUIET);
-        self.level.show(world, contour.along(map));
+        for (dial, text, line) in &self.dials {
+            let said = match dial {
+                Dial::Level => {
+                    let near = contour.near.as_ref();
+                    let near =
+                        near.map(|(of, _)| format!(", near {}", shortened(of.text(), LONGEST)));
+                    let (level, shape) = (contour.written(map), contour.shape.name());
+                    format!("{level} · {shape}{}", near.unwrap_or_default())
+                }
+                Dial::Scale => {
+                    let scale = contour.scale_written(map).unwrap_or_default();
+                    format!("colours the surface, to {scale}")
+                }
+            };
+            widgets::write(world, *text, &said, QUIET);
+            line.show(world, contour.along(map, *dial));
+        }
     }
+}
+
+/// Puts `node` at the foot of `whole`, as wide as the text of its row: the buttons beside that are as
+/// wide as this is in.
+fn put_under(world: &mut World, whole: Entity, node: Entity) {
+    let aside = super::BUTTON + 6.0;
+    let line = world.spawn_bundle(plain(
+        Layout {
+            align_items: Some(AlignItems::Center),
+            padding: UiRect {
+                left: Val::Px(aside),
+                right: Val::Px(aside),
+                ..UiRect::ZERO
+            },
+            ..Default::default()
+        },
+        CLEAR,
+    ));
+    world.add_child(line, node);
+    world.add_child(whole, line);
 }

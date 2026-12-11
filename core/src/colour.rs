@@ -18,6 +18,8 @@
 //!   shows it in;
 //! - **charge**: every atom from red, the most negative, through grey to blue, the most positive, as
 //!   chemistry colours them, as far on one side as on the other; the cartoon as standard;
+//! - **potential**: a molecular surface by an electrostatic potential, red to blue as charges are
+//!   ([`by_potential`]). It is of places and not of atoms: these, and the cartoon, are as standard;
 //! - **structure**: where there are several, each of them a colour, as **chain** gives each chain
 //!   one: what is seen where one is laid over another.
 //!
@@ -26,7 +28,9 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
+use crate::map::Map;
 use crate::measure::signed;
+use crate::mesh::TriMesh;
 use crate::model::ChainOf;
 use crate::polymer::{is_water, NucleicAcid, Polymer};
 use crate::secondary::Secondary;
@@ -48,6 +52,8 @@ pub enum Colouring {
     Confidence,
     /// By [`Trajectory::charges`].
     Charge,
+    /// A surface by a potential's map.
+    Potential,
     /// By structure, of several.
     Structure,
 }
@@ -178,13 +184,14 @@ const CHAINS: [[f32; 3]; 10] = [
 
 impl Colouring {
     /// Every colouring, in the order a viewer steps through them.
-    pub const ALL: [Colouring; 7] = [
+    pub const ALL: [Colouring; 8] = [
         Colouring::Standard,
         Colouring::Chain,
         Colouring::Rainbow,
         Colouring::BFactor,
         Colouring::Confidence,
         Colouring::Charge,
+        Colouring::Potential,
         Colouring::Structure,
     ];
 
@@ -197,6 +204,7 @@ impl Colouring {
             Colouring::BFactor => "B factor",
             Colouring::Confidence => "confidence",
             Colouring::Charge => "charge",
+            Colouring::Potential => "potential",
             Colouring::Structure => "structure",
         }
     }
@@ -208,7 +216,7 @@ impl Colouring {
     }
 
     /// Whether it says something of `trajectory`: not of its B factors or charges where the file gives
-    /// none, nor of them as what they are not.
+    /// none, nor of them as what they are not. A potential is not in it, and says nothing here.
     pub fn suits(self, trajectory: &Trajectory) -> bool {
         let given = !trajectory.b_factors.is_empty();
         let mut starts = trajectory.wholes().into_iter().map(|w| w.start as usize);
@@ -217,20 +225,17 @@ impl Colouring {
             Colouring::BFactor => given && is_confidence(false),
             Colouring::Confidence => given && is_confidence(true),
             Colouring::Charge => !trajectory.charges.is_empty(),
+            Colouring::Potential => false,
             Colouring::Structure => trajectory.structures.len() > 1,
             _ => true,
         }
     }
 
-    /// The colouring after this one in [`ALL`](Self::ALL) that [suits](Self::suits) `trajectory`,
-    /// the first after the last.
-    pub fn next(self, trajectory: &Trajectory) -> Colouring {
+    /// The colouring after this one in [`ALL`](Self::ALL) that `suits`, the first after the last.
+    pub fn next(self, suits: impl Fn(Colouring) -> bool) -> Colouring {
         let at = Self::ALL.iter().position(|&c| c == self).unwrap_or(0);
         let mut after = Self::ALL.iter().cycle().skip(at + 1);
-        after
-            .find(|c| c.suits(trajectory))
-            .copied()
-            .unwrap_or_default()
+        after.find(|&&c| suits(c)).copied().unwrap_or_default()
     }
 
     /// What its colours say of `trajectory`, for one that needs saying.
@@ -269,7 +274,7 @@ impl Colouring {
         let labelled = trajectory.labels.len() == trajectory.elements.len();
         let carbon = |i: usize| trajectory.elements[i] == Element::C;
         match self {
-            Colouring::Standard => {}
+            Colouring::Standard | Colouring::Potential => {}
             Colouring::Chain if labelled => {
                 let chains = chain_colours(trajectory);
                 for (i, colour) in colours.iter_mut().enumerate() {
@@ -361,7 +366,7 @@ impl Colouring {
                 let traces = polymer.monomers().map(|(_, trace)| trace);
                 traces.map(|t| CHAINS[of(t) % CHAINS.len()]).collect()
             }
-            Colouring::Charge | Colouring::Structure => {
+            Colouring::Charge | Colouring::Potential | Colouring::Structure => {
                 Colouring::Standard.residues(trajectory, polymer, structure)
             }
         }
@@ -411,6 +416,39 @@ fn on_scale(along: f32) -> [f32; 3] {
         (B_SCALE[1], B_SCALE[2], along - 1.0)
     };
     [0, 1, 2].map(|k| from[k] * (1.0 - by) + to[k] * by)
+}
+
+/// How far off a surface a potential is taken, along its normal, Å: where the middle of an atom that
+/// lies on it would be, as ChimeraX takes it.
+const OFF: f64 = 1.4;
+
+/// The colour of a surface where the potential's map does not reach, sRGB 0–1: no colour of the
+/// scale.
+const BEYOND: [f32; 3] = [0.30; 3];
+
+/// The colours that a `potential` gives the vertices of a surface whose positions are relative to
+/// `origin`: from red, `ends` under zero and below, through grey to blue, as much over it. And
+/// whether some of them are where the map does not reach, in a dark grey.
+pub fn by_potential(
+    surface: &TriMesh,
+    origin: [f64; 3],
+    potential: &Map,
+    ends: f64,
+) -> (Vec<[f32; 3]>, bool) {
+    let mut is_beyond = false;
+    let vertices = surface.positions.iter().zip(&surface.normals);
+    let colours = vertices.map(|(position, normal)| {
+        let there =
+            [0, 1, 2].map(|k| origin[k] + f64::from(position[k]) + OFF * f64::from(normal[k]));
+        match potential.at(there) {
+            Some(value) => on_scale(1.0 - (value / ends).clamp(-1.0, 1.0) as f32),
+            None => {
+                is_beyond = true;
+                BEYOND
+            }
+        }
+    });
+    (colours.collect(), is_beyond)
 }
 
 /// The largest charge of either sign, e; 0 where the file gives none.
@@ -504,12 +542,63 @@ mod tests {
     use crate::formats::pdb;
     use crate::{samples, secondary};
 
+    /// An atom in a potential as many kT/e as it is Å high.
+    #[test]
+    fn a_surface_is_coloured_by_the_potential_off_it() {
+        use crate::map::{Grid, Kind, Unit};
+        use crate::surface::{around, Sphere};
+        let origin = [20.0, -3.0, 0.0];
+        let atom = Sphere {
+            atom: 0,
+            centre: origin,
+            radius: 1.7,
+        };
+        let surface = around(&[atom], origin, 0.4);
+        let map = |size: usize| {
+            let grid = Grid {
+                size: [size; 3],
+                origin: origin.map(|v| v - 4.0),
+                steps: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+            };
+            let values = (0..size.pow(3)).map(|i| (i / size / size) as f32 - 4.0);
+            Map::new(
+                Kind::Potential(Unit::Thermal),
+                grid,
+                values.collect(),
+                false,
+            )
+            .expect("a map")
+        };
+        let (colours, is_beyond) = by_potential(&surface, origin, &map(9), 2.0);
+        assert!(!is_beyond);
+        assert_eq!(colours.len(), surface.positions.len());
+        for (colour, position) in colours.iter().zip(&surface.positions) {
+            // 1.4 Å off a ball of 1.7 Å: as high again by that much.
+            let potential = position[2] * (1.7 + 1.4) / 1.7;
+            let expected = on_scale(1.0 - (potential / 2.0).clamp(-1.0, 1.0));
+            let near = (0..3).all(|k| (colour[k] - expected[k]).abs() < 0.03);
+            assert!(near, "{position:?}: {colour:?}, not {expected:?}");
+        }
+        let top = |colours: &[[f32; 3]], sign: f32| {
+            let height = |k: usize| surface.positions[k][2] * sign;
+            let k = (0..colours.len()).max_by(|&a, &b| height(a).total_cmp(&height(b)));
+            colours[k.expect("a surface")]
+        };
+        assert_eq!(top(&colours, 1.0), B_SCALE[0], "positive is blue");
+        assert_eq!(top(&colours, -1.0), B_SCALE[2], "negative is red");
+        // A map that ends a little over its middle.
+        let (colours, is_beyond) = by_potential(&surface, origin, &map(6), 2.0);
+        assert!(is_beyond);
+        assert_eq!(top(&colours, 1.0), BEYOND);
+    }
+
     #[test]
     fn charges_go_from_red_to_blue_as_far_on_either_side() {
         let mut water = samples::water();
         let polymer = Polymer::of(&water);
         assert!(!Colouring::Charge.suits(&water));
-        assert_eq!(Colouring::BFactor.next(&water), Colouring::Standard);
+        let suits = |c: Colouring| c.suits(&water);
+        assert_eq!(Colouring::BFactor.next(suits), Colouring::Standard);
         water.charges = vec![-0.8, 0.4, f32::NAN];
         assert!(Colouring::Charge.suits(&water));
         let colours = Colouring::Charge.atoms(&water, &polymer);
@@ -687,10 +776,11 @@ mod tests {
     #[test]
     fn the_colourings_go_round_those_that_suit_the_file() {
         let round = |t: &Trajectory| {
+            let suits = |c: Colouring| c.suits(t);
             let mut c = Colouring::default();
             let mut seen = vec![c];
-            while c.next(t) != Colouring::default() {
-                c = c.next(t);
+            while c.next(suits) != Colouring::default() {
+                c = c.next(suits);
                 seen.push(c);
             }
             seen
@@ -704,7 +794,7 @@ mod tests {
         assert_eq!(prediction[3], Colouring::Confidence);
         // One chosen for the last file that does not suit this one leads back into the round.
         assert_eq!(
-            Colouring::BFactor.next(&samples::benzene()),
+            Colouring::BFactor.next(|c| c.suits(&samples::benzene())),
             Colouring::Standard
         );
         assert_eq!(hsv(120.0, 1.0, 1.0), [0.0, 1.0, 0.0]);

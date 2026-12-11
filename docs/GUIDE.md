@@ -158,6 +158,8 @@ C steps through them.
   prediction.
 - **Charge**: every atom from red, the most negative, through grey to blue, as far on one side as on
   the other, where the file gives charges: MOL2, and SDF's whole ones.
+- **Potential**: a surface by an electrostatic potential whose [map](#the-potential-on-a-surface) is
+  open, red under zero and blue over it. Atoms and the cartoon are as in the standard colours.
 
 The text in the corner says what the ends of a scale are.
 
@@ -263,7 +265,7 @@ unit, and σ is added for a microscope's density.
 | a microscope's density | what 1 in 100 of its points are over | a surface, seen through over a structure |
 | an orbital | 0.02, blue, and −0.02, orange | a see-through surface |
 | an electron density of quantum chemistry | 0.002, about a molecule's size | a see-through surface |
-| an electrostatic potential | 1 kT/e, blue, and −1 kT/e, red | a see-through surface |
+| an electrostatic potential | 1 kT/e, blue, and −1 kT/e, red; a cube's, 0.02 | a see-through surface |
 
 These are where to begin, not what is right: a microscope's density has a level its authors
 recommend, in its entry of the EMDB. A file does not say whether it is of differences. If a name
@@ -279,6 +281,25 @@ Of a cube with several orbitals the first is on and the others are in the list. 
 drawn as it is has every second or third of its points taken, and the corner says so: narrow it to
 what is selected to see it all. Where a structure is laid over another, its map stays as the file has
 it.
+
+### The potential on a surface
+
+Open a structure and the potential that [APBS](https://www.poissonboltzmann.org) worked out for it,
+draw a surface (5) and colour it by the potential (C, or the Colour menu):
+
+```bash
+gizmol 1crn.pdb 1crn_pot.dx --style surface --colour potential --image potential.png
+```
+
+Red is negative, blue positive, light grey zero. The colours go to ±5 kT/e, and what is beyond has
+the colour of the end; the map's line in the list on the right says how far they go and is dragged
+for more or less, as is `--scale 10`. Figures that are to be compared need the same. Each place has
+the potential 1.4 Å off the surface, where the middle of an atom lying on it would be, as in ChimeraX.
+Dark grey is where the map does not reach.
+
+A cube of the potential does the same for a small molecule, in atomic units and to ±0.05, where its
+title or its name says what it is: `electrostatic potential`, or `esp`. Of several potentials the
+first in the list is the one. The surface is the molecule's own, not one of its electron density.
 
 ## Sites and hidden parts
 
@@ -507,6 +528,7 @@ level = 3.0 # σ of a crystal's, else the file's own unit
 both = true # under the level's negative too
 as = "lines" # or surface, or see-through surface
 near = "ligand" # left out, all that is usual for it
+# scale = 5.0 # how far a surface's colours by a potential go
 ```
 
 Later parts lie over earlier ones. At the top, `superpose = true` lays the structures over the first,
@@ -540,7 +562,7 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--image OUT.png ...]
 --plot "SELECTION"                                  the plots of how it moves, in the window
 
 --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
---colour standard | chain | rainbow | b-factor | confidence | charge | structure
+--colour standard | chain | rainbow | b-factor | confidence | charge | potential | structure
 --background grey | white | black | transparent     transparent with --image
 --assembly 2 | none                                 the second the file states; the atoms as listed
 --draw "SELECTION as STYLE, COLOURING"              some of it another way, as often as you like;
@@ -555,6 +577,7 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--image OUT.png ...]
 --level "LEVEL as SHAPE around SELECTION"           where a map is drawn, as what and near what, one
                                                     for each in turn: 1.5, "±3 as lines",
                                                     "0.02 as see-through surface", "2 around ligand"
+--scale 5                                           how far the colours of a potential go
 --around "SELECTION"                                only the residues within 5 Å of it
 --select "SELECTION"                                selected as the window opens
 
@@ -618,7 +641,7 @@ A file gzipped as the archives serve them (`1aon.cif.gz`, `pdb1crn.ent.gz`) is r
   either byte order and any order of its axes. A crystal's that covers a part of the unit cell is
   filled to the whole by the symmetry the file states. It is taken for a crystal's where its space
   group is not `P 1` or its cell's angles are not all right, and else for a microscope's.
-- **Gaussian cube** (`.cube`, `.cub`): the molecule, and its density or orbitals.
+- **Gaussian cube** (`.cube`, `.cub`): the molecule, and its density, orbitals or potential.
 - **OpenDX** (`.dx`), as APBS writes it: an electrostatic potential, in kT/e.
 - **XTC**, **TRR** and **DCD**, over any of these: the positions of a [run](#trajectories), its box
   and its times. Velocities and forces are passed over.

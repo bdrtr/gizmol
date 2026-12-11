@@ -203,6 +203,11 @@ impl Session {
                     line(format_args!("frame = {}", frame + 1));
                 }
             }
+            if let Some(scale) = contour.scale {
+                line(format_args!(
+                    "scale = {scale:?} # as far as a surface's colours by it go"
+                ));
+            }
             if !contour.on {
                 line(format_args!("on = false"));
             }
@@ -449,6 +454,7 @@ struct MapOf {
     near: Option<String>,
     #[serde(default = "one")]
     frame: usize,
+    scale: Option<f64>,
     #[serde(default = "yes")]
     on: bool,
 }
@@ -460,6 +466,9 @@ impl MapOf {
             shape.ok_or_else(|| format!("{}: no map is drawn as {}", self.file, self.shape));
         if !(self.level.is_finite() && self.level >= 0.0) {
             return Err(format!("{}: a level is not under 0", self.file));
+        }
+        if self.scale.is_some_and(|v| !(v.is_finite() && v > 0.0)) {
+            return Err(format!("{}: a scale is over 0", self.file));
         }
         let near = self.near.as_deref().map(selection).transpose()?;
         let frame = from_one(self.frame)?;
@@ -473,6 +482,7 @@ impl MapOf {
                 both: self.both,
                 shape: shape?,
                 near: near.map(|of| (of, frame)),
+                scale: self.scale,
                 on: self.on,
             },
         })
@@ -650,6 +660,7 @@ mod tests {
                                 both: true,
                                 shape: Shape::Lines,
                                 near: Some((parsed("ligand"), 2)),
+                                scale: None,
                                 on: true,
                             },
                         },
@@ -663,6 +674,7 @@ mod tests {
                                 both: false,
                                 shape: Shape::SeeThrough,
                                 near: None,
+                                scale: Some(0.1),
                                 on: false,
                             },
                         },

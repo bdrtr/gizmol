@@ -35,12 +35,13 @@ impl State {
             && self.pose.maps == other.pose.maps
     }
 
-    /// Whether the same maps are drawn at other levels, and nothing else is.
+    /// Whether the same maps are drawn at other levels, or their colours go further, and nothing
+    /// else is another.
     fn differs_in_levels(&self, other: &State) -> bool {
         let levelled = |state: &State| {
             let mut state = state.clone();
             let maps = state.pose.maps.iter_mut();
-            maps.for_each(|shown| shown.contour.level = 0.0);
+            maps.for_each(|shown| (shown.contour.level, shown.contour.scale) = (0.0, None));
             state
         };
         !self.draws_as(other) && levelled(self).draws_as(&levelled(other))
@@ -188,6 +189,7 @@ mod tests {
                     both: false,
                     shape: Shape::Lines,
                     near: None,
+                    scale: None,
                     on: true,
                 },
             });

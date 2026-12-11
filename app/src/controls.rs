@@ -220,6 +220,7 @@ impl Action {
             Action::Centre => "what is selected, near",
             Action::Colour(Colouring::Standard) => "elements, and helices and strands",
             Action::Colour(Colouring::Structure) => "each structure, of several",
+            Action::Colour(Colouring::Potential) => "electrostatic potential, of surfaces",
             Action::Colour(colouring) => colouring.name(),
             Action::NextColouring => "the next of these",
             Action::Save => "save the session",

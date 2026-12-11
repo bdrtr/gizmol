@@ -21,6 +21,7 @@ use gizmo::ui::{
     AlignItems, Clicked, ClipContent, FlexDirection, PositionType, Scroll, Style as Layout, UiRect,
     Val,
 };
+use gizmol_core::contour::Dial;
 use gizmol_core::measure::Measure;
 use gizmol_core::notes::between;
 use gizmol_core::scene::{Part, Role};
@@ -80,8 +81,8 @@ struct Listed {
     structures: Vec<(String, Second)>,
     /// The parts, and what is wrong with each.
     parts: Vec<(Part, Option<String>)>,
-    /// The maps: what each is called, and whether it is on.
-    maps: Vec<(String, bool)>,
+    /// The maps: what each is called, whether it is on, and what of it there is to set.
+    maps: Vec<(String, bool, Vec<Dial>)>,
     /// The measurements: what each is between, or what is wrong with it, and whether it is on.
     measures: Vec<(Result<String, String>, bool)>,
 }
@@ -122,10 +123,10 @@ impl Listed {
                 measure.on,
             )
         });
-        let maps = view.maps().shown().iter().map(|shown| {
+        let maps = view.maps().shown().iter().enumerate().map(|(k, shown)| {
             let map = view.maps().map(shown);
             let name = map.map_or("a map its file has no more".into(), |m| m.name.clone());
-            (name, shown.contour.on)
+            (name, shown.contour.on, view.dials(k))
         });
         Listed {
             structures: structures.collect(),
@@ -306,14 +307,12 @@ pub fn measure(world: &World, k: usize) -> Option<[Entity; 4]> {
 }
 
 /// What map `k`'s row is made of, for the self-test: the row, the mark that turns it off and on, the
-/// line that says how it is drawn, the button that takes it away, and where its level's line is.
+/// text that says how it is drawn, the button that takes it away, and where its first line is.
 pub fn map(world: &World, k: usize) -> Option<([Entity; 4], (Vec2, f32))> {
     let panel = world.get_resource::<Panel>()?;
     let row = panel.maps.get(k)?;
-    Some((
-        [row.row, row.on, row.said, row.remove],
-        row.level.line(world)?,
-    ))
+    let (_, said, line) = row.dials.first()?;
+    Some(([row.row, row.on, *said, row.remove], line.line(world)?))
 }
 
 /// One frame: what was clicked done, the pointer followed along a map's level, and the rows brought
@@ -324,8 +323,8 @@ pub fn update(world: &mut World, view: &mut View, pointer: Pointer) {
     };
     panel.take_clicks(world, view);
     for (k, row) in panel.maps.iter_mut().enumerate() {
-        if let Some(along) = row.dragged(world, pointer) {
-            view.set_level(k, along);
+        if let Some((dial, along)) = row.dragged(world, pointer) {
+            view.set_dial(k, dial, along);
         }
     }
     let listed = Listed::of(view);
@@ -470,8 +469,8 @@ impl Panel {
             world.add_child(self.below, row.row);
             self.rows.push(row);
         }
-        for (name, is_on) in &self.made_for.maps {
-            let row = MapRow::new(world, self.font, name, *is_on);
+        for (name, is_on, dials) in &self.made_for.maps {
+            let row = MapRow::new(world, self.font, (name, *is_on, dials));
             world.add_child(self.middle, row.whole);
             self.maps.push(row);
         }

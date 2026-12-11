@@ -45,6 +45,8 @@
 //!                              over it, or by themselves
 //! --level "±3 as lines"        where a map is drawn and as what, one for each in turn; `around ligand`
 //!                              after it, near that alone
+//! --style surface --colour potential
+//!                              a surface in the colours of a potential's map, to ±5 kT/e or --scale 10
 //! --select "ligand"            selected as the window opens
 //! ```
 
@@ -100,7 +102,7 @@ use crate::view::First;
 const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose] [--style STYLE] [--colour COLOURING] \
 [--background BACKGROUND] \
 [--assembly NUMBER] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--plot SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
-[--level 'LEVEL as SHAPE around SELECTION'] \
+[--level 'LEVEL as SHAPE around SELECTION'] [--scale NUMBER] \
 [--label SELECTION] [--label-atoms SELECTION] [--contacts SELECTION] [--polar-contacts SELECTION] [--measure 'ATOM to ATOM...'] \
 [--around SELECTION] [--select SELECTION] [--image OUT.png [--size WIDTHxHEIGHT] [--interface]] | --test | --version | --help
   FILE: a structure, a trajectory, or a session saved by gizmol (.gizmol), opened by itself
@@ -110,7 +112,7 @@ const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose
   RUN: a trajectory of the structure before it, XTC, TRR or DCD; several are one after another
   IDENTIFIER: an entry of the PDB (4hhb), or a UniProt accession (P69905) for AlphaFold's model
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
-  COLOURING: standard, chain, rainbow, b-factor, confidence, charge, structure (each of several a colour)
+  COLOURING: standard, chain, rainbow, b-factor, confidence, charge, potential, structure (each of several a colour)
   BACKGROUND: grey, white, black, transparent (with --image)
   SELECTION: which atoms, as in chain A and 40-60, ligand, HEM, within 5 of ligand
   ATOM: a selection of one, as in chain A and 87 and atom NE2, or #657
@@ -194,6 +196,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
                 others.push(Part::new(selection(value(arg)?)?, Role::Joined(which), 0));
             }
             "--measure" => look.measures.push(Measured::read(value("--measure")?)?),
+            "--scale" => look.scale = Some(over_zero(value("--scale")?)?),
             "--level" => look.maps.push(Asked::read(value("--level")?)?),
             "--around" => {
                 let around = site::around(&selection(value("--around")?)?);
@@ -232,8 +235,14 @@ fn parse(args: &[String]) -> Result<Command, String> {
         return Err("--superpose lays structures over the first: give two or more".into());
     }
     let session = files.iter().any(|path| session::is_one(path));
-    if !look.maps.is_empty() && opened.maps.is_empty() && !session {
-        return Err("--level is for a map: give its file too".into());
+    let for_map = [
+        ("--level", !look.maps.is_empty()),
+        ("--scale", look.scale.is_some()),
+    ];
+    if let Some((option, _)) = for_map.iter().find(|(_, is_given)| *is_given) {
+        if opened.maps.is_empty() && !session {
+            return Err(format!("{option} is for a map: give its file too"));
+        }
     }
     match (out, size) {
         (Some(_), _) if transparent && interface => {
@@ -260,6 +269,13 @@ fn parse(args: &[String]) -> Result<Command, String> {
         (None, None) if transparent => Err("--background transparent is for --image".into()),
         (None, None) => Ok(Command::View(files, look)),
     }
+}
+
+/// What `--scale` is given.
+fn over_zero(text: &str) -> Result<f64, String> {
+    let number = text.parse::<f64>().ok();
+    let number = number.filter(|v| v.is_finite() && *v > 0.0);
+    number.ok_or_else(|| format!("--scale {text}: give a number over 0, as in `--scale 10`"))
 }
 
 fn selection(text: &str) -> Result<Selection, String> {
@@ -602,6 +618,8 @@ mod tests {
             ("--smooth 4", "3, 5, 7"),
             ("--smooth some", "3, 5, 7"),
             ("a.pdb --level 1.5", "give its file too"),
+            ("a.pdb --scale 5", "give its file too"),
+            ("a.pdb a.dx --scale 0", "a number over 0"),
             ("a.pdb a.map --level high", "give a level"),
             ("a.pdb a.map --superpose", "two or more"),
         ] {

@@ -1,8 +1,8 @@
-//! Maps: a crystal's density about crambin, two orbitals with their molecule, and a density with no
-//! atoms.
+//! Maps: a crystal's density about crambin, a potential that colours its surface, two orbitals with
+//! their molecule, and a density with no atoms.
 
 use gizmo::core::IsHidden;
-use gizmol_core::contour::Shape;
+use gizmol_core::contour::{Dial, Shape};
 
 use crate::parts;
 
@@ -156,6 +156,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     density_about_atoms(&dir, &mut run, checks);
     levels(&mut run, checks);
     shapes_and_rows(&mut run, checks);
+    potential_on_surface(&dir, &mut run, checks);
     orbitals_and_alone(&dir, &mut run, checks);
 }
 
@@ -325,6 +326,114 @@ fn shapes_and_rows(run: &mut HeadlessFrames, checks: &mut Vec<(&'static str, boo
     ));
 }
 
+/// A potential that rises by half a kT/e an Å along z from crambin's middle, as APBS writes them.
+fn potential(middle: [f64; 3]) -> String {
+    let [x, y, z] = middle.map(|v| v - 30.0);
+    let mut text = format!(
+        "# by hand\nobject 1 class gridpositions counts 31 31 31\norigin {x} {y} {z}\n\
+         delta 2 0 0\ndelta 0 2 0\ndelta 0 0 2\n\
+         object 2 class gridconnections counts 31 31 31\n\
+         object 3 class array type double rank 0 items 29791 data follows\n"
+    );
+    for i in 0..31 * 31 * 31 {
+        text += &format!("{}\n", i % 31 - 15);
+    }
+    text
+}
+
+/// Crambin's surface in the colours of a potential opened over it, and how far those go.
+fn potential_on_surface(
+    dir: &Path,
+    run: &mut HeadlessFrames,
+    checks: &mut Vec<(&'static str, bool)>,
+) {
+    let path = dir.join("1crn.dx");
+    let middle = view(run).pose().centre;
+    write(&path, potential(middle), 0);
+    let there = opened(run, &path);
+    let by_itself = [false, true].map(|under| drawn(run, 1, under).map_or(0, |d| d.0));
+    press(run, KeyCode::Digit5);
+    with(run, |view| {
+        view.act(Action::Colour(Colouring::Potential));
+    });
+    settle(run);
+    // How much bluer than red each vertex is, and how high: about the middle that is drawn at 0.
+    let blue = |run: &HeadlessFrames| -> Vec<(f32, f32)> {
+        let surface = view(run).drawing.surfaces()[0];
+        let data = run.world.query::<&MeshData>();
+        let vertices = data.get(surface).map(|d| d.vertices().to_vec());
+        let vertices = vertices.unwrap_or_default().into_iter();
+        vertices
+            .map(|v| (v.position[2], v.color[2] - v.color[0]))
+            .collect()
+    };
+    let coloured = blue(run);
+    let is_split = |coloured: &[(f32, f32)]| {
+        let mut far = coloured.iter().filter(|(z, _)| z.abs() > 3.0);
+        far.all(|(z, blue)| z.signum() == blue.signum())
+    };
+    let gave_way = drawn(run, 1, false).is_none() && drawn(run, 1, true).is_none();
+    let said = "potential 1.4 Å off the surface (1crn): red under zero, blue over it, to ±5 kT/e\n";
+    let is_said = hud(run).contains(said);
+    checks.push((
+        "a potential is drawn by itself, or colours the surface: red under zero and blue over it",
+        there
+            && by_itself.iter().all(|&n| n > 100)
+            && coloured.len() > 1000
+            && is_split(&coloured)
+            && gave_way
+            && is_said,
+    ));
+
+    // Its line in the list is for how far the colours go: dragged to a tenth, all of it is at an end.
+    let ([_, _, said, _], (from, length)) = parts::map(&run.world, 1).expect("a row");
+    let drag = |run: &mut HeadlessFrames, along: f32| {
+        run.input
+            .set_mouse_position(from.x + length * along, from.y + 1.0);
+        run.frame(1.0 / 60.0, view::update);
+    };
+    drag(run, 0.4);
+    run.input.on_mouse_button_pressed(mouse::LEFT);
+    for along in [0.4, 0.2, -0.1] {
+        drag(run, along);
+    }
+    run.input.on_mouse_button_released(mouse::LEFT);
+    run.frame(1.0 / 60.0, view::update);
+    settle(run);
+    let scale = view(run).maps().shown()[1].contour.scale;
+    let written = text(run, said);
+    let steeper = blue(run);
+    // What part of it is as blue or as red as some is.
+    let at_end = |coloured: &[(f32, f32)]| {
+        let most = |sign: f32| coloured.iter().map(|(_, b)| b * sign).fold(0.0, f32::max);
+        let ends = [most(1.0), most(-1.0)];
+        let is_there = |b: f32| b > 0.99 * ends[0] || -b > 0.99 * ends[1];
+        coloured.iter().filter(|(_, b)| is_there(*b)).count() as f32 / coloured.len() as f32
+    };
+    with(run, |view| view.act(Action::Undo));
+    settle(run);
+    let undone = view(run).maps().shown()[1].contour.scale;
+    let back = blue(run);
+    with(run, |view| view.remove_map(1));
+    settle(run);
+    checks.push((
+        "how far its colours go is dragged in the list, and undone at once; closed, there are none",
+        scale.is_some_and(|s| (s - 0.1).abs() < 1e-9)
+            && written == "colours the surface, to ±0.1 kT/e"
+            && is_split(&steeper)
+            && at_end(&steeper) > 0.9
+            && at_end(&coloured) < 0.5
+            && undone.is_none()
+            && back == coloured
+            && hud(run).contains("potential: none is shown to colour by"),
+    ));
+    with(run, |view| {
+        view.act(Action::Style(Style::Cartoon));
+        view.act(Action::Colour(Colouring::Standard));
+    });
+    settle(run);
+}
+
 /// A cube's molecule with its two orbitals, saved and opened again; and a density by itself.
 fn orbitals_and_alone(
     dir: &Path,
@@ -358,7 +467,7 @@ fn orbitals_and_alone(
 
     let session = dir.join("orbitals.gizmol");
     with(run, |view| {
-        view.set_level(1, 0.8);
+        view.set_dial(1, Dial::Level, 0.8);
         view.save_in(session.clone());
     });
     settle(run);

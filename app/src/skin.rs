@@ -9,7 +9,8 @@ use std::thread::JoinHandle;
 
 use gizmo::renderer::components::MeshData;
 use gizmol_core::borders;
-use gizmol_core::colour::Colouring;
+use gizmol_core::colour::{by_potential, Colouring};
+use gizmol_core::map::Map;
 use gizmol_core::mesh::TriMesh;
 use gizmol_core::surface::{self, Sphere};
 
@@ -30,11 +31,28 @@ pub struct Of {
     pub round: Vec<bool>,
 }
 
+/// A potential to colour a surface by.
+#[derive(Clone, Debug)]
+pub struct Potential {
+    /// Its map.
+    pub map: Arc<Map>,
+    /// How far on either side of zero the colours go.
+    pub ends: f64,
+}
+
+impl PartialEq for Potential {
+    fn eq(&self, other: &Potential) -> bool {
+        Arc::ptr_eq(&self.map, &other.map) && self.ends == other.ends
+    }
+}
+
 /// How a surface is drawn.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Paint {
     /// What gives its atoms their colours.
     pub colouring: Colouring,
+    /// What gives its places theirs instead, if that is a potential.
+    pub potential: Option<Potential>,
     /// Whether each atom's part of it is drawn; `None`, all of it.
     pub shown: Option<Vec<bool>>,
     /// What is drawn at the origin.
@@ -57,6 +75,8 @@ pub struct Skin {
     pub mesh: Arc<TriMesh>,
     /// The same for the engine.
     pub data: MeshData,
+    /// Whether some of it is where the potential that colours it is not known.
+    pub is_beyond: bool,
 }
 
 /// A whole surface, before it is drawn one way or another.
@@ -72,13 +92,24 @@ impl Bare {
     /// As it is drawn with `paint`, each atom in its colour of `colours`.
     fn drawn(&self, paint: &Paint, colours: &[[f32; 3]]) -> Skin {
         let shown = |atom: u32| paint.shown.as_ref().is_none_or(|s| s[atom as usize]);
-        let alike = |atom: u32| shown(atom).then(|| colours[atom as usize]);
+        // (a potential's colours go over it as they come: there are no borders but what is shown's)
+        let by_place = paint.potential.as_ref();
+        let colour = |atom: u32| by_place.map_or_else(|| colours[atom as usize], |_| [0.0; 3]);
+        let alike = |atom: u32| shown(atom).then(|| colour(atom));
         let reach = surface::reach(&self.spheres, self.origin);
         let by = [0, 1, 2].map(|k| self.origin[k] - paint.centre[k]);
         let mesh = borders::cut(&self.mesh, alike, reach).part(shown, by);
+        let (data, is_beyond) = match by_place {
+            Some(Potential { map, ends }) => {
+                let (colours, is_beyond) = by_potential(&mesh, paint.centre, map, *ends);
+                (draw::blended_mesh_data(&mesh, &colours), is_beyond)
+            }
+            None => (draw::mesh_data(&mesh, colours), false),
+        };
         Skin {
-            data: draw::mesh_data(&mesh, colours).prepared(),
+            data: data.prepared(),
             mesh: Arc::new(mesh),
+            is_beyond,
         }
     }
 }
@@ -261,6 +292,7 @@ fn no_atoms() -> Skin {
     Skin {
         data: draw::mesh_data(&mesh, &[]),
         mesh: Arc::new(mesh),
+        is_beyond: false,
     }
 }
 
@@ -278,6 +310,7 @@ mod tests {
 
     const WHOLE: Paint = Paint {
         colouring: Colouring::Standard,
+        potential: None,
         shown: None,
         centre: [0.0; 3],
     };
