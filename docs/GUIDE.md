@@ -274,6 +274,7 @@ gizmol [FILE or IDENTIFIER]... [options]
 --interface                                         with the window's text, menus and panels
 
 --test                                              gizmol's own checks
+--version                                           which gizmol it is
 ```
 
 `--image` needs no screen, so it runs over SSH and in a script:

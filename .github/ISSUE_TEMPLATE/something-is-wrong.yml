@@ -1,0 +1,22 @@
+name: Something is wrong
+description: A file that does not open or looks wrong, a crash, a wrong number
+body:
+  - type: textarea
+    attributes:
+      label: What happens, and what did you expect?
+      description: A picture helps (P saves one). Where another program shows it right, say which.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: The structure
+      description: Its identifier, or the file (zip it and drop it here). If it cannot be shared, the few lines that matter.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Version, system and graphics card
+      description: "`gizmol --version` says the version; if it does not know that, it is 0.1.0."
+      placeholder: 0.1.0, Windows 11, Intel Iris Xe
+    validations:
+      required: true

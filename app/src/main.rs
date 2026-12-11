@@ -73,7 +73,7 @@ const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER]... [--superpose] [--styl
 [--background BACKGROUND] \
 [--assembly NUMBER] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--label SELECTION] [--label-atoms SELECTION] [--measure 'ATOM to ATOM...'] \
-[--around SELECTION] [--select SELECTION] [--image OUT.png [--size WIDTHxHEIGHT] [--interface]] | --test | --help
+[--around SELECTION] [--select SELECTION] [--image OUT.png [--size WIDTHxHEIGHT] [--interface]] | --test | --version | --help
   IDENTIFIER: an entry of the PDB (4hhb), or a UniProt accession (P69905) for AlphaFold's model
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
   COLOURING: standard, chain, rainbow, b-factor, confidence, structure (each of several a colour)
@@ -89,6 +89,7 @@ const IMAGE_SIZE: (u32, u32) = (1600, 1000);
 #[derive(Debug, PartialEq)]
 enum Command {
     Help,
+    Version,
     Test,
     /// A window on files, or without one the built-in molecule.
     View(Vec<PathBuf>, view::Look),
@@ -115,6 +116,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
         match arg.as_str() {
             "--test" => return Ok(Command::Test),
             "--help" | "-h" => return Ok(Command::Help),
+            "--version" | "-V" => return Ok(Command::Version),
             "--image" => out = Some(PathBuf::from(value("--image")?)),
             "--size" => size = Some(pixels(value("--size")?)?),
             "--interface" => interface = true,
@@ -245,6 +247,10 @@ fn main() {
         std::process::exit(2);
     });
     let (files, look) = match command {
+        Command::Version => {
+            println!("gizmol {}", env!("CARGO_PKG_VERSION"));
+            return;
+        }
         Command::Help => {
             println!("{USAGE}");
             return;
@@ -411,6 +417,7 @@ mod tests {
         }
         assert_eq!(parsed("a.pdb --test"), Ok(Command::Test));
         assert_eq!(parsed("-h"), Ok(Command::Help));
+        assert_eq!(parsed("4hhb --version"), Ok(Command::Version));
         assert_eq!(
             parsed("a.pdb --image out.png"),
             Ok(Command::Image {
