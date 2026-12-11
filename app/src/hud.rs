@@ -156,11 +156,14 @@ pub fn text(world: &World, view: &View) -> String {
     lines.join("\n")
 }
 
-/// Writes `text` into the entity's [`Text`], if it changed.
-pub fn show(world: &mut World, hud: Entity, text: String) {
+/// Writes `text` into the entity's [`Text`], in `ink`, if either changed.
+pub fn show(world: &mut World, hud: Entity, text: String, ink: Vec4) {
     if let Some(mut t) = world.query_mut::<&mut Text>().get_mut(hud) {
         if t.content != text {
             t.content = text;
+        }
+        if t.color != ink {
+            t.color = ink;
         }
     }
 }

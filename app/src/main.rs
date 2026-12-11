@@ -13,9 +13,12 @@
 //!
 //! --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
 //! --colour standard | chain | rainbow | b-factor | confidence
-//!                              how FILE is first shown, in a window or an image
+//! --background grey | white | black | transparent
+//!                              how FILE is first shown, in a window or an image; transparent is
+//!                              for an image
 //! ```
 
+mod background;
 mod controls;
 mod draw;
 mod hud;
@@ -35,10 +38,13 @@ use gizmo::simple::{SimpleAppExt, SimpleSceneState};
 use gizmol_core::colour::Colouring;
 use gizmol_core::style::Style;
 
+use crate::background::Background;
+
 const USAGE: &str = "usage: gizmol [FILE] [--style STYLE] [--colour COLOURING] \
-[--image OUT.png [--size WIDTHxHEIGHT]] | --test | --help
+[--background BACKGROUND] [--image OUT.png [--size WIDTHxHEIGHT]] | --test | --help
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
-  COLOURING: standard, chain, rainbow, b-factor, confidence";
+  COLOURING: standard, chain, rainbow, b-factor, confidence
+  BACKGROUND: grey, white, black, transparent (with --image)";
 
 /// An image's size when `--size` does not give one, pixels.
 const IMAGE_SIZE: (u32, u32) = (1600, 1000);
@@ -56,6 +62,8 @@ enum Command {
         look: view::Look,
         out: PathBuf,
         size: (u32, u32),
+        /// Nothing behind the molecule, whatever the look's background.
+        transparent: bool,
     },
 }
 
@@ -64,6 +72,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
     let mut file = None;
     let mut out = None;
     let mut size = None;
+    let mut transparent = false;
     let mut look = view::Look::default();
     let mut args = args.iter();
     while let Some(arg) = args.next() {
@@ -86,6 +95,14 @@ fn parse(args: &[String]) -> Result<Command, String> {
                 let colouring = Colouring::ALL.into_iter().find(named);
                 look.colouring = colouring.ok_or_else(|| format!("no colouring {name}"))?;
             }
+            "--background" => {
+                let name = value("--background")?;
+                transparent = name == "transparent";
+                if !transparent {
+                    let background = Background::ALL.into_iter().find(|b| b.name() == name);
+                    look.background = background.ok_or_else(|| format!("no background {name}"))?;
+                }
+            }
             option if option.starts_with('-') => return Err(format!("no option {option}")),
             path if file.is_none() => file = Some(PathBuf::from(path)),
             extra => return Err(format!("one file at a time: {extra} is a second")),
@@ -97,8 +114,10 @@ fn parse(args: &[String]) -> Result<Command, String> {
             look,
             out,
             size: size.unwrap_or(IMAGE_SIZE),
+            transparent,
         }),
         (None, Some(_)) => Err("--size is for --image".into()),
+        (None, None) if transparent => Err("--background transparent is for --image".into()),
         (None, None) => Ok(Command::View(file, look)),
     }
 }
@@ -143,8 +162,9 @@ fn main() {
             look,
             out,
             size,
+            transparent,
         } => {
-            if let Err(e) = still::write(source(file), look, &out, size) {
+            if let Err(e) = still::write(source(file), look, &out, size, transparent) {
                 eprintln!("gizmol: {e}");
                 std::process::exit(1);
             }
@@ -170,11 +190,8 @@ fn main() {
 
 /// Readies the engine's renderer, for a window or a picture, and gives the font to write with: the
 /// system's, or the engine's own where there is none.
-///
-/// No fog: the engine's own is a landscape's, thicker the lower one is, and hid a molecule seen
-/// from below in a pale grey.
 fn prepare(renderer: &mut gizmo::renderer::Renderer) -> gizmo::renderer::text::FontId {
-    renderer.fog = Some(gizmo::renderer::Fog::new([0.0; 3], 0.0));
+    background::plain(renderer);
     renderer.load_system_font().unwrap_or_else(|_| {
         renderer
             .load_font(gizmo::renderer::text::synthetic::synthetic_face())
@@ -200,12 +217,13 @@ mod tests {
             Ok(Command::View(Some("a.pdb".into()), plain))
         );
         assert_eq!(
-            parsed("a.pdb --style ball-and-stick --colour rainbow"),
+            parsed("a.pdb --style ball-and-stick --colour rainbow --background white"),
             Ok(Command::View(
                 Some("a.pdb".into()),
                 view::Look {
                     style: Some(Style::BallAndStick),
-                    colouring: Colouring::Rainbow
+                    colouring: Colouring::Rainbow,
+                    background: Background::White,
                 }
             ))
         );
@@ -213,10 +231,7 @@ mod tests {
         for colouring in Colouring::ALL {
             let name = colouring.name().to_lowercase().replace(' ', "-");
             assert!(USAGE.contains(&name), "{name}");
-            let look = view::Look {
-                style: None,
-                colouring,
-            };
+            let look = view::Look { colouring, ..plain };
             assert_eq!(
                 parsed(&format!("--colour {name}")),
                 Ok(Command::View(None, look))
@@ -233,16 +248,18 @@ mod tests {
                 file: Some("a.pdb".into()),
                 look: plain,
                 out: "out.png".into(),
-                size: IMAGE_SIZE
+                size: IMAGE_SIZE,
+                transparent: false,
             })
         );
         assert_eq!(
-            parsed("--size 800x600 --image o.png"),
+            parsed("--size 800x600 --image o.png --background transparent"),
             Ok(Command::Image {
                 file: None,
                 look: plain,
                 out: "o.png".into(),
-                size: (800, 600)
+                size: (800, 600),
+                transparent: true,
             })
         );
     }
@@ -256,6 +273,8 @@ mod tests {
             ("--image o.png --size 800", "WIDTHxHEIGHT"),
             ("--image o.png --size 0x600", "16 to 8192"),
             ("--colour red", "no colouring red"),
+            ("--background pink", "no background pink"),
+            ("--background transparent", "for --image"),
             ("--style sticks", "no style sticks"),
             ("--shade dark", "no option --shade"),
         ] {

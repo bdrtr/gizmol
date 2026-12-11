@@ -52,6 +52,11 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   `selftest.rs` (`--test`, 40 denetim; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
   `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son altısı yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
+- Renk doğruluğu (`app/src/background.rs`): ton eğrisi kapalı (`TonemapCurve::None`), parıltı, kenar karartması, gren ve
+  güneş huzmesi yok; ışığa bakan yüzey paletteki renginde, beyaz zemin tam 255. Saydam resim aynı karenin siyah ve
+  beyazdaki farkından (`cut_out`): `SETTLE` TAA'nın sekizli turunun katı olmalı, yoksa iki resim aynı karede değildir.
+- `Trajectory::confidence` yalnız dosya pLDDT olduğunu söylüyorsa doğrudur (başlık ya da `_ma_qa_metric`): B ile güvenin
+  renk yönü ters, sayılardan tahmin edilmez.
 - Motor GitHub'dan, `Cargo.toml`'da iki yerde yazan commit'ten (`rev`): gizmol için motorda yapılan bir değişiklik
   sürüm beklemez, Gizmo'nun `main`'ine push edilmesi yeter (sahibin kararı, 2026-12-11). Yanındaki `../Gizmo` ile birlikte geliştirmek için
   `cargo build --config .cargo/local-gizmo.toml`; bu Cargo.lock'u değiştirir, o değişikliği commit etme.

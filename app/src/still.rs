@@ -5,6 +5,9 @@
 //! turned, zoomed, the frame, style and colouring as they are — at twice the window's size, on a
 //! thread of its own so the window goes on ([`Picture`]), into the file's folder.
 //!
+//! Either can leave out what is behind the molecule: it is drawn on black and on white, and the
+//! difference is how see-through each pixel is ([`cut_out`]).
+//!
 //! Either way the scene is the window's, made by the same [`view::setup`], on the machine's GPU;
 //! the text and the picked atoms' marks are left out. A few frames are drawn first, for what the
 //! engine builds over frames (the meshes' upload, the ambient occlusion and anti-aliasing that
@@ -15,27 +18,37 @@ use std::thread::JoinHandle;
 
 use gizmo::simple::GpuFrames;
 
+use crate::background::{cut_out, Background};
 use crate::view::{self, Source, View};
 
-/// Frames drawn before the one written.
-const SETTLE: u32 = 30;
+/// Frames drawn before the one written: whole rounds of the eight the anti-aliasing smooths edges
+/// over, so that a picture on another background is of the same one of them.
+const SETTLE: u32 = 32;
 
 /// The longest side a picture is drawn at, pixels: past it, a large window's picture is drawn
 /// smaller, the same shape.
 const LONGEST: f32 = 8192.0;
 
 /// Draws `source` as the viewer first shows it, or as `look` asks, `size` pixels, without text,
-/// and writes it to `out` as PNG.
-pub fn write(source: Source, look: view::Look, out: &Path, size: (u32, u32)) -> Result<(), String> {
-    let picture = draw(source, |view| view.show(look), size)?;
+/// and writes it to `out` as PNG; `transparent`, with nothing behind it.
+pub fn write(
+    source: Source,
+    look: view::Look,
+    out: &Path,
+    size: (u32, u32),
+    transparent: bool,
+) -> Result<(), String> {
+    let picture = draw(source, |view| view.show(look), size, transparent)?;
     save(&picture, out)
 }
 
-/// Draws `source`, `size` pixels, once `adjust` has set its view up.
+/// Draws `source`, `size` pixels, once `adjust` has set its view up; `transparent`, with nothing
+/// behind it.
 fn draw(
     source: Source,
     adjust: impl FnOnce(&mut View),
     size: (u32, u32),
+    transparent: bool,
 ) -> Result<image::RgbaImage, String> {
     let mut failed = None;
     let mut run = GpuFrames::new(size.0, size.1, |scene, _state| {
@@ -63,11 +76,22 @@ fn draw(
     }) {
         run.frame(1.0 / 60.0, view::update);
     }
-    for _ in 0..SETTLE {
-        run.frame(1.0 / 60.0, view::update);
+    let mut drawn_on = |background: Option<Background>| {
+        if let Some((background, mut view)) = background.zip(run.world.get_resource_mut::<View>()) {
+            view.background = background;
+        }
+        for _ in 0..SETTLE {
+            run.frame(1.0 / 60.0, view::update);
+        }
+        image::RgbaImage::from_raw(size.0, size.1, run.capture())
+            .ok_or_else(|| "the frame read back is not the size asked for".to_string())
+    };
+    if !transparent {
+        return drawn_on(None);
     }
-    image::RgbaImage::from_raw(size.0, size.1, run.capture())
-        .ok_or_else(|| "the frame read back is not the size asked for".into())
+    let black = drawn_on(Some(Background::Black))?;
+    let white = drawn_on(Some(Background::White))?;
+    Ok(cut_out(&black, &white))
 }
 
 fn save(picture: &image::RgbaImage, out: &Path) -> Result<(), String> {
@@ -83,12 +107,12 @@ pub struct Picture {
 
 impl Picture {
     /// Starts drawing `view` as it is shown now, `size` pixels, into a new file in `folder`
-    /// named after what is shown ([`free_path`]).
-    pub fn start(view: &View, folder: &Path, size: (u32, u32)) -> Picture {
+    /// named after what is shown ([`free_path`]); `transparent`, with nothing behind it.
+    pub fn start(view: &View, folder: &Path, size: (u32, u32), transparent: bool) -> Picture {
         let (source, pose) = view.snapshot();
         let out = free_path(folder, &view.name);
         let drawing = std::thread::spawn(move || {
-            let drawn = draw(source, |view| view.set_pose(pose), size);
+            let drawn = draw(source, |view| view.set_pose(pose), size, transparent);
             drawn.and_then(|picture| save(&picture, &out)).map(|()| out)
         });
         Picture { drawing }
@@ -142,11 +166,11 @@ mod tests {
             let adjust = |view: &mut View| {
                 view.show(view::Look {
                     style: Some(Style::SpaceFilling),
-                    colouring: Default::default(),
+                    ..Default::default()
                 });
                 (view.orbit.pitch, view.orbit.distance) = (pitch, 60.0);
             };
-            draw(source, adjust, (320, 240)).map(|picture| picture.get_pixel(160, 120).0)
+            draw(source, adjust, (320, 240), false).map(|picture| picture.get_pixel(160, 120).0)
         };
         let (above, below) = match (seen_from(1.0), seen_from(-1.0)) {
             (Ok(above), Ok(below)) => (above, below),
@@ -156,6 +180,43 @@ mod tests {
         for (a, b) in above.iter().zip(below) {
             assert!(a.abs_diff(b) < 12, "above {above:?}, below {below:?}");
         }
+    }
+
+    /// An oxygen on white, on black and cut out. Needs a GPU, and passes without one, saying so.
+    #[test]
+    fn a_background_is_the_colour_it_says_and_a_cut_out_has_none() {
+        let oxygen = gizmol_core::formats::xyz::parse("1\n\nO 0 0 0\n").expect("one atom");
+        let drawn = |background, transparent| {
+            let source = Source::Memory("oxygen".into(), oxygen.clone());
+            let look = view::Look {
+                style: Some(Style::SpaceFilling),
+                background,
+                ..Default::default()
+            };
+            draw(source, |view| view.show(look), (320, 240), transparent)
+        };
+        let pictures = [
+            drawn(Background::White, false),
+            drawn(Background::Black, false),
+            drawn(Background::Grey, true),
+        ];
+        let [white, black, cut] = match pictures {
+            [Ok(white), Ok(black), Ok(cut)] => [white, black, cut],
+            [Err(e), ..] | [_, Err(e), _] | [_, _, Err(e)] => return eprintln!("skipped: {e}"),
+        };
+        // Every corner, and the atom in the middle, its own red on each.
+        for (x, y) in [(0, 0), (319, 0), (0, 239), (319, 239), (160, 2)] {
+            assert_eq!(white.get_pixel(x, y).0, [255; 4], "white at {x}, {y}");
+            assert_eq!(black.get_pixel(x, y).0, [0, 0, 0, 255], "black at {x}, {y}");
+            assert_eq!(cut.get_pixel(x, y).0, [0; 4], "cut out at {x}, {y}");
+        }
+        let middle = [&white, &black, &cut].map(|p| p.get_pixel(160, 120).0);
+        for [r, g, b, a] in middle {
+            assert!(r > 200 && g < 100 && b < 100 && a == 255, "{middle:?}");
+        }
+        // Between the two, an edge: partly there.
+        let edges = cut.pixels().filter(|p| (30..225).contains(&p.0[3])).count();
+        assert!(edges > 50, "{edges} pixels of edge");
     }
 
     #[test]

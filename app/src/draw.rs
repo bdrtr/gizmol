@@ -8,7 +8,8 @@
 //! than drawing them, and opening it took most of a minute.
 //!
 //! What is left is the GPU's: every triangle of every copy, twice a frame (depth, then the
-//! G-buffer). So the meshes are as fine as a [budget](TRIANGLE_BUDGET) allows ([`Detail`]): the
+//! G-buffer). So the meshes are as fine as a [budget](TRIANGLE_BUDGET) allows ([`Detail`]): round
+//! to the last pixel for a small molecule, which fills a figure with a few atoms, the
 //! engine's own sphere for thousands of atoms, coarser ones for tens of thousands — a few pixels
 //! across when all of them are in view.
 
@@ -185,8 +186,18 @@ pub struct Detail {
     pub segments: u32,
 }
 
-/// From finest to coarsest: the first is the engine's own `sphere` and `cylinder`.
-const DETAILS: [Detail; 4] = [
+/// From finest to coarsest; the third is the engine's own `sphere` and `cylinder`.
+const DETAILS: [Detail; 6] = [
+    Detail {
+        stacks: 48,
+        slices: 64,
+        segments: 48,
+    },
+    Detail {
+        stacks: 24,
+        slices: 32,
+        segments: 32,
+    },
     Detail {
         stacks: 16,
         slices: 16,
@@ -349,7 +360,7 @@ fn stick_transform(stick: &Stick) -> Mat4 {
 }
 
 /// sRGB (the element table's) to linear (what a material takes).
-fn linear(c: f32) -> f32 {
+pub(crate) fn linear(c: f32) -> f32 {
     if c <= 0.04045 {
         c / 12.92
     } else {
@@ -391,11 +402,11 @@ mod tests {
 
     #[test]
     fn detail_is_the_finest_the_budget_allows() {
-        // Crambin, haemoglobin: the engine's own meshes.
+        // Crambin: the finest; haemoglobin: the engine's own meshes.
         assert_eq!(Detail::for_counts(327, 674), DETAILS[0]);
-        assert_eq!(Detail::for_counts(4_779, 9_264), DETAILS[0]);
+        assert_eq!(Detail::for_counts(4_779, 9_264), DETAILS[2]);
         // GroEL–GroES: nothing fits, the coarsest.
-        assert_eq!(Detail::for_counts(58_870, 117_740), DETAILS[3]);
+        assert_eq!(Detail::for_counts(58_870, 117_740), DETAILS[5]);
         // Each step down is coarser, and one in between picks the finest that fits.
         for pair in DETAILS.windows(2) {
             assert!(pair[1].triangles(1, 1) < pair[0].triangles(1, 1));

@@ -61,8 +61,8 @@ impl Marks {
 
     /// Marks `balls`, the picked atoms' in the order they were picked: the halos, when the balls
     /// changed, and every frame the numbers where the balls are in the window now, each just past
-    /// its halo on the side `right` points to (the camera's right).
-    pub fn show(&mut self, world: &mut World, balls: &[Ball], right: Vec3) {
+    /// its halo on the side `right` points to (the camera's right), in `ink`.
+    pub fn show(&mut self, world: &mut World, balls: &[Ball], right: Vec3, ink: Vec4) {
         if balls != self.shown.as_slice() {
             let halos: Vec<MeshInstance> = balls
                 .iter()
@@ -99,6 +99,9 @@ impl Marks {
             }
             if text.space != space {
                 text.space = space;
+            }
+            if text.color != ink {
+                text.color = ink;
             }
         }
     }

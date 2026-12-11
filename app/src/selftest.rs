@@ -18,6 +18,7 @@ use gizmol_core::{samples, Trajectory};
 
 use gizmol_core::style::Style;
 
+use crate::background::EXPOSURE;
 use crate::sequence;
 use crate::view::{self, Source, View};
 
@@ -1112,6 +1113,23 @@ pub fn run() -> bool {
     checks.push((
         "3 then 1: licorice, then ball and stick again",
         counts(&run) == (3, 2, 4) && hud(&run).contains("ball and stick"),
+    ));
+
+    // B: on white, the text dark; on black, and grey again, pale.
+    let mut looks = Vec::new();
+    for _ in 0..3 {
+        press(&mut run, KeyCode::KeyB);
+        let v = view(&run);
+        let cameras = run.world.query::<&Camera>();
+        let behind = cameras.get(v.camera).and_then(|c| c.clear_color);
+        let behind = behind.map(|c| c.x * EXPOSURE);
+        let texts = run.world.query::<&Text>();
+        let ink = texts.get(v.hud()).map(|t| t.color.x);
+        looks.push((behind, ink.is_some_and(|i| i > 0.5)));
+    }
+    checks.push((
+        "B draws on white, the text dark, then on black and on grey again",
+        looks == [(Some(1.0), false), (Some(0.0), true), (Some(0.05), true)],
     ));
 
     // The file becomes benzene: drawn again, by the same sets.

@@ -27,6 +27,10 @@ pub enum Action {
     NextColouring,
     /// Draws what is shown into a picture file.
     Picture,
+    /// The same with nothing behind the molecule: the picture is transparent there.
+    CutOut,
+    /// Draws on the next background.
+    NextBackground,
     /// Narrows the drawing to the residues around the picked ones, or widens it again.
     Site,
     /// Opens another file, chosen in the platform's dialog.
@@ -78,7 +82,13 @@ pub const BINDINGS: &[Binding] = &[
     bind(KeyCode::KeyN, Action::Site, Some("N: site")),
     bind(KeyCode::KeyH, Action::Hide, Some("H: hide chain")),
     bind(KeyCode::KeyS, Action::Sequence, Some("S: sequence")),
+    bind(KeyCode::KeyB, Action::NextBackground, Some("B: background")),
     bind(KeyCode::KeyP, Action::Picture, Some("P: picture")),
+    bind(
+        KeyCode::KeyT,
+        Action::CutOut,
+        Some("T: picture, transparent"),
+    ),
     bind(KeyCode::KeyO, Action::Open, Some("O: open")),
     bind(KeyCode::Escape, Action::ClearPicks, Some("Esc: unpick")),
     bind(KeyCode::Space, Action::TogglePlay, Some("space: play")),
@@ -128,7 +138,7 @@ mod tests {
     fn a_single_structure_is_not_offered_playback() {
         assert_eq!(
             help(1),
-            "drag: turn · right drag: move · wheel: zoom · click: pick (up to 4) · double click: centre · 1–6: style · C: colour · R: reset view · N: site · H: hide chain · S: sequence · P: picture · O: open · Esc: unpick"
+            "drag: turn · right drag: move · wheel: zoom · click: pick (up to 4) · double click: centre · 1–6: style · C: colour · R: reset view · N: site · H: hide chain · S: sequence · B: background · P: picture · T: picture, transparent · O: open · Esc: unpick"
         );
         assert!(help(2).ends_with("space: play · ←/→: step · Home/End"));
     }

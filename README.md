@@ -95,8 +95,11 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
   see past them; H with nothing picked shows them all again.
 - **Pictures**: P draws what the window shows — turned, zoomed, the frame, style and colours as
   they are — into a PNG beside the file (`1crn-1.png`, `1crn-2.png`…), at twice the window's
-  size and without the text, while the window goes on; the HUD says where it went. For many
-  pictures from a script, `--image` (above).
+  size and without the text, while the window goes on; the HUD says where it went. T draws it with
+  nothing behind the molecule: a transparent PNG, a see-through surface see-through in it too. For
+  many pictures from a script, `--image` (above), with `--background transparent` for the same.
+- **Background** (key B): dark grey, white or black. White is the paper's white, and colours are
+  the ones the colouring names, not shifted by a film curve, a glow or a vignette.
 - **Opening**: O opens another file in the platform's own file dialog, listing what gizmol
   reads; it takes the place of what is shown and is watched from then on. A file that cannot be
   read is refused with its line, and the view stays.

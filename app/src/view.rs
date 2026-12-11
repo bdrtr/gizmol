@@ -28,6 +28,7 @@ use gizmol_core::site::{self, Site};
 use gizmol_core::style::{Ball, Scope, Style};
 use gizmol_core::{bonds, cartoon, surface, Trajectory};
 
+use crate::background::{Background, EXPOSURE};
 use crate::controls::{Action, BINDINGS};
 use crate::draw::{self, Drawing};
 use crate::hud;
@@ -58,13 +59,15 @@ const NEAREST: f32 = 0.1;
 const CLIP_MARGIN: f32 = 2.5;
 
 /// How a system is first shown, where the command line says: a style in place of the one chosen
-/// for it, and a colouring.
+/// for it, a colouring and a background.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Look {
     /// The style, if not the default for what is shown ([`Style::default_for`]).
     pub style: Option<Style>,
     /// The colouring.
     pub colouring: Colouring,
+    /// What is behind it.
+    pub background: Background,
 }
 
 /// Shows the view in `world` as `look` says, from the next frame.
@@ -82,6 +85,8 @@ pub struct Pose {
     pub style: Style,
     /// The colouring.
     pub colouring: Colouring,
+    /// What is behind it.
+    pub background: Background,
     /// What the drawing is narrowed to, if anything.
     pub site: Option<Site>,
     /// The chains hidden.
@@ -125,6 +130,8 @@ pub struct View {
     pub style: Style,
     /// How they are coloured.
     pub colouring: Colouring,
+    /// What is behind it.
+    pub background: Background,
     /// What the colours drawn say ([`Colouring::legend`]).
     pub legend: Option<String>,
     /// The instance sets drawing them.
@@ -302,8 +309,9 @@ impl View {
                 self.colouring = self.colouring.next(&self.trajectory);
                 self.stale = true;
             }
+            Action::NextBackground => self.background = self.background.next(),
             // Done by `start_picture`, `start_choosing` and the panel, which need the world.
-            Action::Picture | Action::Open | Action::Sequence => {}
+            Action::Picture | Action::CutOut | Action::Open | Action::Sequence => {}
         }
         if action.needs_frames() {
             self.playing = false;
@@ -348,6 +356,7 @@ impl View {
     pub fn show(&mut self, look: Look) {
         self.style = look.style.unwrap_or(self.style);
         self.colouring = look.colouring;
+        self.background = look.background;
         self.stale = true;
     }
 
@@ -365,6 +374,7 @@ impl View {
         Pose {
             style: self.style,
             colouring: self.colouring,
+            background: self.background,
             site: self.site.clone(),
             hidden: self.hidden.clone(),
             frame: self.frame,
@@ -378,6 +388,7 @@ impl View {
     pub fn set_pose(&mut self, pose: Pose) {
         self.style = pose.style;
         self.colouring = pose.colouring;
+        self.background = pose.background;
         self.site = pose.site;
         self.hide(pose.hidden);
         self.frame = pose.frame.min(self.trajectory.frames.len() - 1);
@@ -438,8 +449,9 @@ impl View {
         self.notice.as_ref().map(|(text, _)| text.as_str())
     }
 
-    /// Starts a picture of what is shown, at twice the window's size, unless one is being drawn.
-    fn start_picture(&mut self, world: &World) {
+    /// Starts a picture of what is shown, at twice the window's size, unless one is being drawn;
+    /// `cut_out`, with nothing behind it.
+    fn start_picture(&mut self, world: &World, cut_out: bool) {
         if self.picture.is_some() {
             return;
         }
@@ -447,7 +459,7 @@ impl View {
             .get_resource::<gizmo::core::window::WindowInfo>()
             .map_or((1280.0, 800.0), |w| (w.width, w.height));
         let size = still::picture_size(window);
-        self.picture = Some(Picture::start(self, &self.folder, size));
+        self.picture = Some(Picture::start(self, &self.folder, size, cut_out));
     }
 
     /// Opens the file dialog, unless it is open.
@@ -675,6 +687,7 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         surface: None,
         style: Style::BallAndStick,
         colouring: Colouring::Standard,
+        background: Background::default(),
         legend: None,
         drawing: Drawing::new(world),
         picks: Picks::default(),
@@ -738,7 +751,8 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     for binding in BINDINGS {
         if input.is_key_just_pressed(binding.key as u32) {
             match binding.action {
-                Action::Picture => view.start_picture(world),
+                Action::Picture => view.start_picture(world, false),
+                Action::CutOut => view.start_picture(world, true),
                 Action::Open => view.start_choosing(),
                 Action::Sequence => sequence::toggle(world),
                 action => view.act(action),
@@ -803,14 +817,15 @@ fn refresh(world: &mut World, view: &mut View) {
     }
     aim(world, view);
     let picked: Vec<Ball> = view.picks.atoms().iter().map(|&a| view.ball(a)).collect();
+    let ink = view.background.ink();
     view.marks
-        .show(world, &picked, view.orbit.rotation() * Vec3::X);
+        .show(world, &picked, view.orbit.rotation() * Vec3::X, ink);
     let text = if view.text {
         hud::text(world, view)
     } else {
         String::new()
     };
-    hud::show(world, view.hud, text);
+    hud::show(world, view.hud, text, ink);
 }
 
 /// Draws what the view asks for in place of what is on the screen. A surface not made yet leaves
@@ -892,5 +907,7 @@ fn aim(world: &mut World, view: &View) {
     if let Some(mut camera) = world.query_mut::<&mut Camera>().get_mut(view.camera) {
         camera.near = near;
         camera.far = far.max(near + 1.0);
+        camera.exposure = EXPOSURE;
+        camera.clear_color = Some(view.background.clear());
     }
 }

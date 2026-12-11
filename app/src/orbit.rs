@@ -8,6 +8,10 @@ const TURN: f32 = 0.008;
 /// Distance kept per wheel notch towards the centre.
 const ZOOM: f32 = 0.88;
 
+/// How far past an atom's centre its ball may reach, Å: a carbon's van der Waals radius, so that a
+/// molecule of a few atoms is all in view filling space.
+const BALL: f32 = 1.7;
+
 /// Where the camera is on the sphere about the centre.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Orbit {
@@ -21,13 +25,13 @@ pub struct Orbit {
 
 impl Orbit {
     /// A view from up and to the side that holds a sphere of `radius` Å — the atoms' centres —
-    /// plus an ångström for the balls and a margin, for the default 60° field of view.
+    /// plus their balls and a margin, for the default 60° field of view.
     pub fn framing(radius: f32) -> Orbit {
         let half_fov = std::f32::consts::FRAC_PI_6;
         Orbit {
             yaw: 0.6,
             pitch: 0.35,
-            distance: (radius + 1.0) / half_fov.sin() * 1.05,
+            distance: (radius + BALL) / half_fov.sin() * 1.05,
         }
     }
 

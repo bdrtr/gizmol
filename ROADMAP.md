@@ -23,7 +23,7 @@ screen.
       network is used for nothing else, and only when asked; what was fetched is kept.
 - [ ] Every action within reach of the mouse: a menu or a toolbar, from the table the keys come
       from. The line of keys has outgrown the screen.
-- [ ] White, black and transparent backgrounds, in the window and in `--image`.
+- [x] White, black and transparent backgrounds, in the window and in `--image`.
 - [x] Colour by B factor, and by the confidence AlphaFold writes in its place.
 - [ ] The biological assembly (`_pdbx_struct_assembly`, `REMARK 350`): what a file lists is often a
       half of the molecule, or two of it.
