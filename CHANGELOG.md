@@ -5,6 +5,10 @@ any of them may change how something works.
 
 ## Unreleased
 
+- Everything solid is drawn faster: the engine drew each triangle twice, the first time for its depth alone,
+  and now once. The HIV-1 capsid, in ms of the graphics card's a frame: balls and sticks 77.5 → 46.9,
+  licorice 69.1 → 41.8, space filling 28.7 → 26.0, ribbons 12.6 → 8.9, its surface 30.8 → 23.5. The pictures
+  are the same but for a few pixels, where two surfaces lie at the same depth.
 - Ribbons and surfaces take less memory, and are drawn faster: each corner is kept in 28 bytes where it took
   104, and as such on the graphics card, where it took 60. The HIV-1 capsid as a cartoon: 2.0 → 1.2 GB, and
   1239 → 997 MB of the card's, each frame 12.8 ms of the card's time where it was 14.8; its surface 2075 →

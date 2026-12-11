@@ -70,8 +70,13 @@ pub fn surface_material(see_through: bool, light: Light) -> MaterialDesc {
 
 /// A white solid's material, `roughness` rough in a lamp's light. In the others it does not shine: a
 /// highlight is a lamp's.
+///
+/// Drawn once (`drawn_once`): the engine would otherwise draw every triangle twice, the first time for
+/// its depth alone, so that the second shades each pixel once. A molecule's triangles are many, small
+/// and cheap to shade, and that took longer than it saved: the HIV-1 capsid's balls and sticks 77.5 →
+/// 46.9 ms of the graphics card's a frame, its ribbons 12.6 → 8.9, its surface 30.8 → 23.5.
 fn solid(roughness: f32, light: Light) -> MaterialDesc {
-    let white = MaterialDesc::new();
+    let white = MaterialDesc::new().with_drawn_once(true);
     match light {
         Light::Standard => white.with_pbr(Vec4::ONE, roughness, 0.0),
         Light::Soft | Light::Flat => white

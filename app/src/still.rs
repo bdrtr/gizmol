@@ -293,6 +293,8 @@ mod tests {
     use crate::controls::Action;
     use crate::finish::Light;
     use crate::models::Source;
+    use gizmo::core::profiler::FrameProfiler;
+    use gizmo::core::World;
     use gizmol_core::colour::Colouring;
     use gizmol_core::notes::{Measured, Naming};
     use gizmol_core::scene::{Part, Role};
@@ -583,9 +585,9 @@ mod tests {
         std::fs::remove_dir_all(&folder).ok();
     }
 
-    /// How long a frame of something turned takes, in each style or those named. Run by hand, on a
-    /// machine that does nothing else: `GIZMOL_TURNED=3j3q.cif GIZMOL_STYLES=cartoon,surface
-    /// cargo test --release how_fast_it -- --ignored --nocapture`.
+    /// How long a frame of something turned takes, in each style or those named, and each of the graphics
+    /// card's passes in it. Run by hand, on a machine that does nothing else: `GIZMOL_TURNED=3j3q.cif
+    /// GIZMOL_STYLES=cartoon,surface cargo test --release how_fast_it -- --ignored --nocapture`.
     #[test]
     #[ignore = "a measurement, of a file named in GIZMOL_TURNED"]
     fn how_fast_it_turns() {
@@ -626,6 +628,8 @@ mod tests {
             for _ in 0..20 {
                 run.frame(1.0 / 60.0, view::update);
             }
+            // (and where the graphics card's time goes, pass by pass)
+            run.world.insert_resource(FrameProfiler::new());
             let mut sums = [Duration::ZERO; 4];
             let whole = Instant::now();
             for _ in 0..FRAMES {
@@ -633,6 +637,9 @@ mod tests {
                 view.orbit.turn(0.02, 0.0);
                 drop(view);
                 let t = run.frame(1.0 / 60.0, view::update);
+                if let Some(mut profiler) = run.world.get_resource_mut::<FrameProfiler>() {
+                    profiler.end_frame();
+                }
                 let parts = [t.game, t.prepare, t.record, t.gpu];
                 (sums.iter_mut().zip(parts)).for_each(|(sum, took)| *sum += took);
             }
@@ -644,7 +651,26 @@ mod tests {
                  {whole:.1} one after another; first in {took:.1?}",
                 style.name()
             );
+            println!("  {}", passes(&run.world, FRAMES));
         }
+    }
+
+    /// How long the graphics card's passes took a frame over the last `frames`, as the engine marks them
+    /// (`gpu.prepass`, `gpu.gbuffer`, …): those of more than a twentieth of a millisecond.
+    fn passes(world: &World, frames: u32) -> String {
+        let Some(profiler) = world.get_resource::<FrameProfiler>() else {
+            return String::new();
+        };
+        let mut names: Vec<&'static str> = (profiler.history().iter())
+            .flat_map(|frame| frame.scopes.iter().map(|scope| scope.name))
+            .filter(|name| name.starts_with("gpu."))
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        let took = |name: &'static str| (name, profiler.avg_scope_ms(name, frames as usize));
+        let passes = names.into_iter().map(took).filter(|(_, ms)| *ms > 0.05);
+        let passes: Vec<String> = passes.map(|(name, ms)| format!("{name} {ms:.1}")).collect();
+        passes.join(", ")
     }
 
     /// How long a frame of a run takes to read, work out and draw, in each style. Run by hand:
