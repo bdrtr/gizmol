@@ -68,6 +68,10 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   `cargo build --config .cargo/local-gizmo.toml`; bu Cargo.lock'u değiştirir, o değişikliği commit etme.
 
 `cargo run --release -p gizmol-core --example inspect -- DOSYA...` bir dosyadan ne okunduğunu pencere açmadan döker.
+`… --example archive -- KLASÖR...` klasördeki bütün dosyaları okur, çizilecek şekilleri kurar, bir girdinin PDB ve mmCIF'ini
+karşılaştırır: rastgele bin girdide (2026-12-11) reddedilen ve bozuk çizim yok; fark veren iki girdi (5WTF, 8U50) dosyaların
+kendi bildirdiği birimler. Alternatif konum kalıntı başına seçilir (ilk harf), dosya başına değil: yalnız `B` ile yazılmış
+ligand ve sular var (girdilerin %5'i).
 `core/tests/data/`: gerçek PDB girdileri (CC0), kaynakları README'de; `tests/entries.rs` krambini iki biçimde karşılaştırır.
 
 Büyük yapılar: toplar ve yarım bağlar iki örnek kümesi (Gizmo'nun `MeshInstances`'ı, `draw.rs`), varlık başına iş yok.

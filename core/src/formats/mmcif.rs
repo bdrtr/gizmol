@@ -8,8 +8,8 @@
 //!   PDB file's — each from its `label_` column where the file has no author's. Its B factor is
 //!   `B_iso_or_equiv`, 0 where there is none; they are a predicted structure's confidence in a file
 //!   whose `_ma_qa_metric` names pLDDT, as AlphaFold's do.
-//! - Alternate locations (`label_alt_id`): the first the file uses is kept, the others are left
-//!   out, as for PDB.
+//! - Alternate locations (`label_alt_id`): of each residue the first listed is kept, the others are
+//!   left out, as for PDB.
 //! - `pdbx_PDB_model_num`: one frame per model, each holding the first model's atoms.
 //! - `_struct_conn`: the bonds the file states — covalent links, disulfides, metal coordination —
 //!   drawn with the ones distances show. Hydrogen bonds and mismatched base pairs are listed
@@ -39,7 +39,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::cif::{Reader, Statement, Token};
-use super::common::{assemble, symbol, Model};
+use super::common::{assemble, symbol, Alternates, Model};
 use super::{error, ParseError};
 use crate::assembly::{Assembly, Operation};
 use crate::dictionary;
@@ -101,7 +101,9 @@ fn short<'a>(key: &Key<'a>) -> [&'a str; 4] {
 struct Atoms<'a> {
     models: Vec<Model>,
     model_names: Vec<&'a str>,
-    chosen_alt: Option<&'a str>,
+    alternates: Alternates<'a>,
+    /// The letter the atoms of the first model that have one were listed under.
+    letters: HashMap<u32, &'a str>,
     /// Key → index in the first model; `None` once two atoms share a key, so that a link naming
     /// it is not given to the wrong one.
     by_key: HashMap<Key<'a>, Option<u32>>,
@@ -153,17 +155,15 @@ impl<'a> Atoms<'a> {
         if partner.symmetry.is_some_and(|s| s != "1_555") {
             return None;
         }
-        if let (Some(alt), Some(chosen)) = (partner.alt, self.chosen_alt) {
-            if alt != chosen {
-                return None;
-            }
-        }
         let found = if self.has_auth_seq && !partner.key[3].is_empty() {
             self.by_key.get(&partner.key)
         } else {
             self.by_short_key.get(&short(&partner.key))
         };
-        found.copied().flatten()
+        let atom = found.copied().flatten()?;
+        // One of a conformation that was left out is not the atom of that name that was read.
+        let left_out = |letter: &str| self.letters.get(&atom).is_some_and(|l| *l != letter);
+        (!partner.alt.is_some_and(left_out)).then_some(atom)
     }
 }
 
@@ -239,14 +239,20 @@ fn read_atoms<'a>(
     let either = |item: &str| [col(&format!("auth_{item}")), col(&format!("label_{item}"))];
     let label_columns = ["atom_id", "comp_id", "seq_id", "asym_id"].map(either);
     let insertion = col("pdbx_PDB_ins_code");
+    let [_, _, [auth_seq, label_seq], [auth_chain, label_chain]] = label_columns;
+    let residue_columns = [
+        auth_chain.or(label_chain),
+        auth_seq.or(label_seq),
+        insertion,
+    ];
 
     let mut row = Vec::new();
     while reader.row(&mut row)? {
         let get = |c: Option<usize>| c.and_then(|i| row[i].value());
-        if let Some(a) = get(alt) {
-            if *atoms.chosen_alt.get_or_insert(a) != a {
-                continue;
-            }
+        let letter = get(alt);
+        let residue = residue_columns.map(|c| get(c).unwrap_or(""));
+        if letter.is_some_and(|l| !atoms.alternates.keeps(residue, l)) {
+            continue;
         }
         let element = element(&row, type_symbol, name)?;
         let mut position = [0.0; 3];
@@ -289,6 +295,9 @@ fn read_atoms<'a>(
             let chain = get(key_columns[0]).or_else(|| get(label_columns[3][0]));
             atoms.chains.push(chain.unwrap_or(""));
             let index = model.elements.len() as u32;
+            if let Some(letter) = letter {
+                atoms.letters.insert(index, letter);
+            }
             let key = key_columns.map(|c| get(c).unwrap_or(""));
             let ambiguous = |seen: &mut Option<u32>| *seen = None;
             atoms
@@ -683,6 +692,20 @@ _ma_qa_metric.name
         assert!(of(looped).1);
         assert!(of("_ma_qa_metric.id 1\n_ma_qa_metric.name pLDDT\n").1);
         assert!(!of("_ma_qa_metric.id 1\n_ma_qa_metric.name QMEANDisCo\n").1);
+    }
+
+    #[test]
+    fn a_residue_modelled_under_a_second_letter_alone_is_read() {
+        let atoms = "\
+HETATM 1 C C1 A LIG B . 1 0 0 1 1
+HETATM 2 C C1 B LIG B . 2 0 0 1 1
+HETATM 3 C C1 B LIG C . 3 0 0 2 1
+HETATM 4 C C2 B LIG C . 4 0 0 2 1
+HETATM 5 C C2 A LIG C . 5 0 0 2 1
+";
+        let t = parse(&format!("data_x\n{ATOM_SITE}{atoms}")).expect("it reads");
+        let xs: Vec<f64> = t.frames[0].positions.iter().map(|p| p[0]).collect();
+        assert_eq!(xs, [1.0, 3.0, 4.0]);
     }
 
     #[test]

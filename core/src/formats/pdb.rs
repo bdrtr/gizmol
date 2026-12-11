@@ -9,7 +9,8 @@
 //!   Its B factor is columns 61–66, 0 where they hold no number; in a file whose title says it is
 //!   AlphaFold's prediction, they are its confidence.
 //! - Alternate locations (column 17): a disordered atom is listed once per place it was modelled.
-//!   The first letter the file uses is kept, the others are left out, so each atom is drawn once.
+//!   Of each residue the first letter listed is kept, the others are left out, so each atom is drawn
+//!   once.
 //! - `MODEL` … `ENDMDL`: one frame each — an NMR ensemble or a trajectory. Every model must hold
 //!   the same atoms as the first; one that differs is an error, with its line.
 //! - `CONECT`: bonds the file states, drawn with the ones found from distances. A serial number
@@ -32,7 +33,7 @@
 
 use std::collections::HashMap;
 
-use super::common::{assemble, symbol, Model};
+use super::common::{assemble, symbol, Alternates, Model};
 use super::{error, ParseError};
 use crate::assembly::{Assembly, Operation};
 use crate::dictionary;
@@ -197,7 +198,7 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     let mut title = String::new();
     let mut models: Vec<Model> = Vec::new();
     let mut open: Option<Model> = None;
-    let mut chosen_alt: Option<char> = None;
+    let mut alternates = Alternates::default();
     // Serial → index in the first model; `None` once a serial is seen twice (some programs
     // wrap the numbers past 99999), so that a CONECT naming it is not given to the wrong atom.
     let mut serials: HashMap<u32, Option<u32>> = HashMap::new();
@@ -233,11 +234,11 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
                 None => return Err(error(n, "ENDMDL without a MODEL")),
             },
             "ATOM" | "HETATM" => {
-                let alt = columns(line, 17, 17).chars().next().filter(|&c| c != ' ');
-                if let Some(alt) = alt {
-                    if *chosen_alt.get_or_insert(alt) != alt {
-                        continue;
-                    }
+                let letter = columns(line, 17, 17);
+                let residue = [(22, 22), (23, 26), (27, 27)];
+                let residue = residue.map(|(from, to)| columns(line, from, to));
+                if !letter.trim().is_empty() && !alternates.keeps(residue, letter) {
+                    continue;
                 }
                 let element = element(line, n)?;
                 let xyz = coordinates(line, n)?;
@@ -533,6 +534,27 @@ REMARK 350   BIOMT3   1  0.000000  0.000000  ********        0.00000";
             [[0.0; 3], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0]]
         );
         assert_eq!(t.bonds, [(1, 2)], "B's CONECT names atoms left out");
+    }
+
+    #[test]
+    fn a_residue_modelled_under_a_second_letter_alone_is_read() {
+        let of = |serial, residue: &str, alt, x: f64| {
+            let line = atom("HETATM", serial, " C1 ", alt, "LIG", [x, 0.0, 0.0], "C");
+            line.replacen("LIG A   1 ", &format!("LIG A{residue}"), 1)
+        };
+        let text = [
+            of(1, "   1 ", 'A', 1.0),
+            of(2, "   1 ", 'B', 2.0),
+            // There half of the time, beside the first's second conformation.
+            of(3, "   2 ", 'B', 3.0),
+            // The same number with an insertion code is another residue.
+            of(4, "   2A", 'C', 4.0),
+            of(5, "   2A", 'B', 5.0),
+        ]
+        .join("\n");
+        let t = parse(&text).expect("it reads");
+        let xs: Vec<f64> = t.frames[0].positions.iter().map(|p| p[0]).collect();
+        assert_eq!(xs, [1.0, 3.0, 4.0]);
     }
 
     #[test]

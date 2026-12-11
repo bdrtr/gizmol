@@ -19,12 +19,12 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
   xtb, CP2K, ASE, GROMACS `trjconv`, LAMMPS `dump xyz`…). Symbols, atomic numbers and labels
   like `C12` are read; extra columns are ignored.
 - **PDB**: `ATOM`/`HETATM` with the element from columns 77–78 (or, in older files, from the atom
-  name), `MODEL`s as frames, `CONECT` bonds, the first alternate location of a disordered atom,
-  `HELIX` and `SHEET`.
+  name), `MODEL`s as frames, `CONECT` bonds, the first alternate location of each disordered
+  residue, `HELIX` and `SHEET`.
 - **mmCIF** (PDBx), the wwPDB's archive format and the only one for the largest structures:
-  `_atom_site` (models as frames, the first alternate location), `_struct_conn` bonds — covalent
-  links, disulfides, metal coordination — the double and triple bonds of each kind of residue
-  (`_chem_comp_bond`, which the wwPDB's files carry from the Chemical Component Dictionary),
+  `_atom_site` (models as frames, the first alternate location of each residue), `_struct_conn`
+  bonds — covalent links, disulfides, metal coordination — the bonds and their orders of each kind
+  of residue (`_chem_comp_bond`, which the wwPDB's files carry from the Chemical Component Dictionary),
   helices and strands (`_struct_conf`, `_struct_sheet_range`), and the title. A 59,000-atom entry reads in 0.2 s.
 - **Bonds** from distances — closer than the covalent radii's sum plus 0.45 Å, the criterion Jmol
   and Open Babel use — and those the file states. Taken from the first frame and kept.

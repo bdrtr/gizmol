@@ -26,7 +26,7 @@ screen.
 - [x] Colour by B factor, and by the confidence AlphaFold writes in its place.
 - [x] The biological assembly (`_pdbx_struct_assembly`, `REMARK 350`): what a file lists is often a
       half of the molecule, or two of it.
-- [ ] A thousand entries of the PDB, picked at random, read without a failure, and each failure
+- [x] A thousand entries of the PDB, picked at random, read without a failure, and each failure
       found on the way a test.
 - [x] No pause on going back to a large surface from another style.
 - [ ] A first release: programs built by CI for the three systems, pictures in the README, a
@@ -71,7 +71,7 @@ program.
 - [ ] Hydrogen bonds, salt bridges and contacts, dashed, by published criteria that the HUD names.
 - [ ] Density maps (MRC/CCP4) and orbitals (Gaussian cube) as surfaces at a level one drags.
 - [ ] The electrostatic potential on the surface, from a map APBS wrote.
-- [ ] Alternate locations: today the first is read and the others are left out.
+- [ ] Alternate locations: today the first of each residue is read and the others are left out.
 
 ## 0.5 — Figures and films
 

@@ -50,7 +50,9 @@ decisions into entities and input into actions.
   researcher has to be able to find what to fix. Test the format with small files written in
   the test itself, including the errors. Check it against real files with
   `cargo run --release -p gizmol-core --example inspect -- FILE...`, which prints what was read
-  without opening a window. A real entry worth keeping as a test goes in `core/tests/data/`, with
+  without opening a window, and against many with
+  `cargo run --release -p gizmol-core --example archive -- FOLDER...`, which reads every file there,
+  makes what would be drawn, and compares an entry that is there in two formats. A real entry worth keeping as a test goes in `core/tests/data/`, with
   its source and licence in that folder's README.
 - **A drawing style.** Add a variant to `Style` in `core/src/style.rs`, its line in `Style::ALL`,
   and its sizes in `ball_radius` and `stick_radius`; `draws_atom` says which atoms it leaves to

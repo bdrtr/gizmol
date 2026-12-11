@@ -1,6 +1,8 @@
 //! What the readers share: element symbols as structure files write them, models assembled into
 //! frames, and the bonds a file states made into sorted pairs.
 
+use std::collections::HashMap;
+
 use super::{error, ParseError};
 use crate::secondary::Span;
 use crate::{AtomLabel, Element, Frame, Trajectory};
@@ -12,6 +14,26 @@ pub(crate) fn symbol(letters: &str) -> Option<Element> {
         "D" | "d" | "T" | "t" => Some(Element::H),
         s if !s.is_empty() && s.chars().all(|c| c.is_ascii_alphabetic()) => Element::parse(s),
         _ => None,
+    }
+}
+
+/// Which alternate locations are read. A disordered atom is listed once for each place it was
+/// modelled in, under a letter; of each residue the first letter listed is kept, so that every atom
+/// is drawn once and a residue's are of one conformation.
+///
+/// Not the first letter of the file: a ligand or a water there part of the time is often modelled
+/// under `B` alone, beside the protein's second conformation, and would be lost (in one entry of
+/// the PDB in twenty something was).
+#[derive(Default)]
+pub(crate) struct Alternates<'a> {
+    /// The letter kept of each residue that has one: its chain, its number, its insertion code.
+    kept: HashMap<[&'a str; 3], &'a str>,
+}
+
+impl<'a> Alternates<'a> {
+    /// Whether an atom of `residue` listed under `letter` is read.
+    pub fn keeps(&mut self, residue: [&'a str; 3], letter: &'a str) -> bool {
+        *self.kept.entry(residue).or_insert(letter) == letter
     }
 }
 
@@ -120,4 +142,29 @@ pub(crate) fn assemble(
         assemblies: Vec::new(),
         copied: Vec::new(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_atom_nobody_could_name_does_not_refuse_its_file() {
+        // The PDB's UNX, in its entry 4QPN.
+        assert_eq!(symbol("X"), Some(Element::UNKNOWN));
+        let files = [
+            "HETATM 1705 UNK  UNX A 304      11.647  41.374  28.826  1.00 16.72           X",
+            "data_x\nloop_\n_atom_site.type_symbol\n_atom_site.Cartn_x\n_atom_site.Cartn_y\n\
+             _atom_site.Cartn_z\nX 11.647 41.374 28.826\n",
+        ];
+        let read = [
+            super::super::pdb::parse(files[0]),
+            super::super::mmcif::parse(files[1]),
+        ];
+        for t in read {
+            let t = t.expect("it reads");
+            assert_eq!(t.elements, [Element::UNKNOWN]);
+            assert_eq!(t.frames[0].positions, [[11.647, 41.374, 28.826]]);
+        }
+    }
 }
