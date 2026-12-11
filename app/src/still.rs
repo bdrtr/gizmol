@@ -187,6 +187,7 @@ mod tests {
     use gizmol_core::scene::{Part, Role};
     use gizmol_core::select::Selection;
     use gizmol_core::style::Style;
+    use std::time::{Duration, Instant};
 
     fn small(transparent: bool) -> Sheet {
         Sheet {
@@ -335,5 +336,57 @@ mod tests {
         );
         assert_eq!(free_path(&folder, ".hidden"), folder.join("gizmol-1.png"));
         std::fs::remove_dir_all(&folder).ok();
+    }
+
+    /// How long a frame of a run takes to read, work out and draw, in each style. Run by hand:
+    /// `GIZMOL_RUN="md.gro md.xtc" cargo test --release how_fast -- --ignored --nocapture`.
+    #[test]
+    #[ignore = "a measurement, of files named in GIZMOL_RUN"]
+    fn how_fast_a_run_plays() {
+        let named = std::env::var("GIZMOL_RUN").expect("GIZMOL_RUN names the files");
+        let paths: Vec<PathBuf> = named.split(' ').map(PathBuf::from).collect();
+        let files = crate::models::Files::among(&paths).expect("a structure before its run");
+        let begun = Instant::now();
+        let models = Models::read(files.into_iter().map(Source::File)).expect("they are read");
+        println!("read in {:.2?}", begun.elapsed());
+        let begun = Instant::now();
+        let mut run = GpuFrames::on_any_adapter(1280, 800, |scene, _state| {
+            let font = crate::prepare(scene.renderer);
+            view::setup_on(scene.world, font, models);
+            view::make_ready(scene.world);
+        })
+        .expect("there is a graphics driver");
+        run.frame(1.0 / 60.0, view::update);
+        let _ = run.capture();
+        println!("first drawn in {:.2?}", begun.elapsed());
+        for style in Style::ALL.into_iter().filter(|s| !s.has_surface()) {
+            let mut view = run.world.get_resource_mut::<View>().expect("the view");
+            let mut pose = view.pose();
+            pose.scene = gizmol_core::scene::Scene::of_all(style, Colouring::Standard);
+            pose.frame = 0;
+            view.set_pose(pose);
+            drop(view);
+            run.frame(1.0 / 60.0, view::update);
+            let _ = run.capture();
+            // What the processor does of a frame and what the graphics card does, in milliseconds:
+            // here in turn, in a window at once.
+            let mut timed = |playing: bool| {
+                const FRAMES: u32 = 90;
+                let mut view = run.world.get_resource_mut::<View>().expect("the view");
+                view.playing = playing;
+                drop(view);
+                // (as long as a frame of the run is shown, so that each is another)
+                let frames = (0..FRAMES).map(|_| run.frame(1.0 / 30.0, view::update));
+                let (cpu, gpu) = frames.fold((Duration::ZERO, Duration::ZERO), |(cpu, gpu), t| {
+                    (cpu + t.game + t.prepare + t.record, gpu + t.gpu)
+                });
+                [cpu, gpu].map(|took| took.as_secs_f64() * 1000.0 / f64::from(FRAMES))
+            };
+            let name = style.name();
+            for (said, playing) in [("standing still", false), ("played", true)] {
+                let [cpu, gpu] = timed(playing);
+                println!("{name}, {said}: {cpu:.1} + {gpu:.1} ms");
+            }
+        }
     }
 }

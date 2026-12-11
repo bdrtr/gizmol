@@ -12,6 +12,9 @@ any of them may change how something works.
   and the water around it. J shows them as the file has them, as does `--as-filed`.
 - U, or `--box`, draws a simulation's box or a crystal's unit cell, from GRO, PDB, mmCIF, extended XYZ
   and the trajectories.
+- Long runs of many atoms play faster: balls and sticks of 95,000 atoms in 34 ms a frame, 50 before.
+  The next frame is read while the one before it is drawn, and a 10 GB trajectory opens in a second,
+  also where nothing of it is in memory yet.
 - GRO files.
 - In PDB files without elements, ions are known by the force fields' names, and names that all begin
   in column 13 are read as names: no more calcium for alpha carbons.

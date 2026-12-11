@@ -158,7 +158,8 @@ pub(crate) fn shapes(
     let styles: Vec<Option<Style>> = (0..trajectory.elements.len() as u32).map(style).collect();
     let balls = styles.iter().enumerate().filter_map(|(atom, style)| {
         let style = (*style)?;
-        Some(style.ball(trajectory, frame, origin, atom as u32))
+        let element = trajectory.elements[atom];
+        Some(style.ball(element, positions[atom], origin, atom as u32))
     });
     let handle = |trace| Ball {
         atom: trace,
@@ -214,12 +215,13 @@ pub(crate) fn shapes(
 }
 
 impl Style {
-    /// Atom `atom`'s ball in frame `frame`, relative to `origin`, as it is drawn.
-    pub fn ball(self, trajectory: &Trajectory, frame: usize, origin: [f64; 3], atom: u32) -> Ball {
+    /// The ball of atom `atom`, of `element` and at `position`, relative to `origin`, as it is
+    /// drawn.
+    pub fn ball(self, element: Element, position: [f64; 3], origin: [f64; 3], atom: u32) -> Ball {
         Ball {
             atom,
-            centre: relative(trajectory.frames.at(frame).positions[atom as usize], origin),
-            radius: self.ball_radius(trajectory.elements[atom as usize]),
+            centre: relative(position, origin),
+            radius: self.ball_radius(element),
         }
     }
 }

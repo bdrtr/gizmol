@@ -35,6 +35,10 @@ pub struct Drawing {
     surfaces: Vec<Surface>,
     /// What the sets' meshes are made with.
     detail: Detail,
+    /// The atoms' colours as they were last given, and as a copy takes them: a run that plays moves
+    /// its atoms and colours none, and turning a hundred thousand colours linear takes longer than
+    /// placing them.
+    colours: (Vec<[f32; 3]>, Vec<Vec4>),
 }
 
 /// A mesh that draws a surface, or is hidden.
@@ -84,6 +88,7 @@ impl Drawing {
             ribbons: new_mesh(world),
             surfaces: vec![Surface::new(world)],
             detail,
+            colours: Default::default(),
         }
     }
 
@@ -146,8 +151,7 @@ impl Drawing {
     }
 
     /// Draws `shapes`, each in the colour of its atom in `colours` (sRGB), with meshes as fine as
-    /// their
-    /// number allows.
+    /// their number allows.
     pub fn show(&mut self, world: &mut World, shapes: &Shapes, colours: &[[f32; 3]]) {
         let detail = Detail::for_counts(shapes.balls.len(), shapes.sticks.len());
         if detail != self.detail {
@@ -161,7 +165,13 @@ impl Drawing {
             }
             self.detail = detail;
         }
-        let colour = |atom: u32| opaque(colours[atom as usize]);
+        if self.colours.0 != colours {
+            self.colours = (
+                colours.to_vec(),
+                colours.iter().copied().map(opaque).collect(),
+            );
+        }
+        let colour = |atom: u32| self.colours.1[atom as usize];
         let balls: Vec<_> = shapes
             .balls
             .iter()

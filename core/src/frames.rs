@@ -7,14 +7,15 @@
 
 use std::collections::VecDeque;
 use std::fmt;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use crate::Frame;
 
 /// How much of the frames read is kept, bytes, so that the last few are there to be gone back to and
 /// drawn in part again; but never fewer than [`FEWEST`].
 const KEPT: usize = 64 << 20;
-/// The fewest frames kept: the one shown, the first, and those being read ahead.
+/// The fewest frames kept: the one shown, the one [read ahead](Frames::ahead), and a few to go back
+/// to.
 const FEWEST: usize = 6;
 
 /// Where frames are read from: a file, or others they are made of.
@@ -41,12 +42,16 @@ struct Reading {
     source: Box<dyn Source>,
     first: Arc<Frame>,
     kept: Mutex<Kept>,
+    /// Told whenever a frame under way was read, or could not be.
+    read: Condvar,
 }
 
 #[derive(Default)]
 struct Kept {
     /// The frames read last, the latest at the end.
     frames: VecDeque<(usize, Arc<Frame>)>,
+    /// Those being read now, by this thread or that.
+    under_way: Vec<usize>,
     /// Why a frame asked for could not be read, if one could not.
     fault: Option<String>,
 }
@@ -71,6 +76,7 @@ impl Frames {
             source,
             first,
             kept: Mutex::default(),
+            read: Condvar::new(),
         }))))
     }
 
@@ -97,13 +103,24 @@ impl Frames {
             return Ok(reading.first.clone());
         }
         let mut kept = reading.kept();
-        if let Some(at) = kept.frames.iter().position(|(of, _)| *of == k) {
-            let frame = kept.frames.remove(at).expect("it is there");
-            kept.frames.push_back(frame.clone());
-            return Ok(frame.1);
+        loop {
+            if let Some(at) = kept.frames.iter().position(|(of, _)| *of == k) {
+                let frame = kept.frames.remove(at).expect("it is there");
+                kept.frames.push_back(frame.clone());
+                return Ok(frame.1);
+            }
+            if !kept.under_way.contains(&k) {
+                break;
+            }
+            kept = reading
+                .read
+                .wait(kept)
+                .unwrap_or_else(PoisonError::into_inner);
         }
+        kept.under_way.push(k);
         // Read with the others free to be had meanwhile: one is drawn while the next is read.
         drop(kept);
+        let under_way = UnderWay { reading, k };
         let frame = Arc::new(reading.source.read(k)?);
         let mut kept = reading.kept();
         kept.frames.push_back((k, frame.clone()));
@@ -111,7 +128,28 @@ impl Frames {
         while kept.frames.len() > (KEPT / size).max(FEWEST) {
             kept.frames.pop_front();
         }
+        drop(kept);
+        drop(under_way);
         Ok(frame)
+    }
+
+    /// Has frame `k` read on a thread of its own, unless it is there or being read: the next of a
+    /// run that plays, for [`get`](Self::get) to find it.
+    ///
+    /// # Panics
+    ///
+    /// If there is no such frame.
+    pub fn ahead(&self, k: usize) {
+        assert!(k < self.count(), "frame {k} is past the last");
+        let is_wanted = match &self.0 {
+            Kind::Held(_) => false,
+            Kind::Read(reading) => !self.has(k) && !reading.kept().under_way.contains(&k),
+        };
+        if is_wanted {
+            let frames = self.clone();
+            // (one that cannot be read says so when it is asked for)
+            std::thread::spawn(move || drop(frames.get(k)));
+        }
     }
 
     /// Frame `k`, not kept if it has to be read: for what is made of it, which is kept instead.
@@ -228,6 +266,19 @@ impl Frames {
             panic!("these are read");
         };
         Arc::make_mut(frames).push(Arc::new(frame));
+    }
+}
+
+/// Frame `k` being read: no more once this is dropped, however the reading ended.
+struct UnderWay<'a> {
+    reading: &'a Reading,
+    k: usize,
+}
+
+impl Drop for UnderWay<'_> {
+    fn drop(&mut self) {
+        self.reading.kept().under_way.retain(|&k| k != self.k);
+        self.reading.read.notify_all();
     }
 }
 
@@ -363,6 +414,27 @@ mod tests {
         let (frames, _) = numbered((32 << 20) / 24);
         (1..10).filter(|&k| k != 5).for_each(|k| drop(frames.at(k)));
         assert_eq!((1..10).filter(|&k| frames.has(k)).count(), FEWEST);
+    }
+
+    #[test]
+    fn a_frame_read_ahead_is_waited_for_and_not_read_twice() {
+        let (frames, read) = numbered(1000);
+        for k in (10..200).filter(|k| k % 2 == 0) {
+            frames.ahead(k);
+            frames.ahead(k);
+            assert_eq!(frames.at(k).positions[0][0], k as f64);
+        }
+        assert_eq!(read(), 1 + 95);
+        // By many at once: one reads it, and all have it.
+        std::thread::scope(|scope| {
+            for _ in 0..8 {
+                scope.spawn(|| assert_eq!(frames.at(301).positions[0][0], 301.0));
+            }
+        });
+        assert_eq!(read(), 1 + 95 + 1);
+        // One that cannot be read is waited for no longer than it takes to find that out.
+        frames.ahead(5);
+        assert_eq!(frames.get(5), Err("the file ends".into()));
     }
 
     #[test]

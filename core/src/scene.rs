@@ -495,7 +495,8 @@ impl Plan {
     pub fn ball(&self, trajectory: &Trajectory, frame: usize, origin: [f64; 3], atom: u32) -> Ball {
         let part = self.balls[atom as usize];
         let style = part.map_or(Style::Cartoon, |k| self.look(k).0);
-        style.ball(trajectory, frame, origin, atom)
+        let position = trajectory.frames.at(frame).positions[atom as usize];
+        style.ball(trajectory.elements[atom as usize], position, origin, atom)
     }
 
     /// The colour of each of what `parts` draw, from the whole of each colouring in use.

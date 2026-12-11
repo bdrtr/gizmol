@@ -1449,6 +1449,7 @@ impl View {
             self.clock -= period;
             self.frame = (self.frame + 1) % frames.count();
         }
+        frames.ahead((self.frame + 1) % frames.count());
     }
 }
 
