@@ -15,6 +15,26 @@ const BALL: f32 = 1.7;
 /// Half the field of view, up and down: the engine's default, 60° in all.
 const HALF_FOV: f32 = std::f32::consts::FRAC_PI_6;
 
+/// Where in the window the drawing is: what is looked at is in the middle of that, and as large in it
+/// as it would be in all of the window.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Place {
+    /// Its middle from the window's, right and up, of the window's height.
+    pub at: [f32; 2],
+    /// Its height, of the window's.
+    pub tall: f32,
+}
+
+impl Default for Place {
+    /// All of the window.
+    fn default() -> Place {
+        Place {
+            at: [0.0; 2],
+            tall: 1.0,
+        }
+    }
+}
+
 /// Where the camera is on the sphere about the centre.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Orbit {
@@ -48,18 +68,18 @@ impl Orbit {
         self.distance = (self.distance * ZOOM.powf(notches)).clamp(0.5, 5000.0);
     }
 
-    /// The camera's position where panels cover this part of the window from its foot: what it looks at
-    /// is in the middle of the rest, as large in that as it would be in all of the window.
-    pub fn eye_over(&self, covered: f32) -> Vec3 {
-        let away = self.away(covered);
-        // Half of what is covered, as high as it is at the centre.
-        let down = covered * away * HALF_FOV.tan();
-        self.eye() * (away / self.distance) - self.rotation() * Vec3::Y * down
+    /// The camera's position for the drawing to be at `place` in the window.
+    pub fn eye_for(&self, place: Place) -> Vec3 {
+        let away = self.away(place);
+        // How high the window is at the centre.
+        let high = 2.0 * away * HALF_FOV.tan();
+        let [right, up] = place.at.map(|off| off * high);
+        self.eye() * (away / self.distance) - self.rotation() * Vec3::new(right, up, 0.0)
     }
 
     /// How far the plane through the centre is from the camera then, Å.
-    pub fn away(&self, covered: f32) -> f32 {
-        self.distance / (1.0 - covered)
+    pub fn away(&self, place: Place) -> f32 {
+        self.distance / place.tall
     }
 
     /// The camera's position with nothing over the window.
@@ -79,26 +99,38 @@ impl Orbit {
 mod tests {
     use super::*;
 
-    /// How far up the window `point` is seen, of its height: 0 at its foot.
-    fn up(orbit: &Orbit, covered: f32, point: Vec3) -> f32 {
-        let from = orbit.rotation().inverse() * (point - orbit.eye_over(covered));
-        0.5 + from.y / -from.z / HALF_FOV.tan() / 2.0
+    /// Where `point` is seen, from the window's middle, right and up, of its height.
+    fn seen(orbit: &Orbit, place: Place, point: Vec3) -> [f32; 2] {
+        let from = orbit.rotation().inverse() * (point - orbit.eye_for(place));
+        [from.x, from.y].map(|off| off / -from.z / HALF_FOV.tan() / 2.0)
     }
 
     #[test]
-    fn what_is_looked_at_is_in_the_middle_of_what_no_panel_covers() {
+    fn what_is_looked_at_is_in_the_middle_of_its_place_and_all_of_it_is_in_that() {
         let orbit = Orbit::framing(20.0);
-        assert!((orbit.eye_over(0.0) - orbit.eye()).length() < 1e-4);
-        for covered in [0.0, 0.13, 0.35, 0.6] {
-            let centre = up(&orbit, covered, Vec3::ZERO);
-            assert!((centre - (1.0 + covered) / 2.0).abs() < 1e-5, "{centre}");
-            // All of it, balls too, over the panel and under the window's upper edge.
+        assert!((orbit.eye_for(Place::default()) - orbit.eye()).length() < 1e-4);
+        for (at, tall) in [
+            ([0.0, 0.0], 1.0),
+            ([0.0, 0.065], 0.87),
+            ([0.0, 0.3], 0.4),
+            ([0.25, 0.0], 0.8),
+            ([-0.4, -0.2], 0.35),
+        ] {
+            let place = Place { at, tall };
+            let centre = seen(&orbit, place, Vec3::ZERO);
+            assert!((centre[0] - at[0]).abs() < 1e-5, "{centre:?}");
+            assert!((centre[1] - at[1]).abs() < 1e-5, "{centre:?}");
+            // All of it, balls too, as far as it is seen from the side or from above.
             for k in 0..360 {
                 let angle = (k as f32).to_radians();
                 let (along, over) = (angle.cos(), angle.sin());
-                let towards = orbit.rotation() * Vec3::new(0.0, over, along);
-                let seen = up(&orbit, covered, towards * (20.0 + BALL));
-                assert!((covered..=1.0).contains(&seen), "{covered}, {k}°: {seen}");
+                for (axis, towards) in [(0, Vec3::X), (1, Vec3::Y)] {
+                    let towards = orbit.rotation() * (towards * over + Vec3::Z * along);
+                    let edge = seen(&orbit, place, towards * (20.0 + BALL));
+                    let off = (edge[axis] - at[axis]).abs();
+                    // (what is aside is seen a little larger)
+                    assert!(off <= tall / 2.0 * 1.1, "{place:?}, {k}°: {off}");
+                }
             }
         }
     }

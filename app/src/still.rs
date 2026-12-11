@@ -8,6 +8,9 @@
 //! Either can leave out what is behind the molecule: it is drawn on black and on white, and the
 //! difference is how see-through each pixel is ([`cut_out`]).
 //!
+//! One with a size on paper ([`Paper`]) has the pixels that takes, and says so itself, so that a
+//! program it is placed in has it as large.
+//!
 //! Either way the scene is the window's, made by the same [`view::setup`], on the machine's GPU;
 //! the text and the picked atoms' marks are left out, unless a [`Sheet`] asks for the window's
 //! interface too (`--interface`: the window as someone at it sees it, for a manual or to check). A few frames are drawn first, for what the
@@ -18,9 +21,12 @@ use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
 use gizmo::simple::GpuFrames;
+use gizmol_core::paper::Paper;
 
 use crate::background::{cut_out, Background};
+use crate::key;
 use crate::models::Models;
+use crate::page;
 use crate::view::{self, First, View};
 
 /// Frames drawn before the one written: whole rounds of the eight the anti-aliasing smooths edges
@@ -31,31 +37,55 @@ const SETTLE: u32 = 32;
 /// smaller, the same shape.
 const LONGEST: f32 = 8192.0;
 
-/// A window's usual height, pixels. What is written on the molecule is as large in a picture as it
-/// would be if this were drawn as large as that.
-const WINDOW_HEIGHT: f32 = 800.0;
+/// A picture's size where none was asked for, pixels.
+pub const USUAL_SIZE: (u32, u32) = (1600, 1000);
 
 /// What a picture is drawn on.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sheet {
     /// Its width and height, pixels.
     pub size: (u32, u32),
+    /// Its size in print, if it has one: of that many pixels.
+    pub paper: Option<Paper>,
     /// Nothing behind the molecule, whatever the view's background.
     pub transparent: bool,
     /// With the window's text, menus and panels, as someone at it would see them.
     pub interface: bool,
 }
 
+impl Sheet {
+    /// A picture's, `size` pixels if that was asked for, and else as large as `paper` says.
+    pub fn of(size: Option<(u32, u32)>, paper: Option<Paper>, transparent: bool) -> Sheet {
+        let paper = paper.filter(|_| size.is_none());
+        Sheet {
+            size: size.or(paper.map(|p| p.pixels())).unwrap_or(USUAL_SIZE),
+            paper,
+            transparent,
+            interface: false,
+        }
+    }
+
+    /// A window's, with all that is in one.
+    pub fn of_window(size: Option<(u32, u32)>) -> Sheet {
+        Sheet {
+            interface: true,
+            ..Sheet::of(size, None, false)
+        }
+    }
+}
+
 /// Draws `models` as `first` says, on `sheet`, and writes it to `out` as PNG.
 pub fn write(models: Models, first: First, out: &Path, sheet: Sheet) -> Result<(), String> {
     let adjust = |view: &mut View| {
+        let begun = view.begin(first);
         if !sheet.interface {
-            view.letters = sheet.size.1 as f32 / WINDOW_HEIGHT;
+            view.letters = sheet.size.1 as f32 / page::USUAL;
+            view.page.paper = sheet.paper;
         }
-        view.begin(first)
+        begun
     };
     let picture = draw(models, adjust, sheet)?;
-    save(&picture, out)
+    save(&picture, sheet.paper, out)
 }
 
 /// Draws `models` on `sheet`, once `adjust` has set their view up.
@@ -82,6 +112,7 @@ fn draw(
         }
         // Before the first frame: what was drawn before would stay in the smoothed edges.
         view::make_ready(scene.world);
+        key::setup(scene.world, font);
         if sheet.interface {
             view::setup_panels(scene.world, font);
         }
@@ -94,8 +125,8 @@ fn draw(
         return Err(e);
     }
     run = run.with_settings(crate::finish::set);
+    run = run.add_plugin(gizmo::ui::UiPlugin);
     if sheet.interface {
-        run = run.add_plugin(gizmo::ui::UiPlugin);
         // The plots of a run are drawn once it is measured.
         run.frame(1.0 / 60.0, view::update);
         while crate::plots::is_measuring(&run.world) {
@@ -121,10 +152,24 @@ fn draw(
     Ok(cut_out(&black, &white))
 }
 
-fn save(picture: &image::RgbaImage, out: &Path) -> Result<(), String> {
-    picture
-        .save(out)
-        .map_err(|e| format!("{}: {e}", out.display()))
+/// Writes `picture` to `out` as PNG, with how large it is on `paper`.
+fn save(picture: &image::RgbaImage, paper: Option<Paper>, out: &Path) -> Result<(), String> {
+    let write = || -> Result<(), png::EncodingError> {
+        let file = std::io::BufWriter::new(std::fs::File::create(out)?);
+        let mut encoder = png::Encoder::new(file, picture.width(), picture.height());
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let density = paper.map(|paper| paper.pixels_a_metre());
+        encoder.set_pixel_dims(density.map(|density| png::PixelDimensions {
+            xppu: density,
+            yppu: density,
+            unit: png::Unit::Meter,
+        }));
+        let mut writer = encoder.write_header()?;
+        writer.write_image_data(picture.as_raw())?;
+        writer.finish()
+    };
+    write().map_err(|e| format!("{}: {e}", out.display()))
 }
 
 /// A picture of a window's view, being drawn on a thread of its own.
@@ -147,7 +192,9 @@ impl Picture {
                 Ok(())
             };
             let drawn = Models::read([source]).and_then(|models| draw(models, adjust, sheet));
-            drawn.and_then(|picture| save(&picture, &out)).map(|()| out)
+            drawn
+                .and_then(|picture| save(&picture, sheet.paper, &out))
+                .map(|()| out)
         });
         Picture { drawing }
     }
@@ -201,6 +248,7 @@ mod tests {
     fn small(transparent: bool) -> Sheet {
         Sheet {
             size: (320, 240),
+            paper: None,
             transparent,
             interface: false,
         }
@@ -359,6 +407,52 @@ mod tests {
             opacity[0] > 235 && (60..180).contains(&opacity[1]),
             "{opacity:?}"
         );
+    }
+
+    /// A picture of a size in print, with its key and nothing behind it: the key's swatches are the
+    /// colours, its letters dark, and the file says how large it is. Needs a GPU, and passes without
+    /// one, saying so.
+    #[test]
+    fn a_picture_has_its_size_in_print_and_its_key() {
+        let paper = Paper::read("60x40mm").expect("a size");
+        let oxygen = gizmol_core::formats::xyz::parse("1\n\nO 0 0 0\n").expect("one atom");
+        let source = Source::Memory("oxygen".into(), Box::new(oxygen));
+        let look = view::Look {
+            style: Some(Style::SpaceFilling),
+            paper: Some(paper),
+            keyed: true,
+            ..Default::default()
+        };
+        let sheet = Sheet::of(None, Some(paper), true);
+        let picture = match draw_rightly(source, |view| view.show(look), sheet) {
+            Ok(picture) => picture,
+            Err(e) => return eprintln!("skipped: {e}"),
+        };
+        assert_eq!(picture.dimensions(), (709, 472));
+        // The lower left corner, as wide as the key's margin and its one line are.
+        let corner = || {
+            let pixels = picture.enumerate_pixels();
+            pixels.filter(|(x, y, _)| *x < 110 && *y > 400)
+        };
+        let count = |of: &dyn Fn([u8; 4]) -> bool| corner().filter(|(_, _, p)| of(p.0)).count();
+        let red = count(&|p| p[0] > 250 && p[1] < 20 && p[2] < 20 && p[3] == 255);
+        let dark = count(&|p| p[..3].iter().all(|&c| c < 60) && p[3] > 200);
+        let clear = count(&|p| p[3] == 0);
+        // (a swatch of 0.75 of letters 29 pixels high)
+        assert!((380..560).contains(&red), "{red}");
+        assert!(dark > 40, "{dark}");
+        assert!(clear > 4500, "{clear}");
+
+        let out = std::env::temp_dir().join(format!("gizmol-paper-{}.png", std::process::id()));
+        save(&picture, sheet.paper, &out).expect("written");
+        let file = std::io::BufReader::new(std::fs::File::open(&out).expect("it is there"));
+        let reader = png::Decoder::new(file).read_info().expect("a PNG");
+        let dims = reader.info().pixel_dims.expect("its size in print");
+        assert_eq!((dims.xppu, dims.yppu), (11811, 11811));
+        assert!(matches!(dims.unit, png::Unit::Meter));
+        let read = image::open(&out).expect("it reads").to_rgba8();
+        assert!(read == picture, "what is written is what was drawn");
+        std::fs::remove_file(&out).ok();
     }
 
     /// A session's picture is the one its view would have drawn, to the last pixel. Needs a GPU, and

@@ -86,9 +86,9 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   yalnız yolu tutulur, geri gelirken yeniden okunur), `session.rs` aynı durum TOML dosyası olarak
   (`serde` ile okunur, sırası ve açıklamaları belli olsun diye elle yazılır; kamera sayıları bire bir, resim piksel piksel aynı:
   `still.rs`'teki `a_session_is_drawn_as_it_was`; yeni bir anahtar ya da başka anlam `VERSION`'ı artırır), `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
-  üstteki çubuk (menüler + kimlik ve seçim alanları; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold), `hud.rs`, `orbit.rs` (kamera; alttaki paneller pencerenin
-  ne kadarını örtüyorsa `eye_over` molekülü kalanın ortasına alır: `View::covered`),
-  `selftest.rs` (`--test`, 104 denetim; yeni konular `selftest/` altında kendi dosyasında, `several.rs` gibi; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
+  üstteki çubuk (menüler + kimlik ve seçim alanları; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold), `hud.rs`, `orbit.rs` (kamera; `eye_for` molekülü pencerenin
+  panellerden, çerçeveden ve anahtardan kalan yerinin ortasına alır),
+  `selftest.rs` (`--test`, 107 denetim; yeni konular `selftest/` altında kendi dosyasında, `several.rs` gibi; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
   `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son altısı yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Renk doğruluğu (`app/src/background.rs`): ton eğrisi kapalı (`TonemapCurve::None`), parıltı, kenar karartması, gren ve
@@ -100,6 +100,11 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   köşenin rengi onunla çarpılır, bu yüzden ışık değişince yeniden çizilir (`Placed::light`). Yüzeyi yalnız kendi atomları
   gölgeler; yarı saydam yüzey kimseyi gölgelemez. Düz ışıkta renk paletinkidir; koyu kanallar G-buffer'ın 8 bitinde birkaç
   basamak oynar (13 → 6). Çizgi siyahtır, siyah zeminde yalnız üst üste binenleri ayırır.
+- Resmin boyutu ve renk anahtarı (Ctrl+P, Ctrl+K): `core/src/paper.rs` milimetre ve dpi'yi piksele çevirir,
+  `core/src/key.rs` çizim planından anahtarın satırlarını çıkarır (yalnız çizilenler). Pencerede resmin yeri
+  `app/src/page.rs`'te tek yapıdır (`Room`: çerçeve, yazı ve çizgi ölçeği, anahtardan kalan yerde molekül), kamera
+  `Orbit::eye_for(Room::place)` ile oraya bakar. PNG'yi `still::save` `png` crate'iyle yazar, çözünürlük (pHYs) için.
+  Arayüzde çocuğu olan bir düğümü `world.despawn` ile silme, çocukları sol üst köşede kalır: `despawn_recursive`.
 - `Trajectory::confidence` yalnız dosya pLDDT olduğunu söylüyorsa doğrudur (başlık ya da `_ma_qa_metric`): B ile güvenin
   renk yönü ters, sayılardan tahmin edilmez.
 - Biyolojik birim (`core/src/assembly.rs`): okuyucular `Trajectory::assemblies`'e atom aralığı + işlem yazar (mmCIF'te

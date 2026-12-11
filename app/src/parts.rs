@@ -455,7 +455,7 @@ impl Panel {
         let old = old.chain(self.rows.drain(..).map(|row| row.row));
         let old = old.chain(self.maps.drain(..).map(|row| row.whole));
         for row in old.chain(self.measures.drain(..).map(|row| row.row)) {
-            world.despawn(row);
+            world.despawn_recursive(row);
         }
         for (called, (said, wrong)) in &self.made_for.structures {
             let second = (said.as_str(), if *wrong { WRONG } else { QUIET });

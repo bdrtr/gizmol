@@ -206,6 +206,20 @@ impl Contour {
         }
     }
 
+    /// Each surface's level of `map` in words, the first over it, and the other under its negative:
+    /// `+3.00 σ` and `−3.00 σ`, or `1.50 σ` alone.
+    pub fn levels_written(&self, map: &Map) -> Vec<String> {
+        let one = Contour {
+            both: false,
+            ..self.clone()
+        };
+        let level = one.written(map);
+        match self.both {
+            true => ["+", "−"].map(|sign| format!("{sign}{level}")).into(),
+            false => vec![level],
+        }
+    }
+
     /// How far the colours go that `map` gives a surface, in its unit: 5 kT/e, if nothing
     /// else was said. None of a map that is no potential.
     pub fn scale(&self, map: &Map) -> Option<f64> {
@@ -345,7 +359,7 @@ fn is_of_differences(name: &str) -> bool {
 }
 
 /// A number to three digits that count: `0.0235`, `1.5`, `12300`.
-fn three_digits(v: f64) -> String {
+pub(crate) fn three_digits(v: f64) -> String {
     if v == 0.0 || !v.is_finite() {
         return format!("{v}");
     }
@@ -390,6 +404,7 @@ mod tests {
         assert_eq!((first.level, first.both), (3.0, true));
         assert_eq!(first.written(&density), "±3.00 σ");
         assert_eq!(first.colour_names(density.kind), ["green", "red"]);
+        assert_eq!(first.levels_written(&density), ["+3.00 σ", "−3.00 σ"]);
         let orbital = peak(Kind::Orbital, 1.0);
         let first = Contour::of(&orbital);
         assert_eq!((first.level, first.shape), (0.02, Shape::SeeThrough));

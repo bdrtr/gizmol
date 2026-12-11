@@ -15,9 +15,9 @@ use crate::background;
 use crate::draw::{opaque, stick_transform};
 
 /// The size of what is written, pixels in a window.
-const LETTERS: f32 = 18.0;
+pub const LETTERS: f32 = 18.0;
 /// The room a text takes, in that size: for each of its characters, and from a line to the next.
-const ROOM: (f32, f32) = (0.58, 1.15);
+pub const ROOM: (f32, f32) = (0.58, 1.15);
 /// A dash's thickness, Å: under half a stick's.
 const DASH: f32 = 0.045;
 /// A contact's, which is looked for among balls and sticks.

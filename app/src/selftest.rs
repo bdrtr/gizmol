@@ -8,6 +8,7 @@ mod finish;
 mod history;
 mod maps;
 mod notes;
+mod page;
 mod session;
 mod several;
 mod simulation;
@@ -1658,6 +1659,7 @@ pub fn run() -> bool {
     chemistry::check(&dir, &mut checks);
     conformations::check(&dir, &mut checks);
     finish::check(&dir, &mut checks);
+    page::check(&dir, &mut checks);
     maps::check(&dir, &mut checks);
     menu_bar(&dir, &mut checks);
     molecular_surface(&dir, &mut checks);

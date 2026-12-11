@@ -32,6 +32,7 @@ impl State {
             && self.pose.scene == other.pose.scene
             && self.pose.background == other.pose.background
             && self.pose.finish == other.pose.finish
+            && self.pose.page == other.pose.page
             && self.pose.boxed == other.pose.boxed
             && self.pose.maps == other.pose.maps
     }
@@ -127,6 +128,7 @@ mod tests {
     use crate::finish::Finish;
     use crate::maps::{Shown, Which};
     use crate::orbit::Orbit;
+    use crate::page::Page;
     use gizmol_core::contour::{Contour, Shape};
 
     fn state(background: Background, distance: f32) -> State {
@@ -134,6 +136,7 @@ mod tests {
             scene: Scene::default(),
             background,
             finish: Finish::default(),
+            page: Page::default(),
             boxed: false,
             maps: Vec::new(),
             frame: 0,

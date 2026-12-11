@@ -64,6 +64,12 @@ pub fn text(world: &World, view: &View) -> String {
         head += &format!(" · frame {}/{n}{playing}", view.frame + 1);
     }
     lines.push(head);
+    if let Some(paper) = view.page.paper {
+        let (wide, tall) = paper.pixels();
+        lines.push(format!(
+            "pictures of {paper}, {wide} × {tall} pixels · Ctrl+P: another size"
+        ));
+    }
 
     // Of several structures the comment is each one's, one after another.
     let comment = match t.structures.len() {

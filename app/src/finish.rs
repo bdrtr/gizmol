@@ -77,10 +77,6 @@ pub struct Finish {
     pub faded: bool,
 }
 
-/// A line's width, pixels of a window [`USUAL`] of them high; as much of any other.
-const LINE: f32 = 1.5;
-const USUAL: f32 = 800.0;
-
 /// How much nearer than what is behind it something has to end to have a line there, Å: an atom's
 /// radius. Two atoms side by side on a surface have none between them.
 const STEP: f32 = 1.5;
@@ -121,8 +117,7 @@ pub fn set(world: &World, renderer: &mut Renderer) {
         light: view.light_drawn(),
         ..view.finish
     };
-    let width = LINE * renderer.size.height as f32 / USUAL;
-    renderer.outline = outlined.then(|| Outline::new(width.max(1.0), STEP));
+    renderer.outline = outlined.then(|| Outline::new(view.room.line.max(1.0), STEP));
     let (front, back) = view.depths;
     renderer.fog = Some(match faded {
         true => {

@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use gizmol_core::conformations::Conformations;
 use gizmol_core::contour::{Contour, Shape};
 use gizmol_core::notes::Measured;
+use gizmol_core::paper::Paper;
 use gizmol_core::scene::{Part, Role, Scene};
 use gizmol_core::select::Selection;
 use serde::Deserialize;
@@ -23,6 +24,7 @@ use crate::history::State;
 use crate::maps::{Shown, Which};
 use crate::models::{self, Arranged, Files, Onto, Origin};
 use crate::orbit::Orbit;
+use crate::page::Page;
 use crate::selected::Chosen;
 use crate::view::Pose;
 
@@ -141,6 +143,13 @@ impl Session {
         }
         if faded {
             line(format_args!("depth-cue = true"));
+        }
+        let Page { paper, keyed } = pose.page;
+        if let Some(paper) = paper {
+            line(format_args!("picture = {}", quoted(&paper.to_string())));
+        }
+        if keyed {
+            line(format_args!("key = true # to the colours"));
         }
         if !self.picked.is_empty() {
             line(format_args!("picked = {}", list(&self.picked)));
@@ -297,6 +306,10 @@ impl Session {
                 outlined: file.outlines,
                 faded: file.depth_cue,
             },
+            page: Page {
+                paper: file.picture.as_deref().map(Paper::read).transpose()?,
+                keyed: file.key,
+            },
             boxed: file.boxed,
             maps: maps.collect::<Result<_, _>>()?,
             frame: from_one(file.frame)?,
@@ -353,6 +366,9 @@ struct File {
     outlines: bool,
     #[serde(default, rename = "depth-cue")]
     depth_cue: bool,
+    picture: Option<String>,
+    #[serde(default)]
+    key: bool,
     #[serde(default)]
     picked: Vec<String>,
     selected: Option<Said>,
@@ -696,6 +712,10 @@ mod tests {
                         light: Light::Soft,
                         outlined: true,
                         faded: true,
+                    },
+                    page: Page {
+                        paper: Some(Paper::read("3.5x2.25in 600dpi").expect("a size")),
+                        keyed: true,
                     },
                     boxed: true,
                     maps: vec![

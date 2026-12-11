@@ -32,6 +32,8 @@
 //! - [`measure`]: who a picked atom is, and the distance, angle or dihedral angle between them.
 //! - [`notes`]: the names written beside residues and atoms, and the measurements that stay.
 //! - [`contacts`]: hydrogen bonds, salt bridges and hydrophobic contacts, by published criteria.
+//! - [`key`]: what the colours of a drawing mean, for the key beside a figure.
+//! - [`paper`]: a picture's size in print: millimetres, and dots an inch.
 //! - [`site`]: the residues within reach of picked ones — a ligand's binding pocket.
 //! - [`sky`]: how much of the light from all around reaches each place of a drawing.
 //! - [`samples`]: small molecules built from textbook geometry.
@@ -55,6 +57,7 @@ pub mod dictionary;
 pub mod element;
 pub mod formats;
 pub mod frames;
+pub mod key;
 pub mod map;
 pub mod measure;
 pub mod mesh;
@@ -62,6 +65,7 @@ pub mod model;
 pub mod motion;
 mod net;
 pub mod notes;
+pub mod paper;
 mod parallel;
 pub mod pick;
 pub mod plot;

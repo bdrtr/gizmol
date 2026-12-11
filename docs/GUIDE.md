@@ -495,8 +495,8 @@ measured is not smoothed. Distances and angles, helices and strands, selections 
 ## Sessions
 
 **Ctrl+S** (Cmd+S on a Mac) saves what is shown as a session: the structures, every part and how it
-is drawn, names, measurements, maps, what is selected, the background and the light, the frame and the
-camera.
+is drawn, names, measurements, maps, what is selected, the background and the light, a picture's size in
+print and its key, the frame and the camera.
 **Ctrl+Shift+S** saves it under another name. O, or `gizmol pocket.gizmol`, opens it as it was, and
 `gizmol pocket.gizmol --image pocket.png` draws the same figure again without a window, so a figure
 can be kept as the few lines that make it.
@@ -515,6 +515,8 @@ background = "white"
 # light = "soft" # or "flat"
 # outlines = true
 # depth-cue = true
+# picture = "85 × 60 mm, 300 dpi" # a picture's size in print
+# key = true # the key to the colours
 
 [view]
 turned = [0.6, 0.25] # about the vertical and over the horizon, radians
@@ -566,7 +568,8 @@ by an earlier gizmol, not half shown.
 
 **P** draws what the window shows into a PNG at twice its size, without the text. It goes beside the
 file (`1crn-1.png`, then `1crn-2.png`), and for a fetched entry into your pictures folder, or the
-folder gizmol was started from in a terminal. The text in the corner says where.
+folder gizmol was started from in a terminal. The text in the corner says where. The Picture menu has
+this and what follows too.
 
 **T** does the same with nothing behind the molecule: a transparent PNG.
 
@@ -595,6 +598,31 @@ site (N) it runs from the front of the site to its back.
 gizmol 4hhb --colour chain --light soft --outlines --depth-cue --background white --image 4hhb.png
 ```
 
+### A size in print
+
+**Ctrl+P** asks for the size a picture has on paper, such as `85x60mm`, about as wide as a journal's single column. Also
+`3.5x2.5in`, and `85x60mm 600dpi` for another resolution than 300 dots per inch. A frame in the window then
+shows what will be in the picture, and P and T draw that, in the pixels the size takes. The PNG states its
+resolution, so a page layout or a word processor places it at that size. An empty size takes the frame
+away.
+
+On paper, names, measurements and the key are in letters of 7 points and the lines round things are half a
+point thick, whatever the size and the resolution.
+
+### A key to the colours
+
+**Ctrl+K** lists the colours in the lower left corner, in the window and in pictures: the chains, the
+elements, helices and strands, the levels of a map; for a B factor, a charge or a potential, the scale with
+its ends. Only what is drawn is in it, so it follows the style, the colouring and what is hidden. The
+molecule makes room for it.
+
+The shading makes most places darker or lighter than the key has them. With the flat light (9) they are
+the same.
+
+```bash
+gizmol 4hhb --colour chain --background white --size 85x60mm --key --image figure-1.png
+```
+
 ## The command line
 
 ```text
@@ -602,7 +630,7 @@ gizmol [FILE or IDENTIFIER [RUN]...]... [MAP]... [options]
                                                     RUN: the XTC, TRR or DCD of the one before it
                                                     MAP: a CCP4, MRC, Gaussian cube or OpenDX
 gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--depth-cue]
-                      [--image OUT.png ...]
+                      [--key] [--size SIZE] [--image OUT.png ...]
 
 --superpose                                         of several files, the others over the first
 --box                                               the box of a simulation, or a unit cell
@@ -617,6 +645,7 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 --light standard | soft | flat                      a lamp's, from all around, none
 --outlines                                          lines round what is in front of something else
 --depth-cue                                         what is far fades into the background
+--key                                               a key to the colours
 --assembly 2 | none                                 the second the file states; the atoms as listed
 --all-conformations                                 of the residues that have several, not the first alone
 --draw "SELECTION as STYLE, COLOURING"              some of it another way, as often as you like;
@@ -636,7 +665,9 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 --select "SELECTION"                                selected as the window opens
 
 --image OUT.png                                     no window: draw the first view and exit
---size 1600x1000                                    its size
+--size 1600x1000                                    its size in pixels
+--size 85x60mm | "3.5x2.5in 600dpi"                 its size in print, at 300 dots per inch unless
+                                                    given; without --image, of the window's pictures
 --interface                                         with the window's text, menus and panels
 
 --test                                              gizmol's own checks

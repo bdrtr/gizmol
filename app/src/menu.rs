@@ -28,6 +28,8 @@ const ITEM: f32 = 26.0;
 const INDENT: f32 = 24.0;
 /// The identifier field's width, pixels; the selection's has the rest of the bar.
 const FIELD: f32 = 210.0;
+/// That of a picture's size, there while it is typed.
+const SIZE: f32 = 330.0;
 /// The layer the open menu is on: over the sequence panel and the picked atoms' numbers.
 const LAYER: i32 = 10;
 
@@ -38,6 +40,7 @@ const TYPED: [f32; 4] = [0.2, 0.22, 0.27, 1.0];
 
 /// What the fields say while they are empty.
 const IDENTIFIER: &str = "PDB or UniProt identifier";
+const PAPER: &str = "85 x 60 mm 300 dpi; nothing: as the window";
 const SELECTION: &str = "select: chain A and 40-60, ligand, within 5 of HEM…";
 
 /// The bar: its nodes, and which menu is open.
@@ -46,6 +49,8 @@ pub struct Bar {
     menus: Vec<Dropped>,
     /// Where an identifier is typed.
     identifier: Entity,
+    /// Where a picture's size on paper is, while it is.
+    paper: Entity,
     /// Where a selection is.
     selection: Entity,
     /// The menu open, if one is.
@@ -79,6 +84,8 @@ pub enum Asked {
     Fetch { entries: Vec<Entry>, beside: bool },
     /// Something typed that is none, and Enter.
     Unknown(String),
+    /// A picture's size typed, and Enter; nothing, for it to be as the window.
+    Paper(String),
     /// A selection typed, and Enter; nothing, for what is selected to be let go.
     Select(String),
 }
@@ -146,11 +153,14 @@ pub fn setup(world: &mut World, font: FontId) {
         field
     };
     let identifier = field(Val::Px(FIELD), 0.0, IDENTIFIER, 0);
+    let paper = field(Val::Px(SIZE), 0.0, PAPER, 0);
     let selection = field(Val::Px(0.0), 1.0, SELECTION, 0);
+    widgets::display(world, paper, false);
     world.insert_resource(Bar {
         root,
         menus,
         identifier,
+        paper,
         selection,
         open: None,
         typing: false,
@@ -247,6 +257,11 @@ pub fn is_typing(world: &World) -> bool {
     bar.typing || bar.has_keyboard(world)
 }
 
+/// Whether there are menus: not in a picture.
+pub fn is_there(world: &World) -> bool {
+    world.get_resource::<Bar>().is_some()
+}
+
 /// Whether a menu is open.
 pub fn is_open(world: &World) -> bool {
     world
@@ -266,6 +281,15 @@ pub fn close(world: &mut World) {
 pub fn type_identifier(world: &mut World, beside: bool) {
     let field = world.get_resource::<Bar>().map(|b| b.identifier);
     type_into(world, field, Some(if beside { "+ " } else { "" }.into()));
+}
+
+/// Goes to the field for a picture's size on paper, `now` what it has, and shows it.
+pub fn type_paper(world: &mut World, now: String) {
+    let Some(field) = world.get_resource::<Bar>().map(|b| b.paper) else {
+        return;
+    };
+    widgets::display(world, field, true);
+    type_into(world, Some(field), Some(now));
 }
 
 /// Goes to the field for a selection (W): what is selected is there to change; or `text`, which
@@ -321,6 +345,8 @@ pub fn update(
     }
     bar.typing = bar.has_keyboard(world);
     bar.show(world, is_on);
+    let is_sized = bar.is_typed(world, bar.paper);
+    widgets::display(world, bar.paper, is_sized);
     let mut fields = world.query_mut::<&mut TextInput>();
     let idle = |f: &TextInput| !f.is_focused() && f.value != selected;
     if let Some(mut field) = fields.get_mut(bar.selection).filter(|f| idle(f)) {
@@ -328,7 +354,7 @@ pub fn update(
     }
     drop(fields);
     let fields = world.query::<&TextInput>();
-    let written = [bar.identifier, bar.selection].map(|field| {
+    let written = [bar.identifier, bar.paper, bar.selection].map(|field| {
         let empty = fields.get(field).is_none_or(|f| f.value.is_empty());
         (field, if empty { QUIET } else { LABEL })
     });
@@ -366,9 +392,14 @@ fn read_identifiers(typed: &str) -> Asked {
 
 impl Bar {
     fn has_keyboard(&self, world: &World) -> bool {
+        let mut fields = [self.identifier, self.paper, self.selection].into_iter();
+        fields.any(|field| self.is_typed(world, field))
+    }
+
+    /// Whether `field` has it.
+    fn is_typed(&self, world: &World, field: Entity) -> bool {
         let fields = world.query::<&TextInput>();
-        let focused = |field| fields.get(field).is_some_and(|f| f.is_focused());
-        focused(self.identifier) || focused(self.selection)
+        fields.get(field).is_some_and(|f| f.is_focused())
     }
 
     fn take_clicks(&mut self, world: &World) -> Option<Asked> {
@@ -396,6 +427,9 @@ impl Bar {
         let mut fields = world.query_mut::<&mut TextInput>();
         if let Some(field) = fields.get_mut(self.selection).filter(|f| f.is_submitted()) {
             return Some(Asked::Select(field.value.trim().into()));
+        }
+        if let Some(field) = fields.get_mut(self.paper).filter(|f| f.is_submitted()) {
+            return Some(Asked::Paper(field.value.trim().into()));
         }
         let mut field = fields.get_mut(self.identifier)?;
         if !field.is_submitted() || field.value.trim().is_empty() {

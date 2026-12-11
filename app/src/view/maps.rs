@@ -5,7 +5,8 @@ use std::sync::Arc;
 use gizmo::prelude::*;
 use gizmol_core::colour::Colouring;
 use gizmol_core::contour::{Contour, Dial};
-use gizmol_core::map::Map;
+use gizmol_core::key::{self, Entry};
+use gizmol_core::map::{self, Map};
 use gizmol_core::select::Selection;
 
 use super::{View, NOTICE_SECONDS};
@@ -269,6 +270,36 @@ impl View {
         }
     }
 
+    /// The potential that colours surfaces, for the key; whether some of one `is_beyond` its map.
+    pub(super) fn potential_keyed(&self, is_beyond: bool) -> Option<key::Potential> {
+        let shown = &self.mapped.shown[self.mapped.potential()?];
+        let map = self.mapped.map(shown)?;
+        let map::Kind::Potential(unit) = map.kind else {
+            return None;
+        };
+        Some(key::Potential {
+            unit,
+            ends: shown.contour.scale(map)?,
+            is_beyond,
+        })
+    }
+
+    /// What the colours of the maps drawn mean, for the key.
+    pub fn maps_keyed(&self) -> Vec<Entry> {
+        let shown = self.mapped.shown.iter().filter(|s| s.contour.on);
+        let lines = shown.filter_map(|shown| {
+            let (contour, map) = (&shown.contour, self.mapped.map(shown)?);
+            let levels = contour.levels_written(map).into_iter();
+            let levels = levels.zip(contour.colours(map.kind));
+            let name = contour.name(map.kind);
+            Some(
+                levels
+                    .map(move |(level, colour)| Entry::Colour(colour, format!("{name}, {level}"))),
+            )
+        });
+        lines.flatten().collect()
+    }
+
     /// What the colours by a potential say, and whether some of a surface `is_beyond` its map.
     pub(super) fn potential_said(&self, is_beyond: bool) -> String {
         let said = self.mapped.potential().and_then(|k| {
@@ -362,7 +393,7 @@ impl View {
                 });
             }
         }
-        let away = self.orbit.away(self.covered);
+        let away = self.orbit.away(self.room.place);
         let steps = (away.ln() / COARSER.ln()).round();
         let thick = THIN * COARSER.powf(steps);
         let on = self.on_screen();

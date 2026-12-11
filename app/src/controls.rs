@@ -98,6 +98,10 @@ pub enum Action {
     Picture,
     /// The same with nothing behind the molecule: the picture is transparent there.
     CutOut,
+    /// Goes to the field a picture's size on paper is typed into.
+    Paper,
+    /// Shows the key to the colours, or takes it away.
+    Key,
     /// Draws on a background.
     Background(Background),
     /// Draws on the next background.
@@ -238,6 +242,8 @@ impl Action {
             Action::SaveAs => "save the session as…",
             Action::Picture => "picture",
             Action::CutOut => "picture, transparent",
+            Action::Paper => "its size on paper…",
+            Action::Key => "the key to its colours",
             Action::Background(background) => background.name(),
             Action::NextBackground => "the next of these",
             Action::Light(light) => light.describe(),
@@ -384,6 +390,18 @@ pub const BINDINGS: &[Binding] = &[
         Action::SaveAs,
         ["Cmd+Shift+S", "Ctrl+Shift+S"],
     ),
+    bind_with(
+        Held::Command,
+        KeyCode::KeyP,
+        Action::Paper,
+        ["Cmd+P", "Ctrl+P"],
+    ),
+    bind_with(
+        Held::Command,
+        KeyCode::KeyK,
+        Action::Key,
+        ["Cmd+K", "Ctrl+K"],
+    ),
     bind(KeyCode::Digit1, Action::Style(Style::ALL[0]), "1"),
     bind(KeyCode::Digit2, Action::Style(Style::ALL[1]), "2"),
     bind(KeyCode::Digit3, Action::Style(Style::ALL[2]), "3"),
@@ -458,8 +476,6 @@ pub fn menus() -> Vec<Menu> {
                 Action::FetchBeside,
                 Action::Save,
                 Action::SaveAs,
-                Action::Picture,
-                Action::CutOut,
             ],
         },
         Menu {
@@ -510,6 +526,10 @@ pub fn menus() -> Vec<Menu> {
             actions: lights
                 .chain([Action::NextLight, Action::Outlines, Action::Fade])
                 .collect(),
+        },
+        Menu {
+            title: "Picture",
+            actions: vec![Action::Picture, Action::CutOut, Action::Paper, Action::Key],
         },
         Menu {
             title: "Map",

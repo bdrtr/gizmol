@@ -27,9 +27,11 @@ use gizmol_core::colour::Colouring;
 use gizmol_core::conformations::Conformations;
 use gizmol_core::contacts::{Chemistry, Contact, Which};
 use gizmol_core::contour::Asked as AskedOfMap;
+use gizmol_core::key::{self as colour_key, Entry as KeyEntry};
 use gizmol_core::mesh::TriMesh;
 use gizmol_core::model::distance;
 use gizmol_core::notes::{Measured, Naming};
+use gizmol_core::paper::Paper;
 use gizmol_core::pick::{self, Picks};
 use gizmol_core::polymer::Polymer;
 use gizmol_core::scene::{Part, Plan, Role, Scene};
@@ -48,6 +50,7 @@ use crate::fetch::{Entry, Fetching};
 use crate::finish::{Finish, Light};
 use crate::history::{History, State, Way};
 use crate::hud;
+use crate::key;
 use crate::marks::Marks;
 use crate::menu::{self, Asked};
 use crate::models::{folder_of, Files, Model, Models, Onto, Source};
@@ -56,6 +59,7 @@ use crate::open::Choosing;
 use crate::orbit::Orbit;
 use crate::outline::Outline;
 use crate::pace::Pace;
+use crate::page::{self, Page, Room};
 use crate::parts;
 use crate::plots;
 use crate::selected::{self, Chosen, Found, Selected};
@@ -80,10 +84,6 @@ const NOTICE_SECONDS: f32 = 8.0;
 
 /// The nearest the camera's near plane comes, Å: the engine's default.
 const NEAREST: f32 = 0.1;
-
-/// The most of the window's height that panels are taken to cover: in a low window the molecule is
-/// partly behind them, and not too small to be seen.
-const MOST_COVERED: f32 = 0.6;
 
 /// How many frames on either side there may be in the mean a frame is drawn as: none, for each as it
 /// is.
@@ -134,16 +134,23 @@ pub struct Look {
     pub outlined: bool,
     /// Whether what is far fades.
     pub faded: bool,
+    /// A picture's size in print, if it is to have one.
+    pub paper: Option<Paper>,
+    /// Whether the key to the colours is there.
+    pub keyed: bool,
 }
 
 impl Look {
-    /// It with nothing said but what is behind the molecule, and how its drawing is finished.
+    /// It with nothing said but what is behind the molecule, how its drawing is finished, and the page
+    /// that is on.
     pub fn of_finish_alone(&self) -> Look {
         Look {
             background: self.background,
             light: self.light,
             outlined: self.outlined,
             faded: self.faded,
+            paper: self.paper,
+            keyed: self.keyed,
             ..Look::default()
         }
     }
@@ -172,6 +179,8 @@ impl Default for Look {
             light: None,
             outlined: false,
             faded: false,
+            paper: None,
+            keyed: false,
         }
     }
 }
@@ -182,6 +191,16 @@ pub enum First {
     Look(Box<Look>, Mapped),
     /// As a session does, from its file.
     Session(Box<Session>, PathBuf),
+}
+
+impl First {
+    /// The size in print that its pictures have, if it gives one.
+    pub fn paper(&self) -> Option<Paper> {
+        match self {
+            First::Look(look, _) => look.paper,
+            First::Session(session, _) => session.state.pose.page.paper,
+        }
+    }
 }
 
 /// Shows the view in `world` as `first` says, from the next frame ([`View::begin`]).
@@ -207,6 +226,8 @@ pub struct Pose {
     pub background: Background,
     /// Its light, its lines, and whether what is far fades.
     pub finish: Finish,
+    /// A picture's size in print, and whether the key to the colours is there.
+    pub page: Page,
     /// Whether the box is drawn.
     pub boxed: bool,
     /// Which maps are, and how.
@@ -217,6 +238,13 @@ pub struct Pose {
     pub orbit: Orbit,
     /// The point drawn at the origin, which the camera turns about.
     pub centre: [f64; 3],
+}
+
+/// What a key was made of. Another trajectory comes with another plan.
+struct KeyedFor {
+    plan: Arc<Plan>,
+    structure: Vec<Vec<Secondary>>,
+    potential: Option<colour_key::Potential>,
 }
 
 /// What is done with files once they are chosen or fetched.
@@ -276,6 +304,8 @@ pub struct View {
     pub background: Background,
     /// Its light, its lines, and whether what is far fades.
     pub finish: Finish,
+    /// A picture's size in print, and whether the key to the colours is there.
+    pub page: Page,
     /// How far from the eye what is held begins and ends, along the way it looks: what is far fades
     /// between them.
     pub depths: (f32, f32),
@@ -285,6 +315,12 @@ pub struct View {
     pub plotted: Option<(Selection, usize)>,
     /// What the colours drawn say ([`Colouring::legend`]).
     pub legend: Vec<String>,
+    /// The key to them, while it is shown; whether some of a surface is beyond the potential's map
+    /// that colours it.
+    pub key: Vec<KeyEntry>,
+    is_beyond: bool,
+    /// What that was made of: the frames of a run mostly have the same.
+    keyed: Option<KeyedFor>,
     /// The instance sets drawing them.
     pub drawing: Drawing,
     /// The atoms picked, to be described and measured.
@@ -292,9 +328,9 @@ pub struct View {
     /// How many times a trajectory has been loaded: what the sequence panel watches to read its
     /// chains again.
     pub loaded: u64,
-    /// How much of the window the panels along its foot cover, of its height: the molecule is in the
-    /// middle of the rest.
-    covered: f32,
+    /// Where in the window the picture is, over the panels along its foot: the molecule is in the
+    /// middle of that.
+    pub room: Room,
     /// Whether the button went down on the menus or the sequence panel: the gesture is theirs, and
     /// turns and picks nothing here.
     on_panel: bool,
@@ -482,6 +518,7 @@ impl View {
         self.scene = state.pose.scene.clone();
         self.background = state.pose.background;
         self.finish = state.pose.finish;
+        self.set_page(state.pose.page);
         self.boxed = state.pose.boxed;
         self.mapped.restore(&state.pose.maps);
         self.replan();
@@ -1108,6 +1145,10 @@ impl View {
             Action::NextLight => self.finish.light = self.finish.light.next(),
             Action::Outlines => self.finish.outlined ^= true,
             Action::Fade => self.finish.faded ^= true,
+            Action::Key => self.set_page(Page {
+                keyed: !self.page.keyed,
+                ..self.page
+            }),
             Action::Background(background) => self.background = background,
             Action::NextBackground => self.background = self.background.next(),
             // Done by `perform`, as they need the world.
@@ -1115,6 +1156,7 @@ impl View {
             | Action::SaveAs
             | Action::Picture
             | Action::CutOut
+            | Action::Paper
             | Action::Open
             | Action::Add
             | Action::Fetch
@@ -1166,7 +1208,7 @@ impl View {
         let forward = self.orbit.rotation() * Vec3::NEG_Z;
         let held = |at| {
             let along = Vec3::from(gizmo::pointer::screen_ray(world, at)?.direction);
-            Some(along * (self.orbit.away(self.covered) / along.dot(forward)))
+            Some(along * (self.orbit.away(self.room.place) / along.dot(forward)))
         };
         let Some((from, to)) = held(from).zip(held(to)) else {
             return;
@@ -1187,6 +1229,10 @@ impl View {
             Action::Fetch => menu::type_identifier(world, false),
             Action::FetchBeside => menu::type_identifier(world, true),
             Action::Words => menu::type_selection(world, None),
+            Action::Paper => {
+                let now = self.page.paper.map(|paper| paper.to_string());
+                menu::type_paper(world, now.unwrap_or_default());
+            }
             Action::Sequence => sequence::toggle(world),
             Action::Parts => parts::toggle(world),
             action => self.act(action),
@@ -1202,6 +1248,8 @@ impl View {
             Action::Light(light) => self.finish.light == light,
             Action::Outlines => self.finish.outlined,
             Action::Fade => self.finish.faded,
+            Action::Paper => self.page.paper.is_some(),
+            Action::Key => self.page.keyed,
             Action::Site => self.plan.site.is_some(),
             Action::Conformations => self.models.has_every_conformation() == Some(true),
             Action::Superpose => self.models.are_superposed(),
@@ -1264,6 +1312,10 @@ impl View {
             outlined: look.outlined,
             faded: look.faded,
         };
+        self.page = Page {
+            paper: look.paper,
+            keyed: look.keyed,
+        };
         self.boxed = look.boxed;
         let mut amiss = Vec::new();
         if let Some(by) = look.fit {
@@ -1306,12 +1358,61 @@ impl View {
         }
     }
 
+    /// Finds where in the window the picture is, and in that the drawing: over the panels along the
+    /// foot, and clear of the key.
+    fn arrange(&mut self, world: &World) {
+        let panels = [timeline::height, sequence::height, plots::height];
+        let under: f32 = panels.iter().map(|height| height(world)).sum();
+        self.room = Room::of(
+            window_size(world),
+            under,
+            page::menu_height(world),
+            self.page.paper,
+            self.letters,
+            key::size(self),
+        );
+    }
+
+    /// Has the picture on `page`, and the key to the colours if that has it.
+    fn set_page(&mut self, page: Page) {
+        self.page = page;
+        // What is about to be drawn otherwise has its key made then.
+        if !self.is_stale() {
+            self.make_key();
+        }
+    }
+
+    /// Makes the key to the colours of what is drawn, if it is shown.
+    fn make_key(&mut self) {
+        if !self.page.keyed {
+            (self.key, self.keyed) = (Vec::new(), None);
+            return;
+        }
+        let potential = self.potential_keyed(self.is_beyond);
+        let is_same = |of: &KeyedFor| {
+            Arc::ptr_eq(&of.plan, &self.plan)
+                && of.structure == self.structure
+                && of.potential == potential
+        };
+        if self.keyed.as_ref().is_some_and(is_same) {
+            return;
+        }
+        let (plan, t, polymer) = (&self.plan, &self.trajectory, &self.polymer);
+        self.key = colour_key::of(plan, t, polymer, &self.structure, potential);
+        self.keyed = Some(KeyedFor {
+            plan: self.plan.clone(),
+            structure: self.structure.clone(),
+            potential,
+        });
+    }
+
     /// How it shows what it shows now.
     pub fn pose(&self) -> Pose {
         Pose {
             scene: self.scene.clone(),
             background: self.background,
             finish: self.finish,
+            page: self.page,
             boxed: self.boxed,
             maps: self.mapped.shown().to_vec(),
             frame: self.frame,
@@ -1326,6 +1427,7 @@ impl View {
         self.scene = pose.scene;
         self.background = pose.background;
         self.finish = pose.finish;
+        self.page = pose.page;
         self.boxed = pose.boxed;
         self.mapped.restore(&pose.maps);
         self.frame = pose.frame.min(self.trajectory.frames.count() - 1);
@@ -1549,16 +1651,20 @@ impl View {
         if self.picture.is_some() {
             return;
         }
-        let window = world
-            .get_resource::<gizmo::core::window::WindowInfo>()
-            .map_or((1280.0, 800.0), |w| (w.width, w.height));
-        let size = still::picture_size(window);
+        let [wide, high] = window_size(world);
+        let (size, scale) = match self.page.paper {
+            Some(paper) => (paper.pixels(), 1.0),
+            None => {
+                let size = still::picture_size((wide, high));
+                (size, size.1 as f32 / high.max(1.0))
+            }
+        };
         let sheet = Sheet {
             size,
+            paper: self.page.paper,
             transparent: cut_out,
             interface: false,
         };
-        let scale = size.1 as f32 / window.1.max(1.0);
         self.picture = Some(Picture::start(self, &self.folder, sheet, scale));
     }
 
@@ -1848,14 +1954,18 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         drawn: 0,
         background: Background::default(),
         finish: Finish::default(),
+        page: Page::default(),
         depths: (0.0, 1.0),
         boxed: false,
         plotted: None,
         legend: Vec::new(),
+        key: Vec::new(),
+        is_beyond: false,
+        keyed: None,
         drawing: Drawing::new(world),
         picks: Picks::default(),
         loaded: 0,
-        covered: 0.0,
+        room: Room::of(window_size(world), 0.0, None, None, 1.0, [0.0; 2]),
         on_panel: false,
         marks: Marks::new(world, font),
         notes: Notes::new(world, font),
@@ -1903,6 +2013,13 @@ pub fn setup_panels(world: &mut World, font: FontId) {
     timeline::setup(world, font);
     parts::setup(world, font);
     menu::setup(world, font);
+    page::setup(world);
+}
+
+/// The window's width and height, pixels; a usual one's, where there is none yet.
+fn window_size(world: &World) -> [f32; 2] {
+    let window = world.get_resource::<gizmo::core::window::WindowInfo>();
+    window.map_or([1280.0, 800.0], |w| [w.width, w.height])
 }
 
 /// One frame: a reloaded file, the keys, the mouse, the playback, then the drawing.
@@ -1987,17 +2104,11 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     parts::update(world, &mut view, pointer);
     plots::update(world, &mut view, pointer);
     timeline::update(world, &mut view, pointer);
-    let window = world.get_resource::<gizmo::core::window::WindowInfo>();
-    let high = window.map_or(0.0, |w| w.height);
-    let panels = [timeline::height, sequence::height, plots::height];
-    let under: f32 = panels.iter().map(|height| height(world)).sum();
-    view.covered = match high > 0.0 {
-        true => (under / high).min(MOST_COVERED),
-        false => 0.0,
-    };
     view.history.follow(view.state());
 
     refresh(world, &mut view);
+    key::update(world, &view);
+    page::update(world, &view.room, &view.page, view.background);
     world.insert_resource(view);
     sync_transforms(world);
 }
@@ -2082,6 +2193,16 @@ fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_menu: bool)
             let then = if beside { Then::Beside } else { Then::Open };
             view.start_fetching(entries, then);
         }
+        Some(Asked::Paper(text)) => match text.as_str() {
+            "" => view.page.paper = None,
+            text => match Paper::read(text) {
+                Ok(paper) => view.page.paper = Some(paper),
+                Err(error) => {
+                    view.notice = Some((error, NOTICE_SECONDS));
+                    menu::type_paper(world, text.into());
+                }
+            },
+        },
         Some(Asked::Select(text)) => {
             if let Err(error) = view.select(&text) {
                 view.notice = Some((error, NOTICE_SECONDS));
@@ -2121,6 +2242,7 @@ fn refresh(world: &mut World, view: &mut View) {
         redraw(world, view);
     }
     view.show_maps(world);
+    view.arrange(world);
     aim(world, view);
     let picked: Vec<Option<Ball>> = view.picks.atoms().iter().map(|&a| view.ball(a)).collect();
     let ink = view.background.ink();
@@ -2142,7 +2264,7 @@ fn refresh(world: &mut World, view: &mut View) {
         view.outline
             .show(world, cell.as_ref(), on.centre, background.ink());
     }
-    view.notes.show(world, background.ink(), view.letters);
+    view.notes.show(world, background.ink(), view.room.scale);
     let dotted = (view.selected.version(), view.drawn);
     if view.dotted != dotted {
         view.dotted = dotted;
@@ -2171,6 +2293,7 @@ fn redraw(world: &mut World, view: &mut View) {
     let colours = plan.atom_colours(t, &view.polymer);
     let legends = plan.drawing().into_iter().map(|part| plan.look(part).1);
     let is_beyond = surfaces.iter().any(|(skin, _)| skin.is_beyond);
+    view.is_beyond = is_beyond;
     let legends = legends.filter_map(|c| match c {
         Colouring::Potential => Some(view.potential_said(is_beyond)),
         c => c.legend(t),
@@ -2196,6 +2319,7 @@ fn redraw(world: &mut World, view: &mut View) {
     };
     view.drawing
         .show_ribbons(world, &ribbons, &of_residues, sky.as_ref());
+    view.make_key();
     view.drawing.show_surfaces(world, &surfaces);
     view.reach_out();
     let meshes = surfaces.into_iter().map(|(skin, see)| (skin.mesh, see));
@@ -2233,7 +2357,7 @@ fn aim(world: &mut World, view: &mut View) {
     {
         let mut transforms = world.query_mut::<&mut Transform>();
         if let Some(mut t) = transforms.get_mut(view.camera) {
-            t.position = about + view.orbit.eye_over(view.covered);
+            t.position = about + view.orbit.eye_for(view.room.place);
             t.rotation = rotation;
         }
         if let Some(mut t) = transforms.get_mut(view.lamp) {
@@ -2251,7 +2375,7 @@ fn aim(world: &mut World, view: &mut View) {
     let forward = rotation * Vec3::NEG_Z;
     let depth = |point: [f64; 3]| {
         let from_centre = Vec3::from([0, 1, 2].map(|k| (point[k] - view.centre[k]) as f32));
-        view.orbit.away(view.covered) + from_centre.dot(forward)
+        view.orbit.away(view.room.place) + from_centre.dot(forward)
     };
     let (held, reach) = view
         .plan

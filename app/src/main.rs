@@ -16,6 +16,9 @@
 //! gizmol FILE --image OUT.png  draw FILE without a window into OUT.png, as the viewer first shows
 //!   [--size WIDTHxHEIGHT]      it but with no text, then exit (1600x1000 unless given);
 //!   [--interface]              with the window's text, menus and panels
+//! --size "85x60mm 600dpi"      a picture's size in print, at 300 dots an inch unless given; in a
+//!                              window, for the pictures drawn from it
+//! --key                        the key to the colours
 //! gizmol --test                the viewer driven without a window: its own checks
 //!
 //! --assembly 2 | none          which of the assemblies FILE states is shown, the first unless given;
@@ -61,6 +64,7 @@ mod fetch;
 mod finish;
 mod history;
 mod hud;
+mod key;
 mod maps;
 mod marks;
 mod measuring;
@@ -71,6 +75,7 @@ mod open;
 mod orbit;
 mod outline;
 mod pace;
+mod page;
 mod parts;
 mod plots;
 mod selected;
@@ -93,6 +98,7 @@ use gizmol_core::conformations::Conformations;
 use gizmol_core::contacts::Which;
 use gizmol_core::contour::Asked;
 use gizmol_core::notes::{Measured, Naming};
+use gizmol_core::paper::{Paper, SIDES};
 use gizmol_core::scene::{Part, Role};
 use gizmol_core::select::Selection;
 use gizmol_core::site;
@@ -101,14 +107,15 @@ use gizmol_core::style::Style;
 use crate::background::Background;
 use crate::models::{Files, Models, Source};
 use crate::session::Session;
+use crate::still::Sheet;
 use crate::view::First;
 
 const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose] [--style STYLE] [--colour COLOURING] \
-[--background BACKGROUND] [--light LIGHT] [--outlines] [--depth-cue] \
+[--background BACKGROUND] [--light LIGHT] [--outlines] [--depth-cue] [--key] [--size SIZE] \
 [--assembly NUMBER] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--plot SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--level 'LEVEL as SHAPE around SELECTION'] [--scale NUMBER] \
 [--label SELECTION] [--label-atoms SELECTION] [--contacts SELECTION] [--polar-contacts SELECTION] [--measure 'ATOM to ATOM...'] \
-[--around SELECTION] [--select SELECTION] [--image OUT.png [--size WIDTHxHEIGHT] [--interface]] | --test | --version | --help
+[--around SELECTION] [--select SELECTION] [--image OUT.png [--interface]] | --test | --version | --help
   FILE: a structure, a trajectory, or a session saved by gizmol (.gizmol), opened by itself
   MAP: given as a FILE is, CCP4, MRC, Gaussian cube or OpenDX: a density, an orbital or a potential
   LEVEL: of a map, each --level for the next: 1.5 (σ of a crystal's, else its own unit); ±3, under -3 too
@@ -119,13 +126,12 @@ const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose
   COLOURING: standard, chain, rainbow, b-factor, confidence, charge, potential, structure (each of several a colour)
   BACKGROUND: grey, white, black, transparent (with --image)
   LIGHT: standard (a lamp's), soft (from all around: dark where it is deep), flat (none: plain colours)
+  SIZE: a picture's in print, as 85x60mm, '3.5x2.5in 600dpi' (300 unless given); or its pixels, as
+    1600x1000 (with --image)
   SELECTION: which atoms, as in chain A and 40-60, ligand, HEM, within 5 of ligand
   ATOM: a selection of one, as in chain A and 87 and atom NE2, or #657
   FRAMES: how many each frame of a run is drawn the mean of, 3, 5, 7…: it, and as many before as after
   NUMBER: which of the biological assemblies FILE states, from 1; none for its atoms as listed";
-
-/// An image's size when `--size` does not give one, pixels.
-const IMAGE_SIZE: (u32, u32) = (1600, 1000);
 
 /// What a run is smoothed over, for who gave another number.
 const ODD: &str = "give how many frames each is drawn the mean of: 3, 5, 7…";
@@ -138,12 +144,14 @@ enum Command {
     Test,
     /// A window on files, or without one the built-in molecule.
     View(Vec<PathBuf>, view::Look),
-    /// The same, drawn into an image of this many pixels.
+    /// The same, drawn into an image: of `size` pixels, if that was asked for.
     Image {
         files: Vec<PathBuf>,
         look: view::Look,
         out: PathBuf,
-        sheet: still::Sheet,
+        size: Option<(u32, u32)>,
+        transparent: bool,
+        interface: bool,
     },
 }
 
@@ -163,7 +171,11 @@ fn parse(args: &[String]) -> Result<Command, String> {
             "--help" | "-h" => return Ok(Command::Help),
             "--version" | "-V" => return Ok(Command::Version),
             "--image" => out = Some(PathBuf::from(value("--image")?)),
-            "--size" => size = Some(pixels(value("--size")?)?),
+            "--size" => match asked_size(value("--size")?)? {
+                Size::Pixels(w, h) => size = Some((w, h)),
+                Size::Print(paper) => look.paper = Some(paper),
+            },
+            "--key" => look.keyed = true,
             "--interface" => interface = true,
             "--superpose" => look.superpose = true,
             "--box" => look.boxed = true,
@@ -263,17 +275,21 @@ fn parse(args: &[String]) -> Result<Command, String> {
         (Some(_), _) if look.plot.is_some() && !interface => {
             Err("--plot is for a window, or --interface".into())
         }
+        (Some(_), Some(_)) if look.paper.is_some() && !interface => {
+            Err("--size: give it in pixels or in print, not both".into())
+        }
         (Some(out), size) => Ok(Command::Image {
             files,
             look,
             out,
-            sheet: still::Sheet {
-                size: size.unwrap_or(IMAGE_SIZE),
-                transparent,
-                interface,
-            },
+            size,
+            transparent,
+            interface,
         }),
-        (None, Some(_)) => Err("--size is for --image".into()),
+        (None, Some(_)) => Err(
+            "--size in pixels is for --image; for a window's pictures give it in print, as 85x60mm"
+                .into(),
+        ),
         (None, None) if interface => Err("--interface is for --image".into()),
         (None, None) if transparent => Err("--background transparent is for --image".into()),
         (None, None) => Ok(Command::View(files, look)),
@@ -291,12 +307,31 @@ fn selection(text: &str) -> Result<Selection, String> {
     Selection::parse(text).map_err(|e| format!("{text}: {e}"))
 }
 
-/// `WIDTHxHEIGHT`, each 16 to 8192 pixels.
-fn pixels(text: &str) -> Result<(u32, u32), String> {
-    let bad = || format!("--size {text}: give WIDTHxHEIGHT, each 16 to 8192, as 1600x1000");
+/// What `--size` is given.
+enum Size {
+    /// `WIDTHxHEIGHT`.
+    Pixels(u32, u32),
+    /// The same with a unit, and perhaps how fine.
+    Print(Paper),
+}
+
+fn asked_size(text: &str) -> Result<Size, String> {
+    if text.contains(|c: char| c.is_alphabetic() && !c.eq_ignore_ascii_case(&'x')) {
+        let paper = Paper::read(text).map_err(|e| format!("--size {e}"))?;
+        return Ok(Size::Print(paper));
+    }
+    let (least, most) = SIDES;
+    let bad = || {
+        format!(
+            "--size {text}: give WIDTHxHEIGHT, each {least} to {most}, as 1600x1000; or 85x60mm"
+        )
+    };
     let (w, h) = text.split_once(['x', 'X']).ok_or_else(bad)?;
-    let side = |s: &str| s.parse::<u32>().ok().filter(|v| (16..=8192).contains(v));
-    Ok((side(w).ok_or_else(bad)?, side(h).ok_or_else(bad)?))
+    let side = |s: &str| s.parse().ok().filter(|v| (least..=most).contains(v));
+    Ok(Size::Pixels(
+        side(w).ok_or_else(bad)?,
+        side(h).ok_or_else(bad)?,
+    ))
 }
 
 /// What files, or entries of an archive, name; without one, the built-in molecule.
@@ -350,7 +385,7 @@ fn opened(files: Vec<PathBuf>, look: view::Look) -> Result<(Models, First), Stri
     if look.of_finish_alone() != look {
         return Err(format!(
             "{}: a session says how it is drawn; of those options only --background, --light, \
-             --outlines and --depth-cue go with it",
+             --outlines, --depth-cue, --size and --key go with it",
             path.display()
         ));
     }
@@ -364,6 +399,8 @@ fn opened(files: Vec<PathBuf>, look: view::Look) -> Result<(Models, First), Stri
     pose.finish.light = look.light.unwrap_or(pose.finish.light);
     pose.finish.outlined |= look.outlined;
     pose.finish.faded |= look.faded;
+    pose.page.paper = look.paper.or(pose.page.paper);
+    pose.page.keyed |= look.keyed;
     let models = Models::of(&session.state.arranged)?;
     Ok((models, First::Session(Box::new(session), path.into())))
 }
@@ -393,10 +430,17 @@ fn main() {
             files,
             look,
             out,
-            sheet,
+            size,
+            transparent,
+            interface,
         } => {
-            let drawn = opened(files, look);
-            let drawn = drawn.and_then(|(models, first)| still::write(models, first, &out, sheet));
+            let drawn = opened(files, look).and_then(|(models, first)| {
+                let sheet = match interface {
+                    true => Sheet::of_window(size),
+                    false => Sheet::of(size, first.paper(), transparent),
+                };
+                still::write(models, first, &out, sheet)
+            });
             return drawn.unwrap_or_else(|e| give_up(e));
         }
         Command::View(files, look) => (files, look),
@@ -423,6 +467,7 @@ fn main() {
             let font = prepare(scene.renderer);
             let misgiving = misgiving(scene.renderer).map(String::from);
             view::setup_on(scene.world, font, models);
+            key::setup(scene.world, font);
             view::setup_panels(scene.world, font);
             let shown = view::begin(scene.world, first);
             if let Some(told) = refused.or(shown.err()).or(misgiving) {
@@ -609,26 +654,58 @@ mod tests {
                 files: vec!["a.pdb".into()],
                 look: plain.clone(),
                 out: "out.png".into(),
-                sheet: still::Sheet {
-                    size: IMAGE_SIZE,
-                    transparent: false,
-                    interface: false,
-                },
+                size: None,
+                transparent: false,
+                interface: false,
             })
         );
         assert_eq!(
             parsed("--size 800x600 --image o.png --background transparent"),
             Ok(Command::Image {
                 files: Vec::new(),
-                look: plain,
+                look: plain.clone(),
                 out: "o.png".into(),
-                sheet: still::Sheet {
-                    size: (800, 600),
-                    transparent: true,
-                    interface: false,
-                },
+                size: Some((800, 600)),
+                transparent: true,
+                interface: false,
             })
         );
+        // In print, for a picture or for those a window draws.
+        let column = view::Look {
+            paper: Some(Paper {
+                size: [85.0, 60.0],
+                dpi: 600.0,
+            }),
+            keyed: true,
+            ..plain
+        };
+        assert_eq!(
+            parsed("--size 85x60mm@600dpi --key"),
+            Ok(Command::View(Vec::new(), column.clone()))
+        );
+        assert_eq!(
+            parsed("--size '85 x 60 mm 600 dpi' --key --image o.png"),
+            Ok(Command::Image {
+                files: Vec::new(),
+                look: column,
+                out: "o.png".into(),
+                size: None,
+                transparent: false,
+                interface: false,
+            })
+        );
+    }
+
+    #[test]
+    fn a_picture_has_the_pixels_asked_for_or_those_its_size_in_print_takes() {
+        let paper = Paper::read("85x60mm").ok();
+        let sheet = |size, paper| {
+            let sheet = Sheet::of(size, paper, false);
+            (sheet.size, sheet.paper)
+        };
+        assert_eq!(sheet(None, None), (still::USUAL_SIZE, None));
+        assert_eq!(sheet(None, paper), ((1004, 709), paper));
+        assert_eq!(sheet(Some((800, 600)), paper), ((800, 600), None));
     }
 
     #[test]
@@ -638,6 +715,9 @@ mod tests {
             ("--image", "needs a value"),
             ("--size 800x600", "for --image"),
             ("--image o.png --size 800", "WIDTHxHEIGHT"),
+            ("--image o.png --size 85mm", "as 85x60mm"),
+            ("--size 900x600mm", "16 to 8192 a side"),
+            ("--image o.png --size 85x60mm --size 800x600", "not both"),
             ("--image o.png --size 0x600", "16 to 8192"),
             ("--colour red", "no colouring red"),
             ("--background pink", "no background pink"),

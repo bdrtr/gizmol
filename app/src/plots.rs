@@ -635,7 +635,7 @@ impl Plot {
         start: u32,
     ) {
         for node in self.marks.drain(..) {
-            world.despawn(node);
+            world.despawn_recursive(node);
         }
         let (font, area) = (self.font, self.area);
         let mut marks = Vec::new();
@@ -741,7 +741,7 @@ impl Plot {
     fn clear(&mut self, world: &mut World) {
         self.drawn = None;
         for node in self.marks.drain(..) {
-            world.despawn(node);
+            world.despawn_recursive(node);
         }
         let marks = [self.cursor, self.pointer, self.dot];
         for &node in self.columns.iter().chain(&self.reaches).chain(&marks) {

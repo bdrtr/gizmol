@@ -4,6 +4,7 @@ use gizmo::renderer::components::MeshInstances;
 
 use super::*;
 use crate::finish::{Finish, Light};
+use crate::orbit::Place;
 
 /// What the light says of a drawing: how strong the lamp is, how rough its balls are, and the sum of
 /// each ball's colour.
@@ -91,7 +92,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
             && {
                 let view = view(&run);
                 let (front, back) = view.depths;
-                let middle = view.orbit.away(0.0);
+                let middle = view.orbit.away(Place::default());
                 front > 0.0 && (front..back).contains(&middle)
             },
     ));

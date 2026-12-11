@@ -12,6 +12,7 @@ repository.workspace = true
 gizmol-core = { workspace = true }
 gizmo-engine = { workspace = true }
 image = { workspace = true }
+png = { workspace = true }
 rfd = { workspace = true }
 ureq = { workspace = true }
 dirs = { workspace = true }

@@ -19,6 +19,10 @@ any of them may change how something works.
   is deep, and to none, with every colour exactly as it is; 7 draws lines round what stands in front of
   something else; and 8 has what is far fade into the background. `--light`, `--outlines` and
   `--depth-cue` on the command line.
+- A picture's size in print, such as 85 × 60 mm at 600 dots per inch, with Ctrl+P or `--size 85x60mm`: a
+  frame shows what will be in it, letters are 7 points, and the PNG states its resolution.
+- Ctrl+K, or `--key`, adds a key to the colours of what is drawn, in the window and in pictures.
+- A menu for pictures, where P and T have moved from the File menu.
 - Residues in several conformations: 0 shows all of them, and not the first of each alone; an atom
   picked says which it is of and how much of the crystal is so. `alt B` and `occupancy < 1` as
   selections, `--all-conformations` on the command line.

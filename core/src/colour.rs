@@ -80,7 +80,7 @@ const B_SCALE: [[f32; 3]; 3] = [
 
 /// Confidence's steps, as AlphaFold's database colours them: the pLDDT each is for above, and its
 /// colour, sRGB 0–1.
-const CONFIDENCES: [(f32, [f32; 3]); 4] = [
+pub(crate) const CONFIDENCES: [(f32, [f32; 3]); 4] = [
     (
         90.0,
         [
@@ -116,20 +116,20 @@ const CONFIDENCES: [(f32, [f32; 3]); 4] = [
 ];
 
 /// DNA's colour in Jmol's structure scheme, sRGB 0–1.
-const DNA: [f32; 3] = [
+pub(crate) const DNA: [f32; 3] = [
     0xAE as f32 / 255.0,
     0x00 as f32 / 255.0,
     0xFE as f32 / 255.0,
 ];
 /// RNA's.
-const RNA: [f32; 3] = [
+pub(crate) const RNA: [f32; 3] = [
     0xFD as f32 / 255.0,
     0x00 as f32 / 255.0,
     0x81 as f32 / 255.0,
 ];
 
 /// Tableau 10, sRGB 0–1: ten colours told apart at a glance, for chains.
-const CHAINS: [[f32; 3]; 10] = [
+pub(crate) const CHAINS: [[f32; 3]; 10] = [
     [
         0x4E as f32 / 255.0,
         0x79 as f32 / 255.0,
@@ -374,7 +374,7 @@ impl Colouring {
 
     /// Whether each atom's B factor is what this colours by: of a prediction laid over a crystal's
     /// structure one is a confidence and the other is not. Where all are the same, it was asked for.
-    fn valued(self, trajectory: &Trajectory) -> Vec<bool> {
+    pub(crate) fn valued(self, trajectory: &Trajectory) -> Vec<bool> {
         let wanted = self == Colouring::Confidence;
         let wholes = trajectory.wholes();
         let is = |w: &Range<u32>| trajectory.is_confidence(w.start as usize) == wanted;
@@ -409,7 +409,7 @@ impl Colouring {
 }
 
 /// The colour `along` [`B_SCALE`]: 0 its lowest, 1 its middle, 2 its highest.
-fn on_scale(along: f32) -> [f32; 3] {
+pub(crate) fn on_scale(along: f32) -> [f32; 3] {
     let (from, to, by) = if along < 1.0 {
         (B_SCALE[0], B_SCALE[1], along)
     } else {
@@ -424,7 +424,7 @@ const OFF: f64 = 1.4;
 
 /// The colour of a surface where the potential's map does not reach, sRGB 0–1: no colour of the
 /// scale.
-const BEYOND: [f32; 3] = [0.30; 3];
+pub(crate) const BEYOND: [f32; 3] = [0.30; 3];
 
 /// The colours that a `potential` gives the vertices of a surface whose positions are relative to
 /// `origin`: from red, `ends` under zero and below, through grey to blue, as much over it. And
@@ -452,14 +452,14 @@ pub fn by_potential(
 }
 
 /// The largest charge of either sign, e; 0 where the file gives none.
-fn most_charged(trajectory: &Trajectory) -> f32 {
+pub(crate) fn most_charged(trajectory: &Trajectory) -> f32 {
     let sizes = trajectory.charges.iter().map(|q| q.abs());
     sizes.fold(0.0, f32::max)
 }
 
 /// The B factors a twentieth of the atoms `valued` are below, and a twentieth above; water's left
 /// out, unless there is nothing else.
-fn b_range(trajectory: &Trajectory, valued: &[bool]) -> (f32, f32) {
+pub(crate) fn b_range(trajectory: &Trajectory, valued: &[bool]) -> (f32, f32) {
     let b = &trajectory.b_factors;
     let wet = |i: usize| {
         let label = trajectory.labels.get(i);
@@ -513,10 +513,14 @@ fn rainbow(trajectory: &Trajectory, polymer: &Polymer) -> Vec<[f32; 3]> {
             let place = seen.entry(chain).or_default();
             let along = *place as f32 / (length[&chain] - 1).max(1) as f32;
             *place += 1;
-            // Hue from 240° (blue) to 0° (red).
-            hsv((1.0 - along) * 240.0, 0.85, 0.95)
+            along_chain(along)
         })
         .collect()
+}
+
+/// The rainbow's colour `along` a chain, from 0 to 1: hues from 240° (blue) to 0° (red).
+pub(crate) fn along_chain(along: f32) -> [f32; 3] {
+    hsv((1.0 - along) * 240.0, 0.85, 0.95)
 }
 
 /// A colour from hue (degrees), saturation and value, sRGB 0–1.

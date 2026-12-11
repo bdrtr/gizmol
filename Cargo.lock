@@ -1282,6 +1282,7 @@ dependencies = [
  "gizmo-engine",
  "gizmol-core",
  "image",
+ "png",
  "rfd",
  "serde",
  "serde_json",

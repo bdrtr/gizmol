@@ -293,7 +293,7 @@ impl Panel {
     /// A tab for each chain, the one shown lit; of several structures, with which it is of.
     fn make_tabs(&mut self, world: &mut World, trajectory: &Trajectory) {
         for tab in self.tab_buttons.drain(..) {
-            world.despawn(tab);
+            world.despawn_recursive(tab);
         }
         for (k, chain) in self.chains.iter().enumerate() {
             let name = if chain.name.is_empty() {
@@ -333,7 +333,7 @@ impl Panel {
     /// A letter for each monomer of the chain shown, scrolled to its start.
     fn make_cells(&mut self, world: &mut World) {
         for cell in self.cells.drain(..) {
-            world.despawn(cell);
+            world.despawn_recursive(cell);
         }
         let Some(chain) = self.chains.get(self.chosen) else {
             return;
