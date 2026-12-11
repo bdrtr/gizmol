@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::fmt;
 
+use crate::assembly::Assembly;
 use crate::secondary::Span;
 use crate::Element;
 
@@ -79,6 +80,12 @@ pub struct Trajectory {
     /// The helices and strands the file states, such as PDB's HELIX and SHEET records; empty for
     /// one that states none, whose structure [`crate::secondary::assign`] works out.
     pub secondary: Vec<Span>,
+    /// The biological assemblies the file states, in its order; [`assembled`](Self::assembled)
+    /// makes one of them.
+    pub assemblies: Vec<Assembly>,
+    /// Which of the file's atoms each is a copy of, in an assembly made from them; empty where the
+    /// atoms are the file's own.
+    pub copied: Vec<u32>,
 }
 
 impl Trajectory {
@@ -100,6 +107,8 @@ impl Trajectory {
             bonds: Vec::new(),
             orders: BTreeMap::new(),
             secondary: Vec::new(),
+            assemblies: Vec::new(),
+            copied: Vec::new(),
         }
     }
 
@@ -127,6 +136,21 @@ impl Trajectory {
         (centre, radius)
     }
 
+    /// What there is to show of it: each of its assemblies, then what the file lists, `None`,
+    /// unless one of them is just that.
+    pub fn showings(&self) -> Vec<Option<usize>> {
+        let count = self.elements.len();
+        let listed = self.assemblies.iter().any(|a| a.is_as_listed(count));
+        let assemblies = (0..self.assemblies.len()).map(Some);
+        assemblies.chain((!listed).then_some(None)).collect()
+    }
+
+    /// The number the file has atom `i` under, from 1: its place among the file's atoms, whose
+    /// copy it may be.
+    pub fn number_of(&self, i: usize) -> usize {
+        self.copied.get(i).map_or(i, |&atom| atom as usize) + 1
+    }
+
     /// Whether each atom is in one of `chains`, as the file names them: none for a file that names
     /// no atoms.
     pub fn in_chains(&self, chains: &[String]) -> Vec<bool> {
@@ -136,8 +160,8 @@ impl Trajectory {
             .collect()
     }
 
-    /// The same atoms, bonds, orders and structure with only the frames `kept`, in that order: a copy of
-    /// what is shown without the rest of a long trajectory.
+    /// The same with only the frames `kept`, in that order: a copy of what is shown without the rest
+    /// of a long trajectory.
     ///
     /// # Panics
     ///
@@ -153,6 +177,8 @@ impl Trajectory {
             bonds: self.bonds.clone(),
             orders: self.orders.clone(),
             secondary: self.secondary.clone(),
+            assemblies: self.assemblies.clone(),
+            copied: self.copied.clone(),
         }
     }
 }

@@ -24,7 +24,7 @@ screen.
 - [x] Every action within reach of the mouse: menus, from the table the keys come from.
 - [x] White, black and transparent backgrounds, in the window and in `--image`.
 - [x] Colour by B factor, and by the confidence AlphaFold writes in its place.
-- [ ] The biological assembly (`_pdbx_struct_assembly`, `REMARK 350`): what a file lists is often a
+- [x] The biological assembly (`_pdbx_struct_assembly`, `REMARK 350`): what a file lists is often a
       half of the molecule, or two of it.
 - [ ] A thousand entries of the PDB, picked at random, read without a failure, and each failure
       found on the way a test.

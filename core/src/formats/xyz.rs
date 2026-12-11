@@ -111,14 +111,8 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
         return Err(error(1, "no frames: the file is empty"));
     }
     Ok(Trajectory {
-        b_factors: Vec::new(),
-        confidence: false,
-        elements,
-        labels: Vec::new(),
         frames,
-        bonds: Vec::new(),
-        orders: Default::default(),
-        secondary: Vec::new(),
+        ..Trajectory::single("", elements, Vec::new())
     })
 }
 

@@ -39,6 +39,10 @@ const LINES: f32 = 3.0;
 /// A tab's height, and the width of each character of its chain's name, pixels.
 const TAB_HEIGHT: f32 = 22.0;
 const TAB_CHAR: f32 = 9.0;
+/// The space between tabs, pixels.
+const TAB_GAP: f32 = 4.0;
+/// How many lines of tabs show at once; the rest are scrolled to. A virus has hundreds of chains.
+const TAB_LINES: f32 = 2.0;
 
 // Colours, sRGB with an alpha; the UI takes them linear ([`translucent`]).
 const PANEL: [f32; 4] = [0.08, 0.09, 0.12, 0.88];
@@ -74,6 +78,8 @@ pub struct Panel {
     hovered: Option<usize>,
     /// A letter to scroll into view once it is laid out.
     reveal: Option<usize>,
+    /// Whether the tab of the chain shown is to be scrolled into view likewise.
+    reveal_tab: bool,
 }
 
 /// Makes the panel, empty and shown, for [`update`] to fill.
@@ -98,14 +104,17 @@ pub fn setup(world: &mut World, font: FontId) {
     let tabs = world.spawn_bundle(NodeBundle {
         style: Layout {
             flex_wrap: FlexWrap::Wrap,
-            column_gap: Val::Px(4.0),
-            row_gap: Val::Px(4.0),
+            column_gap: Val::Px(TAB_GAP),
+            row_gap: Val::Px(TAB_GAP),
             align_items: Some(AlignItems::Center),
+            max_height: Val::Px(TAB_LINES * TAB_HEIGHT + (TAB_LINES - 1.0) * TAB_GAP),
             ..Default::default()
         },
         background_color: BackgroundColor(translucent(CLEAR)),
         ..Default::default()
     });
+    world.add_component(tabs, Scroll::default().with_speed(TAB_HEIGHT + TAB_GAP));
+    world.add_component(tabs, ClipContent);
     let strip = world.spawn_bundle(NodeBundle {
         style: Layout {
             flex_wrap: FlexWrap::Wrap,
@@ -134,6 +143,7 @@ pub fn setup(world: &mut World, font: FontId) {
         picks: Vec::new(),
         hovered: None,
         reveal: None,
+        reveal_tab: false,
     });
 }
 
@@ -359,6 +369,7 @@ impl Panel {
             if chain != self.chosen {
                 self.chosen = chain;
                 self.make_cells(world);
+                self.reveal_tab = true;
             }
             self.reveal = Some(k);
         }
@@ -421,36 +432,37 @@ impl Panel {
         }
     }
 
-    /// Scrolls the strip, once its letters are laid out, so that the letter to reveal is in view.
+    /// Scrolls the letter and the tab to reveal into view, each once it is laid out.
     fn scroll_to_reveal(&mut self, world: &mut World) {
-        let Some(k) = self.reveal else {
-            return;
-        };
-        let nodes = world.query::<&Node>();
-        let (Some(strip), Some(cell)) = (
-            nodes.get(self.strip),
-            self.cells.get(k).and_then(|&c| nodes.get(c)),
-        ) else {
-            return;
-        };
-        if cell.size.y <= 0.0 || strip.size.y <= 0.0 {
-            return;
-        }
-        let top = cell.position.y - strip.content_position().y;
-        let bottom = top + cell.size.y - strip.content_size().y;
-        let by = if top < 0.0 {
-            top
-        } else if bottom > 0.0 {
-            bottom
-        } else {
-            0.0
-        };
-        drop(nodes);
-        if by != 0.0 {
-            if let Some(mut scroll) = world.query_mut::<&mut Scroll>().get_mut(self.strip) {
-                scroll.offset.y += by;
+        if let Some(k) = self.reveal {
+            if scroll_to(world, self.strip, self.cells.get(k)) {
+                self.reveal = None;
             }
         }
-        self.reveal = None;
+        if self.reveal_tab && scroll_to(world, self.tabs, self.tab_buttons.get(self.chosen)) {
+            self.reveal_tab = false;
+        }
     }
+}
+
+/// Scrolls `strip` by as little as brings `item`, one of its lines, into view; whether it could,
+/// both being laid out.
+fn scroll_to(world: &mut World, strip: Entity, item: Option<&Entity>) -> bool {
+    let nodes = world.query::<&Node>();
+    let (Some(shown), Some(item)) = (nodes.get(strip), item.and_then(|&i| nodes.get(i))) else {
+        return false;
+    };
+    if item.size.y <= 0.0 || shown.size.y <= 0.0 {
+        return false;
+    }
+    let top = item.position.y - shown.content_position().y;
+    let bottom = top + item.size.y - shown.content_size().y;
+    let by = if top < 0.0 { top } else { bottom.max(0.0) };
+    drop(nodes);
+    if by != 0.0 {
+        if let Some(mut scroll) = world.query_mut::<&mut Scroll>().get_mut(strip) {
+            scroll.offset.y += by;
+        }
+    }
+    true
 }

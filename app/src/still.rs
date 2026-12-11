@@ -162,7 +162,7 @@ mod tests {
     fn a_molecule_is_as_clear_from_below_as_from_above() {
         let oxygen = gizmol_core::formats::xyz::parse("1\n\nO 0 0 0\n").expect("one atom");
         let seen_from = |pitch: f32| {
-            let source = Source::Memory("oxygen".into(), oxygen.clone());
+            let source = Source::Memory("oxygen".into(), Box::new(oxygen.clone()));
             let adjust = |view: &mut View| {
                 view.show(view::Look {
                     style: Some(Style::SpaceFilling),
@@ -187,7 +187,7 @@ mod tests {
     fn a_background_is_the_colour_it_says_and_a_cut_out_has_none() {
         let oxygen = gizmol_core::formats::xyz::parse("1\n\nO 0 0 0\n").expect("one atom");
         let drawn = |background, transparent| {
-            let source = Source::Memory("oxygen".into(), oxygen.clone());
+            let source = Source::Memory("oxygen".into(), Box::new(oxygen.clone()));
             let look = view::Look {
                 style: Some(Style::SpaceFilling),
                 background,

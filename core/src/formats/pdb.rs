@@ -18,12 +18,15 @@
 //! - `HELIX` and `SHEET`: the helices and strands, from their first residue to their last (chain,
 //!   number and insertion code: columns 20, 22–26 and 32, 34–38 of a helix; 22, 23–27 and 33,
 //!   34–38 of a strand). A record whose ends are in two chains is passed over.
+//! - `REMARK 350`: the biological assemblies ([`crate::assembly`]) — each `BIOMOLECULE`, what the
+//!   authors or a program say it is, and the `BIOMT` operations applied to the chains named before
+//!   them.
 //! - `TITLE`: the frames' comment.
 //!
 //! The format states no bond orders: the standard residues' double bonds are the dictionary's
 //! ([`crate::dictionary`]), and a ligand's bonds are single.
 //!
-//! Everything else (`HEADER`, `REMARK`, `CRYST1`, `TER`, …) is passed over, and `END` ends the
+//! Everything else (`HEADER`, the other `REMARK`s, `CRYST1`, `TER`, …) is passed over, and `END` ends the
 //! file. A coordinate that is not a number, or a line too short to hold the coordinates, is an
 //! error with its line number.
 
@@ -31,6 +34,7 @@ use std::collections::HashMap;
 
 use super::common::{assemble, symbol, Model};
 use super::{error, ParseError};
+use crate::assembly::{Assembly, Operation};
 use crate::dictionary;
 use crate::secondary::{Secondary, Span};
 use crate::{AtomLabel, Element, Trajectory};
@@ -131,7 +135,64 @@ fn coordinates(line: &str, n: usize) -> Result<[f64; 3], ParseError> {
     Ok(xyz)
 }
 
-/// Reads a PDB file: its atoms, one frame per model, and its CONECT bonds.
+/// The assemblies the `REMARK 350` records `lines` (what follows the number) state, of atoms in
+/// `chains`. One with an operation that cannot be read is left out: a part of a molecule would be
+/// taken for the whole.
+fn assemblies(lines: &[&str], chains: &[&str]) -> Vec<Assembly> {
+    let mut made: Vec<Option<Assembly>> = Vec::new();
+    // The chains the operations that follow are for, and the rows of the one being read.
+    let mut listed: Vec<&str> = Vec::new();
+    let mut rows: Vec<[f64; 4]> = Vec::new();
+    for line in lines {
+        let line = line.trim();
+        let (key, value) = line.split_once(':').unwrap_or((line, ""));
+        let names = value.split(',').map(str::trim).filter(|c| !c.is_empty());
+        // A blank chain is written NULL.
+        let names = names.map(|c| if c == "NULL" { "" } else { c });
+        match key.trim() {
+            "BIOMOLECULE" => {
+                made.push(Some(Assembly::new(value.trim(), "")));
+                listed.clear();
+                rows.clear();
+            }
+            "APPLY THE FOLLOWING TO CHAINS" => listed = names.collect(),
+            "AND CHAINS" => listed.extend(names),
+            unit if unit.ends_with("BIOLOGICAL UNIT") || unit.ends_with("QUATERNARY STRUCTURE") => {
+                if let Some(Some(assembly)) = made.last_mut() {
+                    assembly.details = value.trim().to_lowercase();
+                }
+            }
+            row if row.starts_with("BIOMT") => {
+                let Some(last) = made.last_mut() else {
+                    continue;
+                };
+                // `BIOMT2   1  0.000000  1.000000  0.000000        0.00000`
+                let numbers = row.split_whitespace().skip(2).map(str::parse::<f64>);
+                let numbers = numbers.collect::<Result<Vec<f64>, _>>().ok();
+                let numbers = numbers.and_then(|n| <[f64; 4]>::try_from(n).ok());
+                let expected = format!("BIOMT{}", rows.len() + 1);
+                match numbers.filter(|_| row.starts_with(&expected)) {
+                    Some(numbers) => rows.push(numbers),
+                    None => *last = None,
+                }
+                if let ([a, b, c], Some(assembly)) = (&rows[..], last) {
+                    let operation = Operation {
+                        rotation: [a, b, c].map(|r| [r[0], r[1], r[2]]),
+                        translation: [a, b, c].map(|r| r[3]),
+                    };
+                    assembly.add(operation, chains.len(), |i| listed.contains(&chains[i]));
+                    rows.clear();
+                }
+            }
+            _ => {}
+        }
+    }
+    let made = made.into_iter().flatten();
+    made.filter(|a| a.atom_count() > 0).collect()
+}
+
+/// Reads a PDB file: its atoms, one frame per model, its CONECT bonds, its helices and strands,
+/// and its assemblies.
 pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     let mut title = String::new();
     let mut models: Vec<Model> = Vec::new();
@@ -142,6 +203,7 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     let mut serials: HashMap<u32, Option<u32>> = HashMap::new();
     let mut conect: Vec<&str> = Vec::new();
     let mut secondary = Vec::new();
+    let mut remark_350: Vec<&str> = Vec::new();
 
     for (i, line) in text.lines().enumerate() {
         let n = i + 1;
@@ -197,6 +259,9 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
                 model.elements.push(element);
                 model.positions.push(xyz);
             }
+            "REMARK" if columns(line, 8, 10) == "350" => {
+                remark_350.push(line.get(10..).unwrap_or(""));
+            }
             "CONECT" => conect.push(line),
             "HELIX" => secondary.extend(span(
                 line,
@@ -231,6 +296,8 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     });
     let mut trajectory = assemble(models, &title, stated, secondary, "ATOM or HETATM records")?;
     trajectory.orders = dictionary::orders(&trajectory.labels);
+    let chains: Vec<&str> = trajectory.labels.iter().map(|l| l.chain.as_str()).collect();
+    trajectory.assemblies = assemblies(&remark_350, &chains);
     let title = title.to_ascii_uppercase();
     trajectory.confidence = title.contains("ALPHAFOLD") && title.contains("PREDICTION");
     Ok(trajectory)
@@ -281,6 +348,57 @@ mod tests {
             occ = 1.0,
             b = 10.0,
         )
+    }
+
+    #[test]
+    fn assemblies_are_read_from_remark_350() {
+        let line = |chain: char, x: f64| {
+            let atom = atom("ATOM", 1, " CA ", ' ', "GLY", [x, 0.0, 0.0], "C");
+            atom.replacen("GLY A", &format!("GLY {chain}"), 1)
+        };
+        // Two biomolecules: chain A twice, as the archive writes it, and B where it is, with C's
+        // moved copy. The third's last row is no row.
+        let remarks = "\
+REMARK 350
+REMARK 350 COORDINATES FOR A COMPLETE MULTIMER REPRESENTING THE KNOWN
+REMARK 350 BIOMOLECULE: 1
+REMARK 350 AUTHOR DETERMINED BIOLOGICAL UNIT: DIMERIC
+REMARK 350 APPLY THE FOLLOWING TO CHAINS: A
+REMARK 350   BIOMT1   1  1.000000  0.000000  0.000000        0.00000
+REMARK 350   BIOMT2   1  0.000000  1.000000  0.000000        0.00000
+REMARK 350   BIOMT3   1  0.000000  0.000000  1.000000        0.00000
+REMARK 350   BIOMT1   2 -1.000000  0.000000  0.000000       10.00000
+REMARK 350   BIOMT2   2  0.000000 -1.000000  0.000000        0.00000
+REMARK 350   BIOMT3   2  0.000000  0.000000  1.000000        0.00000
+REMARK 350 BIOMOLECULE: 2
+REMARK 350 APPLY THE FOLLOWING TO CHAINS: B,
+REMARK 350                    AND CHAINS: C
+REMARK 350   BIOMT1   1  1.000000  0.000000  0.000000      100.00000
+REMARK 350   BIOMT2   1  0.000000  1.000000  0.000000        0.00000
+REMARK 350   BIOMT3   1  0.000000  0.000000  1.000000        0.00000
+REMARK 350 BIOMOLECULE: 3
+REMARK 350 APPLY THE FOLLOWING TO CHAINS: A
+REMARK 350   BIOMT1   1  1.000000  0.000000  0.000000        0.00000
+REMARK 350   BIOMT2   1  0.000000  1.000000  0.000000        0.00000
+REMARK 350   BIOMT3   1  0.000000  0.000000  ********        0.00000";
+        let file = [
+            remarks.into(),
+            line('A', 1.0),
+            line('B', 2.0),
+            line('C', 3.0),
+        ];
+        let t = parse(&file.join("\n")).expect("it reads");
+        let said: Vec<(&str, &str)> = t
+            .assemblies
+            .iter()
+            .map(|a| (a.name.as_str(), a.details.as_str()))
+            .collect();
+        assert_eq!(said, [("1", "dimeric"), ("2", "")]);
+        let xs = |which| -> Vec<f64> {
+            let made = t.assembled(which);
+            made.frames[0].positions.iter().map(|p| p[0]).collect()
+        };
+        assert_eq!((xs(0), xs(1)), (vec![1.0, 9.0], vec![102.0, 103.0]));
     }
 
     #[test]

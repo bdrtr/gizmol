@@ -36,6 +36,7 @@ pub fn text(world: &World, view: &View) -> String {
     if !comment.is_empty() {
         lines.push(comment.clone());
     }
+    lines.extend(view.assembly_shown());
     // What the cartoon shows, and where its helices and strands come from.
     let polymer = &view.polymer;
     if view.has_ribbons() && !polymer.is_empty() {

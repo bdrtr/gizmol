@@ -5,6 +5,7 @@
 //!   read.
 //! - [`element`]: the elements and their radii and colours, with sources.
 //! - [`formats`]: the readers and writers, chosen by extension; [`read`] opens a file.
+//! - [`assembly`]: the biological assemblies a file states, and their making.
 //! - [`bonds`]: bonds from distances, and the file's own.
 //! - [`dictionary`]: the standard residues' double bonds, for a file that states none.
 //! - [`polymer`]: proteins as chains of amino acids, and where each chain runs unbroken.
@@ -23,6 +24,7 @@
 //! Coordinates are Cartesian, in ångström, as `f64`: a trajectory's numbers are kept as the
 //! solver wrote them, and only the drawing rounds them to `f32`.
 
+pub mod assembly;
 pub mod bonds;
 pub mod borders;
 pub mod cartoon;

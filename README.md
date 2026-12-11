@@ -28,6 +28,13 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
   helices and strands (`_struct_conf`, `_struct_sheet_range`), and the title. A 59,000-atom entry reads in 0.2 s.
 - **Bonds** from distances — closer than the covalent radii's sum plus 0.45 Å, the criterion Jmol
   and Open Babel use — and those the file states. Taken from the first frame and kept.
+- **Biological assemblies**: a crystal's file lists what is different in it, which can be half of
+  the molecule or two of it. Where the file says how to make the whole (`REMARK 350`,
+  `_pdbx_struct_assembly`), the first assembly it states is what opens — hemoglobin's four chains
+  from a file of two, a virus's shell from one protein — and A goes to the next, then to the atoms
+  as the file lists them (`--assembly 2`, `--assembly none`). The copies of chain `A` are `A-2`,
+  `A-3` and on; a picked atom keeps its number in the file. Checked against the wwPDB's own
+  assembly files.
 - **Styles**: ball and stick, space filling, licorice, cartoon, surface, see-through surface (keys
   1–6). In ball and stick, and for the ligands of the last three, a double or triple bond the file states is two or three thinner
   sticks side by side, in the plane of the ring or group it is in; aromatic rings in their Kekulé
@@ -72,7 +79,8 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
   read (half-written, broken) is refused with its line number, and the last good one stays.
 - **Large structures**: every ball and every stick is a copy in one of two instance sets, so a
   frame costs the GPU's triangles and nothing per atom; their meshes get coarser past a triangle
-  budget. A 59,000-atom entry (1AON) opens in under 2 s and turns at ~75 frames/s on a laptop
+  budget. The HIV-1 capsid (3J3Q, 2.4 million atoms) opens as a cartoon in some 12 s and turns at
+  ~35 frames/s. A 59,000-atom entry (1AON) opens in under 2 s and turns at ~75 frames/s on a laptop
   (RTX 3050); as a cartoon, 8,000 amino acids in half a million triangles, in the same time.
 - **Picking and measuring**: a click picks the atom under the cursor — marked with a halo drawn
   over everything and a number — and the HUD names it: element, atom, residue, number and chain

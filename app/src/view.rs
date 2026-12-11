@@ -20,6 +20,7 @@ use gizmo::prelude::*;
 use gizmo::renderer::components::{Text, TextAnchor};
 use gizmo::renderer::text::FontId;
 use gizmo::simple::{sync_transforms, SimpleSceneState};
+use gizmol_core::assembly::Assembly;
 use gizmol_core::colour::Colouring;
 use gizmol_core::mesh::TriMesh;
 use gizmol_core::pick::{self, Picks};
@@ -61,16 +62,35 @@ const NEAREST: f32 = 0.1;
 /// Room left before and behind what the camera holds, Å: a ball's radius, and some.
 const CLIP_MARGIN: f32 = 2.5;
 
-/// How a system is first shown, where the command line says: a style in place of the one chosen
-/// for it, a colouring and a background.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+/// The most atoms an assembly may have to be made: past it, what the file lists is shown. A virus's
+/// shell of 60 copies is a few hundred thousand; the largest there are, tens of millions, would be
+/// more than most machines can hold.
+const MOST_ATOMS: usize = 3_000_000;
+
+/// How a system is first shown, where the command line says: which of its assemblies, a style in
+/// place of the one chosen for it, a colouring and a background.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Look {
+    /// The assembly, from 0; none for the atoms as the file lists them.
+    pub assembly: Option<usize>,
     /// The style, if not the default for what is shown ([`Style::default_for`]).
     pub style: Option<Style>,
     /// The colouring.
     pub colouring: Colouring,
     /// What is behind it.
     pub background: Background,
+}
+
+impl Default for Look {
+    /// The first assembly: what the authors say the molecule is, where they say it.
+    fn default() -> Look {
+        Look {
+            assembly: Some(0),
+            style: None,
+            colouring: Colouring::default(),
+            background: Background::default(),
+        }
+    }
 }
 
 /// Shows the view in `world` as `look` says, from the next frame.
@@ -103,21 +123,32 @@ pub struct Pose {
 }
 
 /// What is shown.
-#[derive(Clone)]
 pub enum Source {
     /// A file, watched: read again when it changes.
     File(PathBuf),
+    /// The same, read already ([`load`]).
+    Read(PathBuf, Box<HotData<Trajectory>>),
     /// A trajectory held in memory, under a name: the built-in molecule, or a copy of what a
     /// window shows, for its picture.
-    Memory(String, Trajectory),
+    Memory(String, Box<Trajectory>),
+}
+
+/// Reads the file at `path`, to be watched.
+pub fn load(path: &Path) -> Result<HotData<Trajectory>, String> {
+    let read = |paths: &[PathBuf]| gizmol_core::read(&paths[0]);
+    HotData::load([path.to_path_buf()], read).map_err(|e| e.to_string())
 }
 
 /// The scene, kept as a resource.
 pub struct View {
     /// The file's name, or the sample's.
     pub name: String,
-    /// What is drawn.
+    /// What is drawn: what the file holds, or one of the assemblies it states.
     pub trajectory: Trajectory,
+    /// What the file holds, while an assembly made from it is drawn.
+    listed: Option<Trajectory>,
+    /// The assembly asked for, from 0; none for the atoms as the file lists them.
+    pub assembly: Option<usize>,
     /// The bonds drawn: [`bonds::of`] the trajectory.
     pub bonds: Vec<(u32, u32)>,
     /// Its proteins.
@@ -220,19 +251,106 @@ struct Placed {
 }
 
 impl View {
+    /// What the file holds, whichever of its assemblies is drawn.
+    pub fn file(&self) -> &Trajectory {
+        self.listed.as_ref().unwrap_or(&self.trajectory)
+    }
+
+    /// Takes in what a file holds, and shows the assembly asked for, if the file has it and it is
+    /// not too large ([`MOST_ATOMS`]).
+    fn read(&mut self, file: Trajectory) {
+        let count = file.elements.len();
+        let asked = self.assembly.filter(|&k| {
+            let assembly = file.assemblies.get(k);
+            assembly.is_some_and(|a| !a.is_as_listed(count) && !is_too_large(a))
+        });
+        match asked {
+            Some(k) => {
+                self.load(file.assembled(k));
+                self.listed = Some(file);
+            }
+            None => {
+                self.load(file);
+                self.listed = None;
+            }
+        }
+    }
+
+    /// Shows assembly `which`, or with none the atoms as the file lists them, from the same side.
+    fn show_assembly(&mut self, which: Option<usize>) {
+        let shown = std::mem::replace(
+            &mut self.trajectory,
+            Trajectory::single("", Vec::new(), Vec::new()),
+        );
+        let file = self.listed.take().unwrap_or(shown);
+        self.assembly = which;
+        self.let_go();
+        self.read(file);
+        self.orbit.distance = Orbit::framing(self.radius).distance;
+    }
+
+    /// Shows the next of the file's assemblies, and after the last the atoms as it lists them.
+    fn next_assembly(&mut self) {
+        let showings = self.file().showings();
+        if showings.len() < 2 {
+            let said = match self.file().assemblies.len() {
+                0 => "the file states no assemblies",
+                _ => "the one assembly the file states is what it lists",
+            };
+            self.notice = Some((said.into(), NOTICE_SECONDS));
+            return;
+        }
+        let at = showings.iter().position(|s| *s == self.assembly);
+        self.show_assembly(showings[at.map_or(0, |k| (k + 1) % showings.len())]);
+    }
+
+    /// What the HUD says of the assembly shown, where there is more than one thing to show.
+    pub fn assembly_shown(&self) -> Option<String> {
+        let file = self.file();
+        if file.showings().len() < 2 {
+            return None;
+        }
+        let count = file.assemblies.len();
+        let stated = self
+            .assembly
+            .and_then(|k| Some((k, file.assemblies.get(k)?)));
+        let Some((k, assembly)) = stated else {
+            let assemblies = if count == 1 { "assembly" } else { "assemblies" };
+            return Some(format!(
+                "the atoms as the file lists them · A: the {assemblies} it states"
+            ));
+        };
+        let mut line = format!("assembly {} of {count}", k + 1);
+        if !assembly.details.is_empty() {
+            line += &format!(", {}", assembly.details);
+        }
+        if is_too_large(assembly) {
+            line += &format!(
+                ": its {} atoms are too many to draw; these are the file's",
+                assembly.atom_count()
+            );
+        }
+        Some(line + " · A: the next")
+    }
+
+    /// Lets go of all that was of the atoms shown: they are about to be others.
+    fn let_go(&mut self) {
+        self.picks.clear();
+        self.last_click = None;
+        self.site = None;
+        self.hidden.clear();
+        // A surface still on the screen is of atoms that are gone: nothing to click.
+        self.surface = None;
+        self.centre = self.middle;
+    }
+
     /// Takes `trajectory` in: its bonds and bounds, and the drawing made again. The frame is
     /// kept if the new trajectory has it.
     fn load(&mut self, trajectory: Trajectory) {
         // The picks stay through a file read again with the same atoms, as a running simulation's
         // is, so its measurements are followed; other atoms let them go.
         if trajectory.elements != self.trajectory.elements {
-            self.picks.clear();
-            self.last_click = None;
-            self.site = None;
-            self.hidden.clear();
-            // A surface still on the screen is of atoms that are gone: nothing to click.
-            self.surface = None;
-            self.centre = self.middle;
+            self.let_go();
         }
         self.hidden_atoms = trajectory.in_chains(&self.hidden);
         self.bonds = bonds::of(&trajectory);
@@ -318,6 +436,7 @@ impl View {
                 self.colouring = self.colouring.next(&self.trajectory);
                 self.stale = true;
             }
+            Action::NextAssembly => self.next_assembly(),
             Action::Background(background) => self.background = background,
             Action::NextBackground => self.background = self.background.next(),
             // Done by `perform`, as they need the world.
@@ -389,6 +508,9 @@ impl View {
 
     /// Shows it as `look` says, from the next frame.
     pub fn show(&mut self, look: Look) {
+        if look.assembly != self.assembly {
+            self.show_assembly(look.assembly);
+        }
         self.style = look.style.unwrap_or(self.style);
         self.colouring = look.colouring;
         self.background = look.background;
@@ -446,27 +568,21 @@ impl View {
             frame: kept.len() - 1,
             ..self.pose()
         };
-        (Source::Memory(self.name.clone(), copy), pose)
+        (Source::Memory(self.name.clone(), Box::new(copy)), pose)
     }
 
     /// Opens the file at `path` in place of what is shown: its atoms in the style chosen for
     /// them, framed afresh, nothing picked; the colouring kept. It is watched from then on. A file
     /// that cannot be read leaves the view as it was, and says why.
     pub fn open(&mut self, world: &mut World, path: &Path) -> Result<(), String> {
-        let data = HotData::load([path.to_path_buf()], |paths: &[PathBuf]| {
-            gizmol_core::read(&paths[0])
-        })
-        .map_err(|e| e.to_string())?;
+        let data = load(path)?;
         let trajectory = data.get().clone();
         world.insert_resource(data);
         (self.name, self.folder) = (file_name(path), folder_of(path));
         (self.watching, self.playing, self.frame) = (true, false, 0);
-        self.picks.clear();
-        self.last_click = None;
-        self.site = None;
-        self.hidden.clear();
-        self.centre = self.middle;
-        self.load(trajectory);
+        self.assembly = Look::default().assembly;
+        self.let_go();
+        self.read(trajectory);
         self.style = Style::default_for(&self.polymer);
         self.orbit = Orbit::framing(self.radius);
         Ok(())
@@ -685,6 +801,10 @@ impl View {
     }
 }
 
+fn is_too_large(assembly: &Assembly) -> bool {
+    assembly.atom_count() > MOST_ATOMS
+}
+
 fn file_name(path: &Path) -> String {
     path.file_name().map_or_else(
         || path.display().to_string(),
@@ -703,17 +823,15 @@ fn folder_of(path: &Path) -> PathBuf {
 /// Builds the scene for `source`. A file that cannot be read is an error; once read, it is
 /// watched, and a later version that cannot be read leaves the last one shown.
 pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), String> {
+    let mut watched = |path: &Path, data: HotData<Trajectory>| {
+        let trajectory = data.get().clone();
+        world.insert_resource(data);
+        (file_name(path), trajectory, true, folder_of(path))
+    };
     let (name, trajectory, watching, folder) = match source {
-        Source::File(path) => {
-            let data = HotData::load([path.clone()], |paths: &[PathBuf]| {
-                gizmol_core::read(&paths[0])
-            })
-            .map_err(|e| e.to_string())?;
-            let trajectory = data.get().clone();
-            world.insert_resource(data);
-            (file_name(&path), trajectory, true, folder_of(&path))
-        }
-        Source::Memory(name, trajectory) => (name, trajectory, false, PathBuf::from(".")),
+        Source::File(path) => watched(&path, load(&path)?),
+        Source::Read(path, data) => watched(&path, *data),
+        Source::Memory(name, trajectory) => (name, *trajectory, false, PathBuf::from(".")),
     };
     let camera = world.spawn_bundle(CameraBundle {
         primary: true,
@@ -737,6 +855,8 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
     let mut view = View {
         name,
         trajectory: Trajectory::single("", Vec::new(), Vec::new()),
+        listed: None,
+        assembly: watching.then_some(0),
         bonds: Vec::new(),
         polymer: Polymer::default(),
         structure: Vec::new(),
@@ -777,7 +897,7 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         grip: None,
         last_click: None,
     };
-    view.load(trajectory);
+    view.read(trajectory);
     view.style = Style::default_for(&view.polymer);
     view.orbit = Orbit::framing(view.radius);
     refresh(world, &mut view);
@@ -799,7 +919,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
         if let Some(trajectory) = fresh {
             // At the last frame, stay at the last: a simulation appending frames is followed.
             let following = view.frame + 1 == view.trajectory.frames.len();
-            view.load(trajectory);
+            view.read(trajectory);
             if following {
                 view.frame = view.trajectory.frames.len() - 1;
             }

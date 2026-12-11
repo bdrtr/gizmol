@@ -30,7 +30,7 @@ rfd = "0.17.2"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 dirs = "6"
 serde_json = "1"
-gizmo-engine = { git = "https://github.com/bdrtr/Gizmo", rev = "1cb217a08aa7985b782a58ab3f9405e60a7e328c", default-features = false, features = ["window", "render", "physics", "ui"] }
+gizmo-engine = { git = "https://github.com/bdrtr/Gizmo", rev = "19c8cc223dc29850b874a11038bae2b4ee2df5b5", default-features = false, features = ["window", "render", "physics", "ui"] }
 
 [workspace.lints.rust]
 missing_docs = "warn"
@@ -63,4 +63,4 @@ codegen-units = 256
 # Gizmo's patched wgpu-hal (a device-wide framebuffer cache): a dependency's [patch] only takes
 # effect in the root workspace, so it is repeated here. See Gizmo's vendor/README.md.
 [patch.crates-io]
-wgpu-hal = { git = "https://github.com/bdrtr/Gizmo", rev = "1cb217a08aa7985b782a58ab3f9405e60a7e328c" }
+wgpu-hal = { git = "https://github.com/bdrtr/Gizmo", rev = "19c8cc223dc29850b874a11038bae2b4ee2df5b5" }

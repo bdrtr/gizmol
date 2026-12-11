@@ -48,6 +48,8 @@ pub enum Action {
     Hide,
     /// Shows the sequence panel, or hides it.
     Sequence,
+    /// Shows the next of the biological assemblies the file states, or what it lists.
+    NextAssembly,
 }
 
 impl Action {
@@ -82,6 +84,7 @@ impl Action {
             Action::Fetch => "fetch by identifier…",
             Action::Hide => "hide the picked chains, or show all",
             Action::Sequence => "sequence",
+            Action::NextAssembly => "the next assembly, or the file's atoms",
         };
         let mut letters = label.chars();
         let first = letters.next().map(|c| c.to_uppercase().to_string());
@@ -128,6 +131,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(KeyCode::KeyN, Action::Site, "N"),
     bind(KeyCode::KeyH, Action::Hide, "H"),
     bind(KeyCode::KeyS, Action::Sequence, "S"),
+    bind(KeyCode::KeyA, Action::NextAssembly, "A"),
     bind(KeyCode::KeyB, Action::NextBackground, "B"),
     bind(KeyCode::KeyP, Action::Picture, "P"),
     bind(KeyCode::KeyT, Action::CutOut, "T"),
@@ -175,6 +179,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::Site,
                 Action::Hide,
                 Action::ClearPicks,
+                Action::NextAssembly,
                 Action::Sequence,
             ],
         },

@@ -1,0 +1,353 @@
+//! Biological assemblies: the molecule as it works, made from the atoms a file lists. A crystal's
+//! file lists what is different in it, which is often a half of a dimer, one protein of a virus's
+//! sixty, or two molecules that have nothing to do with each other. Beside the atoms it says how
+//! to make the molecule: which of them to copy, and where each copy goes.
+//!
+//! [`Trajectory::assemblies`] is what the file states; [`Trajectory::assembled`] makes one. Its
+//! copies' chains are named in the manner of the wwPDB's assembly files: the first copy of chain
+//! `A` is `A`, the second `A-2`, the third `A-3`. (There the number is the operation's, here the
+//! copy's: a file can skip some.)
+
+use std::collections::{HashMap, HashSet};
+use std::ops::Range;
+
+use crate::secondary::Span;
+use crate::{AtomLabel, Frame, Trajectory};
+
+/// Where a copy goes: turned, then moved, Å.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Operation {
+    /// The rotation's rows.
+    pub rotation: [[f64; 3]; 3],
+    /// What is added after it.
+    pub translation: [f64; 3],
+}
+
+impl Operation {
+    /// The copy that stays where the file has it.
+    pub const IDENTITY: Operation = Operation {
+        rotation: [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]],
+        translation: [0.0; 3],
+    };
+
+    /// Where it takes `point`.
+    pub fn apply(&self, point: [f64; 3]) -> [f64; 3] {
+        let row = |i: usize| (0..3).map(|j| self.rotation[i][j] * point[j]).sum::<f64>();
+        [0, 1, 2].map(|i| row(i) + self.translation[i])
+    }
+
+    /// `first`, then this.
+    pub fn after(&self, first: &Operation) -> Operation {
+        let entry = |i: usize, j: usize| {
+            (0..3)
+                .map(|k| self.rotation[i][k] * first.rotation[k][j])
+                .sum()
+        };
+        Operation {
+            rotation: [0, 1, 2].map(|i| [0, 1, 2].map(|j| entry(i, j))),
+            translation: self.apply(first.translation),
+        }
+    }
+}
+
+/// Some of the file's atoms in one place.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Part {
+    /// Where.
+    pub operation: Operation,
+    /// Which atoms, by their indices in the file: in order, none twice.
+    pub atoms: Vec<Range<u32>>,
+}
+
+/// An assembly a file states.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Assembly {
+    /// The file's name for it: `1`.
+    pub name: String,
+    /// What the file says it is: `dimeric`, `complete icosahedral assembly`. Empty if it does not.
+    pub details: String,
+    /// What it is made of: one for each place atoms are put in.
+    pub parts: Vec<Part>,
+}
+
+impl Assembly {
+    /// One of nothing yet.
+    pub fn new(name: impl Into<String>, details: impl Into<String>) -> Assembly {
+        Assembly {
+            name: name.into(),
+            details: details.into(),
+            parts: Vec::new(),
+        }
+    }
+
+    /// Adds the atoms for which `is_in` holds, of a file's `count`, at `operation`.
+    pub fn add(&mut self, operation: Operation, count: usize, is_in: impl Fn(usize) -> bool) {
+        let at = self.parts.iter().position(|c| c.operation == operation);
+        let there = |i: usize| {
+            at.is_some_and(|k| {
+                let mut atoms = self.parts[k].atoms.iter();
+                atoms.any(|r| r.contains(&(i as u32)))
+            })
+        };
+        let mut atoms: Vec<Range<u32>> = Vec::new();
+        for i in (0..count).filter(|&i| is_in(i) || there(i)) {
+            let i = i as u32;
+            match atoms.last_mut() {
+                Some(last) if last.end == i => last.end += 1,
+                _ => atoms.push(i..i + 1),
+            }
+        }
+        match at {
+            Some(k) => self.parts[k].atoms = atoms,
+            None if atoms.is_empty() => {}
+            None => self.parts.push(Part { operation, atoms }),
+        }
+    }
+
+    /// How many atoms it has.
+    pub fn atom_count(&self) -> usize {
+        let ranges = self.parts.iter().flat_map(|c| &c.atoms);
+        ranges.map(|r| r.len()).sum()
+    }
+
+    /// Whether it is just what the file lists: every one of its `count` atoms, where they are.
+    pub fn is_as_listed(&self, count: usize) -> bool {
+        match &self.parts[..] {
+            [part] => part.operation == Operation::IDENTITY && self.atom_count() == count,
+            _ => false,
+        }
+    }
+}
+
+impl Trajectory {
+    /// Assembly `which` of [`assemblies`](Self::assemblies), made: its copies' atoms one copy after
+    /// another, in every frame, with their bonds and their helices and strands. It states no
+    /// assemblies of its own, and [`copied`](Self::copied) says which of the file's atoms each is.
+    ///
+    /// # Panics
+    ///
+    /// If there is no such assembly.
+    pub fn assembled(&self, which: usize) -> Trajectory {
+        let parts = &self.assemblies[which].parts;
+        let named = self.labels.len() == self.elements.len();
+        let mut names = Names::new(self);
+        let mut copied: Vec<u32> = Vec::new();
+        let mut labels: Vec<AtomLabel> = Vec::new();
+        let mut secondary: Vec<Span> = Vec::new();
+        let mut bonds: Vec<(u32, u32)> = Vec::new();
+        let mut orders = Vec::new();
+        // Where each of the file's atoms is in the copy being made.
+        const NOWHERE: u32 = u32::MAX;
+        let mut place = vec![NOWHERE; self.elements.len()];
+        for part in parts {
+            let start = copied.len();
+            for atom in part.atoms.iter().cloned().flatten() {
+                place[atom as usize] = copied.len() as u32;
+                copied.push(atom);
+            }
+            if named {
+                let atoms = copied[start..].iter().map(|&a| &self.labels[a as usize]);
+                let renamed = names.of_copy(atoms.clone().map(|l| l.chain.as_str()));
+                labels.extend(atoms.map(|label| AtomLabel {
+                    chain: renamed[label.chain.as_str()].clone(),
+                    ..label.clone()
+                }));
+                secondary.extend(self.secondary.iter().filter_map(|span| {
+                    let chain = renamed.get(span.chain.as_str())?.clone();
+                    Some(Span {
+                        chain,
+                        ..span.clone()
+                    })
+                }));
+            }
+            let moved = |&(a, b): &(u32, u32)| {
+                let (a, b) = (place[a as usize], place[b as usize]);
+                (a != NOWHERE && b != NOWHERE).then_some((a, b))
+            };
+            bonds.extend(self.bonds.iter().filter_map(moved));
+            let order = |(bond, &order): (&(u32, u32), &u8)| Some((moved(bond)?, order));
+            orders.extend(self.orders.iter().filter_map(order));
+            for &atom in &copied[start..] {
+                place[atom as usize] = NOWHERE;
+            }
+        }
+        // (a copy keeps the file's order, so each pair still has its lower index first)
+        bonds.sort_unstable();
+        let frames = self.frames.iter().map(|frame| {
+            let of_part = |part: &Part| {
+                let Part { operation, atoms } = part.clone();
+                let atoms = atoms.into_iter().flatten();
+                atoms.map(move |a| operation.apply(frame.positions[a as usize]))
+            };
+            Frame {
+                comment: frame.comment.clone(),
+                positions: parts.iter().flat_map(of_part).collect(),
+            }
+        });
+        let b_factors = match self.b_factors.is_empty() {
+            true => Vec::new(),
+            false => copied.iter().map(|&a| self.b_factors[a as usize]).collect(),
+        };
+        Trajectory {
+            elements: copied.iter().map(|&a| self.elements[a as usize]).collect(),
+            labels,
+            b_factors,
+            confidence: self.confidence,
+            frames: frames.collect(),
+            bonds,
+            orders: orders.into_iter().collect(),
+            secondary,
+            assemblies: Vec::new(),
+            copied,
+        }
+    }
+}
+
+/// The names given to copies of a file's chains.
+struct Names<'a> {
+    /// The file's chains, whose names no copy is given.
+    taken: HashSet<&'a str>,
+    /// How many copies each has so far.
+    copies: HashMap<&'a str, usize>,
+}
+
+impl<'a> Names<'a> {
+    fn new(file: &'a Trajectory) -> Names<'a> {
+        Names {
+            taken: file.labels.iter().map(|l| l.chain.as_str()).collect(),
+            copies: HashMap::new(),
+        }
+    }
+
+    /// The names in the next copy of `chains`, which may repeat.
+    fn of_copy(&mut self, chains: impl Iterator<Item = &'a str>) -> HashMap<&'a str, String> {
+        let mut names = HashMap::new();
+        for chain in chains {
+            if names.contains_key(chain) {
+                continue;
+            }
+            let copy = self.copies.entry(chain).or_default();
+            *copy += 1;
+            let mut name = chain.to_string();
+            if *copy > 1 {
+                name = format!("{chain}-{copy}");
+                while self.taken.contains(name.as_str()) {
+                    *copy += 1;
+                    name = format!("{chain}-{copy}");
+                }
+            }
+            names.insert(chain, name);
+        }
+        names
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::secondary::Secondary;
+    use crate::Element;
+
+    /// A half turn about z, then 10 Å along x.
+    const HALF_TURN: Operation = Operation {
+        rotation: [[-1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]],
+        translation: [10.0, 0.0, 0.0],
+    };
+
+    /// Chain A's carbon and oxygen, doubly bonded, and chain B's zinc; two frames.
+    fn file() -> Trajectory {
+        let mut t = Trajectory::single(
+            "a file",
+            vec![Element::C, Element::O, Element::parse("Zn").expect("zinc")],
+            vec![[1.0, 2.0, 3.0], [2.0, 2.0, 3.0], [5.0, 0.0, 0.0]],
+        );
+        let mut later = t.frames[0].clone();
+        later.positions[0][2] = 4.0;
+        t.frames.push(later);
+        t.labels = [("C", "A"), ("O", "A"), ("ZN", "B")]
+            .map(|(name, chain)| AtomLabel {
+                name: name.into(),
+                chain: chain.into(),
+                ..AtomLabel::default()
+            })
+            .to_vec();
+        t.b_factors = vec![1.0, 2.0, 3.0];
+        t.bonds = vec![(0, 1), (0, 2)];
+        t.orders = [((0, 1), 2)].into();
+        t.secondary = vec![Span {
+            kind: Secondary::Helix,
+            chain: "A".into(),
+            first: "1".into(),
+            last: "9".into(),
+        }];
+        t
+    }
+
+    #[test]
+    fn operations_turn_then_move_and_follow_one_another() {
+        assert_eq!(HALF_TURN.apply([1.0, 2.0, 3.0]), [9.0, -2.0, 3.0]);
+        let twice = HALF_TURN.after(&HALF_TURN);
+        assert_eq!(twice, Operation::IDENTITY);
+        let shift = Operation {
+            translation: [0.0, 1.0, 0.0],
+            ..Operation::IDENTITY
+        };
+        let both = HALF_TURN.after(&shift);
+        let p = [1.0, 2.0, 3.0];
+        assert_eq!(both.apply(p), HALF_TURN.apply(shift.apply(p)));
+    }
+
+    #[test]
+    fn a_copy_has_its_atoms_bonds_and_structure_under_its_own_chain() {
+        let mut t = file();
+        let mut dimer = Assembly::new("1", "dimeric");
+        dimer.add(Operation::IDENTITY, 3, |i| i < 2);
+        // The zinc, stated apart, goes with the atoms already there: its bond to them stays.
+        dimer.add(Operation::IDENTITY, 3, |i| i == 2);
+        dimer.add(HALF_TURN, 3, |i| i < 2);
+        assert_eq!(dimer.parts.len(), 2);
+        assert_eq!((dimer.atom_count(), dimer.is_as_listed(3)), (5, false));
+        t.assemblies.push(dimer);
+
+        let made = t.assembled(0);
+        let chains: Vec<&str> = made.labels.iter().map(|l| l.chain.as_str()).collect();
+        assert_eq!(chains, ["A", "A", "B", "A-2", "A-2"]);
+        assert_eq!(made.copied, [0, 1, 2, 0, 1]);
+        assert_eq!(made.elements[3..], t.elements[..2]);
+        assert_eq!(made.b_factors, [1.0, 2.0, 3.0, 1.0, 2.0]);
+        assert_eq!(made.bonds, [(0, 1), (0, 2), (3, 4)]);
+        assert_eq!(made.orders, [((0, 1), 2), ((3, 4), 2)].into());
+        let helices: Vec<&str> = made.secondary.iter().map(|s| s.chain.as_str()).collect();
+        assert_eq!(helices, ["A", "A-2"]);
+        assert_eq!(made.frames[0].positions[3], [9.0, -2.0, 3.0]);
+        assert_eq!(made.frames[1].positions[3], [9.0, -2.0, 4.0]);
+        assert!(made.assemblies.is_empty());
+    }
+
+    #[test]
+    fn an_assembly_can_be_what_the_file_lists() {
+        let mut same = Assembly::new("1", "");
+        same.add(Operation::IDENTITY, 3, |_| true);
+        assert!(same.is_as_listed(3));
+        assert!(!same.is_as_listed(4));
+        let mut moved = Assembly::new("2", "");
+        moved.add(HALF_TURN, 3, |_| true);
+        assert!(!moved.is_as_listed(3));
+        // Chains the file does not have add nothing.
+        moved.add(Operation::IDENTITY, 3, |_| false);
+        assert_eq!(moved.parts.len(), 1);
+    }
+
+    #[test]
+    fn a_copy_is_not_given_the_name_of_a_chain_of_the_file() {
+        let mut t = file();
+        t.labels[2].chain = "A-2".into();
+        let mut two = Assembly::new("1", "");
+        two.add(Operation::IDENTITY, 3, |_| true);
+        two.add(HALF_TURN, 3, |i| i < 2);
+        t.assemblies.push(two);
+        let made = t.assembled(0);
+        assert_eq!(made.labels[2].chain, "A-2");
+        assert_eq!(made.labels[3].chain, "A-3");
+    }
+}

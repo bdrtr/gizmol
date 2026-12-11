@@ -26,16 +26,20 @@
 //!   numbers, as the atoms' labels have them, else the archive's. Turns are passed over, and so
 //!   is a span whose ends are in two chains. A category written as one row of items, as a file
 //!   with a single helix writes it, is read too.
+//! - `_pdbx_struct_assembly`, `_pdbx_struct_assembly_gen` and `_pdbx_struct_oper_list`: the
+//!   biological assemblies ([`crate::assembly`]) — each one's `id` and what it is, the chains it
+//!   is made of (`label_asym_id`s) and the operations that place them.
 //! - `_struct.title`: the frames' comment.
 //!
 //! Only the first data block is read. A small-molecule CIF, whose atoms are in fractional
 //! coordinates (`_atom_site_fract_x`), is refused by name: it is not read yet.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use super::cif::{Reader, Statement, Token};
 use super::common::{assemble, symbol, Model};
 use super::{error, ParseError};
+use crate::assembly::{Assembly, Operation};
 use crate::dictionary;
 use crate::secondary::{Secondary, Span};
 use crate::{AtomLabel, Element, Trajectory};
@@ -57,6 +61,15 @@ const BOND_TYPES: [&str; 6] = [
 /// The categories that state helices and strands.
 const CONF: &str = "_struct_conf";
 const SHEET_RANGE: &str = "_struct_sheet_range";
+
+/// The categories that state the biological assemblies: which there are, what each is made of, and
+/// the operations that place it.
+const ASSEMBLY: &str = "_pdbx_struct_assembly";
+const ASSEMBLY_GEN: &str = "_pdbx_struct_assembly_gen";
+const OPER: &str = "_pdbx_struct_oper_list";
+
+/// The small categories, each read into a [`Table`].
+const TABLES: [&str; 5] = [CONF, SHEET_RANGE, ASSEMBLY, ASSEMBLY_GEN, OPER];
 
 /// The category that states how a predicted structure's quality is measured (ModelCIF).
 const METRIC: &str = "_ma_qa_metric";
@@ -92,6 +105,9 @@ struct Atoms<'a> {
     by_key: HashMap<Key<'a>, Option<u32>>,
     by_short_key: HashMap<[&'a str; 4], Option<u32>>,
     has_auth_seq: bool,
+    /// Each atom's chain as the archive names it, `label_asym_id`, in the first model: what the
+    /// assemblies are stated in.
+    chains: Vec<&'a str>,
 }
 
 /// One partner of a `_struct_conn` row.
@@ -261,6 +277,8 @@ fn read_atoms<'a>(
             model
                 .b_factors
                 .push(b.filter(|b| b.is_finite()).unwrap_or(0.0));
+            let chain = get(key_columns[0]).or_else(|| get(label_columns[3][0]));
+            atoms.chains.push(chain.unwrap_or(""));
             let index = model.elements.len() as u32;
             let key = key_columns.map(|c| get(c).unwrap_or(""));
             let ambiguous = |seen: &mut Option<u32>| *seen = None;
@@ -371,19 +389,52 @@ fn is_plddt(metric: &str) -> bool {
     metric.eq_ignore_ascii_case("pLDDT")
 }
 
-/// The helices and strands of a `_struct_conf` or `_struct_sheet_range` loop.
-fn read_spans(
-    reader: &mut Reader<'_>,
-    tags: &[Token<'_>],
-    category: &str,
-    spans: &mut Vec<Span>,
-) -> Result<(), ParseError> {
-    let mut row = Vec::new();
-    while reader.row(&mut row)? {
-        let get = |item: &str| column(tags, category, item).and_then(|i| row[i].value());
-        spans.extend(span(category, get));
+/// A small category read whole, its items looked up by name once the file has been read: written
+/// as a loop, or as items where it has a single row.
+#[derive(Default)]
+struct Table<'a> {
+    /// The columns' names, lower case: `id`.
+    items: Vec<String>,
+    /// Each row's values, none where the file has none.
+    rows: Vec<Vec<Option<&'a str>>>,
+}
+
+impl<'a> Table<'a> {
+    fn read_loop(&mut self, reader: &mut Reader<'a>, tags: &[Token<'a>]) -> Result<(), ParseError> {
+        self.items = tags.iter().map(|t| item_of(t.text)).collect();
+        let mut row = Vec::new();
+        while reader.row(&mut row)? {
+            self.rows.push(row.iter().map(|t| t.value()).collect());
+        }
+        Ok(())
     }
-    Ok(())
+
+    fn read_item(&mut self, tag: &str, value: Token<'a>) {
+        self.items.push(item_of(tag));
+        if self.rows.is_empty() {
+            self.rows.push(Vec::new());
+        }
+        self.rows[0].push(value.value());
+    }
+
+    /// Each row, as a look-up of its items by name.
+    fn rows(&self) -> impl Iterator<Item = impl Fn(&str) -> Option<&'a str> + '_> + '_ {
+        self.rows.iter().map(|row| {
+            |item: &str| {
+                let at = self
+                    .items
+                    .iter()
+                    .position(|i| i.eq_ignore_ascii_case(item))?;
+                row.get(at).copied().flatten()
+            }
+        })
+    }
+}
+
+/// The item a tag names: `id` of `_struct_conf.id`, lower case.
+fn item_of(tag: &str) -> String {
+    let item = tag.split_once('.').map_or("", |(_, item)| item);
+    item.to_ascii_lowercase()
 }
 
 /// A `_struct_conf` row's helix or strand, or a `_struct_sheet_range` row's strand; `get` reads the
@@ -420,6 +471,90 @@ fn span<'a>(category: &str, get: impl Fn(&str) -> Option<&'a str>) -> Option<Spa
     })
 }
 
+/// The assemblies the tables of [`ASSEMBLY`], [`ASSEMBLY_GEN`] and [`OPER`] state, of atoms whose
+/// `label_asym_id`s are `chains`. One that cannot be made as stated — an operation the file does
+/// not give, or no atoms — is left out: a part of a molecule would be taken for the whole.
+fn assemblies([named, made_of, operations]: [&Table<'_>; 3], chains: &[&str]) -> Vec<Assembly> {
+    let operations: HashMap<&str, Operation> = operations
+        .rows()
+        .filter_map(|get| Some((get("id")?, operation(&get)?)))
+        .collect();
+    let made = named.rows().filter_map(|get| {
+        let name = get("id")?;
+        // `dimeric`; for a virus, whose count says little, `complete icosahedral assembly`.
+        let described = get("details").filter(|d| !d.ends_with("_defined_assembly"));
+        let details = described.or_else(|| get("oligomeric_details"));
+        let mut assembly = Assembly::new(name, details.unwrap_or(""));
+        let parts = made_of
+            .rows()
+            .filter(|get| get("assembly_id") == Some(name));
+        for get in parts {
+            let listed: HashSet<&str> = get("asym_id_list")?.split(',').map(str::trim).collect();
+            for operation in placed(get("oper_expression")?, &operations)? {
+                assembly.add(operation, chains.len(), |i| listed.contains(chains[i]));
+            }
+        }
+        (assembly.atom_count() > 0).then_some(assembly)
+    });
+    made.collect()
+}
+
+/// A `_pdbx_struct_oper_list` row's operation.
+fn operation<'a>(get: &impl Fn(&str) -> Option<&'a str>) -> Option<Operation> {
+    let number = |item: String| get(&item)?.parse::<f64>().ok().filter(|v| v.is_finite());
+    let mut operation = Operation::IDENTITY;
+    let rows = operation
+        .rotation
+        .iter_mut()
+        .zip(&mut operation.translation);
+    for (i, (row, shift)) in rows.enumerate() {
+        for (j, entry) in row.iter_mut().enumerate() {
+            *entry = number(format!("matrix[{}][{}]", i + 1, j + 1))?;
+        }
+        *shift = number(format!("vector[{}]", i + 1))?;
+    }
+    Some(operation)
+}
+
+/// The operations an `oper_expression` asks for: `1`, `1,2,5`, `(1-60)`, or groups one after
+/// another, `(X0)(1-5,8)`, for every operation of the first after every one of the second. None
+/// if it is not such an expression, names one there is not, or asks for more than
+/// [`MOST_COPIES`].
+fn placed(expression: &str, operations: &HashMap<&str, Operation>) -> Option<Vec<Operation>> {
+    let expression: String = expression.split_whitespace().collect();
+    let groups: Vec<&str> = match expression.strip_prefix('(') {
+        Some(inner) => inner.strip_suffix(')')?.split(")(").collect(),
+        None => vec![&expression],
+    };
+    let mut all = vec![Operation::IDENTITY];
+    for group in groups {
+        let mut of_group = Vec::new();
+        for item in group.split(',') {
+            if let Some(&operation) = operations.get(item) {
+                of_group.push(operation);
+                continue;
+            }
+            let (first, last) = item.split_once('-')?;
+            let (first, last) = (first.parse::<u32>().ok()?, last.parse::<u32>().ok()?);
+            if first > last || (last - first) as usize >= MOST_COPIES {
+                return None;
+            }
+            for id in first..=last {
+                of_group.push(*operations.get(id.to_string().as_str())?);
+            }
+        }
+        if all.len() * of_group.len() > MOST_COPIES {
+            return None;
+        }
+        let pairs = all.iter().flat_map(|a| of_group.iter().map(|b| a.after(b)));
+        all = pairs.collect();
+    }
+    Some(all)
+}
+
+/// More copies than any entry asks for, by far: an expression wanting more is not believed.
+const MOST_COPIES: usize = 100_000;
+
 /// Reads an mmCIF file: its atoms, one frame per model, its `_struct_conn` bonds, the orders of
 /// its residues' double and triple bonds, and its helices and strands.
 pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
@@ -434,11 +569,10 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     let mut atoms = Atoms::default();
     let mut links = Vec::new();
     let mut templates = Templates::new();
-    let mut spans = Vec::new();
     let mut confidence = false;
-    // The span categories' items, where one is written as a single row: `category.item`, lower case.
-    let mut single: HashMap<String, &str> = HashMap::new();
+    let mut tables: [Table; TABLES.len()] = Default::default();
     let category_of = |tag: &str| tag.split_once('.').map_or(tag, |(c, _)| c).to_string();
+    let table = |category: &str| TABLES.iter().position(|t| t.eq_ignore_ascii_case(category));
     while let Some(statement) = reader.statement()? {
         match statement {
             Statement::Data(_) => break,
@@ -451,13 +585,8 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
                 if category.eq_ignore_ascii_case(METRIC) {
                     confidence |= value.value().is_some_and(is_plddt);
                 }
-                if [CONF, SHEET_RANGE]
-                    .iter()
-                    .any(|c| c.eq_ignore_ascii_case(&category))
-                {
-                    if let Some(v) = value.value() {
-                        single.insert(tag.text.to_ascii_lowercase(), v);
-                    }
+                if let Some(k) = table(&category) {
+                    tables[k].read_item(tag.text, value);
                 }
             }
             Statement::Loop(tags) => {
@@ -473,11 +602,8 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
                     read_templates(&mut reader, &tags, &mut templates)?;
                 } else if category.eq_ignore_ascii_case(METRIC) {
                     confidence |= read_metrics(&mut reader, &tags)?;
-                } else if let Some(c) = [CONF, SHEET_RANGE]
-                    .into_iter()
-                    .find(|c| c.eq_ignore_ascii_case(category))
-                {
-                    read_spans(&mut reader, &tags, c, &mut spans)?;
+                } else if let Some(k) = table(category) {
+                    tables[k].read_loop(&mut reader, &tags)?;
                 } else if tags
                     .iter()
                     .any(|t| t.text.eq_ignore_ascii_case("_atom_site_fract_x"))
@@ -494,21 +620,17 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
         .iter()
         .filter_map(|[a, b]| Some((atoms.index(a)?, atoms.index(b)?)));
     let stated: Vec<(u32, u32)> = stated.collect();
-    for category in [CONF, SHEET_RANGE] {
-        let prefix = format!("{category}.");
-        if single.keys().any(|k| k.starts_with(&prefix)) {
-            let get = |item: &str| {
-                single
-                    .get(&format!("{prefix}{item}").to_ascii_lowercase())
-                    .copied()
-            };
-            spans.extend(span(category, get));
-        }
-    }
+    let [conf, sheets, named, made_of, operations] = &tables;
+    let spans = [(CONF, conf), (SHEET_RANGE, sheets)]
+        .into_iter()
+        .flat_map(|(category, table)| table.rows().filter_map(move |get| span(category, get)));
+    let spans = spans.collect();
+    let assemblies = assemblies([named, made_of, operations], &atoms.chains);
     let stated_orders = (!templates.is_empty()).then(|| atoms.orders(&templates));
     let mut trajectory = assemble(atoms.models, &title, stated, spans, "_atom_site rows")?;
     trajectory.orders = stated_orders.unwrap_or_else(|| dictionary::orders(&trajectory.labels));
     trajectory.confidence = confidence;
+    trajectory.assemblies = assemblies;
     Ok(trajectory)
 }
 
@@ -549,6 +671,100 @@ _ma_qa_metric.name
     }
 
     #[test]
+    fn assemblies_from_their_three_categories() {
+        // A loop of operations: two half turns and the identity, `P` a virus's own frame.
+        let atoms = "loop_
+_atom_site.type_symbol
+_atom_site.label_asym_id
+_atom_site.auth_asym_id
+_atom_site.Cartn_x
+_atom_site.Cartn_y
+_atom_site.Cartn_z
+C A X 1 0 0
+C B Y 2 0 0
+ZN C X 3 0 0
+";
+        let row = |id: &str, x: i32, y: i32, shift: i32| {
+            format!("{id} {x} 0 0 {shift} 0 {y} 0 0 0 0 {} 0\n", x * y)
+        };
+        let mut operations = String::from("loop_\n_pdbx_struct_oper_list.id\n");
+        for i in 1..=3 {
+            for j in 1..=3 {
+                operations += &format!("_pdbx_struct_oper_list.matrix[{i}][{j}]\n");
+            }
+            operations += &format!("_pdbx_struct_oper_list.vector[{i}]\n");
+        }
+        operations += &[
+            row("1", 1, 1, 0),
+            row("2", -1, -1, 0),
+            row("3", 1, -1, 0),
+            row("P", 1, 1, 10),
+        ]
+        .concat();
+        let file = |named: &str, made_of: &str| {
+            let t = parse(&format!("data_x\n{named}{made_of}{operations}{atoms}"));
+            t.expect("it reads")
+        };
+
+        // Written as single rows: a dimer of chain A (the archive's name; the authors' is X) and
+        // its zinc, C.
+        let t = file(
+            "_pdbx_struct_assembly.id 1
+_pdbx_struct_assembly.details author_defined_assembly
+_pdbx_struct_assembly.oligomeric_details dimeric
+",
+            "_pdbx_struct_assembly_gen.assembly_id 1
+_pdbx_struct_assembly_gen.oper_expression 1,2
+_pdbx_struct_assembly_gen.asym_id_list A,C
+",
+        );
+        let [dimer] = &t.assemblies[..] else {
+            panic!("{:?}", t.assemblies)
+        };
+        assert_eq!(
+            (dimer.name.as_str(), dimer.details.as_str()),
+            ("1", "dimeric")
+        );
+        let made = t.assembled(0);
+        let xs: Vec<f64> = made.frames[0].positions.iter().map(|p| p[0]).collect();
+        assert_eq!(xs, [1.0, 3.0, -1.0, -3.0]);
+        let chains: Vec<&str> = made.labels.iter().map(|l| l.chain.as_str()).collect();
+        assert_eq!(chains, ["X", "X", "X-2", "X-2"]);
+
+        // As loops: a range and groups, the right-hand one first; one asking for an operation there
+        // is not is left out, and so is one that is no expression.
+        let t = file(
+            "loop_
+_pdbx_struct_assembly.id
+_pdbx_struct_assembly.details
+_pdbx_struct_assembly.oligomeric_details
+1 'complete icosahedral assembly' 60-meric
+2 software_defined_assembly ?
+3 ? ?
+4 ? ?
+",
+            "loop_
+_pdbx_struct_assembly_gen.assembly_id
+_pdbx_struct_assembly_gen.oper_expression
+_pdbx_struct_assembly_gen.asym_id_list
+1 (2)(P) B
+2 '(1-3)' A
+2 1 B
+3 1-9 A
+4 (1 A
+",
+        );
+        let names: Vec<&str> = t.assemblies.iter().map(|a| a.name.as_str()).collect();
+        assert_eq!(names, ["1", "2"]);
+        assert_eq!(t.assemblies[0].details, "complete icosahedral assembly");
+        assert_eq!(t.assemblies[1].details, "");
+        // Moved 10 along x, then turned half round about z.
+        assert_eq!(t.assembled(0).frames[0].positions, [[-12.0, 0.0, 0.0]]);
+        // The identity's part has both chains; the other two only A.
+        assert_eq!(t.assembled(1).copied, [0, 1, 0, 0]);
+    }
+
+    #[test]
     fn helices_and_strands_from_a_loop_or_a_single_row() {
         let atom = "ATOM 1 C CA . GLY A 1 0 0 0 1 1\n";
         let span = |kind, chain: &str, first: &str, last: &str| Span {
@@ -586,8 +802,8 @@ S1 A 5 C 9
         assert_eq!(
             t.secondary,
             [
-                span(Secondary::Sheet, "A", "1", "4"),
-                span(Secondary::Helix, "B", "12", "20A")
+                span(Secondary::Helix, "B", "12", "20A"),
+                span(Secondary::Sheet, "A", "1", "4")
             ]
         );
         // In a loop, a turn is passed over and a strand listed with the helices is one.

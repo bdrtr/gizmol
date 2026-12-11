@@ -48,8 +48,9 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   `pointer_over_ui` değil panelin kök kutusu (`covers`): motorunki kırpmayı saymıyor, şeritten kaydırılıp çıkan harfler
   molekülün üstünü kapatırdı. UI'nin `BackgroundColor`'ı ve `Text` rengi doğrusal: sRGB'ler `draw::translucent`/`opaque`'tan
   geçer; `View::loaded` yükleme sayacı paneli tetikler), `marks.rs` seçilen atomların
-  haleleri (her şeyin üstünde) ve numaraları, `controls.rs` tuş tablosu (yardım metni de buradan), `hud.rs`, `orbit.rs`,
-  `selftest.rs` (`--test`, 40 denetim; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
+  haleleri (her şeyin üstünde) ve numaraları, `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
+  üstteki çubuk (menüler + kimlik alanı; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold), `hud.rs`, `orbit.rs`,
+  `selftest.rs` (`--test`, 51 denetim; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
   `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son altısı yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Renk doğruluğu (`app/src/background.rs`): ton eğrisi kapalı (`TonemapCurve::None`), parıltı, kenar karartması, gren ve
@@ -57,6 +58,11 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   beyazdaki farkından (`cut_out`): `SETTLE` TAA'nın sekizli turunun katı olmalı, yoksa iki resim aynı karede değildir.
 - `Trajectory::confidence` yalnız dosya pLDDT olduğunu söylüyorsa doğrudur (başlık ya da `_ma_qa_metric`): B ile güvenin
   renk yönü ters, sayılardan tahmin edilmez.
+- Biyolojik birim (`core/src/assembly.rs`): okuyucular `Trajectory::assemblies`'e atom aralığı + işlem yazar (mmCIF'te
+  zincir `label_asym_id`, PDB'de yazarlarınki), `assembled(k)` kopyalanmış sistemi verir; `copied` her atomun dosyadaki
+  sırası (`#` numarası ondan). Pencere dosyanın ilk birimiyle açılır; `View::listed` dosyanın kendisi, `View::read`
+  seçer, `View::load` çizileni alır. Anlaşılmayan birim hiç listelenmez (yarım molekül bütün sanılmasın). Bağımsız
+  ölçüt: wwPDB'nin `XXXX-assembly1.cif`'leri (1HHO, 1STM, 2BFU, 4V4G: atom atom aynı).
 - Motor GitHub'dan, `Cargo.toml`'da iki yerde yazan commit'ten (`rev`): gizmol için motorda yapılan bir değişiklik
   sürüm beklemez, Gizmo'nun `main`'ine push edilmesi yeter (sahibin kararı, 2026-12-11). Yanındaki `../Gizmo` ile birlikte geliştirmek için
   `cargo build --config .cargo/local-gizmo.toml`; bu Cargo.lock'u değiştirir, o değişikliği commit etme.

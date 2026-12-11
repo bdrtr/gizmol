@@ -117,5 +117,7 @@ pub(crate) fn assemble(
         bonds,
         orders: Default::default(),
         secondary,
+        assemblies: Vec::new(),
+        copied: Vec::new(),
     })
 }
