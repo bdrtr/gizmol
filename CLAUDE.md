@@ -83,14 +83,23 @@ Işık `Generic`: gölge yok, bilerek (derinliği SSAO veriyor).
 
 ```bash
 cargo test --release --workspace   # çekirdek
-./target/release/gizmol --test     # görüntüleyici, 40 denetim
+./target/release/gizmol --test     # görüntüleyici, 51 denetim
 cargo fmt --all                    # biçim (rustfmt varsayılanı, 100 sütun)
 cargo clippy --workspace --all-targets -- -D warnings
 ```
 
-Ekran görüntüsü pencere açmadan: `./target/release/gizmol dosya.pdb --image /yol.png --size 1200x800` (yazısız). Sahibin
-isteği (2026-12-10): denemeler başsız çalışsın, ekranında pencere açılmasın. Yazılı hâl gerekirse yine
-`GIZMO_SCREENSHOT=… GIZMO_SCREENSHOT_EXIT=1` (pencere açar, sormadan kullanma).
+Ekran görüntüsü pencere açmadan: `./target/release/gizmol dosya.pdb --image /yol.png --size 1200x800` (yazısız);
+`--interface` ile menüler, yazı ve paneller de çizilir. Sahibin isteği (2026-12-10): denemeler başsız çalışsın, ekranında
+pencere açılmasın.
 
 Depoda derleme sınırı yok (sahibin kararı, 2026-12-10). Bu makinede (13 GB RAM) motor 16 paralel işle belleği taşırır:
-burada `CARGO_BUILD_JOBS=4` ile derle. Uzak depo yok, push yok (henüz kararlaştırılmadı).
+burada `CARGO_BUILD_JOBS=4` ile derle. Depo github.com/bdrtr/gizmol; ilk sürümle birlikte açıldı (sahibin kararı, 2026-12-11).
+
+## Sürüm
+
+`packaging/pack.sh` bu sistemin paketini `dist/`'e yapar; `release.yml` etikette (`v0.1.0`) üç sistemde yapıp çalıştırır
+ve **taslak** sürüm açar: yayımlamadan önce çalışmanın `window-*` resimlerine bak. `packaging/licences.py` programın
+içindeki kitaplıkların lisanslarını kaynaklarından toplar, listede olmayan bir lisansta durur. Simge `packaging/icon.xyz`
+(N₃P₃ halkası), gizmol'e çizdirildi. Windows: `console.rs` çift tıklamada açılan konsolu kapatır, terminal yoksa okunamayan
+dosyanın hatası pencerede çıkar; burada denemek için `x86_64-pc-windows-gnu` + Wine (öz-test geçiyor). macOS ve Windows
+paketleri imzasız: sertifika sahibin kararı. Özellikler `docs/GUIDE.md`'de, README yeni gelen için kısa kalsın.

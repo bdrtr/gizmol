@@ -1,0 +1,198 @@
+# Guide
+
+What gizmol does, and how it decides what to draw. Everything here is in the menus along the top of
+the window, with its key beside it.
+
+- [Opening something](#opening-something)
+- [Moving about](#moving-about)
+- [Picking and measuring](#picking-and-measuring)
+- [Styles](#styles): [cartoon](#cartoon), [surface](#surface)
+- [Colours](#colours)
+- [Sites and hidden chains](#sites-and-hidden-chains)
+- [The sequence](#the-sequence)
+- [Biological assemblies](#biological-assemblies)
+- [Trajectories](#trajectories)
+- [Pictures](#pictures)
+- [The command line](#the-command-line)
+- [What is read from a file](#what-is-read-from-a-file)
+- [Large structures](#large-structures)
+
+## Opening something
+
+**A file** (O): the system's own file dialog, listing what gizmol reads. A file can also be given on
+the command line.
+
+**An entry of an archive** (F): type its identifier into the field beside the menus and press Enter.
+`4HHB` is that entry of the Protein Data Bank; `P69905`, a UniProt accession, is the structure
+AlphaFold's database has of that protein. What was fetched is kept in the system's cache folder,
+under `gizmol`, and read from there the next time. gizmol uses the network for nothing else.
+
+A file that is open is watched, and read again when it changes. If the last frame is shown, new ones
+are followed as they come, so gizmol can be pointed at the output of a running simulation. A file
+that cannot be read, or that is half written, is refused with the number of the line that is wrong,
+and what was there before stays.
+
+## Moving about
+
+| | |
+|---|---|
+| turn | drag |
+| move sideways | drag with the right or the middle button, or with Shift |
+| zoom | wheel |
+| centre on an atom | double click on it, or on a letter of the sequence |
+| put the view back | R |
+
+## Picking and measuring
+
+A click picks the atom under the pointer. The text in the corner names it as the file does: element,
+atom, residue, the authors' residue number, chain, its number in the file and its position.
+
+Two picked atoms give a distance, three the angle at the second, four a dihedral angle (with IUPAC's
+sign). They are measured in the frame shown, so a measurement can be followed while a trajectory
+plays. A click on a picked atom lets it go; a click on nothing, or Esc, lets them all go.
+
+## Styles
+
+Ball and stick, space filling, licorice, cartoon, surface and see-through surface, on keys 1 to 6.
+
+Double and triple bonds are drawn as two or three thin sticks in ball and stick, and for the ligands
+of a cartoon or a surface. Aromatic rings are in the Kekulé form the wwPDB's dictionary writes them
+in. A PDB file states no bond orders, so its amino acids and nucleotides take theirs from a table of
+that dictionary's; its ligands' bonds are drawn single. So are an XYZ file's.
+
+### Cartoon
+
+What a protein, DNA or RNA is first shown as. Each protein chain is a band through its alpha
+carbons: coiled along a helix, broad and ending in an arrow along a strand, a thin tube between.
+Ligands, ions and cofactors are in ball and stick, and water is left out.
+
+Helices and strands are the ones the file states. If it states none they are worked out from the
+backbone's hydrogen bonds, by the rules of DSSP (Kabsch and Sander, 1983), in each frame. On
+GroEL–GroES (1AON) 95 % of residues come out as deposited. The text in the corner says which it is.
+
+DNA and RNA are a tube through their sugars with a rung to each base, so that the rungs of a base
+pair meet. DNA is violet and RNA magenta.
+
+### Surface
+
+The molecular surface of the proteins, DNA and RNA (solvent-excluded, after Richards and Connolly):
+what a ball of 1.4 Å, a water molecule, can touch as it rolls over them. Ligands stay in ball and
+stick in their pockets. Where there is no protein, DNA or RNA, it is the surface of everything but
+water.
+
+Radii are Bondi's, and hydrogens count only if the file has them. Distances are exact, on a grid
+0.3 Å apart for a small protein and wider for a large one, to keep to about half a million
+triangles: 0.44 Å for haemoglobin, 1.4 Å for GroEL–GroES. The window goes on with what it showed
+while the surface is made, 0.2 s for haemoglobin.
+
+The see-through surface has the cartoon and the ligands inside it. A click goes to what is inside,
+and to the surface where nothing is.
+
+## Colours
+
+C steps through them.
+
+- **Standard**: atoms by element (Jmol's palette), the cartoon by structure.
+- **Chain**: the cartoon and each chain's carbons in one of ten colours; other elements as before.
+- **Rainbow**: each chain from blue at its first residue to red at its last, to see how it folds.
+- **B factor**: from blue at the lowest, through grey, to red at the highest. The column may hold a
+  crystal's B factors or whatever a program wrote there, such as `gmx rmsf -oq`.
+- **Confidence**: AlphaFold's pLDDT in the colours of its database, for a file that says it is a
+  prediction.
+
+The text in the corner says what the ends of a scale are.
+
+## Sites and hidden chains
+
+**N** narrows the view to the residues within 5 Å of the picked atoms' residues: pick one atom of a
+ligand to see its binding pocket, with the waters that bridge it. The site is in ball and stick over
+the cartoon, and ribbons in front of it are cut away. In the surface style it is the pocket's part
+of the surface with the ligand in it. N again, or R, shows everything.
+
+**H** hides the chains of the picked atoms, to see past them. On a surface, the face the hidden chain
+was bound to is closed over and shows. H with nothing picked brings them all back.
+
+## The sequence
+
+Along the bottom, the residues of a chain as one-letter codes in tens, coloured as the cartoon is,
+with a gap where the model misses some. Each chain has a tab. A click on a letter picks its residue;
+an atom picked in the molecule is marked in the sequence. S hides the panel.
+
+## Biological assemblies
+
+A crystal's file lists only what is different in it, which can be half of the molecule, or two of
+it. If the file says how the whole is made (`REMARK 350`, `_pdbx_struct_assembly`), the first
+assembly it states is what opens: a virus's shell from one protein, say. A goes to the next one, and
+after the last to the atoms as the file lists them.
+
+Copies of chain `A` are called `A-2`, `A-3` and so on. A picked atom keeps its number in the file.
+
+## Trajectories
+
+Space plays the frames at 30 a second and pauses them, ← and → step, Home and End go to the first
+and the last.
+
+Every frame is held in memory for now, so a trajectory has to fit there.
+
+## Pictures
+
+**P** draws what the window shows into a PNG at twice its size, without the text. It goes beside the
+file (`1crn-1.png`, then `1crn-2.png`), and for a fetched entry into your pictures folder, or the
+folder gizmol was started from in a terminal. The text in the corner says where.
+
+**T** does the same with nothing behind the molecule: a transparent PNG.
+
+**B** steps the background through dark grey, white and black. White is the paper's, 255 of 255, and
+colours are the ones the palette names: no film curve, glow or vignette shifts them.
+
+## The command line
+
+```text
+gizmol [FILE or IDENTIFIER] [options]
+
+--style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
+--colour standard | chain | rainbow | b-factor | confidence
+--background grey | white | black | transparent     transparent with --image
+--assembly 2 | none                                 the second the file states; the atoms as listed
+
+--image OUT.png                                     no window: draw the first view and exit
+--size 1600x1000                                    its size
+--interface                                         with the window's text, menus and panels
+
+--test                                              gizmol's own checks
+```
+
+`--image` needs a GPU but no screen, so it runs over SSH and in a script:
+
+```bash
+for f in *.cif; do gizmol "$f" --image "${f%.cif}.png" --background white; done
+```
+
+## What is read from a file
+
+A file gzipped as the archives serve them (`1aon.cif.gz`, `pdb1crn.ent.gz`) is read as it is.
+
+- **XYZ**, with one frame or many, as quantum chemistry and simulation programs write it. An atom
+  may be a symbol, an atomic number or a label such as `C12`. Further columns are ignored.
+- **PDB**: atoms, with the element from columns 77–78 or, in an older file, from the atom's name;
+  models as frames; `CONECT` bonds; helices and strands; assemblies.
+- **mmCIF** (PDBx): the same, with the bonds of each kind of residue and their orders, which the
+  wwPDB's files carry, and links between residues.
+
+A disordered residue is listed in several conformations; the first is read and the others are left
+out. Bonds are the ones the file states and the ones distances show: atoms closer than the sum of
+their covalent radii and 0.45 Å, as in Jmol and Open Babel. They are found in the first frame and
+kept.
+
+Covalent radii are from Cordero et al. (2008). Van der Waals radii are Bondi's (1964), then
+Mantina's (2009), then Alvarez's (2013) for elements the former lack. An element with no value is
+drawn with a stand-in, magenta if it is the colour, and named in the corner.
+
+The readers are checked against a thousand entries of the Protein Data Bank picked at random, in
+both formats.
+
+## Large structures
+
+On a laptop with an RTX 3050, GroEL–GroES (1AON, 59,000 atoms) opens in under 2 s and turns at 75
+frames a second. The HIV-1 capsid (3J3Q, 2.4 million atoms) opens as a cartoon in 12 s, uses 3 GB of
+memory, and turns at 35.

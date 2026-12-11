@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=gizmol
+GenericName=Molecular viewer
+Comment=View molecules, proteins and simulations
+Exec=gizmol %f
+Icon=gizmol
+Terminal=false
+Categories=Science;Chemistry;Biology;
+MimeType=chemical/x-pdb;chemical/x-cif;chemical/x-mmcif;chemical/x-xyz;

@@ -11,9 +11,8 @@ git clone https://github.com/bdrtr/gizmol && cd gizmol
 cargo run --release -- path/to/file.pdb
 ```
 
-The engine, [Gizmo](https://github.com/bdrtr/Gizmo), comes from GitHub, at the commit `Cargo.toml` names; nothing else
-needs to be checked out. On Linux, install `libasound2-dev libudev-dev pkg-config
-libwayland-dev libxkbcommon-dev` (Debian/Ubuntu names) first.
+The engine, [Gizmo](https://github.com/bdrtr/Gizmo), comes from GitHub, at the commit `Cargo.toml`
+names; nothing else needs to be checked out or installed but a C and C++ compiler.
 
 Changing the engine at the same time? Clone Gizmo beside this repository and build with
 `cargo build --config .cargo/local-gizmo.toml`; leave the resulting `Cargo.lock` change out of
@@ -36,7 +35,7 @@ every public item in `gizmol-core` has a doc comment (`missing_docs` warns, CI r
 | | |
 |---|---|
 | `core/` (`gizmol-core`) | the model, no engine: `model.rs` (trajectories), `assembly.rs` (the biological assemblies a file states, made), `element.rs` (radii, colours), `formats/` (readers; `cif.rs` is the CIF syntax under `mmcif.rs`, `common.rs` what readers share), `bonds.rs`, `dictionary.rs` (the standard residues' double bonds), `polymer.rs` (amino acids, nucleotides and unbroken chains), `secondary.rs` (helices and strands: stated or by DSSP's rules), `sequence.rs` (each chain's one-letter codes), `style.rs` (what to draw), `cartoon.rs` (ribbons, tubes and rungs as triangles), `surface.rs` (the molecular surface), `borders.rs` (its triangles cut where one colour meets another), `mesh.rs` (the triangles they are), `vector.rs` and `cells.rs` (the vector sums and the search for near points that modules share), `parallel.rs` (work shared among threads), `colour.rs` (colourings), `pick.rs` (the ball a ray meets, what a click picks), `measure.rs` (distance, angle, dihedral; an atom described), `site.rs` (the residues around picked ones), `samples.rs` |
-| `app/` (`gizmol`) | the viewer on Gizmo: `view.rs` (state, the frame loop), `draw.rs` (shapes → two instance sets, ribbons or the surface → a mesh), `marks.rs` (the picked atoms' halos and numbers), `controls.rs` (what can be done, its keys and menus), `menu.rs` (the bar along the top, on Gizmo's UI), `fetch.rs` (entries by identifier), `hud.rs` (text), `orbit.rs` (camera), `background.rs` (what is behind the molecule, colours shown as given, cut-out pictures), `still.rs` (pictures without a window: `--image`, and P's and T's on a thread of its own), `open.rs` (O: the platform's file dialog, on a thread of its own), `sequence.rs` (the sequence panel, on Gizmo's UI), `skin.rs` (the molecular surface, made and coloured on a thread of its own), `selftest.rs` (`--test`) |
+| `app/` (`gizmol`) | the viewer on Gizmo: `view.rs` (state, the frame loop), `draw.rs` (shapes → two instance sets, ribbons or the surface → a mesh), `marks.rs` (the picked atoms' halos and numbers), `controls.rs` (what can be done, its keys and menus), `menu.rs` (the bar along the top, on Gizmo's UI), `fetch.rs` (entries by identifier), `hud.rs` (text), `orbit.rs` (camera), `background.rs` (what is behind the molecule, colours shown as given, cut-out pictures), `still.rs` (pictures without a window: `--image`, and P's and T's on a thread of its own), `open.rs` (O: the platform's file dialog, on a thread of its own), `sequence.rs` (the sequence panel, on Gizmo's UI), `skin.rs` (the molecular surface, made and coloured on a thread of its own), `console.rs` (the terminal it was started from), `selftest.rs` (`--test`) |
 
 The line between them: anything that can be decided without a window — what a file says, which
 atoms bond, how big a ball is — belongs in `gizmol-core` and is tested there. The app turns those
@@ -63,11 +62,19 @@ decisions into entities and input into actions.
   `core/src/cartoon.rs`, the colours in `Secondary::colour` and `core/src/colour.rs`; its tests
   check that the band stays
   a closed surface through every alpha carbon. To see a change without a window:
-  `cargo run --release -- FILE --image out.png`.
+  `cargo run --release -- FILE --image out.png`, with `--interface` for the menus, text and panels.
 - **Element data.** `core/src/element.rs` lists its sources; a new value needs one too.
 - **A key.** One line in `BINDINGS` in `app/src/controls.rs`; the help text follows from it.
 - **A measurement.** `Measure` in `core/src/measure.rs`: the geometry is there, tested against
   cases worked by hand; the HUD shows whatever `Measure::of` returns for the atoms picked.
+
+## A release
+
+`packaging/pack.sh` builds and packs gizmol for the system it runs on; `.github/workflows/release.yml`
+runs it on the three. To release: set the version in `Cargo.toml`, write its part of `CHANGELOG.md`
+(what changed for someone who uses gizmol), and push the tag `v0.2.0`. That makes a draft of the
+release, with a picture of the window on each system among the run's artifacts to look at before it
+is published. The icon is `packaging/icon.xyz`, drawn by gizmol.
 
 ## Style of the code
 
