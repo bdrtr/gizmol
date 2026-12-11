@@ -216,8 +216,9 @@ impl Alone {
         })
     }
 
-    /// Does a step by lot: a line, a key, a click on an atom or a drag.
-    fn step(&mut self, lot: &mut Lot, dir: &Path) {
+    /// Does a step by lot: a line, a key or a click on an atom. Whether it begins anew, with nothing of
+    /// what was done before for a script to do again.
+    fn step(&mut self, lot: &mut Lot, dir: &Path) -> bool {
         match lot.draw(8) {
             0 => {
                 let actions = Action::every();
@@ -240,9 +241,12 @@ impl Alone {
                 let line = LINES[lot.draw(LINES.len())];
                 let command = Command::read(line).expect(line).expect("a command");
                 // (some lines are for what is not there)
+                let is_new = command == Command::Defaults;
                 self.run(&command.in_folder(dir)).ok();
+                return is_new;
             }
         }
+        false
     }
 
     fn state(&mut self) -> State {
@@ -261,7 +265,9 @@ fn wrong(dir: &Path, seed: u64) -> (Option<String>, bool) {
         .expect("crambin is there");
     let mut saved: Vec<(PathBuf, State)> = Vec::new();
     for k in 0..STEPS {
-        done.step(&mut lot, dir);
+        if done.step(&mut lot, dir) {
+            saved.clear();
+        }
         if lot.draw(8) == 0 {
             let file = dir.join(format!("then {k}.gizmol"));
             if done.run(&Command::Save(file.clone())).is_ok() {
@@ -280,6 +286,12 @@ fn wrong(dir: &Path, seed: u64) -> (Option<String>, bool) {
     saved.iter().for_each(|(file, _)| {
         std::fs::remove_file(file).ok();
     });
+    if text.matches("\nsave ").count() != saved.len() {
+        return (
+            Some(format!("seed {seed}: other files are saved\n{text}")),
+            false,
+        );
+    }
     let mut again = commands::world();
     let run = Some(Command::Run(file));
     let mut wrong = script::without_a_window(&mut again, run, |_| ()).err();

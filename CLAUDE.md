@@ -117,6 +117,9 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   `act`/`perform`. Sorulanın yanıtı (`Said::Answer`) stdout'a, yapılan (`Said::Note`) stderr'e gider. Pencere yokken
   `View::update` çalışmaz, `View::go_on` yeter; yazı tipi `FontId::UNRESOLVED`. Bir betiğin dosya adları betiğin kendi
   klasöründen, `run -` ile komut satırına (Enter, `prompt.rs`) yazılanlar gizmol'un başladığı klasörden görülür.
+- Python paketi (`python/`): tek modül, bağımlılıksız; `gizmol --pipe`'ı sürer. Komutlar `help`'ten okunur, yeni bir komut
+  kendiliğinden yöntem olur. Testi `GIZMOL=target/release/gizmol python3 -m unittest discover -s python/tests`.
+  PyPI'ye konmadı: sahibin hesabı gerekir, sor.
 - Betik kaydı (`record.rs`): tuşları değil durumları yazar. Resim, film, tablo ve oturum kaydı o anki durumu (`Moment`)
   saklar; `Replay` kendi aynasını komut komut oraya götürür, bu yüzden denenip geri alınan betikte yoktur.
   Söylenemeyen `miss` ile betiğin başına yazılır. `selftest/record.rs` rastgele 60 betiği yapar, kaydeder, yeniden

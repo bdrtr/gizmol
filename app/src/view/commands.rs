@@ -12,7 +12,7 @@ use crate::models::file_name;
 use crate::orbit;
 use crate::page;
 use crate::prompt;
-use crate::record::{self, Moment, Own};
+use crate::record::{self, Moment, Own, Record};
 use crate::script;
 use crate::tabling::{Source, Table};
 
@@ -208,6 +208,7 @@ impl View {
                 (self.background, self.finish) = (Background::default(), Finish::default());
                 (self.page, self.boxed) = (Page::default(), false);
                 (self.playing, self.pace) = (false, Pace::default());
+                self.record = Record::default();
                 self.run_it(world, &Command::Clear)?;
             }
             Command::Part(k, change) => self.change_part(*k, change)?,

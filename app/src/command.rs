@@ -401,7 +401,7 @@ const WORDS: &[Word] = &[
     word(
         "defaults",
         "",
-        "background, light, size and all else as gizmol starts with, and clear",
+        "begins anew: clear, the background, light and all else as gizmol starts with",
         |rest| alone(rest, Command::Defaults),
     ),
     word(

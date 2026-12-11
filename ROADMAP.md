@@ -89,7 +89,7 @@ program.
 
 - [x] Every action a command: one table for keys, menus and scripts.
 - [x] A command line in the window, with a history that saves as a script.
-- [ ] A Python package that loads, selects, shows and draws without a window.
+- [x] A Python package that loads, selects, shows and draws without a window.
 
 ## 1.0 — To rely on
 

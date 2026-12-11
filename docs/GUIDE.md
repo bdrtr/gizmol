@@ -23,7 +23,8 @@ the window, with its key beside it.
 - [Pictures](#pictures)
 - [Views and films](#views-and-films)
 - [Scripts](#scripts): [typed in the window](#typed-in-the-window),
-  [made of what was done](#made-of-what-was-done), [for another program](#for-another-program)
+  [made of what was done](#made-of-what-was-done), [from Python](#from-python),
+  [for another program](#for-another-program)
 - [The command line](#the-command-line)
 - [What is read from a file](#what-is-read-from-a-file)
 - [Large structures](#large-structures)
@@ -744,7 +745,7 @@ echo 'follow ASP and 25 and chain A and atom CG to ligand and atom O2' |
 ```
 
 A script that stands for itself begins with `defaults`: every option as gizmol starts with it, and
-nothing kept of what was shown before.
+nothing kept of what was shown or [done](#made-of-what-was-done) before.
 
 ### Typed in the window
 
@@ -770,8 +771,23 @@ picture haem.png
 
 It is not a list of the keys that were pressed. What was tried and undone is not in it, the camera is
 where it came to rest, and everything is said outright, so the script draws the same picture whatever was
-done before it. What no command says is named in a remark at its top. It is there to be changed: another
+done before it. All that was done since gizmol started is in it, or since `defaults`, typed or in a script,
+began anew. What no command says is named in a remark at its top. It is there to be changed: another
 identifier after `open`, and the same figure is of another entry.
+
+### From Python
+
+A [package](../python/README.md) for Python has every command as a method, what is measured as numbers and
+tables, and in a notebook shows what a view shows:
+
+```python
+import gizmol
+
+view = gizmol.open("4hhb")
+view.style("cartoon").draw("ligand", "licorice").light("soft")
+view.picture("haem.png", "85x60mm")
+view.measure("chain A and 87 and atom NE2", "chain A and ligand and atom FE")      # 2.14
+```
 
 ### For another program
 
