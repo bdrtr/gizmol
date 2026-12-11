@@ -55,6 +55,9 @@ fn a_stretching_bond_stays_a_bond_and_the_bounds_hold_every_frame() {
         );
     }
     let (centre, radius) = t.bounds();
+    let alone = t.bounds_of(&[true, false, false]);
+    assert!(alone.1 < radius, "one atom's own: {alone:?}");
+    assert_eq!(t.bounds_of(&[false; 3]), ([0.0; 3], 0.0));
     for p in t.frames.iter().flat_map(|f| &f.positions) {
         assert!(distance(*p, centre) <= radius + 1e-12);
     }

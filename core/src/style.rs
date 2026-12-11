@@ -213,8 +213,7 @@ pub(crate) fn shapes(
 }
 
 impl Style {
-    /// Atom `atom`'s ball in frame `frame`, relative to `origin`: the one [`shapes`]
-    /// draws for it.
+    /// Atom `atom`'s ball in frame `frame`, relative to `origin`, as it is drawn.
     pub fn ball(self, trajectory: &Trajectory, frame: usize, origin: [f64; 3], atom: u32) -> Ball {
         Ball {
             atom,

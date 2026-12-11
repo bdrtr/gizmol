@@ -9,6 +9,7 @@ any of them may change how something works.
   their residues alone.
 - Selections, such as `chain A and 40-60` or `residues within 5 of ligand`, and `--draw`, `--hide`
   and `--around`, which take them.
+- What is drawn fills the view: a cartoon is no longer framed with the waters it leaves out.
 
 ## [0.1.0] — 2026-12-11
 

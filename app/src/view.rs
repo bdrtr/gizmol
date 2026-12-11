@@ -198,12 +198,13 @@ pub struct View {
     /// The camera.
     pub camera: Entity,
     /// What the camera turns about, and is drawn at the origin when the drawing is next made: the
-    /// centre of the trajectory's bounds, until the view is moved or centred on something.
+    /// middle of what was drawn first, until the view is moved or centred on something.
     centre: [f64; 3],
-    /// The centre of the trajectory's bounds.
-    middle: [f64; 3],
-    /// The trajectory's bounding radius, Å: what [`Orbit::framing`] frames.
-    radius: f32,
+    /// What the whole view frames: the middle of what was drawn when the atoms were read or R was
+    /// last pressed, and the radius about it that holds that, Å.
+    framed: ([f64; 3], f32),
+    /// The middle of every atom, drawn or not, and the radius that holds them all, Å.
+    extent: ([f64; 3], f32),
     clock: f32,
     /// Whether the drawing must be made again: new atoms, bonds or style.
     stale: bool,
@@ -299,7 +300,7 @@ impl View {
         self.assembly = which;
         self.let_go();
         self.read(file);
-        self.orbit.distance = Orbit::framing(self.radius).distance;
+        self.orbit.distance = Orbit::framing(self.framed.1).distance;
     }
 
     /// Shows the next of the file's assemblies, and after the last the atoms as it lists them.
@@ -354,7 +355,7 @@ impl View {
         self.scene.let_go(Role::Hidden);
         // A surface still on the screen is of atoms that are gone: nothing to click.
         self.surfaces.clear();
-        self.centre = self.middle;
+        self.centre = self.framed.0;
     }
 
     /// Takes `trajectory` in: its bonds and bounds, and the drawing made again. The frame is
@@ -367,17 +368,27 @@ impl View {
         }
         self.bonds = bonds::of(&trajectory);
         self.polymer = Polymer::of(&trajectory);
-        let (centre, radius) = trajectory.bounds();
-        self.radius = radius as f32;
-        // A view centred elsewhere, on a site or by hand, stays there.
-        if self.plan.site.is_none() && self.centre == self.middle {
-            self.centre = centre;
-        }
-        self.middle = centre;
         self.frame = self.frame.min(trajectory.frames.len() - 1);
+        let (centre, radius) = trajectory.bounds();
+        self.extent = (centre, radius as f32);
         self.trajectory = trajectory;
         self.loaded += 1;
         self.replan();
+        self.frame_drawn();
+    }
+
+    /// Has the whole view frame what is drawn now. A view centred elsewhere, on a site or by hand,
+    /// stays there.
+    fn frame_drawn(&mut self) {
+        let drawn = self.plan.drawn(&self.polymer);
+        let (centre, radius) = match drawn.contains(&true) {
+            true => self.trajectory.bounds_of(&drawn),
+            false => self.trajectory.bounds(),
+        };
+        if self.plan.site.is_none() && self.centre == self.framed.0 {
+            self.centre = centre;
+        }
+        self.framed = (centre, radius as f32);
     }
 
     /// Takes in a scene changed, or other atoms: which of its parts draws what of them, and the
@@ -449,8 +460,9 @@ impl View {
                     self.scene.let_go(Role::Site);
                     self.replan();
                 }
-                self.centre = self.middle;
-                self.orbit = Orbit::framing(self.radius);
+                self.frame_drawn();
+                self.centre = self.framed.0;
+                self.orbit = Orbit::framing(self.framed.1);
             }
             // The picked atoms' chains hidden too, and the picks let go; with none picked, all
             // that is hidden shown again.
@@ -496,7 +508,7 @@ impl View {
     fn turn_about_site(&mut self) {
         let (centre, radius) = match &self.plan.site {
             Some(site) => (site.centre, site.radius as f32),
-            None => (self.middle, self.radius),
+            None => self.framed,
         };
         self.centre = centre;
         self.orbit.distance = Orbit::framing(radius).distance;
@@ -644,7 +656,8 @@ impl View {
         self.read(trajectory);
         self.scene = Scene::of_all(Style::default_for(&self.polymer), colouring);
         self.replan();
-        self.orbit = Orbit::framing(self.radius);
+        self.frame_drawn();
+        self.orbit = Orbit::framing(self.framed.1);
         Ok(())
     }
 
@@ -961,8 +974,8 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         orbit: Orbit::framing(0.0),
         camera,
         centre: [0.0; 3],
-        middle: [0.0; 3],
-        radius: 0.0,
+        framed: ([0.0; 3], 0.0),
+        extent: ([0.0; 3], 0.0),
         clock: 0.0,
         stale: true,
         placed: None,
@@ -982,7 +995,8 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
     view.read(trajectory);
     view.scene = Scene::of_all(Style::default_for(&view.polymer), Colouring::default());
     view.replan();
-    view.orbit = Orbit::framing(view.radius);
+    view.frame_drawn();
+    view.orbit = Orbit::framing(view.framed.1);
     refresh(world, &mut view);
     world.insert_resource(view);
     sync_transforms(world);
@@ -1190,9 +1204,9 @@ fn aim(world: &mut World, view: &View) {
         .plan
         .site
         .as_ref()
-        .map_or((view.middle, view.radius), |s| (s.centre, s.radius as f32));
+        .map_or(view.extent, |s| (s.centre, s.radius as f32));
     let near = (depth(held) - reach - CLIP_MARGIN).max(NEAREST);
-    let far = depth(view.middle) + view.radius + CLIP_MARGIN;
+    let far = depth(view.extent.0) + view.extent.1 + CLIP_MARGIN;
     if let Some(mut camera) = world.query_mut::<&mut Camera>().get_mut(view.camera) {
         camera.near = near;
         camera.far = far.max(near + 1.0);

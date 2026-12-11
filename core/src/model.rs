@@ -113,11 +113,23 @@ impl Trajectory {
     }
 
     /// The centre of the box around every atom in every frame, and the radius of the sphere
-    /// about it that holds them all, Å: what a camera frames.
+    /// about it that holds them all, Å.
     pub fn bounds(&self) -> ([f64; 3], f64) {
+        self.bounds_of(&vec![true; self.elements.len()])
+    }
+
+    /// The same of the atoms `held` marks alone: what a camera that shows them frames.
+    pub fn bounds_of(&self, held: &[bool]) -> ([f64; 3], f64) {
+        let held = || {
+            let all = self
+                .frames
+                .iter()
+                .flat_map(|f| f.positions.iter().zip(held));
+            all.filter_map(|(p, &held)| held.then_some(p))
+        };
         let mut lo = [f64::INFINITY; 3];
         let mut hi = [f64::NEG_INFINITY; 3];
-        for p in self.frames.iter().flat_map(|f| &f.positions) {
+        for p in held() {
             for i in 0..3 {
                 lo[i] = lo[i].min(p[i]);
                 hi[i] = hi[i].max(p[i]);
@@ -127,12 +139,7 @@ impl Trajectory {
             return ([0.0; 3], 0.0);
         }
         let centre = [0, 1, 2].map(|i| (lo[i] + hi[i]) / 2.0);
-        let radius = self
-            .frames
-            .iter()
-            .flat_map(|f| &f.positions)
-            .map(|p| distance(*p, centre))
-            .fold(0.0, f64::max);
+        let radius = held().map(|p| distance(*p, centre)).fold(0.0, f64::max);
         (centre, radius)
     }
 

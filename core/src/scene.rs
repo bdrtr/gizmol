@@ -330,6 +330,21 @@ impl Plan {
         part.map(|k| self.look(k))
     }
 
+    /// Whether each atom is seen: as a ball, or as its residue's ribbon or its patch of a surface.
+    pub fn drawn(&self, polymer: &Polymer) -> Vec<bool> {
+        let mut drawn: Vec<bool> = self.balls.iter().map(Option::is_some).collect();
+        for ((atoms, _), ribbon) in polymer.monomers().zip(&self.ribbons) {
+            if ribbon.is_some() {
+                drawn[atoms.start as usize..atoms.end as usize].fill(true);
+            }
+        }
+        for skin in &self.surfaces {
+            let covers = skin.covers().iter();
+            drawn.iter_mut().zip(covers).for_each(|(d, c)| *d |= c);
+        }
+        drawn
+    }
+
     /// The parts that draw something, each once, in the list's order.
     pub fn drawing(&self) -> Vec<usize> {
         let drawn = self.balls.iter().chain(&self.ribbons).flatten().copied();
@@ -583,6 +598,29 @@ mod tests {
             assert!((radius / 2.0..=radius).contains(&stick.radius));
         }
         assert_eq!(plan.drawing(), [0, 1, 2, 3]);
+    }
+
+    #[test]
+    fn what_is_drawn_is_the_balls_the_ribbons_and_the_surfaces() {
+        let (t, polymer) = system();
+        let drawn = |parts: Vec<Part>| {
+            let drawn = Scene { parts }.plan(&t, &polymer).drawn(&polymer);
+            (0..54).filter(|&i| drawn[i]).collect::<Vec<usize>>()
+        };
+        let all = |style| part("all", style, Colouring::Standard);
+        assert_eq!(
+            drawn(vec![all(Style::Licorice)]),
+            (0..54).collect::<Vec<_>>()
+        );
+        // The cartoon and the surface leave the waters out, and nothing is drawn of what is hidden.
+        for style in [Style::Cartoon, Style::Surface] {
+            assert_eq!(drawn(vec![all(style)]), (0..52).collect::<Vec<_>>());
+        }
+        let hidden = Part::new(Selection::parse("chain A").expect("said"), Role::Hidden, 0);
+        assert_eq!(
+            drawn(vec![all(Style::Cartoon), hidden]),
+            (24..48).collect::<Vec<_>>()
+        );
     }
 
     #[test]
