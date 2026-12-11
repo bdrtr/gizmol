@@ -1,5 +1,5 @@
-//! The camera circles the system's centre, the origin of the drawing: a drag turns it, the wheel
-//! brings it nearer or farther.
+//! The camera circles a point, the system's centre until the view is moved: a drag turns it, the
+//! wheel brings it nearer or farther.
 
 use gizmo::prelude::*;
 

@@ -17,7 +17,7 @@ Someone new should get from nothing to a figure without being told how.
 or macOS, types a PDB identifier and saves a figure on a white background, reading nothing but the
 screen.
 
-- [ ] Move the view sideways, not only around and nearer; a double click on an atom or a letter of
+- [x] Move the view sideways, not only around and nearer; a double click on an atom or a letter of
       the sequence centres on it.
 - [ ] Open by identifier: `gizmol 4hhb`, or from the window — the PDB, and AlphaFold's models. The
       network is used for nothing else, and only when asked; what was fetched is kept.

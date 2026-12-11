@@ -308,7 +308,8 @@ impl Panel {
         (self.coloured, self.hovered, self.reveal) = (None, None, None);
     }
 
-    /// A click on a tab shows its chain; a click on a letter picks its residue.
+    /// A click on a tab shows its chain; a click on a letter picks its residue, and a double click
+    /// turns the camera about it.
     fn take_clicks(&mut self, world: &mut World, view: &mut View) {
         let clicked: Vec<Entity> = world
             .query::<(Entity, &Clicked)>()
@@ -321,8 +322,7 @@ impl Panel {
                 self.chosen = k;
                 self.make_cells(world);
             } else if let Some(k) = self.cells.iter().position(|&c| c == entity) {
-                view.picks
-                    .click(Some(self.chains[self.chosen].monomers[k].trace));
+                view.click(Some(self.chains[self.chosen].monomers[k].trace));
             }
         }
         let states = world.query::<&Interaction>();

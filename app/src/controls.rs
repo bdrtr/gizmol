@@ -90,7 +90,13 @@ pub const BINDINGS: &[Binding] = &[
 
 /// The help line: the mouse, then the keys that mean something for this many frames.
 pub fn help(frames: usize) -> String {
-    let mut parts = vec!["drag: turn", "wheel: zoom", "click: pick (up to 4)"];
+    let mut parts = vec![
+        "drag: turn",
+        "right drag: move",
+        "wheel: zoom",
+        "click: pick (up to 4)",
+        "double click: centre",
+    ];
     parts.extend(
         BINDINGS
             .iter()
@@ -122,7 +128,7 @@ mod tests {
     fn a_single_structure_is_not_offered_playback() {
         assert_eq!(
             help(1),
-            "drag: turn · wheel: zoom · click: pick (up to 4) · 1–6: style · C: colour · R: reset view · N: site · H: hide chain · S: sequence · P: picture · O: open · Esc: unpick"
+            "drag: turn · right drag: move · wheel: zoom · click: pick (up to 4) · double click: centre · 1–6: style · C: colour · R: reset view · N: site · H: hide chain · S: sequence · P: picture · O: open · Esc: unpick"
         );
         assert!(help(2).ends_with("space: play · ←/→: step · Home/End"));
     }

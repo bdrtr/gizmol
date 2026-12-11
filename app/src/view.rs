@@ -4,9 +4,11 @@
 //! Each frame [`update`] takes in what changed (a reloaded file, keys, the mouse), then
 //! [`refresh`] brings the drawing up to date when the atoms, bonds, style or frame changed. A
 //! click picks the atom under the cursor; the picked atoms are marked ([`Marks`]) and measured in
-//! the HUD. N narrows the drawing to the residues around the picked ones ([`Site`]) and turns
-//! the camera about them; H hides the picked atoms' chains. P draws what is shown into a picture ([`still::Picture`]) while the
-//! window goes on; O opens another file ([`Choosing`], [`View::open`]).
+//! the HUD; a double click turns the camera about the atom, and a drag of the right button moves
+//! the view. N narrows the drawing to the residues around the picked ones ([`Site`]) and turns
+//! the camera about them; H hides the picked atoms' chains. P draws what is shown into a picture
+//! ([`still::Picture`]) while the window goes on; O opens another file ([`Choosing`],
+//! [`View::open`]).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -42,6 +44,9 @@ pub const PLAY_FPS: f32 = 30.0;
 /// How far, in pixels, the mouse may move between a press and its release for them to be a click
 /// rather than a drag.
 const CLICK_TRAVEL: f32 = 4.0;
+
+/// How long after a click on an atom another on it makes the two a double click, seconds.
+const DOUBLE_CLICK: f32 = 0.4;
 
 /// How long the HUD says where a picture went, seconds.
 const NOTICE_SECONDS: f32 = 8.0;
@@ -146,8 +151,11 @@ pub struct View {
     pub orbit: Orbit,
     /// The camera.
     pub camera: Entity,
-    /// What is drawn at the origin: the centre of the trajectory's bounds.
+    /// What the camera turns about, and is drawn at the origin when the drawing is next made: the
+    /// centre of the trajectory's bounds, until the view is moved or centred on something.
     centre: [f64; 3],
+    /// The centre of the trajectory's bounds.
+    middle: [f64; 3],
     /// The trajectory's bounding radius, Å: what [`Orbit::framing`] frames.
     radius: f32,
     clock: f32,
@@ -171,6 +179,19 @@ pub struct View {
     notice: Option<(String, f32)>,
     /// How far the mouse has moved since the left button went down, pixels.
     travel: f32,
+    /// Where the cursor was in the last frame of a drag that moves the view, window pixels.
+    grip: Option<(f32, f32)>,
+    /// The last click, while another can make it a double click.
+    last_click: Option<LastClick>,
+}
+
+/// A click on an atom, kept to tell whether the next is the second of a double click.
+struct LastClick {
+    atom: u32,
+    /// Seconds since.
+    ago: f32,
+    /// What was picked before it.
+    picks: Picks,
 }
 
 /// What the drawing on the screen shows: what the view asks for, but for the moments a surface is
@@ -192,20 +213,23 @@ impl View {
         // is, so its measurements are followed; other atoms let them go.
         if trajectory.elements != self.trajectory.elements {
             self.picks.clear();
+            self.last_click = None;
             self.site = None;
             self.hidden.clear();
             // A surface still on the screen is of atoms that are gone: nothing to click.
             self.surface = None;
+            self.centre = self.middle;
         }
         self.hidden_atoms = trajectory.in_chains(&self.hidden);
         self.bonds = bonds::of(&trajectory);
         self.polymer = Polymer::of(&trajectory);
         let (centre, radius) = trajectory.bounds();
         self.radius = radius as f32;
-        // A site keeps the camera on it.
-        if self.site.is_none() {
+        // A view centred elsewhere, on a site or by hand, stays there.
+        if self.site.is_none() && self.centre == self.middle {
             self.centre = centre;
         }
+        self.middle = centre;
         self.frame = self.frame.min(trajectory.frames.len() - 1);
         self.trajectory = trajectory;
         self.loaded += 1;
@@ -228,10 +252,8 @@ impl View {
             Action::First => self.frame = 0,
             Action::Last => self.frame = last,
             Action::ResetView => {
-                if self.site.take().is_some() {
-                    self.centre = self.trajectory.bounds().0;
-                    self.stale = true;
-                }
+                self.stale |= self.site.take().is_some();
+                self.centre = self.middle;
                 self.orbit = Orbit::framing(self.radius);
             }
             // The picked atoms' chains hidden too, and the picks let go; with none picked, every
@@ -263,7 +285,7 @@ impl View {
                 // Turned about the site, near enough to hold it; or about everything again.
                 let (centre, radius) = match &self.site {
                     Some(site) => (site.centre, site.radius as f32),
-                    None => (self.trajectory.bounds().0, self.radius),
+                    None => (self.middle, self.radius),
                 };
                 self.centre = centre;
                 self.orbit.distance = Orbit::framing(radius).distance;
@@ -284,6 +306,40 @@ impl View {
         if action.needs_frames() {
             self.playing = false;
         }
+    }
+
+    /// A click on `atom`, or on nothing: picks the atom or lets it go, or lets them all go
+    /// ([`Picks::click`]). The second of a double click on an atom turns the camera about it
+    /// instead, and leaves picked what was before the first.
+    pub fn click(&mut self, atom: Option<u32>) {
+        let first = self.last_click.take();
+        if let Some(first) = first.filter(|c| Some(c.atom) == atom && c.ago < DOUBLE_CLICK) {
+            self.picks = first.picks;
+            self.centre =
+                self.trajectory.frames[self.on_screen().frame].positions[first.atom as usize];
+            return;
+        }
+        self.last_click = atom.map(|atom| LastClick {
+            atom,
+            ago: 0.0,
+            picks: self.picks.clone(),
+        });
+        self.picks.click(atom);
+    }
+
+    /// Moves the view with a drag of the cursor from `from` to `to`, window pixels: what is as far
+    /// away as the point turned about stays under it.
+    fn slide(&mut self, world: &World, from: (f32, f32), to: (f32, f32)) {
+        let forward = self.orbit.rotation() * Vec3::NEG_Z;
+        let held = |at| {
+            let along = Vec3::from(gizmo::pointer::screen_ray(world, at)?.direction);
+            Some(along * (self.orbit.distance / along.dot(forward)))
+        };
+        let Some((from, to)) = held(from).zip(held(to)) else {
+            return;
+        };
+        let moved = (to - from).to_array();
+        self.centre = [0, 1, 2].map(|k| self.centre[k] - f64::from(moved[k]));
     }
 
     /// Shows it as `look` says, from the next frame.
@@ -358,8 +414,10 @@ impl View {
         (self.name, self.folder) = (file_name(path), folder_of(path));
         (self.watching, self.playing, self.frame) = (true, false, 0);
         self.picks.clear();
+        self.last_click = None;
         self.site = None;
         self.hidden.clear();
+        self.centre = self.middle;
         self.load(trajectory);
         self.style = Style::default_for(&self.polymer);
         self.orbit = Orbit::framing(self.radius);
@@ -628,6 +686,7 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         orbit: Orbit::framing(0.0),
         camera,
         centre: [0.0; 3],
+        middle: [0.0; 3],
         radius: 0.0,
         clock: 0.0,
         stale: true,
@@ -641,6 +700,8 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         choosing: None,
         notice: None,
         travel: 0.0,
+        grip: None,
+        last_click: None,
     };
     view.load(trajectory);
     view.style = Style::default_for(&view.polymer);
@@ -684,23 +745,42 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     view.follow_picture(dt);
     view.follow_choosing(world);
     view.play(dt);
-    // A gesture begun on the sequence panel is the panel's: it neither turns the camera nor picks.
-    let over_panel = sequence::covers(world, input.mouse_position());
-    if input.is_mouse_button_just_pressed(mouse::LEFT) {
+    // A gesture begun on the sequence panel is the panel's: it neither moves the camera nor picks.
+    let cursor = input.mouse_position();
+    let over_panel = sequence::covers(world, cursor);
+    let buttons = [mouse::LEFT, mouse::RIGHT, mouse::MIDDLE];
+    if buttons.map(|b| input.is_mouse_button_just_pressed(b)) != [false; 3] {
         view.travel = 0.0;
         view.on_panel = over_panel;
     }
-    if input.is_mouse_button_pressed(mouse::LEFT) && !view.on_panel {
+    // The right or the middle button moves the view, and so does the left with Shift, for a
+    // touchpad; the left alone turns it.
+    let [left, right, middle] = buttons.map(|b| input.is_mouse_button_pressed(b) && !view.on_panel);
+    let shift = [KeyCode::ShiftLeft, KeyCode::ShiftRight]
+        .iter()
+        .any(|&k| input.is_key_pressed(k as u32));
+    if left || right || middle {
         let (dx, dy) = input.mouse_delta();
-        view.orbit.drag(dx, dy);
         view.travel += dx.abs() + dy.abs();
+        if right || middle || shift {
+            let from = view.grip.replace(cursor).unwrap_or(cursor);
+            view.slide(world, from, cursor);
+        } else {
+            view.grip = None;
+            view.orbit.drag(dx, dy);
+        }
+    } else {
+        view.grip = None;
     }
     // A press let go about where it began is a click: it picks the atom under the cursor, or,
-    // on nothing, lets the picked ones go.
+    // on nothing, lets the picked ones go; two quick ones turn the camera about the atom.
+    if let Some(last) = &mut view.last_click {
+        last.ago += dt;
+    }
     let released = input.is_mouse_button_just_released(mouse::LEFT);
     if released && !view.on_panel && view.travel < CLICK_TRAVEL {
         let atom = pointed(world, &view);
-        view.picks.click(atom);
+        view.click(atom);
     }
     let notches = input.mouse_scroll();
     if notches != 0.0 && !over_panel {
@@ -793,10 +873,18 @@ fn aim(world: &mut World, view: &View) {
     // The near plane just before what is held — a site, else everything — so a site deep in a
     // protein is seen through the ribbons in front of it, as PyMOL's and Mol*'s clipping does;
     // for everything nothing is in front, and depth is finer for it. The far plane behind it
-    // all, however far the camera is drawn back.
-    let held = view.site.as_ref().map_or(view.radius, |s| s.radius as f32);
-    let near = (view.orbit.distance - held - CLIP_MARGIN).max(NEAREST);
-    let far = view.orbit.distance + 2.0 * view.radius + CLIP_MARGIN;
+    // all, however far the camera is drawn back, and wherever the view was moved.
+    let forward = rotation * Vec3::NEG_Z;
+    let depth = |point: [f64; 3]| {
+        let from_centre = Vec3::from([0, 1, 2].map(|k| (point[k] - view.centre[k]) as f32));
+        view.orbit.distance + from_centre.dot(forward)
+    };
+    let (held, reach) = view
+        .site
+        .as_ref()
+        .map_or((view.middle, view.radius), |s| (s.centre, s.radius as f32));
+    let near = (depth(held) - reach - CLIP_MARGIN).max(NEAREST);
+    let far = depth(view.middle) + view.radius + CLIP_MARGIN;
     if let Some(mut camera) = world.query_mut::<&mut Camera>().get_mut(view.camera) {
         camera.near = near;
         camera.far = far.max(near + 1.0);

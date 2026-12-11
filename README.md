@@ -97,7 +97,9 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
 - **Opening**: O opens another file in the platform's own file dialog, listing what gizmol
   reads; it takes the place of what is shown and is watched from then on. A file that cannot be
   read is refused with its line, and the view stays.
-- Drag to turn, wheel to zoom, R to reset the view.
+- **Moving about**: drag to turn, wheel to zoom, drag with the right or the middle button (or
+  Shift and the left) to move the view sideways. A double click on an atom, or on a letter of the
+  sequence, brings it to the middle and turns the view about it. R puts the view back.
 
 Element data covers hydrogen to curium: covalent radii from Cordero et al. 2008; van der Waals
 radii from Bondi 1964, then Mantina et al. 2009, then Alvarez 2013; colours from Jmol. An element

@@ -140,10 +140,15 @@ fn click(run: &mut HeadlessFrames, at: Vec2) {
     run.frame(1.0 / 60.0, view::update);
 }
 
+/// Where the centre of atom `atom`'s ball is in the window.
+fn seen_at(run: &HeadlessFrames, atom: u32) -> Vec2 {
+    let centre = Vec3::from(view(run).ball(atom).centre);
+    gizmo::pointer::world_to_screen(&run.world, centre).expect("the atom is in view")
+}
+
 /// A click on atom `atom`, where its ball's centre is in the window.
 fn click_atom(run: &mut HeadlessFrames, atom: u32) {
-    let centre = Vec3::from(view(run).ball(atom).centre);
-    let at = gizmo::pointer::world_to_screen(&run.world, centre).expect("the atom is in view");
+    let at = seen_at(run, atom);
     click(run, at);
 }
 
@@ -979,8 +984,39 @@ pub fn run() -> bool {
         "the wheel zooms",
         view(&run).orbit.distance == expected.distance && expected.distance < turned.distance,
     ));
+    // A drag of the right button moves the view: what was in the middle stays under the cursor,
+    // the camera as far from what it turns about, and turned as it was.
     press(&mut run, KeyCode::KeyR);
-    checks.push(("R reframes", view(&run).orbit == framed));
+    let (reframed, at_first) = (view(&run).orbit == framed, seen_at(&run, 0));
+    let middle = Vec3::ZERO;
+    let (from, to) = (Vec2::new(640.0, 400.0), Vec2::new(790.0, 330.0));
+    run.input.set_mouse_position(from.x, from.y);
+    run.input.on_mouse_button_pressed(mouse::RIGHT);
+    run.frame(1.0 / 60.0, view::update);
+    run.input.set_mouse_position(to.x, to.y);
+    run.input.on_mouse_delta(to.x - from.x, to.y - from.y);
+    run.frame(1.0 / 60.0, view::update);
+    run.input.on_mouse_button_released(mouse::RIGHT);
+    run.frame(1.0 / 60.0, view::update);
+    let under = gizmo::pointer::world_to_screen(&run.world, middle);
+    checks.push((
+        "a drag of the right button moves the view with the cursor",
+        under.is_some_and(|at| at.distance(to) < 0.1) && view(&run).orbit == framed,
+    ));
+    // The file read again with the same atoms, as while a simulation writes it: the view stays.
+    write(&path, &xyz::write(&stretch), 1);
+    let (moved, loaded) = (seen_at(&run, 0), view(&run).loaded);
+    seconds(&mut run, 1.5);
+    checks.push((
+        "a file read again leaves the view where it was moved",
+        view(&run).loaded == loaded + 1 && seen_at(&run, 0).distance(moved) < 0.1,
+    ));
+    press(&mut run, KeyCode::KeyR);
+    let back = seen_at(&run, 0).distance(at_first) < 0.1;
+    checks.push((
+        "R reframes, turned, zoomed or moved",
+        reframed && view(&run).orbit == framed && back,
+    ));
 
     // A click picks the atom under the cursor: a halo, its number, its line in the HUD.
     let last = view(&run).frame;
@@ -1003,7 +1039,9 @@ pub fn run() -> bool {
             && hud(&run).contains(&measured(&stretch, last, &[1, 0, 2]))
             && hud(&run).contains("angle 1–2–3: 104.5°"),
     ));
-    // The third clicked again is let go: two, a distance, followed from frame to frame.
+    // The third clicked again, not at once, is let go: two, a distance, followed from frame to
+    // frame.
+    seconds(&mut run, 0.5);
     click_atom(&mut run, 2);
     let at_last = hud(&run);
     press(&mut run, KeyCode::Home);
@@ -1014,6 +1052,19 @@ pub fn run() -> bool {
             && hud(&run).contains(&measured(&stretch, 0, &[1, 0]))
             && measured(&stretch, last, &[1, 0]) != measured(&stretch, 0, &[1, 0]),
     ));
+    // Two quick clicks on an atom: it is in the middle of the window, the camera as far away, and
+    // what was picked still is, in the order it was.
+    seconds(&mut run, 0.5);
+    let before = view(&run).orbit;
+    click_atom(&mut run, 1);
+    click_atom(&mut run, 1);
+    checks.push((
+        "a double click centres on the atom, the picks as they were",
+        seen_at(&run, 1).distance(Vec2::new(640.0, 400.0)) < 0.1
+            && view(&run).orbit == before
+            && picked(&run).0 == [1, 0],
+    ));
+    press(&mut run, KeyCode::KeyR);
     // A drag is not a click; a click on nothing, and Esc, let them all go.
     run.input.on_mouse_button_pressed(mouse::LEFT);
     run.input.on_mouse_delta(30.0, 0.0);
@@ -1054,7 +1105,7 @@ pub fn run() -> bool {
     // The file becomes benzene: drawn again, by the same sets.
     let set_count = |run: &HeadlessFrames| run.world.query::<&MeshInstances>().iter().count();
     let before = (sets(&run), set_count(&run));
-    write(&path, &xyz::write(&samples::benzene()), 1);
+    write(&path, &xyz::write(&samples::benzene()), 2);
     seconds(&mut run, 1.5);
     checks.push((
         "the file changed: benzene, 12 atoms, 12 bonds",
@@ -1066,13 +1117,13 @@ pub fn run() -> bool {
     ));
 
     // A broken file is refused: benzene stays, and the HUD says why.
-    write(&path, "12\nbenzene, cut short\nC 0 0 0\n", 2);
+    write(&path, "12\nbenzene, cut short\nC 0 0 0\n", 3);
     seconds(&mut run, 1.5);
     checks.push((
         "a broken file is refused, the last one kept",
         counts(&run).0 == 12 && hud(&run).contains("refused"),
     ));
-    write(&path, &xyz::write(&samples::water()), 3);
+    write(&path, &xyz::write(&samples::water()), 4);
     seconds(&mut run, 1.5);
     checks.push((
         "mended, it is read again",
