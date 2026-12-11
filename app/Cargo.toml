@@ -13,7 +13,13 @@ gizmol-core = { workspace = true }
 gizmo-engine = { workspace = true }
 image = { workspace = true }
 rfd = { workspace = true }
+ureq = { workspace = true }
+dirs = { workspace = true }
+serde_json = { workspace = true }
 tracing = "0.1"
+
+[dev-dependencies]
+flate2 = { workspace = true }
 
 [lints]
 workspace = true

@@ -42,13 +42,13 @@ impl Secondary {
         }
     }
 
-    /// Its colour, sRGB 0–1: Jmol's `structure` scheme (helix, sheet, and its white for the rest),
-    /// as the elements' colours are Jmol's.
+    /// Its colour, sRGB 0–1: Jmol's `structure` scheme for helices and strands, as the elements'
+    /// colours are Jmol's; a light grey for the rest, Jmol's white being the paper's in a figure.
     pub fn colour(self) -> [f32; 3] {
         match self {
             Secondary::Helix => [1.0, 0.0, 128.0 / 255.0],
             Secondary::Sheet => [1.0, 200.0 / 255.0, 0.0],
-            Secondary::Coil => [1.0, 1.0, 1.0],
+            Secondary::Coil => [0.75, 0.75, 0.75],
         }
     }
 }

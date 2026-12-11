@@ -1,6 +1,6 @@
 //! The text in the corner: what is shown, where in the trajectory, a picture's progress, the atoms
 //! picked and what they measure, the residue under the pointer in the sequence panel, what went
-//! wrong, the keys.
+//! wrong, what the mouse does.
 
 use gizmo::app::hot_data::HotData;
 use gizmo::prelude::*;
@@ -108,7 +108,7 @@ pub fn text(world: &World, view: &View) -> String {
     }
     // A picture being drawn, or where the last one went.
     if let Some(notice) = view.notice() {
-        lines.push(notice.to_string());
+        lines.push(notice);
     }
     // The atoms picked, numbered as their marks are, and what is measured between them.
     let picked = view.picks.atoms();
@@ -152,7 +152,7 @@ pub fn text(world: &World, view: &View) -> String {
             "the file was refused; showing what was last read:\n{error}"
         ));
     }
-    lines.push(controls::help(n));
+    lines.push(controls::MOUSE.to_string());
     lines.join("\n")
 }
 

@@ -8,7 +8,8 @@
 //! the view. N narrows the drawing to the residues around the picked ones ([`Site`]) and turns
 //! the camera about them; H hides the picked atoms' chains. P draws what is shown into a picture
 //! ([`still::Picture`]) while the window goes on; O opens another file ([`Choosing`],
-//! [`View::open`]).
+//! [`View::open`]), and F fetches an entry of an archive ([`Fetching`]). What keys do, the menus
+//! do too ([`menu`]).
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -31,8 +32,10 @@ use gizmol_core::{bonds, cartoon, surface, Trajectory};
 use crate::background::{Background, EXPOSURE};
 use crate::controls::{Action, BINDINGS};
 use crate::draw::{self, Drawing};
+use crate::fetch::{self, Entry, Fetching};
 use crate::hud;
 use crate::marks::Marks;
+use crate::menu::{self, Asked};
 use crate::open::Choosing;
 use crate::orbit::Orbit;
 use crate::sequence;
@@ -145,7 +148,7 @@ pub struct View {
     /// How many times a trajectory has been loaded: what the sequence panel watches to read its
     /// chains again.
     pub loaded: u64,
-    /// Whether the left button went down on the sequence panel: the gesture is the panel's, and
+    /// Whether the button went down on the menus or the sequence panel: the gesture is theirs, and
     /// turns and picks nothing here.
     on_panel: bool,
     /// Whether each atom is hidden: in one of the chains hidden.
@@ -184,6 +187,8 @@ pub struct View {
     picture: Option<Picture>,
     /// The file dialog, if it is open.
     choosing: Option<Choosing>,
+    /// The entry being fetched, if one is.
+    fetching: Option<Fetching>,
     /// What the HUD says of the last picture, and for how many seconds more.
     notice: Option<(String, f32)>,
     /// How far the mouse has moved since the left button went down, pixels.
@@ -305,13 +310,18 @@ impl View {
                 self.style = style;
             }
             Action::ClearPicks => self.picks.clear(),
+            Action::Colour(colouring) => {
+                self.stale |= colouring != self.colouring;
+                self.colouring = colouring;
+            }
             Action::NextColouring => {
                 self.colouring = self.colouring.next(&self.trajectory);
                 self.stale = true;
             }
+            Action::Background(background) => self.background = background,
             Action::NextBackground => self.background = self.background.next(),
-            // Done by `start_picture`, `start_choosing` and the panel, which need the world.
-            Action::Picture | Action::CutOut | Action::Open | Action::Sequence => {}
+            // Done by `perform`, as they need the world.
+            Action::Picture | Action::CutOut | Action::Open | Action::Fetch | Action::Sequence => {}
         }
         if action.needs_frames() {
             self.playing = false;
@@ -350,6 +360,31 @@ impl View {
         };
         let moved = (to - from).to_array();
         self.centre = [0, 1, 2].map(|k| self.centre[k] - f64::from(moved[k]));
+    }
+
+    /// Does `action`.
+    fn perform(&mut self, world: &mut World, action: Action) {
+        match action {
+            Action::Picture => self.start_picture(world, false),
+            Action::CutOut => self.start_picture(world, true),
+            Action::Open => self.start_choosing(),
+            Action::Fetch => menu::type_identifier(world),
+            Action::Sequence => sequence::toggle(world),
+            action => self.act(action),
+        }
+    }
+
+    /// Whether what `action` does is so now, for its menu to mark.
+    fn is_on(&self, action: Action, sequence: bool) -> bool {
+        match action {
+            Action::Style(style) => self.style == style,
+            Action::Colour(colouring) => self.colouring == colouring,
+            Action::Background(background) => self.background == background,
+            Action::Site => self.site.is_some(),
+            Action::Sequence => sequence,
+            Action::TogglePlay => self.playing,
+            _ => false,
+        }
     }
 
     /// Shows it as `look` says, from the next frame.
@@ -437,16 +472,37 @@ impl View {
         Ok(())
     }
 
-    /// What the HUD says of the file dialog or the picture being drawn, or of the last of them,
-    /// for a while.
-    pub fn notice(&self) -> Option<&str> {
+    /// What the HUD says of the file dialog, the entry being fetched or the picture being drawn,
+    /// or of the last of them, for a while.
+    pub fn notice(&self) -> Option<String> {
         if self.choosing.is_some() {
-            return Some("open: choosing a file…");
+            return Some("open: choosing a file…".into());
+        }
+        if let Some(fetching) = &self.fetching {
+            return Some(format!("fetching {}…", fetching.describe()));
         }
         if self.picture.is_some() {
-            return Some("picture: drawing…");
+            return Some("picture: drawing…".into());
         }
-        self.notice.as_ref().map(|(text, _)| text.as_str())
+        self.notice.as_ref().map(|(text, _)| text.clone())
+    }
+
+    /// Starts fetching `entry`, to be opened once it is there, unless one is being fetched.
+    fn start_fetching(&mut self, entry: Entry) {
+        if self.fetching.is_none() {
+            self.fetching = Some(Fetching::start(entry));
+        }
+    }
+
+    /// Opens the entry once it is fetched; says why, if it is not.
+    fn follow_fetching(&mut self, world: &mut World) {
+        let Some(done) = self.fetching.take_if(|f| f.is_done()) else {
+            return;
+        };
+        let opened = done.finish().and_then(|path| self.open(world, &path));
+        if let Err(e) = opened {
+            self.notice = Some((format!("not fetched: {e}"), NOTICE_SECONDS));
+        }
     }
 
     /// Starts a picture of what is shown, at twice the window's size, unless one is being drawn;
@@ -636,10 +692,11 @@ fn file_name(path: &Path) -> String {
     )
 }
 
-/// The folder a file is in, where its pictures go and the file dialog opens: `.` for a bare name.
+/// The folder a file is in, where its pictures go and the file dialog opens: `.` for a bare name,
+/// and for a fetched one, kept where no one would look for a picture.
 fn folder_of(path: &Path) -> PathBuf {
     path.parent()
-        .filter(|p| !p.as_os_str().is_empty())
+        .filter(|p| !p.as_os_str().is_empty() && *p != fetch::folder())
         .map_or_else(|| PathBuf::from("."), Path::to_path_buf)
 }
 
@@ -675,7 +732,7 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         font,
         18.0,
         TextAnchor::TopLeft,
-        Vec2::new(16.0, 16.0),
+        Vec2::new(16.0, menu::HEIGHT + 10.0),
     ),));
     let mut view = View {
         name,
@@ -714,6 +771,7 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         folder,
         picture: None,
         choosing: None,
+        fetching: None,
         notice: None,
         travel: 0.0,
         grip: None,
@@ -748,23 +806,16 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
         }
     }
 
-    for binding in BINDINGS {
-        if input.is_key_just_pressed(binding.key as u32) {
-            match binding.action {
-                Action::Picture => view.start_picture(world, false),
-                Action::CutOut => view.start_picture(world, true),
-                Action::Open => view.start_choosing(),
-                Action::Sequence => sequence::toggle(world),
-                action => view.act(action),
-            }
-        }
-    }
+    let cursor = input.mouse_position();
+    let on_menu = menu::covers(world, cursor);
+    follow_menu(world, &mut view, input, on_menu);
     view.follow_picture(dt);
     view.follow_choosing(world);
+    view.follow_fetching(world);
     view.play(dt);
-    // A gesture begun on the sequence panel is the panel's: it neither moves the camera nor picks.
-    let cursor = input.mouse_position();
-    let over_panel = sequence::covers(world, cursor);
+    // A gesture begun on the menus or the sequence panel is theirs: it neither moves the camera nor
+    // picks.
+    let over_panel = on_menu || sequence::covers(world, cursor);
     let buttons = [mouse::LEFT, mouse::RIGHT, mouse::MIDDLE];
     if buttons.map(|b| input.is_mouse_button_just_pressed(b)) != [false; 3] {
         view.travel = 0.0;
@@ -808,6 +859,39 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     refresh(world, &mut view);
     world.insert_resource(view);
     sync_transforms(world);
+}
+
+/// The keys and the menus: what they ask for done.
+fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_menu: bool) {
+    // While an identifier is typed, its letters are not keys.
+    let typing = menu::is_typing(world);
+    let open = menu::is_open(world);
+    if open && !on_menu && input.is_mouse_button_just_pressed(mouse::LEFT) {
+        menu::close(world);
+    }
+    for binding in BINDINGS.iter().filter(|_| !typing) {
+        if !input.is_key_just_pressed(binding.key as u32) {
+            continue;
+        }
+        // A menu is closed by any key, and by Escape alone nothing more.
+        menu::close(world);
+        if !(open && binding.key == KeyCode::Escape) {
+            view.perform(world, binding.action);
+        }
+    }
+    let sequence = sequence::is_shown(world);
+    let several = view.trajectory.frames.len() > 1;
+    match menu::update(world, several, |action| view.is_on(action, sequence)) {
+        Some(Asked::Do(action)) => view.perform(world, action),
+        Some(Asked::Fetch(entry)) => view.start_fetching(entry),
+        Some(Asked::Unknown(typed)) => {
+            let text = format!(
+                "{typed}: not an identifier; one is like 4HHB (the PDB) or P69905 (UniProt)"
+            );
+            view.notice = Some((text, NOTICE_SECONDS));
+        }
+        None => {}
+    }
 }
 
 /// Brings the drawing, the camera and the text up to the view.

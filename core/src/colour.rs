@@ -10,7 +10,7 @@
 //! - **rainbow**: each chain from blue at its first amino acid or nucleotide to red at its last,
 //!   the cartoon and their carbons; other atoms as standard. What it shows is how a chain folds:
 //!   which ends of it are near;
-//! - **B factor**: every atom from blue, the lowest, through white to red, the highest, and the
+//! - **B factor**: every atom from blue, the lowest, through grey to red, the highest, and the
 //!   cartoon as its alpha carbons or C4′s: how well each place is known, or how much it moves. The
 //!   ends are where a twentieth of the atoms but water's are beyond, so that a few loose ones do
 //!   not turn the rest one blue;
@@ -41,23 +41,23 @@ pub enum Colouring {
     Confidence,
 }
 
-/// The B factors' scale, sRGB 0–1: lowest, middle and highest (ColorBrewer's RdBu), told apart
-/// without telling red from green.
+/// The B factors' scale, sRGB 0–1: lowest, middle and highest (Moreland's cool to warm, 2009). Told
+/// apart without telling red from green, and its grey middle seen on white paper.
 const B_SCALE: [[f32; 3]; 3] = [
     [
-        0x21 as f32 / 255.0,
-        0x66 as f32 / 255.0,
-        0xAC as f32 / 255.0,
+        0x3B as f32 / 255.0,
+        0x4C as f32 / 255.0,
+        0xC0 as f32 / 255.0,
     ],
     [
-        0xF7 as f32 / 255.0,
-        0xF7 as f32 / 255.0,
-        0xF7 as f32 / 255.0,
+        0xDD as f32 / 255.0,
+        0xDD as f32 / 255.0,
+        0xDD as f32 / 255.0,
     ],
     [
-        0xB2 as f32 / 255.0,
-        0x18 as f32 / 255.0,
-        0x2B as f32 / 255.0,
+        0xB4 as f32 / 255.0,
+        0x04 as f32 / 255.0,
+        0x26 as f32 / 255.0,
     ],
 ];
 
@@ -223,7 +223,7 @@ impl Colouring {
                 .to_string()
         } else {
             let (low, high) = b_range(trajectory);
-            format!("B factor: blue {low:.1} or less, white, red {high:.1} or more")
+            format!("B factor: blue {low:.1} or less, through grey, red {high:.1} or more")
         })
     }
 
@@ -468,7 +468,7 @@ mod tests {
     }
 
     #[test]
-    fn b_factors_run_from_blue_through_white_to_red() {
+    fn b_factors_run_from_blue_through_grey_to_red() {
         let t = crambin();
         let polymer = Polymer::of(&t);
         // Independently: the atoms sorted by B factor, a twentieth of them off either end.

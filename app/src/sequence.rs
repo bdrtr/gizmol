@@ -144,6 +144,11 @@ pub fn toggle(world: &mut World) {
     }
 }
 
+/// Whether the panel is to be shown, as S has it.
+pub fn is_shown(world: &World) -> bool {
+    world.get_resource::<Panel>().is_some_and(|p| p.shown)
+}
+
 /// Whether window point `at` (pixels) is on the panel: a press there is the panel's, not the
 /// molecule's. Asked of the panel's own box, so a letter scrolled out of it covers nothing.
 pub fn covers(world: &World, at: (f32, f32)) -> bool {

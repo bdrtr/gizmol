@@ -1,10 +1,13 @@
-//! The keys, in one table: what [`crate::view::update`] acts on and what the help line says come
-//! from the same place, so they cannot drift apart.
+//! What the viewer can be told to do, the keys that do it and the menus that list it, in one
+//! place: a key and its menu's item do the same, and the menu says which key it is.
 
 use gizmo::prelude::KeyCode;
+use gizmol_core::colour::Colouring;
 use gizmol_core::style::Style;
 
-/// Something the viewer does on a key.
+use crate::background::Background;
+
+/// Something the viewer does, on a key or from a menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     /// Plays or pauses the frames.
@@ -23,18 +26,24 @@ pub enum Action {
     Style(Style),
     /// Lets the picked atoms go.
     ClearPicks,
+    /// Colours by a colouring.
+    Colour(Colouring),
     /// Colours by the next colouring.
     NextColouring,
     /// Draws what is shown into a picture file.
     Picture,
     /// The same with nothing behind the molecule: the picture is transparent there.
     CutOut,
+    /// Draws on a background.
+    Background(Background),
     /// Draws on the next background.
     NextBackground,
     /// Narrows the drawing to the residues around the picked ones, or widens it again.
     Site,
     /// Opens another file, chosen in the platform's dialog.
     Open,
+    /// Goes to the field an identifier is typed into.
+    Fetch,
     /// Hides the picked atoms' chains; with none picked, shows every chain again.
     Hide,
     /// Shows the sequence panel, or hides it.
@@ -49,97 +58,190 @@ impl Action {
             Action::TogglePlay | Action::Next | Action::Previous | Action::First | Action::Last
         )
     }
+
+    /// What it does, as its menu's item says it.
+    pub fn label(self) -> String {
+        let label = match self {
+            Action::TogglePlay => "play or pause",
+            Action::Next => "next frame",
+            Action::Previous => "previous frame",
+            Action::First => "first frame",
+            Action::Last => "last frame",
+            Action::ResetView => "everything in view",
+            Action::Style(style) => style.name(),
+            Action::ClearPicks => "let the picked atoms go",
+            Action::Colour(Colouring::Standard) => "elements and structure",
+            Action::Colour(colouring) => colouring.name(),
+            Action::NextColouring => "the next of these",
+            Action::Picture => "picture",
+            Action::CutOut => "picture, transparent",
+            Action::Background(background) => background.name(),
+            Action::NextBackground => "the next of these",
+            Action::Site => "only around the picked atoms",
+            Action::Open => "open a file…",
+            Action::Fetch => "fetch by identifier…",
+            Action::Hide => "hide the picked chains, or show all",
+            Action::Sequence => "sequence",
+        };
+        let mut letters = label.chars();
+        let first = letters.next().map(|c| c.to_uppercase().to_string());
+        first.unwrap_or_default() + letters.as_str()
+    }
+
+    /// The key that does it, as a menu writes it, if there is one.
+    pub fn key(self) -> Option<&'static str> {
+        BINDINGS
+            .iter()
+            .find(|b| b.action == self)
+            .map(|b| b.written)
+    }
 }
 
-/// A key, the action it does, and how the help line names it.
+/// A key and the action it does.
 pub struct Binding {
     /// The key.
     pub key: KeyCode,
     /// What it does.
     pub action: Action,
-    /// The key as the help line writes it; `None` when an earlier binding's label covers it.
-    pub label: Option<&'static str>,
+    /// The key as a menu writes it.
+    pub written: &'static str,
 }
 
-const fn bind(key: KeyCode, action: Action, label: Option<&'static str>) -> Binding {
-    Binding { key, action, label }
+const fn bind(key: KeyCode, action: Action, written: &'static str) -> Binding {
+    Binding {
+        key,
+        action,
+        written,
+    }
 }
 
 /// Every key the viewer answers.
 pub const BINDINGS: &[Binding] = &[
-    bind(
-        KeyCode::Digit1,
-        Action::Style(Style::ALL[0]),
-        Some("1–6: style"),
-    ),
-    bind(KeyCode::Digit2, Action::Style(Style::ALL[1]), None),
-    bind(KeyCode::Digit3, Action::Style(Style::ALL[2]), None),
-    bind(KeyCode::Digit4, Action::Style(Style::ALL[3]), None),
-    bind(KeyCode::Digit5, Action::Style(Style::ALL[4]), None),
-    bind(KeyCode::Digit6, Action::Style(Style::ALL[5]), None),
-    bind(KeyCode::KeyC, Action::NextColouring, Some("C: colour")),
-    bind(KeyCode::KeyR, Action::ResetView, Some("R: reset view")),
-    bind(KeyCode::KeyN, Action::Site, Some("N: site")),
-    bind(KeyCode::KeyH, Action::Hide, Some("H: hide chain")),
-    bind(KeyCode::KeyS, Action::Sequence, Some("S: sequence")),
-    bind(KeyCode::KeyB, Action::NextBackground, Some("B: background")),
-    bind(KeyCode::KeyP, Action::Picture, Some("P: picture")),
-    bind(
-        KeyCode::KeyT,
-        Action::CutOut,
-        Some("T: picture, transparent"),
-    ),
-    bind(KeyCode::KeyO, Action::Open, Some("O: open")),
-    bind(KeyCode::Escape, Action::ClearPicks, Some("Esc: unpick")),
-    bind(KeyCode::Space, Action::TogglePlay, Some("space: play")),
-    bind(KeyCode::ArrowRight, Action::Next, Some("←/→: step")),
-    bind(KeyCode::ArrowLeft, Action::Previous, None),
-    bind(KeyCode::Home, Action::First, Some("Home/End")),
-    bind(KeyCode::End, Action::Last, None),
+    bind(KeyCode::Digit1, Action::Style(Style::ALL[0]), "1"),
+    bind(KeyCode::Digit2, Action::Style(Style::ALL[1]), "2"),
+    bind(KeyCode::Digit3, Action::Style(Style::ALL[2]), "3"),
+    bind(KeyCode::Digit4, Action::Style(Style::ALL[3]), "4"),
+    bind(KeyCode::Digit5, Action::Style(Style::ALL[4]), "5"),
+    bind(KeyCode::Digit6, Action::Style(Style::ALL[5]), "6"),
+    bind(KeyCode::KeyC, Action::NextColouring, "C"),
+    bind(KeyCode::KeyR, Action::ResetView, "R"),
+    bind(KeyCode::KeyN, Action::Site, "N"),
+    bind(KeyCode::KeyH, Action::Hide, "H"),
+    bind(KeyCode::KeyS, Action::Sequence, "S"),
+    bind(KeyCode::KeyB, Action::NextBackground, "B"),
+    bind(KeyCode::KeyP, Action::Picture, "P"),
+    bind(KeyCode::KeyT, Action::CutOut, "T"),
+    bind(KeyCode::KeyO, Action::Open, "O"),
+    bind(KeyCode::KeyF, Action::Fetch, "F"),
+    bind(KeyCode::Escape, Action::ClearPicks, "Esc"),
+    bind(KeyCode::Space, Action::TogglePlay, "Space"),
+    bind(KeyCode::ArrowRight, Action::Next, "→"),
+    bind(KeyCode::ArrowLeft, Action::Previous, "←"),
+    bind(KeyCode::Home, Action::First, "Home"),
+    bind(KeyCode::End, Action::Last, "End"),
 ];
 
-/// The help line: the mouse, then the keys that mean something for this many frames.
-pub fn help(frames: usize) -> String {
-    let mut parts = vec![
-        "drag: turn",
-        "right drag: move",
-        "wheel: zoom",
-        "click: pick (up to 4)",
-        "double click: centre",
-    ];
-    parts.extend(
-        BINDINGS
-            .iter()
-            .filter(|b| frames > 1 || !b.action.needs_frames())
-            .filter_map(|b| b.label),
-    );
-    parts.join(" · ")
+/// A menu: its title in the bar, and what it lists.
+pub struct Menu {
+    /// Its title.
+    pub title: &'static str,
+    /// What it lists, from the top.
+    pub actions: Vec<Action>,
 }
+
+/// Every menu, in the order the bar has them. The last is for a trajectory of several frames
+/// alone.
+pub fn menus() -> Vec<Menu> {
+    let styles = Style::ALL.into_iter().map(Action::Style);
+    let colours = Colouring::ALL.into_iter().map(Action::Colour);
+    let backgrounds = Background::ALL.into_iter().map(Action::Background);
+    vec![
+        Menu {
+            title: "File",
+            actions: vec![Action::Open, Action::Fetch, Action::Picture, Action::CutOut],
+        },
+        Menu {
+            title: "Style",
+            actions: styles.collect(),
+        },
+        Menu {
+            title: "Colour",
+            actions: colours.chain([Action::NextColouring]).collect(),
+        },
+        Menu {
+            title: "Show",
+            actions: vec![
+                Action::ResetView,
+                Action::Site,
+                Action::Hide,
+                Action::ClearPicks,
+                Action::Sequence,
+            ],
+        },
+        Menu {
+            title: "Background",
+            actions: backgrounds.chain([Action::NextBackground]).collect(),
+        },
+        Menu {
+            title: "Frames",
+            actions: vec![
+                Action::TogglePlay,
+                Action::Next,
+                Action::Previous,
+                Action::First,
+                Action::Last,
+            ],
+        },
+    ]
+}
+
+/// What the mouse does, for the HUD: the rest is in the menus.
+pub const MOUSE: &str =
+    "drag: turn · right drag: move · wheel: zoom · click: pick (up to 4) · double click: centre";
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn every_style_has_a_key_and_no_key_is_bound_twice() {
-        for style in Style::ALL {
-            assert!(
-                BINDINGS.iter().any(|b| b.action == Action::Style(style)),
-                "{}",
-                style.name()
-            );
-        }
+    fn every_key_is_in_a_menu_and_bound_once() {
+        let listed: Vec<Action> = menus().into_iter().flat_map(|m| m.actions).collect();
         for (i, a) in BINDINGS.iter().enumerate() {
-            assert!(BINDINGS[..i].iter().all(|b| b.key != a.key), "{:?}", a.key);
+            assert!(listed.contains(&a.action), "{:?}", a.action);
+            let again = BINDINGS[..i]
+                .iter()
+                .any(|b| b.key == a.key || b.action == a.action);
+            assert!(!again, "{:?}", a.key);
+        }
+        for (i, a) in listed.iter().enumerate() {
+            assert!(!listed[..i].contains(a), "{a:?} twice");
         }
     }
 
     #[test]
-    fn a_single_structure_is_not_offered_playback() {
-        assert_eq!(
-            help(1),
-            "drag: turn · right drag: move · wheel: zoom · click: pick (up to 4) · double click: centre · 1–6: style · C: colour · R: reset view · N: site · H: hide chain · S: sequence · B: background · P: picture · T: picture, transparent · O: open · Esc: unpick"
-        );
-        assert!(help(2).ends_with("space: play · ←/→: step · Home/End"));
+    fn every_style_colouring_and_background_is_in_a_menu_and_every_style_has_a_key() {
+        let listed: Vec<Action> = menus().into_iter().flat_map(|m| m.actions).collect();
+        for style in Style::ALL {
+            assert!(listed.contains(&Action::Style(style)));
+            assert!(Action::Style(style).key().is_some(), "{}", style.name());
+        }
+        for colouring in Colouring::ALL {
+            assert!(listed.contains(&Action::Colour(colouring)));
+        }
+        for background in Background::ALL {
+            assert!(listed.contains(&Action::Background(background)));
+        }
+        assert_eq!(Action::Style(Style::BallAndStick).label(), "Ball and stick");
+        assert_eq!(Action::Colour(Colouring::BFactor).label(), "B factor");
+    }
+
+    #[test]
+    fn the_last_menu_alone_is_for_frames() {
+        let menus = menus();
+        let (frames, others) = menus.split_last().expect("menus");
+        assert!(frames.actions.iter().all(|a| a.needs_frames()));
+        assert!(others
+            .iter()
+            .all(|m| m.actions.iter().all(|a| !a.needs_frames())));
     }
 }

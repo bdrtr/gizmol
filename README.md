@@ -4,6 +4,8 @@ A molecular viewer for researchers, built on the [Gizmo](https://github.com/bdrt
 
 ```bash
 cargo run --release -- path/to/structure.pdb   # a structure or a trajectory
+cargo run --release -- 4hhb                    # an entry of the PDB, fetched
+cargo run --release -- P69905                  # AlphaFold's model of a protein, by UniProt accession
 cargo run --release                            # benzene, built in
 cargo run --release -- 1crn.pdb --image crambin.png --size 1600x1000
                                                # no window: the first view, as a PNG, for figures
@@ -36,7 +38,7 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
 - **Colours** (key C): standard — atoms by element (CPK, Jmol's palette), the cartoon by
   structure; by chain — the cartoon and each chain's carbons, ten colours told apart at a glance
   (Tableau 10), other elements still by element; rainbow — each chain blue at its first amino
-  acid to red at its last, to see how it folds; by B factor — blue, white, red from the lowest to
+  acid to red at its last, to see how it folds; by B factor — blue, grey, red from the lowest to
   the highest, whatever the column holds: a crystal's, or the fluctuations `gmx rmsf -oq` writes
   there; and for a file that says it is AlphaFold's, by confidence (pLDDT) in the colours of its
   database. The HUD says what the ends of a scale are.
@@ -100,6 +102,11 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
   many pictures from a script, `--image` (above), with `--background transparent` for the same.
 - **Background** (key B): dark grey, white or black. White is the paper's white, and colours are
   the ones the colouring names, not shifted by a film curve, a glow or a vignette.
+- **Menus** along the top list everything gizmol does, each with its key.
+- **Identifiers**: typed into the field beside the menus (key F), or given in place of a file,
+  `4HHB` is that entry of the PDB and `P69905` or `AF-P69905-F1` the protein's structure from
+  AlphaFold's database. What is fetched is kept in the platform's cache folder, under `gizmol`,
+  and read from there the next time. Nothing else in gizmol uses the network.
 - **Opening**: O opens another file in the platform's own file dialog, listing what gizmol
   reads; it takes the place of what is shown and is watched from then on. A file that cannot be
   read is refused with its line, and the view stays.

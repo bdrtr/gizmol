@@ -1,0 +1,345 @@
+//! Structures by identifier: `gizmol 4hhb`, or F in the window — an entry of the Protein Data Bank,
+//! or a protein's predicted structure from AlphaFold's database.
+//!
+//! Nothing else in gizmol uses the network, and this only for the entry asked for. What was
+//! fetched is kept in the platform's folder for such files ([`folder`]) and read from there the
+//! next time; delete a file there to have it fetched again.
+
+use std::path::{Path, PathBuf};
+use std::thread::JoinHandle;
+use std::time::Duration;
+
+/// An entry of a public archive.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Entry {
+    /// The Protein Data Bank's, by its four characters, in capitals: `4HHB`.
+    Pdb(String),
+    /// AlphaFold's database's, by the protein's UniProt accession: `P69905`.
+    AlphaFold(String),
+}
+
+impl Entry {
+    /// The entry `text` names, in any case: `4hhb` or `pdb_00004hhb`; `P69905`, `AF-P69905` or
+    /// `AF-P69905-F1`.
+    pub fn parse(text: &str) -> Option<Entry> {
+        let text = text.trim().to_ascii_uppercase();
+        let pdb = text.strip_prefix("PDB_0000").unwrap_or(&text);
+        if is_pdb(pdb) {
+            return Some(Entry::Pdb(pdb.to_string()));
+        }
+        let protein = text.strip_prefix("AF-").unwrap_or(&text);
+        let protein = protein.strip_suffix("-F1").unwrap_or(protein);
+        is_accession(protein).then(|| Entry::AlphaFold(protein.to_string()))
+    }
+
+    /// Its name, and whose it is: `4HHB from the PDB`.
+    pub fn describe(&self) -> String {
+        match self {
+            Entry::Pdb(id) => format!("{id} from the PDB"),
+            Entry::AlphaFold(protein) => format!("{protein} from AlphaFold's database"),
+        }
+    }
+
+    /// The name of the file it is kept in.
+    fn file_name(&self) -> String {
+        match self {
+            Entry::Pdb(id) => format!("{}.cif.gz", id.to_ascii_lowercase()),
+            Entry::AlphaFold(protein) => format!("AF-{protein}-F1.cif"),
+        }
+    }
+}
+
+/// A digit, then three letters or digits, as the PDB numbers its entries: capitals here.
+fn is_pdb(text: &str) -> bool {
+    let b = text.as_bytes();
+    b.len() == 4
+        && (b'1'..=b'9').contains(&b[0])
+        && b[1..].iter().all(|c| c.is_ascii_alphanumeric())
+}
+
+/// UniProt's accessions, as its help gives them: `[OPQ][0-9][A-Z0-9]{3}[0-9]`, or
+/// `[A-NR-Z][0-9]([A-Z][A-Z0-9]{2}[0-9]){1,2}`; capitals here.
+fn is_accession(text: &str) -> bool {
+    let b = text.as_bytes();
+    if !matches!(b.len(), 6 | 10) || !b.iter().all(|c| c.is_ascii_alphanumeric()) {
+        return false;
+    }
+    let digit = |k: usize| b[k].is_ascii_digit();
+    let letter = |k: usize| b[k].is_ascii_uppercase();
+    let first = letter(0) && digit(1) && digit(5);
+    match b[0] {
+        b'O' | b'P' | b'Q' => b.len() == 6 && first,
+        _ => first && letter(2) && (b.len() == 6 || letter(6) && digit(9)),
+    }
+}
+
+/// Where the archives are.
+struct Archives {
+    /// The PDB's files, `ID.cif.gz` after it.
+    pdb: String,
+    /// AlphaFold's database's predictions, the accession after it: it answers with where their
+    /// files are.
+    alphafold: String,
+}
+
+impl Default for Archives {
+    fn default() -> Self {
+        Archives {
+            pdb: "https://files.rcsb.org/download/".into(),
+            alphafold: "https://alphafold.ebi.ac.uk/api/prediction/".into(),
+        }
+    }
+}
+
+/// The folder what is fetched is kept in: `gizmol` in the platform's folder for files that can be
+/// had again (`~/.cache`, `~/Library/Caches`, `%LOCALAPPDATA%`), or in the temporary one.
+pub fn folder() -> PathBuf {
+    dirs::cache_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("gizmol")
+}
+
+/// The file of `entry`, fetched unless it is kept already; or why there is none.
+pub fn fetch(entry: &Entry) -> Result<PathBuf, String> {
+    fetch_into(&folder(), &Archives::default(), entry)
+}
+
+fn fetch_into(folder: &Path, archives: &Archives, entry: &Entry) -> Result<PathBuf, String> {
+    let kept = folder.join(entry.file_name());
+    if kept.exists() {
+        return Ok(kept);
+    }
+    std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    let address = match entry {
+        Entry::Pdb(id) => format!("{}{id}.cif.gz", archives.pdb),
+        Entry::AlphaFold(protein) => {
+            let answer = get(&format!("{}{protein}", archives.alphafold), entry)?
+                .read_to_string()
+                .map_err(|e| format!("{}: {e}", entry.describe()))?;
+            file_address(&answer)
+                .ok_or_else(|| format!("{}: its answer names no file", entry.describe()))?
+        }
+    };
+    // Under another name until it is whole and has been read: neither half a file nor some
+    // network's page in its place is kept as the entry.
+    let part = folder.join(format!("part-{}-{}", std::process::id(), entry.file_name()));
+    let fetched = save(&address, entry, &part).and_then(|()| {
+        gizmol_core::read(&part).map_err(|e| format!("{}: not a structure: {e}", entry.describe()))
+    });
+    let moved = fetched.and_then(|_| {
+        std::fs::rename(&part, &kept).map_err(|e| format!("{}: {e}", kept.display()))
+    });
+    if moved.is_err() {
+        std::fs::remove_file(&part).ok();
+    }
+    moved.map(|()| kept)
+}
+
+/// The address of the first prediction's mmCIF file in the database's answer, a list of them.
+fn file_address(answer: &str) -> Option<String> {
+    let answer: serde_json::Value = serde_json::from_str(answer).ok()?;
+    let address = answer.get(0)?.get("cifUrl")?.as_str()?;
+    Some(address.to_string())
+}
+
+/// What the server at `address` sends, or why not, in words.
+fn get(address: &str, entry: &Entry) -> Result<ureq::Body, String> {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .timeout_recv_response(Some(Duration::from_secs(60)))
+        .timeout_recv_body(Some(Duration::from_secs(600)))
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let what = entry.describe();
+    let answer = agent
+        .get(address)
+        .call()
+        .map_err(|e| format!("{what}: {e}"))?;
+    match answer.status() {
+        status if status.is_success() => Ok(answer.into_body()),
+        status if status.as_u16() == 404 => Err(format!("{what}: there is no such entry")),
+        status => Err(format!("{what}: its server answers {status}")),
+    }
+}
+
+/// Writes what is at `address` to `to`.
+fn save(address: &str, entry: &Entry, to: &Path) -> Result<(), String> {
+    let mut body = get(address, entry)?;
+    let file = std::fs::File::create(to).map_err(|e| format!("{}: {e}", to.display()))?;
+    std::io::copy(
+        &mut body.as_reader(),
+        &mut std::io::BufWriter::with_capacity(1 << 16, file),
+    )
+    .map(|_| ())
+    .map_err(|e| format!("{}: {e}", entry.describe()))
+}
+
+/// An entry being fetched, on a thread of its own.
+pub struct Fetching {
+    entry: Entry,
+    fetching: JoinHandle<Result<PathBuf, String>>,
+}
+
+impl Fetching {
+    /// Starts fetching `entry`.
+    pub fn start(entry: Entry) -> Fetching {
+        let asked = entry.clone();
+        Fetching {
+            entry,
+            fetching: std::thread::spawn(move || fetch(&asked)),
+        }
+    }
+
+    /// What is being fetched, and from where.
+    pub fn describe(&self) -> String {
+        self.entry.describe()
+    }
+
+    /// Whether it is there, or will not be.
+    pub fn is_done(&self) -> bool {
+        self.fetching.is_finished()
+    }
+
+    /// Its file, or why there is none; waits for it.
+    pub fn finish(self) -> Result<PathBuf, String> {
+        self.fetching
+            .join()
+            .unwrap_or_else(|_| Err("the fetching stopped".into()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+
+    #[test]
+    fn identifiers_are_told_apart() {
+        let pdb = |id: &str| Some(Entry::Pdb(id.into()));
+        let alphafold = |protein: &str| Some(Entry::AlphaFold(protein.into()));
+        for (text, want) in [
+            ("4hhb", pdb("4HHB")),
+            (" 1AON ", pdb("1AON")),
+            ("pdb_00004hhb", pdb("4HHB")),
+            ("P69905", alphafold("P69905")),
+            ("af-p69905-f1", alphafold("P69905")),
+            ("AF-Q8WZ42", alphafold("Q8WZ42")),
+            ("A0A024R161", alphafold("A0A024R161")),
+            // Four letters, a word, a file, a bad accession.
+            ("hhbb", None),
+            ("0hhb", None),
+            ("benzene", None),
+            ("4hhb.cif", None),
+            ("P6990X", None),
+            ("", None),
+        ] {
+            assert_eq!(Entry::parse(text), want, "{text}");
+        }
+    }
+
+    /// A server on this machine that answers each path with the status and body given for it, 404
+    /// to any other, and counts what it is asked.
+    fn server(answers: Vec<(&'static str, u16, Vec<u8>)>) -> (String, impl Fn() -> usize) {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
+        let address = format!("http://{}/", listener.local_addr().expect("its address"));
+        let asked = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = asked.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mut stream = stream.expect("a connection");
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let mut lines = BufReader::new(stream.try_clone().expect("the same")).lines();
+                let request = lines.next().and_then(Result::ok).unwrap_or_default();
+                // The rest of the request, to its empty line.
+                for line in lines.map_while(Result::ok) {
+                    if line.is_empty() {
+                        break;
+                    }
+                }
+                let path = request.split(' ').nth(1).unwrap_or("").to_string();
+                let found = answers.iter().find(|(p, ..)| *p == path);
+                let (status, body) = found.map_or((404, &[][..]), |(_, s, b)| (*s, b));
+                let length = body.len();
+                let head = format!(
+                    "HTTP/1.1 {status} X\r\nContent-Length: {length}\r\nConnection: close\r\n\r\n"
+                );
+                stream.write_all(head.as_bytes()).ok();
+                stream.write_all(body).ok();
+            }
+        });
+        (address, move || {
+            asked.load(std::sync::atomic::Ordering::SeqCst)
+        })
+    }
+
+    fn gzipped(text: &str) -> Vec<u8> {
+        let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        gz.write_all(text.as_bytes()).expect("in memory");
+        gz.finish().expect("in memory")
+    }
+
+    #[test]
+    fn an_entry_is_fetched_once_and_only_a_structure_is_kept() {
+        let crambin = include_str!("../../core/tests/data/1crn.cif");
+        let (address, asked) = server(vec![
+            ("/1CRN.cif.gz", 200, gzipped(crambin)),
+            (
+                "/2CRN.cif.gz",
+                200,
+                b"<html>Log in to the network</html>".to_vec(),
+            ),
+            ("/3CRN.cif.gz", 503, Vec::new()),
+        ]);
+        let folder = std::env::temp_dir().join(format!("gizmol-fetch-{}", std::process::id()));
+        let archives = Archives {
+            pdb: address,
+            ..Archives::default()
+        };
+        let fetch = |id: &str| fetch_into(&folder, &archives, &Entry::Pdb(id.into()));
+
+        let path = fetch("1CRN").expect("it is there");
+        assert_eq!(path, folder.join("1crn.cif.gz"));
+        let t = gizmol_core::read(&path).expect("it reads");
+        assert_eq!(t.elements.len(), 327);
+        assert_eq!((fetch("1CRN"), asked()), (Ok(path), 1), "kept");
+
+        for (id, says) in [
+            ("2CRN", "not a structure"),
+            ("3CRN", "answers 503"),
+            ("4CRN", "no such entry"),
+        ] {
+            let error = fetch(id).expect_err(id);
+            assert!(error.contains(says) && error.contains(id), "{error}");
+        }
+        let kept: Vec<_> = std::fs::read_dir(&folder)
+            .expect("the folder")
+            .map(|f| f.expect("a file").file_name())
+            .collect();
+        assert_eq!(kept, ["1crn.cif.gz"]);
+        std::fs::remove_dir_all(&folder).ok();
+    }
+
+    #[test]
+    fn a_prediction_is_fetched_from_where_the_database_says() {
+        // Where the file is depends on the port, which is known only once the server is up: two.
+        let crambin = include_str!("../../core/tests/data/1crn.cif");
+        let (files, _) = server(vec![("/model.cif", 200, crambin.into())]);
+        let answer = format!(r#"[{{"entryId":"AF-P01542-F1","cifUrl":"{files}model.cif"}}]"#);
+        let (api, _) = server(vec![
+            ("/P01542", 200, answer.into_bytes()),
+            ("/P01543", 200, b"[]".to_vec()),
+        ]);
+        let folder = std::env::temp_dir().join(format!("gizmol-af-{}", std::process::id()));
+        let archives = Archives {
+            alphafold: api,
+            ..Archives::default()
+        };
+        let fetch = |p: &str| fetch_into(&folder, &archives, &Entry::AlphaFold(p.into()));
+        assert_eq!(fetch("P01542"), Ok(folder.join("AF-P01542-F1.cif")));
+        assert!(fetch("P01543").is_err_and(|e| e.contains("names no file")));
+        assert!(fetch("P01544").is_err_and(|e| e.contains("no such entry")));
+        std::fs::remove_dir_all(&folder).ok();
+    }
+}

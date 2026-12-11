@@ -18,7 +18,9 @@ use gizmol_core::{samples, Trajectory};
 
 use gizmol_core::style::Style;
 
-use crate::background::EXPOSURE;
+use crate::background::{Background, EXPOSURE};
+use crate::controls::Action;
+use crate::menu;
 use crate::sequence;
 use crate::view::{self, Source, View};
 
@@ -597,6 +599,101 @@ fn sequence_panel(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     ));
 }
 
+/// The bar along the top, over crambin: a menu opened and an item clicked, another by passing over
+/// its title, and the field for an identifier, whose letters are no keys.
+fn menu_bar(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
+    let path = dir.join("menu-1crn.pdb");
+    write(&path, include_str!("../../core/tests/data/1crn.pdb"), 0);
+    let mut world = World::new();
+    let font = HeadlessFrames::font();
+    if view::setup(&mut world, font, Source::File(path)).is_err() {
+        checks.push(("crambin is read for the menus", false));
+        return;
+    }
+    sequence::setup(&mut world, font);
+    menu::setup(&mut world, font);
+    world.insert_resource(gizmo::core::window::WindowInfo {
+        width: 1280.0,
+        height: 800.0,
+    });
+    let mut run = HeadlessFrames::new(world).add_plugin(gizmo::ui::UiPlugin);
+    seconds(&mut run, 0.25);
+    let title = |run: &HeadlessFrames, name: &str| {
+        node_centre(run, menu::title_node(&run.world, name).expect("a menu"))
+    };
+    let item = |run: &HeadlessFrames, action: Action| {
+        node_centre(run, menu::item_node(&run.world, action).expect("an item"))
+    };
+
+    // An alpha carbon picked; then the style from its menu. The clicks are the menu's: nothing is
+    // turned, picked or let go.
+    let ca = view(&run).polymer.backbones[0].residues[9].ca;
+    click_atom(&mut run, ca);
+    let picked = view(&run).picks.atoms().to_vec();
+    let before = view(&run).orbit;
+    let at = title(&run, "Style");
+    click(&mut run, at);
+    seconds(&mut run, 0.1);
+    let opened = menu::is_open(&run.world);
+    let at = item(&run, Action::Style(Style::Licorice));
+    click(&mut run, at);
+    seconds(&mut run, 0.1);
+    checks.push((
+        "a menu's item does what its key does; its clicks turn and pick nothing",
+        opened
+            && view(&run).style == Style::Licorice
+            && !menu::is_open(&run.world)
+            && picked.len() == 1
+            && view(&run).orbit == before
+            && view(&run).picks.atoms() == picked,
+    ));
+
+    // One menu open, another by passing over its title; a press beside them closes it, and Escape
+    // does, and lets nothing go.
+    let at = title(&run, "Style");
+    click(&mut run, at);
+    let over = title(&run, "Background");
+    run.input.set_mouse_position(over.x, over.y);
+    seconds(&mut run, 0.1);
+    let at = item(&run, Action::Background(Background::White));
+    click(&mut run, at);
+    let white = view(&run).background == Background::White;
+    let at = title(&run, "File");
+    click(&mut run, at);
+    press(&mut run, KeyCode::Escape);
+    checks.push((
+        "passing over a title opens its menu in the other's place; Escape closes it alone",
+        white && !menu::is_open(&run.world) && view(&run).picks.atoms() == picked,
+    ));
+
+    // F, and an identifier's letters and digits: none of them a key's. Enter on what is none says
+    // so; Escape leaves the field alone.
+    press(&mut run, KeyCode::KeyF);
+    for (key, letter) in [
+        (KeyCode::Digit1, "1"),
+        (KeyCode::KeyC, "c"),
+        (KeyCode::KeyB, "b"),
+    ] {
+        run.input.on_text(letter);
+        press(&mut run, key);
+    }
+    let untouched = {
+        let v = view(&run);
+        (v.style, v.colouring, v.background)
+    } == (Style::Licorice, Colouring::Standard, Background::White);
+    press(&mut run, KeyCode::Enter);
+    run.frame(1.0 / 60.0, view::update);
+    let said = hud(&run).contains("1cb: not an identifier; one is like 4HHB");
+    press(&mut run, KeyCode::KeyF);
+    press(&mut run, KeyCode::Escape);
+    let kept = view(&run).picks.atoms() == picked;
+    press(&mut run, KeyCode::Digit1);
+    checks.push((
+        "an identifier's letters are not keys while it is typed; what is none is said to be",
+        untouched && said && kept && view(&run).style == Style::BallAndStick,
+    ));
+}
+
 /// The spot of the surface drawn that is nearest the camera, in the window, and the atom it is the
 /// surface of; `beside` the ribbons, the nearest with no alpha carbon before or behind it.
 fn front_of_surface(run: &HeadlessFrames, beside: bool) -> (Vec2, u32) {
@@ -1162,6 +1259,7 @@ pub fn run() -> bool {
     protein(&dir, &mut checks);
     dna(&dir, &mut checks);
     sequence_panel(&dir, &mut checks);
+    menu_bar(&dir, &mut checks);
     molecular_surface(&dir, &mut checks);
     std::fs::remove_dir_all(&dir).ok();
 

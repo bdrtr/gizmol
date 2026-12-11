@@ -24,6 +24,12 @@ image = { version = "0.25", default-features = false, features = ["png"] }
 # The platform's file dialog, for O: Gizmo's window depends on it already (its crash dialog), with
 # the same features, so it adds nothing to build.
 rfd = "0.17.2"
+# For entries by identifier (`gizmol 4hhb`): HTTP with TLS in Rust, its certificates with it, so
+# nothing is asked of the system. The folder they are kept in, and AlphaFold's database's answers:
+# Gizmo depends on both already.
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+dirs = "6"
+serde_json = "1"
 gizmo-engine = { git = "https://github.com/bdrtr/Gizmo", rev = "1cb217a08aa7985b782a58ab3f9405e60a7e328c", default-features = false, features = ["window", "render", "physics", "ui"] }
 
 [workspace.lints.rust]

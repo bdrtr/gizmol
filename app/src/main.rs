@@ -6,6 +6,8 @@
 //! gizmol FILE                  view a structure or a trajectory (XYZ, PDB, mmCIF); the file is
 //!                              watched and read again when it changes, so a running simulation
 //!                              can be followed
+//! gizmol 4hhb                  fetch an entry of the PDB and view it; a UniProt accession
+//!                              (P69905, AF-P69905-F1) is its structure from AlphaFold's database
 //! gizmol                       benzene, built in
 //! gizmol FILE --image OUT.png  draw FILE without a window into OUT.png, as the viewer first shows
 //!   [--size WIDTHxHEIGHT]      it but with no text, then exit (1600x1000 unless given)
@@ -21,8 +23,10 @@
 mod background;
 mod controls;
 mod draw;
+mod fetch;
 mod hud;
 mod marks;
+mod menu;
 mod open;
 mod orbit;
 mod selftest;
@@ -40,8 +44,10 @@ use gizmol_core::style::Style;
 
 use crate::background::Background;
 
-const USAGE: &str = "usage: gizmol [FILE] [--style STYLE] [--colour COLOURING] \
-[--background BACKGROUND] [--image OUT.png [--size WIDTHxHEIGHT]] | --test | --help
+const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER] [--style STYLE] [--colour COLOURING] \
+[--background BACKGROUND] \
+[--image OUT.png [--size WIDTHxHEIGHT]] | --test | --help
+  IDENTIFIER: an entry of the PDB (4hhb), or a UniProt accession (P69905) for AlphaFold's model
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
   COLOURING: standard, chain, rainbow, b-factor, confidence
   BACKGROUND: grey, white, black, transparent (with --image)";
@@ -130,14 +136,23 @@ fn pixels(text: &str) -> Result<(u32, u32), String> {
     Ok((side(w).ok_or_else(bad)?, side(h).ok_or_else(bad)?))
 }
 
-/// What a file names, refused here with its line if it cannot be read, rather than in a window
-/// with nothing in it; the built-in molecule without one.
+/// What a file, or an entry of an archive, names: refused here with its line if it cannot be read,
+/// rather than in a window with nothing in it; the built-in molecule without one. A file there is
+/// goes before an entry of the same name.
 fn source(file: Option<PathBuf>) -> view::Source {
+    let give_up = |error: String| -> ! {
+        eprintln!("gizmol: {error}");
+        std::process::exit(1);
+    };
     match file {
-        Some(path) => {
+        Some(mut path) => {
+            let entry = path.to_str().and_then(fetch::Entry::parse);
+            if let Some(entry) = entry.filter(|_| !path.exists()) {
+                eprintln!("gizmol: {}", entry.describe());
+                path = fetch::fetch(&entry).unwrap_or_else(|e| give_up(e));
+            }
             if let Err(e) = gizmol_core::read(&path) {
-                eprintln!("gizmol: {e}");
-                std::process::exit(1);
+                give_up(e.to_string());
             }
             view::Source::File(path)
         }
@@ -181,6 +196,7 @@ fn main() {
                 tracing::error!("{e}");
             }
             sequence::setup(scene.world, font);
+            menu::setup(scene.world, font);
             view::show_as(scene.world, look);
         })
         .replace_update(view::update)
