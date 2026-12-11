@@ -5,7 +5,9 @@
 //!   charge, `FE2+`), or, in a file that leaves it out, the first letter of `label_atom_id`; the
 //!   position `Cartn_x`, `Cartn_y`, `Cartn_z`. Who the atom is: `auth_atom_id`, `auth_comp_id`,
 //!   `auth_seq_id` with `pdbx_PDB_ins_code`, `auth_asym_id` — the authors' names and numbers, a
-//!   PDB file's — each from its `label_` column where the file has no author's.
+//!   PDB file's — each from its `label_` column where the file has no author's. Its B factor is
+//!   `B_iso_or_equiv`, 0 where there is none; they are a predicted structure's confidence in a file
+//!   whose `_ma_qa_metric` names pLDDT, as AlphaFold's do.
 //! - Alternate locations (`label_alt_id`): the first the file uses is kept, the others are left
 //!   out, as for PDB.
 //! - `pdbx_PDB_model_num`: one frame per model, each holding the first model's atoms.
@@ -55,6 +57,9 @@ const BOND_TYPES: [&str; 6] = [
 /// The categories that state helices and strands.
 const CONF: &str = "_struct_conf";
 const SHEET_RANGE: &str = "_struct_sheet_range";
+
+/// The category that states how a predicted structure's quality is measured (ModelCIF).
+const METRIC: &str = "_ma_qa_metric";
 
 /// The column of `category.item` among a loop's tags, in any case.
 fn column(tags: &[Token], category: &str, item: &str) -> Option<usize> {
@@ -195,6 +200,7 @@ fn read_atoms<'a>(
     }
     let alt = col("label_alt_id");
     let model = col("pdbx_PDB_model_num");
+    let b_factor = col("B_iso_or_equiv");
     let key_columns = [
         col("label_asym_id"),
         col("label_comp_id"),
@@ -251,6 +257,10 @@ fn read_atoms<'a>(
                 number: number + get(insertion).unwrap_or(""),
                 chain,
             });
+            let b = get(b_factor).and_then(|b| b.parse::<f32>().ok());
+            model
+                .b_factors
+                .push(b.filter(|b| b.is_finite()).unwrap_or(0.0));
             let index = model.elements.len() as u32;
             let key = key_columns.map(|c| get(c).unwrap_or(""));
             let ambiguous = |seen: &mut Option<u32>| *seen = None;
@@ -346,6 +356,21 @@ fn read_templates<'a>(
     Ok(())
 }
 
+/// Whether a `_ma_qa_metric` loop names pLDDT.
+fn read_metrics(reader: &mut Reader<'_>, tags: &[Token<'_>]) -> Result<bool, ParseError> {
+    let names = ["name", "type"].map(|item| column(tags, METRIC, item));
+    let (mut row, mut found) = (Vec::new(), false);
+    while reader.row(&mut row)? {
+        let mut named = names.into_iter().flatten().filter_map(|i| row[i].value());
+        found |= named.any(is_plddt);
+    }
+    Ok(found)
+}
+
+fn is_plddt(metric: &str) -> bool {
+    metric.eq_ignore_ascii_case("pLDDT")
+}
+
 /// The helices and strands of a `_struct_conf` or `_struct_sheet_range` loop.
 fn read_spans(
     reader: &mut Reader<'_>,
@@ -410,6 +435,7 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     let mut links = Vec::new();
     let mut templates = Templates::new();
     let mut spans = Vec::new();
+    let mut confidence = false;
     // The span categories' items, where one is written as a single row: `category.item`, lower case.
     let mut single: HashMap<String, &str> = HashMap::new();
     let category_of = |tag: &str| tag.split_once('.').map_or(tag, |(c, _)| c).to_string();
@@ -422,6 +448,9 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
                     title = words.join(" ");
                 }
                 let category = category_of(tag.text);
+                if category.eq_ignore_ascii_case(METRIC) {
+                    confidence |= value.value().is_some_and(is_plddt);
+                }
                 if [CONF, SHEET_RANGE]
                     .iter()
                     .any(|c| c.eq_ignore_ascii_case(&category))
@@ -442,6 +471,8 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
                     read_links(&mut reader, &tags, &mut links)?;
                 } else if category.eq_ignore_ascii_case("_chem_comp_bond") {
                     read_templates(&mut reader, &tags, &mut templates)?;
+                } else if category.eq_ignore_ascii_case(METRIC) {
+                    confidence |= read_metrics(&mut reader, &tags)?;
                 } else if let Some(c) = [CONF, SHEET_RANGE]
                     .into_iter()
                     .find(|c| c.eq_ignore_ascii_case(category))
@@ -477,12 +508,45 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     let stated_orders = (!templates.is_empty()).then(|| atoms.orders(&templates));
     let mut trajectory = assemble(atoms.models, &title, stated, spans, "_atom_site rows")?;
     trajectory.orders = stated_orders.unwrap_or_else(|| dictionary::orders(&trajectory.labels));
+    trajectory.confidence = confidence;
     Ok(trajectory)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn b_factors_are_read_and_a_prediction_s_are_its_confidence() {
+        let t = parse(include_str!("../../tests/data/1crn.cif")).expect("crambin reads");
+        assert_eq!((t.b_factors.len(), t.b_factors[0]), (327, 13.79));
+        assert!(!t.confidence);
+        let atoms = "loop_
+_atom_site.type_symbol
+_atom_site.Cartn_x
+_atom_site.Cartn_y
+_atom_site.Cartn_z
+_atom_site.B_iso_or_equiv
+C 0 0 0 91.5
+C 3 0 0 ?
+";
+        let of = |metric: &str| {
+            let t = parse(&format!("data_x\n{metric}{atoms}")).expect("it reads");
+            (t.b_factors, t.confidence)
+        };
+        assert_eq!(of(""), (vec![91.5, 0.0], false));
+        // As AlphaFold's database writes it, and with a single metric written as items.
+        let looped = "loop_
+_ma_qa_metric.id
+_ma_qa_metric.mode
+_ma_qa_metric.name
+1 global pLDDT
+2 local pLDDT
+";
+        assert!(of(looped).1);
+        assert!(of("_ma_qa_metric.id 1\n_ma_qa_metric.name pLDDT\n").1);
+        assert!(!of("_ma_qa_metric.id 1\n_ma_qa_metric.name QMEANDisCo\n").1);
+    }
 
     #[test]
     fn helices_and_strands_from_a_loop_or_a_single_row() {

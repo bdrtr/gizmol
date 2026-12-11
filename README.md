@@ -36,7 +36,10 @@ Files gzipped as the PDB serves them (`1aon.cif.gz`, `pdb1crn.ent.gz`) are read 
 - **Colours** (key C): standard — atoms by element (CPK, Jmol's palette), the cartoon by
   structure; by chain — the cartoon and each chain's carbons, ten colours told apart at a glance
   (Tableau 10), other elements still by element; rainbow — each chain blue at its first amino
-  acid to red at its last, to see how it folds.
+  acid to red at its last, to see how it folds; by B factor — blue, white, red from the lowest to
+  the highest, whatever the column holds: a crystal's, or the fluctuations `gmx rmsf -oq` writes
+  there; and for a file that says it is AlphaFold's, by confidence (pLDDT) in the colours of its
+  database. The HUD says what the ends of a scale are.
 - **Cartoon**, the first view of anything with a protein, DNA or RNA: each protein chain a
   smooth band through its alpha carbons — a ribbon coiled along each helix, a broad one ending
   in an arrow along each strand, a tube between — by default coloured by structure (Jmol's

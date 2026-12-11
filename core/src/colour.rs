@@ -9,13 +9,19 @@
 //!   `util.cbc`);
 //! - **rainbow**: each chain from blue at its first amino acid or nucleotide to red at its last,
 //!   the cartoon and their carbons; other atoms as standard. What it shows is how a chain folds:
-//!   which ends of it are near.
+//!   which ends of it are near;
+//! - **B factor**: every atom from blue, the lowest, through white to red, the highest, and the
+//!   cartoon as its alpha carbons or C4′s: how well each place is known, or how much it moves. The
+//!   ends are where a twentieth of the atoms but water's are beyond, so that a few loose ones do
+//!   not turn the rest one blue;
+//! - **confidence**: a predicted structure's, in the four steps and colours AlphaFold's database
+//!   shows it in.
 //!
 //! An atom the file does not name (XYZ) keeps its element's colour in every colouring.
 
 use std::collections::HashMap;
 
-use crate::polymer::{NucleicAcid, Polymer};
+use crate::polymer::{is_water, NucleicAcid, Polymer};
 use crate::secondary::Secondary;
 use crate::{Element, Trajectory};
 
@@ -29,7 +35,68 @@ pub enum Colouring {
     Chain,
     /// Each chain from blue to red, first amino acid to last.
     Rainbow,
+    /// By [`Trajectory::b_factors`].
+    BFactor,
+    /// By the same, taken as a prediction's confidence.
+    Confidence,
 }
+
+/// The B factors' scale, sRGB 0–1: lowest, middle and highest (ColorBrewer's RdBu), told apart
+/// without telling red from green.
+const B_SCALE: [[f32; 3]; 3] = [
+    [
+        0x21 as f32 / 255.0,
+        0x66 as f32 / 255.0,
+        0xAC as f32 / 255.0,
+    ],
+    [
+        0xF7 as f32 / 255.0,
+        0xF7 as f32 / 255.0,
+        0xF7 as f32 / 255.0,
+    ],
+    [
+        0xB2 as f32 / 255.0,
+        0x18 as f32 / 255.0,
+        0x2B as f32 / 255.0,
+    ],
+];
+
+/// Confidence's steps, as AlphaFold's database colours them: the pLDDT each is for above, and its
+/// colour, sRGB 0–1.
+const CONFIDENCES: [(f32, [f32; 3]); 4] = [
+    (
+        90.0,
+        [
+            0x00 as f32 / 255.0,
+            0x53 as f32 / 255.0,
+            0xD6 as f32 / 255.0,
+        ],
+    ),
+    (
+        70.0,
+        [
+            0x65 as f32 / 255.0,
+            0xCB as f32 / 255.0,
+            0xF3 as f32 / 255.0,
+        ],
+    ),
+    (
+        50.0,
+        [
+            0xFF as f32 / 255.0,
+            0xDB as f32 / 255.0,
+            0x13 as f32 / 255.0,
+        ],
+    ),
+    (
+        f32::NEG_INFINITY,
+        [
+            0xFF as f32 / 255.0,
+            0x7D as f32 / 255.0,
+            0x45 as f32 / 255.0,
+        ],
+    ),
+];
 
 /// DNA's colour in Jmol's structure scheme, sRGB 0–1.
 const DNA: [f32; 3] = [
@@ -100,7 +167,13 @@ const CHAINS: [[f32; 3]; 10] = [
 
 impl Colouring {
     /// Every colouring, in the order a viewer steps through them.
-    pub const ALL: [Colouring; 3] = [Colouring::Standard, Colouring::Chain, Colouring::Rainbow];
+    pub const ALL: [Colouring; 5] = [
+        Colouring::Standard,
+        Colouring::Chain,
+        Colouring::Rainbow,
+        Colouring::BFactor,
+        Colouring::Confidence,
+    ];
 
     /// Its name, for a viewer to show.
     pub fn name(self) -> &'static str {
@@ -108,13 +181,50 @@ impl Colouring {
             Colouring::Standard => "standard",
             Colouring::Chain => "chain",
             Colouring::Rainbow => "rainbow",
+            Colouring::BFactor => "B factor",
+            Colouring::Confidence => "confidence",
         }
     }
 
-    /// The colouring after this one in [`ALL`](Self::ALL), the first after the last.
-    pub fn next(self) -> Colouring {
+    /// Whether it says something of `trajectory`: not of its B factors where the file gives none,
+    /// nor of them as what they are not.
+    pub fn suits(self, trajectory: &Trajectory) -> bool {
+        let given = !trajectory.b_factors.is_empty();
+        match self {
+            Colouring::BFactor => given && !trajectory.confidence,
+            Colouring::Confidence => given && trajectory.confidence,
+            _ => true,
+        }
+    }
+
+    /// The colouring after this one in [`ALL`](Self::ALL) that [suits](Self::suits) `trajectory`,
+    /// the first after the last.
+    pub fn next(self, trajectory: &Trajectory) -> Colouring {
         let at = Self::ALL.iter().position(|&c| c == self).unwrap_or(0);
-        Self::ALL[(at + 1) % Self::ALL.len()]
+        let mut after = Self::ALL.iter().cycle().skip(at + 1);
+        after
+            .find(|c| c.suits(trajectory))
+            .copied()
+            .unwrap_or_default()
+    }
+
+    /// What its colours say of `trajectory`, for one that needs saying.
+    pub fn legend(self, trajectory: &Trajectory) -> Option<String> {
+        let what = match self {
+            Colouring::BFactor => "B factor",
+            Colouring::Confidence => "confidence",
+            _ => return None,
+        };
+        if trajectory.b_factors.is_empty() {
+            return Some(format!("{what}: the file gives none"));
+        }
+        Some(if self == Colouring::Confidence {
+            "confidence (pLDDT): blue above 90, light blue above 70, yellow above 50, orange below"
+                .to_string()
+        } else {
+            let (low, high) = b_range(trajectory);
+            format!("B factor: blue {low:.1} or less, white, red {high:.1} or more")
+        })
     }
 
     /// Each atom's colour as balls and sticks draw it, sRGB 0–1, in atom order.
@@ -142,7 +252,10 @@ impl Colouring {
                     }
                 }
             }
-            Colouring::Chain => {}
+            Colouring::BFactor | Colouring::Confidence if !trajectory.b_factors.is_empty() => {
+                colours = self.by_b(trajectory);
+            }
+            Colouring::Chain | Colouring::BFactor | Colouring::Confidence => {}
         }
         colours
     }
@@ -175,8 +288,63 @@ impl Colouring {
                     .collect()
             }
             Colouring::Rainbow => rainbow(trajectory, polymer),
+            Colouring::BFactor | Colouring::Confidence => {
+                if trajectory.b_factors.is_empty() {
+                    return Colouring::Standard.residues(trajectory, polymer, structure);
+                }
+                let atoms = self.by_b(trajectory);
+                polymer
+                    .monomers()
+                    .map(|(_, trace)| atoms[trace as usize])
+                    .collect()
+            }
         }
     }
+
+    /// Each atom's colour by its B factor, or by it as a confidence.
+    fn by_b(self, trajectory: &Trajectory) -> Vec<[f32; 3]> {
+        let (low, high) = b_range(trajectory);
+        let colour = |&b: &f32| {
+            if self == Colouring::Confidence {
+                let step = CONFIDENCES.iter().find(|(above, _)| b > *above);
+                return step.map_or(CONFIDENCES[3].1, |(_, colour)| *colour);
+            }
+            // All alike: the middle.
+            let along = if high > low {
+                ((b - low) / (high - low)).clamp(0.0, 1.0) * 2.0
+            } else {
+                1.0
+            };
+            let (from, to, by) = if along < 1.0 {
+                (B_SCALE[0], B_SCALE[1], along)
+            } else {
+                (B_SCALE[1], B_SCALE[2], along - 1.0)
+            };
+            [0, 1, 2].map(|k| from[k] * (1.0 - by) + to[k] * by)
+        };
+        trajectory.b_factors.iter().map(colour).collect()
+    }
+}
+
+/// The B factors a twentieth of the atoms are below, and a twentieth above; water's left out,
+/// unless there is nothing else.
+fn b_range(trajectory: &Trajectory) -> (f32, f32) {
+    let b = &trajectory.b_factors;
+    let wet = |i: usize| {
+        let label = trajectory.labels.get(i);
+        label.is_some_and(|l| is_water(&l.residue))
+    };
+    let mut kept: Vec<f32> = (0..b.len()).filter(|&i| !wet(i)).map(|i| b[i]).collect();
+    if kept.is_empty() {
+        kept.clone_from(b);
+    }
+    if kept.is_empty() {
+        return (0.0, 0.0);
+    }
+    let last = kept.len() - 1;
+    let beyond = last / 20;
+    let mut at = |k: usize| *kept.select_nth_unstable_by(k, f32::total_cmp).1;
+    (at(beyond), at(last - beyond))
 }
 
 /// Each chain's colour, the chains in the order the file first names them.
@@ -300,6 +468,71 @@ mod tests {
     }
 
     #[test]
+    fn b_factors_run_from_blue_through_white_to_red() {
+        let t = crambin();
+        let polymer = Polymer::of(&t);
+        // Independently: the atoms sorted by B factor, a twentieth of them off either end.
+        let mut sorted = t.b_factors.clone();
+        sorted.sort_by(f32::total_cmp);
+        let (low, high) = (sorted[16], sorted[326 - 16]);
+        assert_eq!(b_range(&t), (low, high));
+        let colours = Colouring::BFactor.atoms(&t, &polymer);
+        for (colour, &b) in colours.iter().zip(&t.b_factors) {
+            let middle = (low + high) / 2.0;
+            match b {
+                b if b <= low => assert_eq!(*colour, B_SCALE[0]),
+                b if b >= high => assert_eq!(*colour, B_SCALE[2]),
+                b if b < middle => assert!(colour[2] > colour[0], "{b}: {colour:?}"),
+                _ => assert!(colour[0] >= colour[2], "{b}: {colour:?}"),
+            }
+        }
+        // The ribbon is coloured as its alpha carbons, and the legend says the ends.
+        let residues = Colouring::BFactor.residues(&t, &polymer, &[]);
+        assert_eq!(residues.len(), 46);
+        for (colour, (_, ca)) in residues.iter().zip(polymer.monomers()) {
+            assert_eq!(*colour, colours[ca as usize]);
+        }
+        let legend = Colouring::BFactor.legend(&t).expect("a legend");
+        assert!(legend.contains(&format!("blue {low:.1}")), "{legend}");
+        // All alike: neither low nor high.
+        let mut flat = t.clone();
+        flat.b_factors.fill(20.0);
+        assert!(Colouring::BFactor
+            .atoms(&flat, &polymer)
+            .iter()
+            .all(|&c| c == B_SCALE[1]));
+    }
+
+    #[test]
+    fn water_does_not_stretch_the_b_factors_scale() {
+        let label = |residue: &str| crate::AtomLabel {
+            residue: residue.into(),
+            ..Default::default()
+        };
+        let mut t = Trajectory::single("", vec![Element::O; 4], vec![[0.0; 3]; 4]);
+        t.labels = vec![label("GLY"), label("GLY"), label("HOH"), label("HOH")];
+        t.b_factors = vec![10.0, 20.0, 90.0, 80.0];
+        assert_eq!(b_range(&t), (10.0, 20.0));
+        t.labels = vec![label("HOH"); 4];
+        assert_eq!(b_range(&t), (10.0, 90.0));
+    }
+
+    #[test]
+    fn confidence_is_in_the_steps_alphafold_shows() {
+        let mut t = Trajectory::single("", vec![Element::C; 5], vec![[0.0; 3]; 5]);
+        t.b_factors = vec![98.0, 90.0, 70.0, 50.0, 12.0];
+        let colours = Colouring::Confidence.atoms(&t, &Polymer::default());
+        let steps = [0, 1, 2, 3, 3].map(|k| CONFIDENCES[k].1);
+        assert_eq!(colours, steps);
+        // A file that gives none: the elements' colours, and the legend says why.
+        t.b_factors.clear();
+        let colours = Colouring::Confidence.atoms(&t, &Polymer::default());
+        assert_eq!(colours, vec![Element::C.color(); 5]);
+        let legend = Colouring::Confidence.legend(&t);
+        assert_eq!(legend.as_deref(), Some("confidence: the file gives none"));
+    }
+
+    #[test]
     fn dna_is_violet_by_structure_and_runs_blue_to_red_along_each_strand() {
         let t = pdb::parse(include_str!("../tests/data/1bna.pdb")).expect("1BNA reads");
         let polymer = Polymer::of(&t);
@@ -331,12 +564,28 @@ mod tests {
     }
 
     #[test]
-    fn the_colourings_go_round() {
-        let mut c = Colouring::default();
-        for want in [Colouring::Chain, Colouring::Rainbow, Colouring::Standard] {
-            c = c.next();
-            assert_eq!(c, want);
-        }
+    fn the_colourings_go_round_those_that_suit_the_file() {
+        let round = |t: &Trajectory| {
+            let mut c = Colouring::default();
+            let mut seen = vec![c];
+            while c.next(t) != Colouring::default() {
+                c = c.next(t);
+                seen.push(c);
+            }
+            seen
+        };
+        let mut crystal = crambin();
+        assert_eq!(round(&crystal), Colouring::ALL[..4]);
+        assert_eq!(round(&samples::benzene()), Colouring::ALL[..3]);
+        crystal.confidence = true;
+        let prediction = round(&crystal);
+        assert_eq!(prediction.len(), 4);
+        assert_eq!(prediction[3], Colouring::Confidence);
+        // One chosen for the last file that does not suit this one leads back into the round.
+        assert_eq!(
+            Colouring::BFactor.next(&samples::benzene()),
+            Colouring::Standard
+        );
         assert_eq!(hsv(120.0, 1.0, 1.0), [0.0, 1.0, 0.0]);
     }
 }

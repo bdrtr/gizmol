@@ -73,7 +73,12 @@ pub fn describe(trajectory: &Trajectory, frame: usize, atom: u32) -> String {
             line += &label;
         }
     }
-    line + &format!("  #{}  ({x:.3}, {y:.3}, {z:.3})", i + 1)
+    line += &format!("  #{}  ({x:.3}, {y:.3}, {z:.3})", i + 1);
+    if let Some(b) = trajectory.b_factors.get(i) {
+        let what = if trajectory.confidence { "pLDDT" } else { "B" };
+        line += &format!("  {what} {b:.2}");
+    }
+    line
 }
 
 fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {

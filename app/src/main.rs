@@ -12,7 +12,7 @@
 //! gizmol --test                the viewer driven without a window: its own checks
 //!
 //! --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
-//! --colour standard | chain | rainbow
+//! --colour standard | chain | rainbow | b-factor | confidence
 //!                              how FILE is first shown, in a window or an image
 //! ```
 
@@ -38,7 +38,7 @@ use gizmol_core::style::Style;
 const USAGE: &str = "usage: gizmol [FILE] [--style STYLE] [--colour COLOURING] \
 [--image OUT.png [--size WIDTHxHEIGHT]] | --test | --help
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
-  COLOURING: standard, chain, rainbow";
+  COLOURING: standard, chain, rainbow, b-factor, confidence";
 
 /// An image's size when `--size` does not give one, pixels.
 const IMAGE_SIZE: (u32, u32) = (1600, 1000);
@@ -82,7 +82,8 @@ fn parse(args: &[String]) -> Result<Command, String> {
             }
             "--colour" | "--color" => {
                 let name = value("--colour")?;
-                let colouring = Colouring::ALL.into_iter().find(|c| c.name() == name);
+                let named = |c: &Colouring| c.name().replace(' ', "-").eq_ignore_ascii_case(name);
+                let colouring = Colouring::ALL.into_iter().find(named);
                 look.colouring = colouring.ok_or_else(|| format!("no colouring {name}"))?;
             }
             option if option.starts_with('-') => return Err(format!("no option {option}")),
@@ -208,6 +209,22 @@ mod tests {
                 }
             ))
         );
+        // Every style and colouring has its name there, spaces as dashes.
+        for colouring in Colouring::ALL {
+            let name = colouring.name().to_lowercase().replace(' ', "-");
+            assert!(USAGE.contains(&name), "{name}");
+            let look = view::Look {
+                style: None,
+                colouring,
+            };
+            assert_eq!(
+                parsed(&format!("--colour {name}")),
+                Ok(Command::View(None, look))
+            );
+        }
+        for style in Style::ALL {
+            assert!(USAGE.contains(&style.name().replace(' ', "-")));
+        }
         assert_eq!(parsed("a.pdb --test"), Ok(Command::Test));
         assert_eq!(parsed("-h"), Ok(Command::Help));
         assert_eq!(

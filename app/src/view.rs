@@ -125,6 +125,8 @@ pub struct View {
     pub style: Style,
     /// How they are coloured.
     pub colouring: Colouring,
+    /// What the colours drawn say ([`Colouring::legend`]).
+    pub legend: Option<String>,
     /// The instance sets drawing them.
     pub drawing: Drawing,
     /// The atoms picked, to be described and measured.
@@ -297,7 +299,7 @@ impl View {
             }
             Action::ClearPicks => self.picks.clear(),
             Action::NextColouring => {
-                self.colouring = self.colouring.next();
+                self.colouring = self.colouring.next(&self.trajectory);
                 self.stale = true;
             }
             // Done by `start_picture`, `start_choosing` and the panel, which need the world.
@@ -673,6 +675,7 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         surface: None,
         style: Style::BallAndStick,
         colouring: Colouring::Standard,
+        legend: None,
         drawing: Drawing::new(world),
         picks: Picks::default(),
         site: None,
@@ -831,6 +834,7 @@ fn redraw(world: &mut World, view: &mut View) {
     view.drawing
         .show_surface(world, surface.as_ref(), see_through);
     view.surface = surface.map(|s| s.mesh);
+    view.legend = view.colouring.legend(&view.trajectory);
     (view.stale, view.placed) = (false, Some(wanted));
 }
 

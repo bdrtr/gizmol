@@ -78,6 +78,7 @@ pub fn text(world: &World, view: &View) -> String {
             )
         });
     }
+    lines.extend(view.legend.clone());
     // What the drawing is narrowed to.
     if let Some(site) = &view.site {
         lines.push(format!(

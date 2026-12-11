@@ -25,6 +25,8 @@ pub(crate) struct Model {
     pub positions: Vec<[f64; 3]>,
     /// Who the atoms are, for a format that names them: one per atom, or none.
     pub labels: Vec<AtomLabel>,
+    /// The atoms' B factors, for a format that has them: one per atom, 0 where the file gives none.
+    pub b_factors: Vec<f32>,
 }
 
 impl Model {
@@ -35,6 +37,7 @@ impl Model {
             elements: Vec::new(),
             positions: Vec::new(),
             labels: Vec::new(),
+            b_factors: Vec::new(),
         }
     }
 }
@@ -59,6 +62,10 @@ pub(crate) fn assemble(
     } else {
         Vec::new()
     };
+    let mut b_factors = first.b_factors.clone();
+    if b_factors.len() != elements.len() || b_factors.iter().all(|&b| b == 0.0) {
+        b_factors = Vec::new();
+    }
     let several = models.len() > 1;
     let mut frames = Vec::with_capacity(models.len());
     for (k, model) in models.into_iter().enumerate() {
@@ -104,6 +111,8 @@ pub(crate) fn assemble(
     Ok(Trajectory {
         elements,
         labels,
+        b_factors,
+        confidence: false,
         frames,
         bonds,
         orders: Default::default(),

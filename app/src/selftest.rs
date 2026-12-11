@@ -258,9 +258,11 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     ));
 
     // C steps the colouring: by structure (helix, strand, coil), by chain (crambin has one), a
-    // rainbow (an amino acid each), and back.
+    // rainbow (an amino acid each), by B factor, its scale in the HUD, and back.
     let mut seen = Vec::new();
-    for _ in 0..3 {
+    let mut scaled = Vec::new();
+    for _ in 0..4 {
+        scaled.push(hud(&run).contains("B factor: blue"));
         seen.push((
             mesh_colours(&run, view(&run).drawing.ribbons()),
             hud(&run).contains(view(&run).colouring.name()),
@@ -268,8 +270,11 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         press(&mut run, KeyCode::KeyC);
     }
     checks.push((
-        "C colours the cartoon by structure, by chain, as a rainbow, and back",
-        seen == [(3, true), (1, true), (46, true)]
+        "C colours the cartoon by structure, by chain, as a rainbow, by B factor, and back",
+        seen[..3] == [(3, true), (1, true), (46, true)]
+            && seen[3].0 > 20
+            && seen[3].1
+            && scaled == [false, false, false, true]
             && mesh_colours(&run, view(&run).drawing.ribbons()) == 3,
     ));
 
@@ -723,8 +728,10 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         && surface_vertices(&run) > whole
         && surface_is_cut(&run)
         && surface_lies_on(&run, |_| true);
-    press(&mut run, KeyCode::KeyC);
-    settle(&mut run);
+    while view(&run).colouring != Colouring::Standard {
+        press(&mut run, KeyCode::KeyC);
+        settle(&mut run);
+    }
     checks.push((
         "C colours the surface again once it is ready, every triangle in one colour",
         clean && kept && coloured && surface_vertices(&run) == whole,

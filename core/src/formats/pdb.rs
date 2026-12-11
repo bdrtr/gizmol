@@ -6,6 +6,8 @@
 //!   carbon), a two-letter one from column 13 when the name is that symbol alone (`CA  ` is
 //!   calcium, `FE  ` iron). Deuterium and tritium (`D`, `T`) are drawn as hydrogen. Who the atom
 //!   is: its name (13–16), residue (18–20), chain (22), residue number and insertion code (23–27).
+//!   Its B factor is columns 61–66, 0 where they hold no number; in a file whose title says it is
+//!   AlphaFold's prediction, they are its confidence.
 //! - Alternate locations (column 17): a disordered atom is listed once per place it was modelled.
 //!   The first letter the file uses is kept, the others are left out, so each atom is drawn once.
 //! - `MODEL` … `ENDMDL`: one frame each — an NMR ensemble or a trajectory. Every model must hold
@@ -180,6 +182,10 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
                 let model = open.get_or_insert_with(|| Model::new(None, n));
                 if models.is_empty() {
                     model.labels.push(label(line));
+                    let b = columns(line, 61, 66).trim().parse::<f32>();
+                    model
+                        .b_factors
+                        .push(b.ok().filter(|b| b.is_finite()).unwrap_or(0.0));
                     let index = model.elements.len() as u32;
                     if let Ok(serial) = columns(line, 7, 11).trim().parse::<u32>() {
                         serials
@@ -225,12 +231,38 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     });
     let mut trajectory = assemble(models, &title, stated, secondary, "ATOM or HETATM records")?;
     trajectory.orders = dictionary::orders(&trajectory.labels);
+    let title = title.to_ascii_uppercase();
+    trajectory.confidence = title.contains("ALPHAFOLD") && title.contains("PREDICTION");
     Ok(trajectory)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn b_factors_are_read_and_a_prediction_s_are_its_confidence() {
+        let t = parse(include_str!("../../tests/data/1crn.pdb")).expect("crambin reads");
+        assert_eq!((t.b_factors.len(), t.b_factors[0]), (327, 13.79));
+        assert!(!t.confidence);
+        let atom = |b: &str| {
+            format!(
+                "ATOM      1  CA  GLY A   1       0.000   0.000   0.000  1.00{b:>6}           C"
+            )
+        };
+        let of = |text: &str| {
+            let t = parse(text).expect("it reads");
+            (t.b_factors, t.confidence)
+        };
+        // No number there, or 0 for every atom: the file gives none.
+        assert_eq!(of(&atom("")), (vec![], false));
+        assert_eq!(of(&atom("0.00")), (vec![], false));
+        let title = "TITLE     ALPHAFOLD MONOMER V2.0 PREDICTION FOR CRAMBIN (P01542)";
+        assert_eq!(
+            of(&format!("{title}\n{}", atom("91.50"))),
+            (vec![91.5], true)
+        );
+    }
 
     /// An ATOM or HETATM record in the specification's columns.
     fn atom(

@@ -56,6 +56,14 @@ pub struct Trajectory {
     /// Who each atom is, in the order of [`elements`](Self::elements); empty for a file that names
     /// no atoms, such as XYZ. A file names them once, in its first model.
     pub labels: Vec<AtomLabel>,
+    /// Each atom's B factor, Å², as the file's first model gives it, or what its writer put in that
+    /// column: a fluctuation from a simulation, a prediction's [`confidence`](Self::confidence).
+    /// Empty for a format that has none, and where every one is 0, as programs write it that have
+    /// none to give.
+    pub b_factors: Vec<f32>,
+    /// Whether the file says its [`b_factors`](Self::b_factors) are a predicted structure's
+    /// confidence in their place: pLDDT, 0 to 100, more being better.
+    pub confidence: bool,
     /// At least one frame.
     pub frames: Vec<Frame>,
     /// The bonds the file states, `(i, j)` with `i < j`, sorted, such as PDB's CONECT records.
@@ -83,6 +91,8 @@ impl Trajectory {
         Trajectory {
             elements,
             labels: Vec::new(),
+            b_factors: Vec::new(),
+            confidence: false,
             frames: vec![Frame {
                 comment: comment.into(),
                 positions,
@@ -137,6 +147,8 @@ impl Trajectory {
         Trajectory {
             elements: self.elements.clone(),
             labels: self.labels.clone(),
+            b_factors: self.b_factors.clone(),
+            confidence: self.confidence,
             frames: kept.iter().map(|&k| self.frames[k].clone()).collect(),
             bonds: self.bonds.clone(),
             orders: self.orders.clone(),
