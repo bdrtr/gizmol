@@ -20,7 +20,7 @@ use gizmol_core::{samples, Trajectory};
 use gizmol_core::style::Style;
 
 use crate::background::{Background, EXPOSURE};
-use crate::controls::Action;
+use crate::controls::{Action, Choice};
 use crate::menu;
 use crate::sequence;
 use crate::view::{self, Source, View};
@@ -294,7 +294,7 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let labels = view(&run).trajectory.labels.clone();
     let number = &labels[picked[0] as usize].number;
     let residue = labels.iter().filter(|l| l.number == *number).count();
-    let keys = format!("keys and menus: chain A and {number}, ");
+    let keys = format!("selected: chain A and {number} · 1 residue, {residue} atoms · ");
     let target = hud(&run).contains(&format!("{keys}cartoon"));
     press(&mut run, KeyCode::Digit3);
     let licorice = (ribbon_vertices(&run), balls(&run), look(&run).0);
@@ -621,6 +621,50 @@ fn sequence_panel(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         picked && marked && named && kept && view(&run).orbit.distance == distance,
     ));
 
+    // A drag along the letters, from Cys 4 to Arg 10 and back to Val 8, selects what it is over, and
+    // is no click; with Ctrl, another is added to it. Ctrl and a click on a letter adds a residue,
+    // and on one that is selected takes it out. Each is marked, in the letters and the molecule.
+    let selected = |run: &HeadlessFrames| {
+        let found = view(run).selected().map(|f| f.of.text().to_string());
+        found.unwrap_or_default()
+    };
+    let dots = |run: &HeadlessFrames| copies(run, view(run).marks.dots()).len();
+    let drag = |run: &mut HeadlessFrames, letters: &[usize]| {
+        for (k, &letter) in letters.iter().enumerate() {
+            let at = node_centre(run, cells[letter]);
+            run.input.set_mouse_position(at.x, at.y);
+            if k == 0 {
+                run.input.on_mouse_button_pressed(mouse::LEFT);
+            }
+            seconds(run, 0.05);
+        }
+        run.input.on_mouse_button_released(mouse::LEFT);
+        seconds(run, 0.05);
+    };
+    drag(&mut run, &[3, 9, 7]);
+    let first = (selected(&run), dots(&run), view(&run).picks.atoms().len());
+    let lit = |run: &HeadlessFrames, k: usize| node_colours(run, cells[k]).0.w > 0.3;
+    let marks = [2, 3, 7, 8].map(|k| lit(&run, k));
+    run.input.on_key_pressed(KeyCode::ControlLeft as u32);
+    drag(&mut run, &[19, 21]);
+    let both = selected(&run);
+    for letter in [30, 4] {
+        let at = node_centre(&run, cells[letter]);
+        click(&mut run, at);
+        seconds(&mut run, 0.05);
+    }
+    run.input.on_key_released(KeyCode::ControlLeft as u32);
+    let gathered = (selected(&run), dots(&run));
+    press(&mut run, KeyCode::Escape);
+    checks.push((
+        "a drag along the letters selects residues; with Ctrl it adds, and a click adds or takes one",
+        first == ("chain A and 4-8".into(), 5, 0)
+            && marks == [false, true, true, false]
+            && both == "chain A and 4-8, 20-22"
+            && gathered == ("chain A and 4, 6-8, 20-22, 31".into(), 8)
+            && (selected(&run), dots(&run)) == (String::new(), 0),
+    ));
+
     // 1BNA opened in its place: a tab for each strand. A click on B lists strand B; a C4' of
     // strand A picked on the molecule brings strand A back, its letter marked.
     let dodecamer = dir.join("panel-1bna.pdb");
@@ -868,6 +912,77 @@ fn menu_bar(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     checks.push((
         "an identifier's letters are not keys while it is typed; what is none is said to be",
         untouched && said && kept && view(&run).look().0 == Style::BallAndStick,
+    ));
+
+    // The field beside it shows what is picked as words. W, and others typed over it: their atoms
+    // selected, the pick let go, and the keys for them alone. What is none is said to be, and is
+    // there to be put right.
+    let field = |run: &HeadlessFrames| menu::selection_shown(&run.world).expect("the field");
+    let shown = field(&run).starts_with("chain A and ");
+    let say = |run: &mut HeadlessFrames, words: &str| {
+        press(run, KeyCode::KeyW);
+        run.input.on_key_pressed(KeyCode::ControlLeft as u32);
+        press(run, KeyCode::KeyA);
+        run.input.on_key_released(KeyCode::ControlLeft as u32);
+        run.input.on_text(words);
+        run.frame(1.0 / 60.0, view::update);
+        press(run, KeyCode::Enter);
+        seconds(run, 0.05);
+    };
+    let selected = |run: &HeadlessFrames| {
+        let of = |f: &crate::selected::Found| {
+            let atoms = f.set.atoms.iter().filter(|&&a| a).count();
+            (f.of.text().to_string(), atoms)
+        };
+        view(run).selected().map(of)
+    };
+    say(&mut run, "element S");
+    let sulphurs = selected(&run) == Some(("element S".into(), 6))
+        && field(&run) == "element S"
+        && view(&run).picks.atoms().is_empty()
+        && !menu::is_typing(&run.world);
+    press(&mut run, KeyCode::Digit2);
+    let filled = view(&run)
+        .scene
+        .parts
+        .last()
+        .map(|p| p.of.text().to_string());
+    say(&mut run, "chain");
+    let wrong = hud(&run).contains("chain: a chain's name is missing here")
+        && field(&run) == "chain"
+        && menu::is_typing(&run.world)
+        && selected(&run) == Some(("element S".into(), 6));
+    press(&mut run, KeyCode::Escape);
+    seconds(&mut run, 0.05);
+    let restored = field(&run) == "element S";
+    checks.push((
+        "words typed in the field select; a pick is written there; what is wrong is said and kept",
+        shown && sulphurs && filled.as_deref() == Some("element S") && wrong && restored,
+    ));
+
+    // The menu's choices: the rest of it, and its chain; with nothing selected, why not.
+    let choose = |run: &mut HeadlessFrames, choice: Choice| {
+        let at = title(run, "Select");
+        click(run, at);
+        seconds(run, 0.1);
+        let at = item(run, Action::Select(choice));
+        click(run, at);
+        seconds(run, 0.1);
+        selected(run)
+    };
+    let others = choose(&mut run, Choice::Others);
+    let chains = choose(&mut run, Choice::Chains);
+    press(&mut run, KeyCode::Escape);
+    let none =
+        choose(&mut run, Choice::Others).is_none() && hud(&run).contains("nothing is selected yet");
+    let water = choose(&mut run, Choice::Water).is_none()
+        && hud(&run).contains("water: there is none of it here");
+    checks.push((
+        "the menu selects all but what is selected, or its chains; what there is none of is said",
+        others == Some(("not (element S)".into(), 321))
+            && chains == Some(("chains (not (element S))".into(), 327))
+            && none
+            && water,
     ));
 }
 

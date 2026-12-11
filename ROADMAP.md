@@ -41,9 +41,9 @@ it comes before any of it.
 residues touching it labelled, a surface round the pocket — is made, saved, and opened again the
 same.
 
-- [ ] Selections: a small language (`chain A and 40-60`, `ligand`, `within 5 of ligand`) in
+- [x] Selections: a small language (`chain A and 40-60`, `ligand`, `within 5 of ligand`) in
       `gizmol-core`, and the same made by clicking, in the molecule and the sequence.
-- [ ] A drawing is a list: each entry a selection, a style, a colouring, shown or hidden. What N and
+- [x] A drawing is a list: each entry a selection, a style, a colouring, shown or hidden. What N and
       H do now become entries of it.
 - [ ] A panel with that list.
 - [ ] Several structures at once, one laid over another, with the RMSD.

@@ -1,6 +1,7 @@
 //! The bar along the top: a menu for each kind of thing the viewer does, listing it with its key
-//! ([`controls::menus`]), and a field for an identifier — the first thing someone who has never
-//! seen gizmol can do, and everything else within reach of the mouse.
+//! ([`controls::menus`]), a field for an identifier — the first thing someone who has never
+//! seen gizmol can do, and everything else within reach of the mouse — and one for a selection,
+//! which shows what is selected.
 
 use gizmo::core::HierarchyExt;
 use gizmo::prelude::*;
@@ -26,8 +27,8 @@ const WIDTH: f32 = 330.0;
 const ITEM: f32 = 26.0;
 /// The room before an item, for the mark of what is on.
 const INDENT: f32 = 24.0;
-/// The identifier field's width, pixels.
-const FIELD: f32 = 290.0;
+/// The identifier field's width, pixels; the selection's has the rest of the bar.
+const FIELD: f32 = 210.0;
 /// The layer the open menu is on: over the sequence panel and the picked atoms' numbers.
 const LAYER: i32 = 10;
 
@@ -40,17 +41,21 @@ const TYPED: [f32; 4] = [0.2, 0.22, 0.27, 1.0];
 const LABEL: [f32; 4] = [0.94, 0.95, 0.97, 1.0];
 const QUIET: [f32; 4] = [0.62, 0.66, 0.74, 1.0];
 
-/// What the field says while it is empty.
-const PLACEHOLDER: &str = "PDB or UniProt identifier";
+/// What the fields say while they are empty.
+const IDENTIFIER: &str = "PDB or UniProt identifier";
+const SELECTION: &str = "select: chain A and 40-60, ligand, within 5 of HEM…";
 
 /// The bar: its nodes, and which menu is open.
 pub struct Bar {
     root: Entity,
     menus: Vec<Dropped>,
-    field: Entity,
+    /// Where an identifier is typed.
+    identifier: Entity,
+    /// Where a selection is.
+    selection: Entity,
     /// The menu open, if one is.
     open: Option<usize>,
-    /// Whether the field had the keyboard in the last frame.
+    /// Whether a field had the keyboard in the last frame.
     typing: bool,
     /// Whether the last is for this trajectory: it has several frames.
     frames: bool,
@@ -79,6 +84,8 @@ pub enum Asked {
     Fetch(Entry),
     /// Something typed that is none, and Enter.
     Unknown(String),
+    /// A selection typed, and Enter; nothing, for what is selected to be let go.
+    Select(String),
 }
 
 /// Text in a node.
@@ -142,32 +149,39 @@ pub fn setup(world: &mut World, font: FontId) {
         menus.push(drop_list(world, font, title, left, menu.actions));
         left += width;
     }
-    let field = Layout {
-        width: Val::Px(FIELD),
-        height: Val::Px(HEIGHT - 8.0),
-        margin: UiRect {
-            left: Val::Px(14.0),
-            ..UiRect::ZERO
-        },
-        padding: UiRect {
-            left: Val::Px(8.0),
-            right: Val::Px(8.0),
-            ..UiRect::ZERO
-        },
-        ..Default::default()
+    let mut field = |width: Val, grow: f32, placeholder: &str, longest: usize| {
+        let layout = Layout {
+            width,
+            flex_grow: grow,
+            height: Val::Px(HEIGHT - 8.0),
+            margin: UiRect {
+                left: Val::Px(14.0),
+                ..UiRect::ZERO
+            },
+            padding: UiRect {
+                left: Val::Px(8.0),
+                right: Val::Px(8.0),
+                ..UiRect::ZERO
+            },
+            ..Default::default()
+        };
+        let field = world.spawn_bundle(button(layout, TYPED));
+        world.add_component(
+            field,
+            label(placeholder, font, TextAnchor::CenterLeft, QUIET),
+        );
+        world.add_component(field, TextInput::new(longest));
+        world.add_child(root, field);
+        field
     };
-    let field = world.spawn_bundle(button(field, TYPED));
-    world.add_component(
-        field,
-        label(PLACEHOLDER, font, TextAnchor::CenterLeft, QUIET),
-    );
     // As long as the longest there is: `AF-A0A024R161-F1`.
-    world.add_component(field, TextInput::new(16));
-    world.add_child(root, field);
+    let identifier = field(Val::Px(FIELD), 0.0, IDENTIFIER, 16);
+    let selection = field(Val::Px(0.0), 1.0, SELECTION, 0);
     world.insert_resource(Bar {
         root,
         menus,
-        field,
+        identifier,
+        selection,
         open: None,
         typing: false,
         frames: false,
@@ -255,12 +269,12 @@ pub fn covers(world: &World, at: (f32, f32)) -> bool {
     })
 }
 
-/// Whether an identifier is being typed: the keys are the field's then.
+/// Whether an identifier or a selection is being typed: the keys are the field's then.
 pub fn is_typing(world: &World) -> bool {
     let Some(bar) = world.get_resource::<Bar>() else {
         return false;
     };
-    // Enter and Escape take the field's focus away in the frame they are pressed in, and are its.
+    // Enter and Escape take a field's focus away in the frame they are pressed in, and are its.
     bar.typing || bar.has_keyboard(world)
 }
 
@@ -280,13 +294,32 @@ pub fn close(world: &mut World) {
 
 /// Goes to the field (F): what is typed next is an identifier.
 pub fn type_identifier(world: &mut World) {
-    let Some(field) = world.get_resource::<Bar>().map(|b| b.field) else {
-        return;
-    };
-    if let Some(mut field) = world.query_mut::<&mut TextInput>().get_mut(field) {
-        field.value.clear();
+    let field = world.get_resource::<Bar>().map(|b| b.identifier);
+    type_into(world, field, Some(String::new()));
+}
+
+/// Goes to the field for a selection (W): what is selected is there to change; or `text`, which
+/// was typed there and was none.
+pub fn type_selection(world: &mut World, text: Option<String>) {
+    let field = world.get_resource::<Bar>().map(|b| b.selection);
+    type_into(world, field, text);
+}
+
+/// Gives `field` the keyboard, and `text` if there is some to put in it.
+fn type_into(world: &mut World, field: Option<Entity>, text: Option<String>) {
+    let mut fields = world.query_mut::<&mut TextInput>();
+    if let Some(mut field) = field.and_then(|f| fields.get_mut(f)) {
+        if let Some(text) = text {
+            field.value = text;
+        }
         field.set_focused(true);
     }
+}
+
+/// What the field for a selection says, for the self-test to read.
+pub fn selection_shown(world: &World) -> Option<String> {
+    let field = world.get_resource::<Bar>()?.selection;
+    Some(world.query::<&TextInput>().get(field)?.value.clone())
 }
 
 /// The nodes, for the self-test to click: a menu's title, and an action's row.
@@ -303,13 +336,38 @@ pub fn item_node(world: &World, action: Action) -> Option<Entity> {
 }
 
 /// One frame: what was asked of the bar, and its nodes brought up to what is open, what the
-/// pointer is over and what `is_on`; `frames`, whether there are several to step through.
-pub fn update(world: &mut World, frames: bool, is_on: impl Fn(Action) -> bool) -> Option<Asked> {
+/// pointer is over, what is `selected` and what `is_on`; `frames`, whether there are several to
+/// step through.
+pub fn update(
+    world: &mut World,
+    frames: bool,
+    selected: &str,
+    is_on: impl Fn(Action) -> bool,
+) -> Option<Asked> {
     let mut bar = world.remove_resource::<Bar>()?;
     let asked = bar.take_clicks(world).or_else(|| bar.take_typed(world));
     bar.frames = frames;
     bar.typing = bar.has_keyboard(world);
     bar.show(world, is_on);
+    let mut fields = world.query_mut::<&mut TextInput>();
+    let idle = |f: &TextInput| !f.is_focused() && f.value != selected;
+    if let Some(mut field) = fields.get_mut(bar.selection).filter(|f| idle(f)) {
+        field.value = selected.into();
+    }
+    drop(fields);
+    let fields = world.query::<&TextInput>();
+    let written = [bar.identifier, bar.selection].map(|field| {
+        let empty = fields.get(field).is_none_or(|f| f.value.is_empty());
+        (field, if empty { QUIET } else { LABEL })
+    });
+    drop(fields);
+    let mut texts = world.query_mut::<&mut Text>();
+    for (field, colour) in written {
+        if let Some(mut text) = texts.get_mut(field) {
+            text.color = translucent(colour);
+        }
+    }
+    drop(texts);
     world.insert_resource(bar);
     asked
 }
@@ -317,7 +375,8 @@ pub fn update(world: &mut World, frames: bool, is_on: impl Fn(Action) -> bool) -
 impl Bar {
     fn has_keyboard(&self, world: &World) -> bool {
         let fields = world.query::<&TextInput>();
-        fields.get(self.field).is_some_and(|f| f.is_focused())
+        let focused = |field| fields.get(field).is_some_and(|f| f.is_focused());
+        focused(self.identifier) || focused(self.selection)
     }
 
     fn take_clicks(&mut self, world: &World) -> Option<Asked> {
@@ -343,7 +402,10 @@ impl Bar {
 
     fn take_typed(&mut self, world: &mut World) -> Option<Asked> {
         let mut fields = world.query_mut::<&mut TextInput>();
-        let mut field = fields.get_mut(self.field)?;
+        if let Some(field) = fields.get_mut(self.selection).filter(|f| f.is_submitted()) {
+            return Some(Asked::Select(field.value.trim().into()));
+        }
+        let mut field = fields.get_mut(self.identifier)?;
         if !field.is_submitted() || field.value.trim().is_empty() {
             return None;
         }

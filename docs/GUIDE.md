@@ -6,11 +6,11 @@ the window, with its key beside it.
 - [Opening something](#opening-something)
 - [Moving about](#moving-about)
 - [Picking and measuring](#picking-and-measuring)
+- [Selecting](#selecting)
 - [Styles](#styles): [cartoon](#cartoon), [surface](#surface)
 - [Colours](#colours)
 - [One part another way](#one-part-another-way)
-- [Sites and hidden chains](#sites-and-hidden-chains)
-- [Selections](#selections)
+- [Sites and hidden parts](#sites-and-hidden-parts)
 - [The sequence](#the-sequence)
 - [Biological assemblies](#biological-assemblies)
 - [Trajectories](#trajectories)
@@ -42,6 +42,7 @@ and what was there before stays.
 | move sideways | drag with the right or the middle button, or with Shift |
 | zoom | wheel |
 | centre on an atom | double click on it, or on a letter of the sequence |
+| come near to what is selected | Z |
 | put the view back | R |
 
 ## Picking and measuring
@@ -52,6 +53,48 @@ atom, residue, the authors' residue number, chain, its number in the file and it
 Two picked atoms give a distance, three the angle at the second, four a dihedral angle (with IUPAC's
 sign). They are measured in the frame shown, so a measurement can be followed while a trajectory
 plays. A click on a picked atom lets it go; a click on nothing, or Esc, lets them all go.
+
+## Selecting
+
+Styles, colours, N, H and Z are for what is selected, and for everything when nothing is. Esc
+selects nothing. What is selected has green dots, in the molecule and under the letters of its
+sequence; the field at the top right says what it is.
+
+- **A click** picks an atom, which selects its residue.
+- **Ctrl and a click** (Command on a Mac) adds a residue to what is selected, or takes it out; on a
+  letter of the sequence too.
+- **A drag along the sequence** selects the residues under it. With Ctrl it adds them.
+- **In words**: W, or a click in the field. What a click selected is there to go on from.
+- **From the Select menu**: the ligands, the protein, the water; or what is around the selection,
+  its whole chains, everything but it.
+
+The words:
+
+| | |
+|---|---|
+| `all`, `none` | |
+| `protein`, `dna`, `rna`, `nucleic`, `polymer` | the chains a cartoon is drawn along |
+| `water`, `ion` | an ion is a residue of one atom |
+| `ligand` | everything else: cofactors, drugs, sugars, lipids |
+| `backbone`, `sidechain` | of proteins; of DNA and RNA, the sugars and phosphates, and the bases |
+| `helix`, `strand`, `coil` | of proteins, as drawn in the frame |
+| `chain A`, `chain A, B` | |
+| `40`, `40-60`, `52A`, `-5--1` | residues by number |
+| `HEM`, `ALA, GLY` | residues by name |
+| `atom CA`, `atom H*` | atoms by name, `*` standing for any ending |
+| `element Fe` | |
+| `#120`, `#1-100` | atoms by their number in the file |
+| `b > 50`, `confidence < 70` | by B factor, or what the file has in its place |
+| `within 5 of X` | atoms within 5 Å of one of `X`, and `X` itself |
+| `residues X`, `chains X` | every residue, every chain, with an atom in `X` |
+| `not X`, `X and Y`, `X or Y`, `(X)` | `not` binds closest, then `and`, then `or` |
+
+Words are read in any case, names of chains as they are written. What is in double quotes is a name
+and not a word. Other programs' words for these are read too: `resi`, `resid`, `resn`, `resname`,
+`name`, `elem`, `byres`, `same residue as`, `sheet`, `solvent`.
+
+Distances are measured in the frame shown when the words were typed, and what they found stays
+selected while a trajectory plays.
 
 ## Styles
 
@@ -106,10 +149,9 @@ The text in the corner says what the ends of a scale are.
 
 ## One part another way
 
-With atoms picked, the keys and menus of styles and colours are for their residues alone, over
-whatever the rest is drawn as: pick a residue of the cartoon and press 3 for its sticks, or 6 for
-the surface round it. The text in the corner says what they act on, and how that is drawn. Esc lets
-the picks go, and the keys are for everything again; what was drawn another way stays so.
+With something selected, the keys and menus of styles and colours are for it alone, over whatever
+the rest is drawn as: click a residue of the cartoon and press 3 for its sticks, or select `ligand`
+and press 2. Esc, and the keys are for everything again; what was drawn another way stays so.
 
 Where two parts of a drawing have the same atom, the later one decides. Sticks over a cartoon leave
 the ribbon as it is.
@@ -117,49 +159,23 @@ the ribbon as it is.
 A surface of some residues is their patch of the surface of the whole chains they are in, so a
 pocket is open on the side its ligand is on.
 
-## Sites and hidden chains
+## Sites and hidden parts
 
-**N** narrows the view to the residues within 5 Å of the picked atoms' residues: pick one atom of a
-ligand to see its binding pocket, with the waters that bridge it. The site is in ball and stick over
+**N** narrows the view to the residues within 5 Å of what is selected: click one atom of a ligand to
+see its binding pocket, with the waters that bridge it. The site is in ball and stick over
 the cartoon, and ribbons in front of it are cut away. In the surface style it is the pocket's part
 of the surface with the ligand in it. N again, or R, shows everything.
 
-**H** hides the chains of the picked atoms, to see past them. On a surface, the face the hidden chain
-was bound to is closed over and shows. H with nothing picked brings them all back.
-
-## Selections
-
-Which atoms, said in words. The command line takes them (`--draw`, `--hide`, `--around`), and the
-text in the corner says them.
-
-| | |
-|---|---|
-| `all`, `none` | |
-| `protein`, `dna`, `rna`, `nucleic`, `polymer` | the chains a cartoon is drawn along |
-| `water`, `ion` | an ion is a residue of one atom |
-| `ligand` | everything else: cofactors, drugs, sugars, lipids |
-| `backbone`, `sidechain` | of proteins; of DNA and RNA, the sugars and phosphates, and the bases |
-| `helix`, `strand`, `coil` | of proteins, as drawn in the frame |
-| `chain A`, `chain A, B` | |
-| `40`, `40-60`, `52A`, `-5--1` | residues by number |
-| `HEM`, `ALA, GLY` | residues by name |
-| `atom CA`, `atom H*` | atoms by name, `*` standing for any ending |
-| `element Fe` | |
-| `#120`, `#1-100` | atoms by their number in the file |
-| `b > 50`, `confidence < 70` | by B factor, or what the file has in its place |
-| `within 5 of X` | atoms within 5 Å of one of `X`, and `X` itself |
-| `residues X`, `chains X` | every residue, every chain, with an atom in `X` |
-| `not X`, `X and Y`, `X or Y`, `(X)` | `not` binds closest, then `and`, then `or` |
-
-Words are read in any case, names of chains as they are written. What is in double quotes is a name
-and not a word. Other programs' words for these are read too: `resi`, `resid`, `resn`, `resname`,
-`name`, `elem`, `byres`, `same residue as`, `sheet`, `solvent`.
+**H** hides what is selected, to see past it; where that is picked atoms, their whole chains. On a
+surface, the face the hidden chain was bound to is closed over and shows. H with nothing selected
+brings everything back.
 
 ## The sequence
 
 Along the bottom, the residues of a chain as one-letter codes in tens, coloured as the cartoon is,
-with a gap where the model misses some. Each chain has a tab. A click on a letter picks its residue;
-an atom picked in the molecule is marked in the sequence. S hides the panel.
+with a gap where the model misses some. Each chain has a tab. A click on a letter picks its residue,
+a double click centres on it, and a drag selects what it passes over; what is selected in the
+molecule is marked here. S hides the panel.
 
 ## Biological assemblies
 
@@ -201,6 +217,7 @@ gizmol [FILE or IDENTIFIER] [options]
                                                     the colouring may be left out
 --hide "SELECTION"                                  some of it not at all
 --around "SELECTION"                                only the residues within 5 Å of it
+--select "SELECTION"                                selected as the window opens
 
 --image OUT.png                                     no window: draw the first view and exit
 --size 1600x1000                                    its size

@@ -489,6 +489,48 @@ pub fn of_chains(trajectory: &Trajectory, atoms: &[u32]) -> Option<String> {
     (!names.is_empty()).then(|| format!("chain {}", names.join(", ")))
 }
 
+/// What is selected once the residues of `atoms` are added to `selected` — a selection, and whether
+/// each atom is in it — or, without `add`, taken from it. None if that is nothing.
+pub fn changed(
+    trajectory: &Trajectory,
+    selected: Option<(&Selection, &[bool])>,
+    atoms: &[u32],
+    add: bool,
+) -> Option<Selection> {
+    let count = trajectory.elements.len();
+    // The atoms that come and go together: a residue's, or each alone where a file names none.
+    let groups: Vec<Range<usize>> = match trajectory.labels.len() == count {
+        true => residues(&trajectory.labels)
+            .map(|r| r.start as usize..r.end as usize)
+            .collect(),
+        false => (0..count).map(|i| i..i + 1).collect(),
+    };
+    let mut marked = selected.map_or_else(|| vec![false; count], |(_, atoms)| atoms.to_vec());
+    let whole = groups.iter().all(|g| {
+        let first = marked[g.start];
+        marked[g.clone()].iter().all(|&m| m == first)
+    });
+    let text = if whole {
+        for &atom in atoms {
+            let at = groups.partition_point(|g| g.end <= atom as usize);
+            marked[groups[at].clone()].fill(add);
+        }
+        let firsts = groups.iter().filter(|g| marked[g.start]);
+        let firsts: Vec<u32> = firsts.map(|g| g.start as u32).collect();
+        of_residues(trajectory, &firsts)?
+    } else {
+        // Some of a residue's atoms, as `atom CA` has: said as it was, with the rest after it.
+        let (said, _) = selected?;
+        let Some(those) = of_residues(trajectory, atoms) else {
+            return Some(said.clone());
+        };
+        let join = if add { "or" } else { "and not" };
+        format!("({}) {join} ({those})", said.text())
+    };
+    let parsed = Selection::parse(&text);
+    Some(parsed.expect("what is written of residues is read again"))
+}
+
 /// The selection of the residues `atoms` are in, as someone would write it: `chain A and 40-42, 45
 /// or chain B and 7`. What clicks in the molecule or the sequence say. In a file that names no
 /// residues, the atoms: `#1, 7`. None for no atoms.
@@ -809,6 +851,33 @@ mod tests {
         assert!(ask(&water, "b > 1").is_err());
         assert_eq!(atoms(&water, "hydrogens"), [2, 3]);
         assert_eq!(atoms(&water, "residues within 0.5 of #1"), [1]);
+    }
+
+    #[test]
+    fn residues_are_added_to_a_selection_and_taken_from_it() {
+        let m = mixed();
+        let (t, polymer) = (&m.0, &m.1);
+        let change = |selected: Option<&str>, atoms: &[u32], add: bool| {
+            let selected = selected.map(|text| Selection::parse(text).expect(text));
+            let marked = selected
+                .as_ref()
+                .map(|s| s.atoms(t, polymer, 0).expect("there"));
+            let selected = selected.as_ref().zip(marked.as_deref());
+            changed(t, selected, atoms, add).map(|s| s.text().to_string())
+        };
+        let text = |text: &str| Some(text.to_string());
+        assert_eq!(change(None, &[4], true), text("chain A and 1A"));
+        assert_eq!(change(Some("1A"), &[0], true), text("chain A and 1-1A"));
+        assert_eq!(change(Some("protein"), &[1], false), text("chain A and 1A"));
+        assert_eq!(change(Some("1"), &[2], false), None);
+        assert_eq!(change(None, &[2], false), None);
+        // Not whole residues: what was said stays said.
+        let more = change(Some("atom CA"), &[7], true);
+        assert_eq!(more, text("(atom CA) or (chain A and 90)"));
+        assert_eq!(atoms(&m, &more.expect("said")), [2, 5, 8, 9, 13]);
+        let less = change(Some("atom CA"), &[0], false).expect("said");
+        assert_eq!(atoms(&m, &less), [5, 13]);
+        assert_eq!(change(Some("atom CA"), &[], true), text("atom CA"));
     }
 
     #[test]

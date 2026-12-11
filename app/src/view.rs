@@ -5,10 +5,10 @@
 //! [`refresh`] brings the drawing up to date when the atoms, bonds, style or frame changed. A
 //! click picks the atom under the cursor; the picked atoms are marked ([`Marks`]) and measured in
 //! the HUD; a double click turns the camera about the atom, and a drag of the right button moves
-//! the view. What is drawn is a list ([`Scene`]): with atoms picked, a style or a colouring is
-//! their residues' alone, over the rest's. N narrows the drawing to the residues around the picked
-//! ones and turns the camera about them; H hides the picked atoms' chains. P draws what is shown into a picture
-//! ([`still::Picture`]) while the window goes on; O opens another file ([`Choosing`],
+//! the view. What is drawn is a list ([`Scene`]): with something selected ([`Selected`]), as the
+//! residues of the atoms picked are, a style or a colouring is for it alone, over the rest's. N
+//! narrows the drawing to the residues around it and turns the camera about them; H hides it. P
+//! draws what is shown into a picture ([`still::Picture`]) while the window goes on; O opens another file ([`Choosing`],
 //! [`View::open`]), and F fetches an entry of an archive ([`Fetching`]). What keys do, the menus
 //! do too ([`menu`]).
 
@@ -35,7 +35,7 @@ use gizmol_core::{bonds, cartoon, surface, Trajectory};
 
 use crate::background::{Background, EXPOSURE};
 use crate::console;
-use crate::controls::{Action, BINDINGS};
+use crate::controls::{Action, Choice, BINDINGS};
 use crate::draw::{self, Drawing};
 use crate::fetch::{self, Entry, Fetching};
 use crate::hud;
@@ -43,6 +43,7 @@ use crate::marks::Marks;
 use crate::menu::{self, Asked};
 use crate::open::Choosing;
 use crate::orbit::Orbit;
+use crate::selected::{self, Found, Selected};
 use crate::sequence;
 use crate::skin::{Of, Paint, Skin, Skins, Wanted};
 use crate::still::{self, Picture, Sheet};
@@ -83,6 +84,8 @@ pub struct Look {
     pub colouring: Colouring,
     /// What of it is drawn another way, or not at all.
     pub parts: Vec<Part>,
+    /// What is selected.
+    pub selected: Option<Selection>,
     /// What is behind it.
     pub background: Background,
 }
@@ -95,6 +98,7 @@ impl Default for Look {
             style: None,
             colouring: Colouring::default(),
             parts: Vec::new(),
+            selected: None,
             background: Background::default(),
         }
     }
@@ -171,8 +175,12 @@ pub struct View {
     pub scene: Scene,
     /// Which part of the scene draws what of the trajectory.
     pub plan: Arc<Plan>,
-    /// What the keys of styles and colours, N and H act on.
-    target: Target,
+    /// What is selected, for the keys of styles and colours, N and H to act on.
+    selected: Selected,
+    /// What its dots were drawn for: the selection's count, and the drawing's.
+    dotted: (u64, u64),
+    /// How many times the drawing was made.
+    drawn: u64,
     /// What is behind it.
     pub background: Background,
     /// What the colours drawn say ([`Colouring::legend`]).
@@ -239,18 +247,9 @@ struct LastClick {
     atom: u32,
     /// Seconds since.
     ago: f32,
-    /// What was picked before it.
+    /// What was picked before it, and what was said to be selected.
     picks: Picks,
-}
-
-/// What the keys act on: the residues picked, or everything.
-struct Target {
-    /// The atoms picked it was worked out for, and the plan.
-    of: (Picks, Arc<Plan>),
-    /// The residues picked, as a selection; none for everything.
-    residues: Option<Selection>,
-    /// How it is drawn.
-    look: (Style, Colouring),
+    said: Option<(Selection, usize)>,
 }
 
 /// What the drawing on the screen shows: what the view asks for, but for the moments a surface is
@@ -349,7 +348,7 @@ impl View {
 
     /// Lets go of all that was of the atoms shown: they are about to be others.
     fn let_go(&mut self) {
-        self.picks.clear();
+        self.select_nothing();
         self.last_click = None;
         self.scene.let_go(Role::Site);
         self.scene.let_go(Role::Hidden);
@@ -398,40 +397,89 @@ impl View {
         self.stale = true;
     }
 
-    /// Takes in other atoms picked, or drawn another way: what the keys act on.
-    fn retarget(&mut self) {
-        let (picks, plan) = &self.target.of;
-        if *picks == self.picks && Arc::ptr_eq(plan, &self.plan) {
-            return;
-        }
-        let (t, polymer) = (&self.trajectory, &self.polymer);
-        let said = select::of_residues(t, self.picks.atoms());
-        let residues = said.and_then(|text| Selection::parse(&text).ok());
-        let atoms = residues.as_ref();
-        let atoms = atoms.and_then(|of| of.atoms(t, polymer, self.frame).ok());
-        let look = atoms.and_then(|atoms| self.plan.look_of(polymer, &atoms));
-        self.target = Target {
-            of: (self.picks.clone(), self.plan.clone()),
-            residues,
-            look: look.unwrap_or(self.scene.look()),
-        };
+    /// Takes in other atoms picked, something else said, or drawn another way: what is selected.
+    pub fn follow_selection(&mut self) {
+        let (system, plan) = ((&self.trajectory, &self.polymer), &self.plan);
+        let all = self.scene.look();
+        self.selected
+            .update(system, &self.picks, plan, self.frame, all);
     }
 
-    /// The residues the keys act on, as a selection, if they do not act on everything.
-    pub fn target(&self) -> Option<&Selection> {
-        self.target.residues.as_ref()
+    /// What is selected, if something is: what the keys and menus of styles and colours act on.
+    pub fn selected(&self) -> Option<&Found> {
+        self.selected.found()
     }
 
-    /// How what the keys act on is drawn: its style and its colouring.
+    /// A number that changes when what is selected may have.
+    pub fn selection_version(&self) -> u64 {
+        self.selected.version()
+    }
+
+    /// How what is selected is drawn, or, with nothing, everything: its style and its colouring.
     pub fn look(&self) -> (Style, Colouring) {
-        self.target.look
+        self.selected.look()
     }
 
-    /// Draws what the keys act on as `look`.
+    /// Selects what `text` says, in place of what is; nothing, if it says nothing. An error says
+    /// why it is not a selection, or is one of nothing here; what is selected stays.
+    pub fn select(&mut self, text: &str) -> Result<(), String> {
+        if text.trim().is_empty() {
+            self.select_nothing();
+            return Ok(());
+        }
+        let text = text.trim();
+        let of = Selection::parse(text).map_err(|e| format!("{text}: {e}"))?;
+        let found = Found::new(of, &self.trajectory, &self.polymer, self.frame)?;
+        self.picks.clear();
+        self.selected.say(Some((found.of, found.frame)));
+        Ok(())
+    }
+
+    /// Selects the residues of `atoms` with what `before` was, in place of what is selected.
+    pub fn select_with(&mut self, before: Option<&Found>, atoms: &[u32]) {
+        self.change_selection(before, atoms, true);
+    }
+
+    /// Adds the residue `atom` is in to what is selected, or takes it out: Ctrl and a click.
+    pub fn gather(&mut self, atom: u32) {
+        self.follow_selection();
+        let before = self.selected.found().cloned();
+        let in_it = before.as_ref();
+        let in_it = in_it.is_some_and(|found| found.set.atoms[atom as usize]);
+        self.change_selection(before.as_ref(), &[atom], !in_it);
+    }
+
+    fn change_selection(&mut self, before: Option<&Found>, atoms: &[u32], add: bool) {
+        let frame = before.map_or(self.frame, |found| found.frame);
+        let selected = before.map(|found| (&found.of, found.set.atoms.as_slice()));
+        let changed = select::changed(&self.trajectory, selected, atoms, add);
+        self.picks.clear();
+        self.selected.say(changed.map(|of| (of, frame)));
+    }
+
+    /// Lets go of what is selected and of the atoms picked.
+    fn select_nothing(&mut self) {
+        self.picks.clear();
+        self.selected.say(None);
+    }
+
+    /// Selects one of the menu's choices.
+    fn choose(&mut self, choice: Choice) {
+        let selected = self.selected.found().map(|found| &found.of);
+        let chosen = match choice.text(selected) {
+            Some(text) => self.select(&text),
+            None => Err("nothing is selected yet: click an atom, or say it in words with W".into()),
+        };
+        if let Err(error) = chosen {
+            self.notice = Some((error, NOTICE_SECONDS));
+        }
+    }
+
+    /// Draws what is selected as `look`, or, with nothing, everything.
     fn restyle(&mut self, look: (Style, Colouring)) {
         let before = self.scene.clone();
-        match self.target.residues.clone() {
-            Some(of) => self.scene.draw(of, look, self.frame),
+        match self.selected.found() {
+            Some(found) => self.scene.draw(found.of.clone(), look, found.frame),
             None => self.scene.draw_all(look),
         }
         if self.scene != before {
@@ -440,7 +488,7 @@ impl View {
     }
 
     fn act(&mut self, action: Action) {
-        self.retarget();
+        self.follow_selection();
         let last = self.trajectory.frames.len() - 1;
         if action.needs_frames() && last == 0 {
             return;
@@ -464,40 +512,55 @@ impl View {
                 self.centre = self.framed.0;
                 self.orbit = Orbit::framing(self.framed.1);
             }
-            // The picked atoms' chains hidden too, and the picks let go; with none picked, all
-            // that is hidden shown again.
+            // What is selected hidden too, of atoms picked their whole chains, and let go; with
+            // nothing, all that is hidden shown again.
             Action::Hide => {
-                let picked = self.picks.atoms();
-                let said = select::of_chains(&self.trajectory, picked)
-                    .or_else(|| select::of_residues(&self.trajectory, picked));
-                match said.and_then(|text| Selection::parse(&text).ok()) {
-                    Some(chains) => self.scene.hide(chains, self.frame),
-                    None => self.scene.let_go(Role::Hidden),
+                let chains = select::of_chains(&self.trajectory, self.picks.atoms());
+                let chains = chains.and_then(|text| Selection::parse(&text).ok());
+                let found = self.selected.found();
+                match (chains, found) {
+                    (Some(chains), _) => self.scene.hide(chains, self.frame),
+                    (None, Some(found)) => self.scene.hide(found.of.clone(), found.frame),
+                    (None, None) => self.scene.let_go(Role::Hidden),
                 }
-                self.picks.clear();
+                self.select_nothing();
                 self.replan();
             }
             Action::Site => {
                 if self.plan.site.is_some() {
                     self.scene.let_go(Role::Site);
-                } else if let Some(of) = &self.target.residues {
-                    self.scene.narrow(site::around(of), self.frame);
+                } else if let Some(found) = self.selected.found() {
+                    self.scene.narrow(site::around(&found.of), found.frame);
                 }
                 self.replan();
                 self.turn_about_site();
             }
-            Action::Style(style) => self.restyle((style, self.target.look.1)),
-            Action::ClearPicks => self.picks.clear(),
-            Action::Colour(colouring) => self.restyle((self.target.look.0, colouring)),
+            Action::Style(style) => self.restyle((style, self.look().1)),
+            Action::ClearPicks => self.select_nothing(),
+            Action::Select(choice) => self.choose(choice),
+            Action::Centre => {
+                let (centre, radius) = match self.selected.found() {
+                    Some(found) => (found.set.centre, found.set.radius as f32),
+                    None => self.framed,
+                };
+                self.centre = centre;
+                self.orbit.distance = Orbit::framing(radius).distance;
+            }
+            Action::Colour(colouring) => self.restyle((self.look().0, colouring)),
             Action::NextColouring => {
-                let (style, colouring) = self.target.look;
+                let (style, colouring) = self.look();
                 self.restyle((style, colouring.next(&self.trajectory)));
             }
             Action::NextAssembly => self.next_assembly(),
             Action::Background(background) => self.background = background,
             Action::NextBackground => self.background = self.background.next(),
             // Done by `perform`, as they need the world.
-            Action::Picture | Action::CutOut | Action::Open | Action::Fetch | Action::Sequence => {}
+            Action::Picture
+            | Action::CutOut
+            | Action::Open
+            | Action::Fetch
+            | Action::Words
+            | Action::Sequence => {}
         }
         if action.needs_frames() {
             self.playing = false;
@@ -521,6 +584,7 @@ impl View {
         let first = self.last_click.take();
         if let Some(first) = first.filter(|c| Some(c.atom) == atom && c.ago < DOUBLE_CLICK) {
             self.picks = first.picks;
+            self.selected.say(first.said);
             self.centre =
                 self.trajectory.frames[self.on_screen().frame].positions[first.atom as usize];
             return;
@@ -529,7 +593,9 @@ impl View {
             atom,
             ago: 0.0,
             picks: self.picks.clone(),
+            said: self.selected.said().cloned(),
         });
+        self.selected.say(None);
         self.picks.click(atom);
     }
 
@@ -555,6 +621,7 @@ impl View {
             Action::CutOut => self.start_picture(world, true),
             Action::Open => self.start_choosing(),
             Action::Fetch => menu::type_identifier(world),
+            Action::Words => menu::type_selection(world, None),
             Action::Sequence => sequence::toggle(world),
             action => self.act(action),
         }
@@ -592,7 +659,9 @@ impl View {
             let error = found.as_ref().err()?;
             Some(format!("{}: {error}", part.of.text()))
         });
-        let amiss: Vec<String> = amiss.collect();
+        let mut amiss: Vec<String> = amiss.collect();
+        let selected = look.selected.map(|of| self.select(of.text()));
+        amiss.extend(selected.and_then(Result::err));
         match amiss.is_empty() {
             true => Ok(()),
             false => Err(amiss.join("\n")),
@@ -944,7 +1013,6 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         TextAnchor::TopLeft,
         Vec2::new(16.0, menu::HEIGHT + 10.0),
     ),));
-    let plan = Arc::new(Plan::default());
     let mut view = View {
         name,
         trajectory: Trajectory::single("", Vec::new(), Vec::new()),
@@ -956,12 +1024,10 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         skins: Skins::default(),
         surfaces: Vec::new(),
         scene: Scene::default(),
-        plan: plan.clone(),
-        target: Target {
-            of: (Picks::default(), plan),
-            residues: None,
-            look: Scene::default().look(),
-        },
+        plan: Arc::new(Plan::default()),
+        selected: Selected::default(),
+        dotted: (0, 0),
+        drawn: 0,
         background: Background::default(),
         legend: Vec::new(),
         drawing: Drawing::new(world),
@@ -1064,23 +1130,44 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     }
     let released = input.is_mouse_button_just_released(mouse::LEFT);
     if released && !view.on_panel && view.travel < CLICK_TRAVEL {
-        let atom = pointed(world, &view);
-        view.click(atom);
+        match pointed(world, &view) {
+            Some(atom) if adding(input) => view.gather(atom),
+            atom => view.click(atom),
+        }
     }
     let notches = input.mouse_scroll();
     if notches != 0.0 && !over_panel {
         view.orbit.zoom(notches);
     }
-    sequence::update(world, &mut view);
+    view.follow_selection();
+    let pointer = sequence::Pointer {
+        pressed: input
+            .is_mouse_button_just_pressed(mouse::LEFT)
+            .then(|| sequence::covers(world, cursor)),
+        held: input.is_mouse_button_pressed(mouse::LEFT),
+        adding: adding(input),
+    };
+    sequence::update(world, &mut view, pointer);
 
     refresh(world, &mut view);
     world.insert_resource(view);
     sync_transforms(world);
 }
 
+/// Whether a click is to add to what is selected: with Ctrl, or the Mac's Command.
+fn adding(input: &Input) -> bool {
+    let keys = [
+        KeyCode::ControlLeft,
+        KeyCode::ControlRight,
+        KeyCode::SuperLeft,
+        KeyCode::SuperRight,
+    ];
+    keys.iter().any(|&k| input.is_key_pressed(k as u32))
+}
+
 /// The keys and the menus: what they ask for done.
 fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_menu: bool) {
-    // While an identifier is typed, its letters are not keys.
+    // While an identifier or a selection is typed, its letters are not keys.
     let typing = menu::is_typing(world);
     let open = menu::is_open(world);
     if open && !on_menu && input.is_mouse_button_just_pressed(mouse::LEFT) {
@@ -1098,9 +1185,17 @@ fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_menu: bool)
     }
     let sequence = sequence::is_shown(world);
     let several = view.trajectory.frames.len() > 1;
-    match menu::update(world, several, |action| view.is_on(action, sequence)) {
+    view.follow_selection();
+    let selected = view.selected().map_or("", |found| found.of.text());
+    match menu::update(world, several, selected, |a| view.is_on(a, sequence)) {
         Some(Asked::Do(action)) => view.perform(world, action),
         Some(Asked::Fetch(entry)) => view.start_fetching(entry),
+        Some(Asked::Select(text)) => {
+            if let Err(error) = view.select(&text) {
+                view.notice = Some((error, NOTICE_SECONDS));
+                menu::type_selection(world, Some(text));
+            }
+        }
         Some(Asked::Unknown(typed)) => {
             let text = format!(
                 "{typed}: not an identifier; one is like 4HHB (the PDB) or P69905 (UniProt)"
@@ -1113,7 +1208,7 @@ fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_menu: bool)
 
 /// Brings the drawing, the camera and the text up to the view.
 fn refresh(world: &mut World, view: &mut View) {
-    view.retarget();
+    view.follow_selection();
     if view.is_behind() {
         redraw(world, view);
     }
@@ -1122,6 +1217,14 @@ fn refresh(world: &mut World, view: &mut View) {
     let ink = view.background.ink();
     view.marks
         .show(world, &picked, view.orbit.rotation() * Vec3::X, ink);
+    let dotted = (view.selected.version(), view.drawn);
+    if view.dotted != dotted {
+        view.dotted = dotted;
+        let plan = view.on_screen().plan;
+        let found = view.selected.found();
+        let dots = found.map(|f| selected::dots(f, &plan, &view.polymer, |atom| view.ball(atom)));
+        view.marks.show_selected(world, &dots.unwrap_or_default());
+    }
     let text = if view.text {
         hud::text(world, view)
     } else {
@@ -1153,6 +1256,7 @@ fn redraw(world: &mut World, view: &mut View) {
     let meshes = surfaces.into_iter().map(|(skin, see)| (skin.mesh, see));
     view.surfaces = meshes.collect();
     (view.stale, view.placed) = (false, Some(wanted));
+    view.drawn += 1;
 }
 
 /// The atom under the cursor, as drawn: the first ball the ray from the camera through it meets,

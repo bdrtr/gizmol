@@ -98,13 +98,16 @@ pub fn text(world: &World, view: &View) -> String {
             } else {
                 "residues"
             },
-            said(Role::Site)
+            shortened(&said(Role::Site))
         ));
     }
     // What is hidden of it.
     let hidden = said(Role::Hidden);
     if !hidden.is_empty() {
-        lines.push(format!("hidden: {hidden} · H with nothing picked: all"));
+        let hidden = shortened(&hidden);
+        lines.push(format!(
+            "hidden: {hidden} · H with nothing selected: all shown"
+        ));
     }
     // A picture being drawn, or where the last one went.
     if let Some(notice) = view.notice() {
@@ -126,19 +129,26 @@ pub fn text(world: &World, view: &View) -> String {
     if let Some(measured) = Measure::of(&points) {
         lines.push(measured.to_string());
     }
-    // What the keys and menus of styles and colours act on, when it is not everything.
-    if let Some(of) = view.target() {
+    // What is selected, which the keys and menus of styles and colours are for.
+    if let Some(found) = view.selected() {
         let (style, colouring) = view.look();
+        let count = |n: usize, one: &str| match n {
+            1 => format!("1 {one}"),
+            n => format!("{n} {one}s"),
+        };
+        let atoms = found.set.atoms.iter().filter(|&&a| a).count();
         lines.push(format!(
-            "keys and menus: {}, {}, {} colours · Esc: everything again",
-            of.text(),
+            "selected: {} · {}, {} · {}, {} colours · Esc: nothing",
+            shortened(found.of.text()),
+            count(found.set.residues, "residue"),
+            count(atoms, "atom"),
             style.name(),
             colouring.name()
         ));
     }
     // The residue under the pointer in the sequence panel.
     if let Some(residue) = sequence::hovered(world, view) {
-        lines.push(format!("sequence: {residue} · click to pick"));
+        lines.push(format!("sequence: {residue} · click: pick · drag: select"));
     }
     let mut missing: Vec<&str> = t
         .elements
@@ -167,6 +177,18 @@ pub fn text(world: &World, view: &View) -> String {
     }
     lines.push(controls::MOUSE.to_string());
     lines.join("\n")
+}
+
+/// `text`, its middle left out where it is longer than a line has room for.
+fn shortened(text: &str) -> String {
+    const ENDS: (usize, usize) = (50, 20);
+    let letters: Vec<char> = text.chars().collect();
+    if letters.len() <= ENDS.0 + ENDS.1 {
+        return text.into();
+    }
+    let first: String = letters[..ENDS.0].iter().collect();
+    let last: String = letters[letters.len() - ENDS.1..].iter().collect();
+    format!("{first} … {last}")
 }
 
 /// Writes `text` into the entity's [`Text`], in `ink`, if either changed.

@@ -25,6 +25,7 @@
 //! --draw "chain B as surface, rainbow"
 //! --hide "water"               some of it not at all
 //! --around "ligand"            only the residues within 5 Å of some of it
+//! --select "ligand"            selected as the window opens
 //! ```
 
 mod background;
@@ -37,6 +38,7 @@ mod marks;
 mod menu;
 mod open;
 mod orbit;
+mod selected;
 mod selftest;
 mod sequence;
 mod skin;
@@ -58,7 +60,7 @@ use crate::background::Background;
 const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER] [--style STYLE] [--colour COLOURING] \
 [--background BACKGROUND] \
 [--assembly NUMBER] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
-[--around SELECTION] [--image OUT.png [--size WIDTHxHEIGHT] [--interface]] | --test | --help
+[--around SELECTION] [--select SELECTION] [--image OUT.png [--size WIDTHxHEIGHT] [--interface]] | --test | --help
   IDENTIFIER: an entry of the PDB (4hhb), or a UniProt accession (P69905) for AlphaFold's model
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
   COLOURING: standard, chain, rainbow, b-factor, confidence
@@ -117,6 +119,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
                 let around = site::around(&selection(value("--around")?)?);
                 others.push(Part::new(around, Role::Site, 0));
             }
+            "--select" => look.selected = Some(selection(value("--select")?)?),
             "--assembly" => {
                 let which = value("--assembly")?;
                 look.assembly = match which.parse::<usize>() {
@@ -145,6 +148,9 @@ fn parse(args: &[String]) -> Result<Command, String> {
     match (out, size) {
         (Some(_), _) if transparent && interface => {
             Err("--interface is not for a transparent image".into())
+        }
+        (Some(_), _) if look.selected.is_some() && !interface => {
+            Err("--select is for a window, or --interface".into())
         }
         (Some(out), size) => Ok(Command::Image {
             file,
@@ -412,6 +418,7 @@ mod tests {
             ("--shade dark", "no option --shade"),
             ("--draw ligand", "as in `ligand as licorice`"),
             ("--hide 'chain'", "chain: "),
+            ("--image o.png --select ligand", "for a window"),
         ] {
             let error = parsed(line).expect_err(line);
             assert!(error.contains(says), "{line}: {error}");

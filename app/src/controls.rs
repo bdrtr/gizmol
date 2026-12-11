@@ -5,7 +5,55 @@ use gizmo::prelude::KeyCode;
 use gizmol_core::colour::Colouring;
 use gizmol_core::style::Style;
 
+use gizmol_core::select::Selection;
+use gizmol_core::site;
+
 use crate::background::Background;
+
+/// What the menu selects: what most files have, or what is selected changed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Choice {
+    /// What is neither a chain nor water nor an ion.
+    Ligands,
+    /// The proteins.
+    Protein,
+    /// DNA and RNA.
+    Nucleic,
+    /// The waters.
+    Water,
+    /// The residues around what is selected, and it.
+    Around,
+    /// The whole chains of what is selected.
+    Chains,
+    /// What is not selected.
+    Others,
+}
+
+impl Choice {
+    const ALL: [Choice; 7] = [
+        Choice::Ligands,
+        Choice::Protein,
+        Choice::Nucleic,
+        Choice::Water,
+        Choice::Around,
+        Choice::Chains,
+        Choice::Others,
+    ];
+
+    /// What it selects where `selected` is; none where it needs that and there is none.
+    pub fn text(self, selected: Option<&Selection>) -> Option<String> {
+        let of = |word: &str| Some(format!("{word} ({})", selected?.text()));
+        match self {
+            Choice::Ligands => Some("ligand".into()),
+            Choice::Protein => Some("protein".into()),
+            Choice::Nucleic => Some("nucleic".into()),
+            Choice::Water => Some("water".into()),
+            Choice::Around => Some(site::around(selected?).text().into()),
+            Choice::Chains => of("chains"),
+            Choice::Others => of("not"),
+        }
+    }
+}
 
 /// Something the viewer does, on a key or from a menu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,8 +72,14 @@ pub enum Action {
     ResetView,
     /// Draws with a style.
     Style(Style),
-    /// Lets the picked atoms go.
+    /// Lets go of the picked atoms and of what is selected.
     ClearPicks,
+    /// Goes to the field a selection is typed into.
+    Words,
+    /// Selects one of the menu's choices.
+    Select(Choice),
+    /// Turns the camera about what is selected, near enough to hold it; or about everything.
+    Centre,
     /// Colours by a colouring.
     Colour(Colouring),
     /// Colours by the next colouring.
@@ -38,13 +92,14 @@ pub enum Action {
     Background(Background),
     /// Draws on the next background.
     NextBackground,
-    /// Narrows the drawing to the residues around the picked ones, or widens it again.
+    /// Narrows the drawing to the residues around what is selected, or widens it again.
     Site,
     /// Opens another file, chosen in the platform's dialog.
     Open,
     /// Goes to the field an identifier is typed into.
     Fetch,
-    /// Hides the picked atoms' chains; with none picked, shows every chain again.
+    /// Hides what is selected, of picked atoms their whole chains; with nothing, shows what is
+    /// hidden again.
     Hide,
     /// Shows the sequence panel, or hides it.
     Sequence,
@@ -71,7 +126,16 @@ impl Action {
             Action::Last => "last frame",
             Action::ResetView => "everything in view",
             Action::Style(style) => style.name(),
-            Action::ClearPicks => "let the picked atoms go",
+            Action::ClearPicks => "nothing",
+            Action::Words => "in words…",
+            Action::Select(Choice::Ligands) => "ligands",
+            Action::Select(Choice::Protein) => "protein",
+            Action::Select(Choice::Nucleic) => "DNA and RNA",
+            Action::Select(Choice::Water) => "water",
+            Action::Select(Choice::Around) => "the residues around it too",
+            Action::Select(Choice::Chains) => "its whole chains",
+            Action::Select(Choice::Others) => "all but it",
+            Action::Centre => "what is selected, near",
             Action::Colour(Colouring::Standard) => "elements and structure",
             Action::Colour(colouring) => colouring.name(),
             Action::NextColouring => "the next of these",
@@ -79,10 +143,10 @@ impl Action {
             Action::CutOut => "picture, transparent",
             Action::Background(background) => background.name(),
             Action::NextBackground => "the next of these",
-            Action::Site => "only around the picked atoms",
+            Action::Site => "only around what is selected",
             Action::Open => "open a file…",
             Action::Fetch => "fetch by identifier…",
-            Action::Hide => "hide the picked chains, or show all",
+            Action::Hide => "hide what is selected, or show all",
             Action::Sequence => "sequence",
             Action::NextAssembly => "the next assembly, or the file's atoms",
         };
@@ -137,6 +201,8 @@ pub const BINDINGS: &[Binding] = &[
     bind(KeyCode::KeyT, Action::CutOut, "T"),
     bind(KeyCode::KeyO, Action::Open, "O"),
     bind(KeyCode::KeyF, Action::Fetch, "F"),
+    bind(KeyCode::KeyW, Action::Words, "W"),
+    bind(KeyCode::KeyZ, Action::Centre, "Z"),
     bind(KeyCode::Escape, Action::ClearPicks, "Esc"),
     bind(KeyCode::Space, Action::TogglePlay, "Space"),
     bind(KeyCode::ArrowRight, Action::Next, "→"),
@@ -173,12 +239,20 @@ pub fn menus() -> Vec<Menu> {
             actions: colours.chain([Action::NextColouring]).collect(),
         },
         Menu {
+            title: "Select",
+            actions: [Action::Words]
+                .into_iter()
+                .chain(Choice::ALL.map(Action::Select))
+                .chain([Action::ClearPicks])
+                .collect(),
+        },
+        Menu {
             title: "Show",
             actions: vec![
                 Action::ResetView,
+                Action::Centre,
                 Action::Site,
                 Action::Hide,
-                Action::ClearPicks,
                 Action::NextAssembly,
                 Action::Sequence,
             ],
@@ -202,7 +276,7 @@ pub fn menus() -> Vec<Menu> {
 
 /// What the mouse does, for the HUD: the rest is in the menus.
 pub const MOUSE: &str =
-    "drag: turn · right drag: move · wheel: zoom · click: pick (up to 4) · double click: centre";
+    "drag: turn · right drag: move · wheel: zoom · click: pick · Ctrl+click: select more · double click: centre";
 
 #[cfg(test)]
 mod tests {

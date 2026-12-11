@@ -5,10 +5,10 @@ any of them may change how something works.
 
 ## Unreleased
 
-- A part of a structure can be drawn its own way: with atoms picked, styles and colours are for
-  their residues alone.
-- Selections, such as `chain A and 40-60` or `residues within 5 of ligand`, and `--draw`, `--hide`
-  and `--around`, which take them.
+- Selections: by a click, by a drag along the sequence, from a menu, or in words, such as
+  `chain A and 40-60` or `residues within 5 of ligand`.
+- A part of a structure can be drawn its own way: styles and colours are for what is selected.
+- `--draw`, `--hide` and `--around` say the same on the command line.
 - What is drawn fills the view: a cartoon is no longer framed with the waters it leaves out.
 
 ## [0.1.0] — 2026-12-11

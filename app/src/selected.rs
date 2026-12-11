@@ -1,0 +1,168 @@
+//! What is selected: what the keys and menus of styles and colours, N and H act on, where they do
+//! not act on everything.
+//!
+//! The residues of the atoms picked; or what was said in words in the bar's field, gathered a
+//! residue at a time with Ctrl and a click, or taken from the sequence with a drag. It is a
+//! [`Selection`] either way, so the field shows what a click selected, for someone to go on from.
+
+use std::sync::Arc;
+
+use gizmol_core::pick::Picks;
+use gizmol_core::polymer::Polymer;
+use gizmol_core::scene::{Look, Plan, Scene};
+use gizmol_core::select::{self, Selection};
+use gizmol_core::site::Site;
+use gizmol_core::style::Ball;
+use gizmol_core::Trajectory;
+
+/// A dot's size on an atom drawn as a ball: this much of the ball, but no less than the second and
+/// no more than the third, Å.
+const DOT: (f32, f32, f32) = (0.5, 0.2, 0.35);
+/// And on a residue drawn as a ribbon or under a surface, Å.
+const TRACE_DOT: f32 = 0.6;
+
+/// A selection, and what it is of the trajectory.
+#[derive(Clone, Debug)]
+pub struct Found {
+    /// The selection.
+    pub of: Selection,
+    /// The frame its distances are measured in.
+    pub frame: usize,
+    /// Its atoms, how many residues they are of, and where they are.
+    pub set: Site,
+}
+
+impl Found {
+    /// What `of` is of `trajectory`, or why it is nothing.
+    pub fn new(
+        of: Selection,
+        trajectory: &Trajectory,
+        polymer: &Polymer,
+        frame: usize,
+    ) -> Result<Found, String> {
+        let frame = frame.min(trajectory.frames.len() - 1);
+        let atoms = of.atoms(trajectory, polymer, frame);
+        let atoms = atoms.map_err(|e| format!("{}: {e}", of.text()))?;
+        let set = Site::of(trajectory, atoms, frame);
+        let set = set.ok_or_else(|| format!("{}: there is none of it here", of.text()))?;
+        Ok(Found { of, frame, set })
+    }
+}
+
+/// What is selected, worked out again when that, or how it is drawn, may have changed.
+pub struct Selected {
+    /// What was said or gathered, and the frame its distances are measured in; without, the atoms
+    /// picked say it.
+    said: Option<(Selection, usize)>,
+    /// What the rest was worked out for; none where `said` is new.
+    of: Option<(Picks, Arc<Plan>)>,
+    found: Option<Found>,
+    look: Look,
+    version: u64,
+}
+
+impl Default for Selected {
+    /// Nothing.
+    fn default() -> Self {
+        Self {
+            said: None,
+            of: None,
+            found: None,
+            look: Scene::default().look(),
+            version: 0,
+        }
+    }
+}
+
+impl Selected {
+    /// Selects `said`, its distances measured in a frame, in place of what the atoms picked say;
+    /// or, with none, what they say.
+    pub fn say(&mut self, said: Option<(Selection, usize)>) {
+        (self.said, self.of) = (said, None);
+    }
+
+    /// What was said or gathered, if that is what is selected.
+    pub fn said(&self) -> Option<&(Selection, usize)> {
+        self.said.as_ref()
+    }
+
+    /// What is selected; none where that is everything, and nothing is.
+    pub fn found(&self) -> Option<&Found> {
+        self.found.as_ref()
+    }
+
+    /// How it is drawn, or most of everything.
+    pub fn look(&self) -> Look {
+        self.look
+    }
+
+    /// A number that changes when what is selected may have.
+    pub fn version(&self) -> u64 {
+        self.version
+    }
+
+    /// Works it out for `picks` in frame `frame` and how `plan` draws it; `all`, how the rest is
+    /// drawn.
+    pub fn update(
+        &mut self,
+        (trajectory, polymer): (&Trajectory, &Polymer),
+        picks: &Picks,
+        plan: &Arc<Plan>,
+        frame: usize,
+        all: Look,
+    ) {
+        let same = |(p, k): &(Picks, Arc<Plan>)| p == picks && Arc::ptr_eq(k, plan);
+        if self.of.as_ref().is_some_and(same) {
+            return;
+        }
+        let picked = || {
+            let text = select::of_residues(trajectory, picks.atoms())?;
+            Some((Selection::parse(&text).ok()?, frame))
+        };
+        let found = self.said.clone().or_else(picked).and_then(|(of, frame)| {
+            let found = Found::new(of, trajectory, polymer, frame);
+            found.ok()
+        });
+        let look = found.as_ref();
+        let look = look.and_then(|found| plan.look_of(polymer, &found.set.atoms));
+        self.look = look.unwrap_or(all);
+        self.of = Some((picks.clone(), plan.clone()));
+        self.found = found;
+        self.version += 1;
+    }
+}
+
+/// Where what is selected is marked: a dot on each of its atoms drawn as a ball, and one on the
+/// trace of each of its residues seen as ribbon or surface alone. `ball` is an atom's, as drawn.
+pub fn dots(
+    found: &Found,
+    plan: &Plan,
+    polymer: &Polymer,
+    ball: impl Fn(u32) -> Ball,
+) -> Vec<Ball> {
+    let atoms = &found.set.atoms;
+    let covered = |atom: usize| plan.surfaces.iter().any(|skin| skin.covers()[atom]);
+    let mut dots = Vec::new();
+    let mut dot = |atom: u32, size: &dyn Fn(f32) -> f32| {
+        let ball = ball(atom);
+        let radius = size(ball.radius);
+        dots.push(Ball { radius, ..ball });
+    };
+    let member = |atom: usize| polymer.members.get(atom) == Some(&true);
+    for atom in (0..atoms.len()).filter(|&i| atoms[i]) {
+        if plan.balls[atom].is_some() {
+            dot(atom as u32, &|radius| (radius * DOT.0).clamp(DOT.1, DOT.2));
+        } else if covered(atom) && !member(atom) {
+            dot(atom as u32, &|_| DOT.2);
+        }
+    }
+    for ((range, trace), ribbon) in polymer.monomers().zip(&plan.ribbons) {
+        let mut own = range.start as usize..range.end as usize;
+        let selected = own.clone().any(|i| atoms[i]);
+        let balls = own.any(|i| atoms[i] && plan.balls[i].is_some());
+        if selected && !balls && (ribbon.is_some() || covered(trace as usize)) {
+            dot(trace, &|_| TRACE_DOT);
+        }
+    }
+    dots
+}

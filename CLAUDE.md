@@ -50,10 +50,11 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   pencerede ve öz-testte kurulur — `UiPlugin` + `sequence::setup` — resimlerde yok. 3B girişini korurken
   `pointer_over_ui` değil panelin kök kutusu (`covers`): motorunki kırpmayı saymıyor, şeritten kaydırılıp çıkan harfler
   molekülün üstünü kapatırdı. UI'nin `BackgroundColor`'ı ve `Text` rengi doğrusal: sRGB'ler `draw::translucent`/`opaque`'tan
-  geçer; `View::loaded` yükleme sayacı paneli tetikler), `marks.rs` seçilen atomların
-  haleleri (her şeyin üstünde) ve numaraları, `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
-  üstteki çubuk (menüler + kimlik alanı; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold), `hud.rs`, `orbit.rs`,
-  `selftest.rs` (`--test`, 52 denetim; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
+  geçer; `View::loaded` yükleme sayacı paneli tetikler), `selected.rs` seçili olan
+  (tıklanan atomların kalıntıları, ya da sözle/Ctrl'le/dizide sürüklemeyle söylenen: hep bir `Selection`) ve noktalarının
+  yeri, `marks.rs` tıklanan atomların haleleri (her şeyin üstünde) ve numaraları, seçilenlerin noktaları, `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
+  üstteki çubuk (menüler + kimlik ve seçim alanları; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold), `hud.rs`, `orbit.rs`,
+  `selftest.rs` (`--test`, 55 denetim; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
   `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son altısı yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Renk doğruluğu (`app/src/background.rs`): ton eğrisi kapalı (`TonemapCurve::None`), parıltı, kenar karartması, gren ve
@@ -86,7 +87,7 @@ Işık `Generic`: gölge yok, bilerek (derinliği SSAO veriyor).
 
 ```bash
 cargo test --release --workspace   # çekirdek
-./target/release/gizmol --test     # görüntüleyici, 52 denetim
+./target/release/gizmol --test     # görüntüleyici, 55 denetim
 cargo fmt --all                    # biçim (rustfmt varsayılanı, 100 sütun)
 cargo clippy --workspace --all-targets -- -D warnings
 ```

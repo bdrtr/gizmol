@@ -2,9 +2,11 @@
 //! the window, coloured as the cartoon is, with a tab for each chain above them.
 //!
 //! A click on a letter picks its residue's alpha carbon (a nucleotide's C4′), as a click on its
-//! ribbon does, and a click on a tab shows that chain. The letters of residues with an atom picked
-//! are marked; picking an atom of another chain shows that chain, scrolled to the residue. The
-//! pointer over a letter names its residue in the HUD.
+//! ribbon does, and a click on a tab shows that chain. A drag along the letters selects their
+//! residues; with Ctrl, they and a click's are added to what is selected. The letters of what is
+//! selected are marked; picking an atom of another chain, or selecting what is in others alone,
+//! shows that chain, scrolled to the residue. The pointer over a letter names its residue in the
+//! HUD.
 //!
 //! Built on Gizmo's UI (`gizmo::ui`): the panel is a column of two rows, the tabs and a scrolled,
 //! clipped strip of letters, each letter a button of its own fixed size, so the letters line up
@@ -26,6 +28,7 @@ use gizmol_core::secondary::{self, Secondary};
 use gizmol_core::sequence::{self, Chain};
 
 use crate::draw::{opaque, translucent};
+use crate::selected::Found;
 use crate::view::View;
 
 /// A letter's box, pixels: wide enough for a W, as tall as a line.
@@ -50,7 +53,8 @@ const TAB_LINES: f32 = 2.0;
 const PANEL: [f32; 4] = [0.08, 0.09, 0.12, 0.88];
 const TAB: [f32; 4] = [0.2, 0.22, 0.27, 1.0];
 const TAB_SHOWN: [f32; 4] = [0.45, 0.5, 0.6, 1.0];
-const PICKED: [f32; 4] = [0.6, 0.75, 1.0, 0.45];
+/// As the dots on the molecule are, and dark under the letters, which keep their colours.
+const SELECTED: [f32; 4] = [0.04, 0.36, 0.2, 1.0];
 const HOVERED: [f32; 4] = [1.0, 1.0, 1.0, 0.18];
 const CLEAR: [f32; 4] = [0.0; 4];
 const LABEL: [f32; 4] = [0.94, 0.95, 0.97, 1.0];
@@ -82,14 +86,39 @@ pub struct Panel {
     loaded: Option<u64>,
     /// What the letters were coloured for.
     coloured: Option<Coloured>,
-    /// The picks the marks were set for.
+    /// The atoms picked in the last frame.
     picks: Vec<u32>,
+    /// The [`Selected::version`](crate::selected::Selected::version) followed last.
+    selected: u64,
+    /// The last press, if it was on the panel.
+    drag: Option<Drag>,
     /// The letter the pointer is over.
     hovered: Option<usize>,
     /// A letter to scroll into view once it is laid out.
     reveal: Option<usize>,
     /// Whether the tab of the chain shown is to be scrolled into view likewise.
     reveal_tab: bool,
+}
+
+/// What the pointer does in a frame.
+#[derive(Clone, Copy, Debug)]
+pub struct Pointer {
+    /// Whether its left button went down, if it did: whether on the panel.
+    pub pressed: Option<bool>,
+    /// Whether that is down.
+    pub held: bool,
+    /// Whether what it takes is to be added to what is selected (Ctrl).
+    pub adding: bool,
+}
+
+/// A press on the panel, and the letters it was dragged along.
+struct Drag {
+    /// The letter it met first, and the one it is on.
+    run: Option<(usize, usize)>,
+    /// What was selected when it began, if it is added to.
+    before: Option<Found>,
+    /// Whether it left its first letter: it is not a click.
+    moved: bool,
 }
 
 /// Makes the panel, empty and shown, for [`update`] to fill.
@@ -151,6 +180,8 @@ pub fn setup(world: &mut World, font: FontId) {
         loaded: None,
         coloured: None,
         picks: Vec::new(),
+        selected: 0,
+        drag: None,
         hovered: None,
         reveal: None,
         reveal_tab: false,
@@ -221,7 +252,7 @@ pub fn shown(world: &World) -> Option<Shown> {
 
 /// One frame: the chains read again after a load, clicks on tabs and letters, the chain of a new
 /// pick shown, then the letters' colours and marks brought up to the view.
-pub fn update(world: &mut World, view: &mut View) {
+pub fn update(world: &mut World, view: &mut View, pointer: Pointer) {
     let Some(mut panel) = world.remove_resource::<Panel>() else {
         return;
     };
@@ -232,8 +263,10 @@ pub fn update(world: &mut World, view: &mut View) {
         panel.make_tabs(world);
         panel.make_cells(world);
     }
-    panel.take_clicks(world, view);
+    panel.take_clicks(world, view, pointer);
+    view.follow_selection();
     panel.follow_picks(world, view);
+    panel.follow_selected(world, view);
     panel.colour(world, view);
     panel.mark(world, view);
     panel.scroll_to_reveal(world);
@@ -333,9 +366,9 @@ impl Panel {
         (self.coloured, self.hovered, self.reveal) = (None, None, None);
     }
 
-    /// A click on a tab shows its chain; a click on a letter picks its residue, and a double click
-    /// turns the camera about it.
-    fn take_clicks(&mut self, world: &mut World, view: &mut View) {
+    /// A click on a tab shows its chain; a click on a letter picks its residue, or with Ctrl adds
+    /// it to what is selected; a double click turns the camera about it, and a drag selects.
+    fn take_clicks(&mut self, world: &mut World, view: &mut View, pointer: Pointer) {
         let clicked: Vec<Entity> = world
             .query::<(Entity, &Clicked)>()
             .iter()
@@ -347,7 +380,15 @@ impl Panel {
                 self.chosen = k;
                 self.make_cells(world);
             } else if let Some(k) = self.cells.iter().position(|&c| c == entity) {
-                view.click(Some(self.chains[self.chosen].monomers[k].trace));
+                // Not where a drag ended, along the letters or of the molecule.
+                if self.drag.as_ref().is_none_or(|drag| drag.moved) {
+                    continue;
+                }
+                let trace = self.chains[self.chosen].monomers[k].trace;
+                match pointer.adding {
+                    true => view.gather(trace),
+                    false => view.click(Some(trace)),
+                }
             }
         }
         let states = world.query::<&Interaction>();
@@ -357,6 +398,48 @@ impl Panel {
                 .is_some_and(|i| matches!(*i, Interaction::Hovered | Interaction::Pressed))
         };
         self.hovered = self.cells.iter().position(over);
+        drop(states);
+        if let Some(here) = pointer.pressed {
+            self.drag = here.then(|| Drag {
+                run: None,
+                before: view.selected().filter(|_| pointer.adding).cloned(),
+                moved: false,
+            });
+        }
+        let on = self.drag.as_mut().zip(self.hovered);
+        let Some((drag, k)) = on.filter(|_| pointer.held) else {
+            return;
+        };
+        let (from, to) = *drag.run.get_or_insert((k, k));
+        if to != k {
+            (drag.run, drag.moved) = (Some((from, k)), true);
+            let monomers = &self.chains[self.chosen].monomers[from.min(k)..=from.max(k)];
+            let atoms: Vec<u32> = monomers.iter().map(|m| m.trace).collect();
+            view.select_with(drag.before.as_ref(), &atoms);
+        }
+    }
+
+    /// Where none of what is newly selected is in the chain shown, the first chain with some is
+    /// shown instead, scrolled to it.
+    fn follow_selected(&mut self, world: &mut World, view: &View) {
+        let version = view.selection_version();
+        if std::mem::replace(&mut self.selected, version) == version {
+            return;
+        }
+        let Some(found) = view.selected() else {
+            return;
+        };
+        let holds = |m: &sequence::Monomer| m.atoms.clone().any(|a| found.set.atoms[a as usize]);
+        let has = |chain: &Chain| chain.monomers.iter().position(holds);
+        if self.chains.get(self.chosen).and_then(has).is_some() {
+            return;
+        }
+        let mut chains = self.chains.iter().enumerate();
+        if let Some((chain, k)) = chains.find_map(|(c, chain)| Some((c, has(chain)?))) {
+            self.chosen = chain;
+            self.make_cells(world);
+            (self.reveal, self.reveal_tab) = (Some(k), true);
+        }
     }
 
     /// A pick new since the last frame, of a residue of another chain, shows that chain; either
@@ -420,7 +503,7 @@ impl Panel {
         });
     }
 
-    /// The letters of residues with an atom picked marked, the one under the pointer lit.
+    /// The letters of residues with an atom selected marked, the one under the pointer lit.
     fn mark(&mut self, world: &mut World, view: &View) {
         self.picks = view.picks.atoms().to_vec();
         let Some(chain) = self.chains.get(self.chosen) else {
@@ -428,9 +511,12 @@ impl Panel {
         };
         let mut fills = world.query_mut::<&mut BackgroundColor>();
         for (k, (&cell, monomer)) in self.cells.iter().zip(&chain.monomers).enumerate() {
-            let picked = self.picks.iter().any(|a| monomer.atoms.contains(a));
-            let fill = translucent(if picked {
-                PICKED
+            let of_it = |found: &Found| {
+                let mut atoms = monomer.atoms.clone();
+                atoms.any(|a| found.set.atoms[a as usize])
+            };
+            let fill = translucent(if view.selected().is_some_and(of_it) {
+                SELECTED
             } else if self.hovered == Some(k) {
                 HOVERED
             } else {
