@@ -1,0 +1,247 @@
+//! Commands: a script without a window, what comes of a wrong one, the answers to another program, and
+//! a script in a window, which goes on while that is drawn.
+
+use super::*;
+use crate::command::Command;
+use crate::script::{self, Said};
+
+const CRAMBIN: &str = include_str!("../../../core/tests/data/1crn.pdb");
+
+/// A world with no window that shows benzene, as `gizmol --run` has it.
+fn world() -> World {
+    let mut world = World::new();
+    let nothing = gizmo::renderer::text::FontId::UNRESOLVED;
+    let built_in = Source::Memory("benzene".into(), Box::new(samples::benzene()));
+    view::setup(&mut world, nothing, [built_in]).expect("benzene is shown");
+    world
+}
+
+/// `path` as a command has it.
+fn named(path: &Path) -> String {
+    let command = Command::Run(path.into()).to_string();
+    command.trim_start_matches("run ").into()
+}
+
+/// What comes of the script `text`, put in a file of `dir`: what it says, how it ends, and the world
+/// then.
+fn run_script(dir: &Path, text: &str) -> (Vec<Said>, Result<(), String>, World) {
+    let file = dir.join("a script.gzs");
+    std::fs::write(&file, text).expect("the script is written");
+    let mut world = world();
+    let mut said = Vec::new();
+    let done = script::without_a_window(&mut world, Some(Command::Run(file)), |what| {
+        if what != Said::Nothing {
+            said.push(what);
+        }
+    });
+    (said, done, world)
+}
+
+fn note(text: String) -> Said {
+    Said::Note(text)
+}
+
+pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
+    let crambin = dir.join("scripted crambin.pdb");
+    write(&crambin, CRAMBIN, 0);
+    let moving = dir.join("scripted.xyz");
+    let stretch = samples::water_stretch(24);
+    write(&moving, xyz::write(&stretch), 0);
+    without_a_window(dir, &crambin, &moving, checks);
+    for_another_program(&crambin, checks);
+    in_a_window(dir, &moving, checks);
+}
+
+fn without_a_window(
+    dir: &Path,
+    crambin: &Path,
+    moving: &Path,
+    checks: &mut Vec<(&'static str, bool)>,
+) {
+    let session = dir.join("scripted.gizmol");
+    let table = dir.join("scripted distances.csv");
+    let lines = format!(
+        "# a figure\n\
+         open {}\n\
+         style surface\n\
+         colour chain\n\
+         draw 1-10 as licorice, rainbow\n\
+         hide 40-46\n\
+         label 5\n\
+         measure #1 to #100\n\
+         light soft\n\
+         outlines on\n\
+         outlines on\n\
+         turn 90 -10\n\
+         zoom 2\n\
+         keep \"the front\"\n\
+         part 3 off\n\
+         save {}\n",
+        named(crambin),
+        named(&session)
+    );
+    let (said, done, world) = run_script(dir, &lines);
+    let shown = world.get_resource::<View>().expect("the view");
+    let pose = shown.pose();
+    let parts = pose
+        .scene
+        .parts
+        .iter()
+        .map(|part| format!("{} as {}", part.of.text(), part.role.text()));
+    let parts: Vec<String> = parts.collect();
+    let is_drawn = parts
+        == [
+            "all as surface, chain",
+            "1-10 as licorice, rainbow",
+            "40-46 as hidden",
+            "5 as residue names",
+        ]
+        && !pose.scene.parts[2].on
+        && pose.scene.measures.len() == 1
+        && pose.finish.outlined
+        && shown.stops().len() == 1;
+    let framed = shown.stops()[0].pose.orbit == pose.orbit;
+    checks.push((
+        "a script does what its lines say, and what is measured is its answer",
+        done.is_ok()
+            && is_drawn
+            && framed
+            && matches!(&said[..], [Said::Answer(value), Said::Note(_), Said::Note(saved)]
+                if value.ends_with(" Å") && saved.starts_with("saved: ")),
+    ));
+
+    let (_, done, world) = run_script(dir, &format!("open {}", named(&session)));
+    let again = world.get_resource::<View>().expect("the view").pose();
+    checks.push((
+        "what a script saved opens as it was",
+        done.is_ok() && again.scene == pose.scene && again.finish == pose.finish,
+    ));
+
+    let lines = format!(
+        "open {}\nfollow #1 to #2 into {}\nframe last\natoms #1",
+        named(moving),
+        named(&table)
+    );
+    let (said, done, _) = run_script(dir, &lines);
+    let written = std::fs::read_to_string(&table).unwrap_or_default();
+    let stretch = samples::water_stretch(24);
+    let far = format!("24,{:.4}", distance(&stretch, 23, 0, 1));
+    let x = stretch.frames.at(23).positions[0][0];
+    checks.push((
+        "a distance in every frame goes into a table, and the atoms of a frame are told",
+        done.is_ok()
+            && written.lines().count() == 25
+            && written.starts_with("frame,distance (Å)\n1,")
+            && written.lines().last() == Some(&*far)
+            && said.first() == Some(&note(format!("table: {}", table.display())))
+            && matches!(said.last(), Some(Said::Answer(atoms))
+                if atoms.lines().count() == 2 && atoms.contains(&format!(",{x},"))),
+    ));
+
+    let lines = format!("open {}\n\nhide 99\nstyle licorice", named(crambin));
+    let (_, done, world) = run_script(dir, &lines);
+    let shown = world.get_resource::<View>().expect("the view");
+    let style = shown.pose().scene.look().0;
+    let itself = dir.join("a script.gzs");
+    let (_, ends, _) = run_script(dir, &format!("run {}", named(&itself)));
+    checks.push((
+        "the first line that cannot be done ends a script, and is named",
+        done.is_err_and(|why| why.contains("a script.gzs:3: 99: there is none of it here"))
+            && style != Style::Licorice
+            && ends.is_err_and(|why| why.contains("run one another")),
+    ));
+}
+
+fn for_another_program(crambin: &Path, checks: &mut Vec<(&'static str, bool)>) {
+    let asks = format!(
+        "open {}\nmeasure #1 to #2\nflurb\n\nkeep \"a \\\"b\\\"\"\nlist\n",
+        named(crambin)
+    );
+    let mut answers = Vec::new();
+    let done = script::answered(&mut world(), asks.as_bytes(), &mut answers);
+    let answers = String::from_utf8(answers).unwrap_or_default();
+    let answers: Vec<serde_json::Value> = answers
+        .lines()
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect();
+    let has = |k: usize, name: &str, text: &str| {
+        let said = answers.get(k).and_then(|a| a[name].as_str());
+        said.is_some_and(|said| said.contains(text))
+    };
+    checks.push((
+        "another program has one answer to each line, and goes on after a wrong one",
+        done.is_ok()
+            && answers.len() == 7
+            && has(0, "gizmol", env!("CARGO_PKG_VERSION"))
+            && answers[1] == serde_json::json!({})
+            && has(2, "answer", " Å")
+            && has(3, "error", "no command flurb")
+            && answers[4] == serde_json::json!({})
+            && has(5, "note", "a \"b\" is kept")
+            && has(6, "answer", "structure scripted crambin: "),
+    ));
+}
+
+fn in_a_window(dir: &Path, moving: &Path, checks: &mut Vec<(&'static str, bool)>) {
+    let mut world = world();
+    world.insert_resource(gizmo::core::window::WindowInfo {
+        width: 1280.0,
+        height: 800.0,
+    });
+    let mut run = HeadlessFrames::new(world);
+    seconds(&mut run, 0.1);
+    let table = dir.join("in a window.csv");
+    let lines = [
+        format!("open {}", named(moving)),
+        "style licorice".into(),
+        format!("follow #1 to #2 into {}", named(&table)),
+        "keep".into(),
+        "frame 24".into(),
+        "turn 180".into(),
+        "view 1".into(),
+        "background white".into(),
+    ];
+    with(&mut run, |view| {
+        lines.iter().for_each(|line| view.script.add(line))
+    });
+    // The way to the view kept takes its time here, and what is after it waits.
+    let mut waited = false;
+    for _ in 0..600 {
+        if view(&run).script.is_done() {
+            break;
+        }
+        waited |= view(&run).is_busy() && view(&run).background != Background::White;
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        run.frame(1.0 / 60.0, view::update);
+    }
+    let there = {
+        let view = view(&run);
+        let kept = &view.stops()[0].pose;
+        view.script.is_done()
+            && view.frame == 0
+            && view.background == Background::White
+            && (view.orbit.yaw - kept.orbit.yaw).abs() < 1e-3
+            && view.pose().scene.look().0 == Style::Licorice
+    };
+    let undone = with(&mut run, |view| {
+        view.act(Action::Undo);
+        view.background
+    });
+    checks.push((
+        "in a window a script goes on as that is drawn, and its last step is undone by itself",
+        waited && there && table.exists() && undone != Background::White,
+    ));
+
+    with(&mut run, |view| {
+        ["style blob", "style cartoon"]
+            .iter()
+            .for_each(|line| view.script.add(*line));
+    });
+    run.frame(1.0 / 60.0, view::update);
+    checks.push((
+        "a wrong line is told in the window, and those after it are not done",
+        hud(&run).contains("style is one of")
+            && view(&run).script.is_done()
+            && view(&run).pose().scene.look().0 == Style::Licorice,
+    ));
+}

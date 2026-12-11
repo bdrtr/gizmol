@@ -157,10 +157,10 @@ fn film(dir: &Path, run: &mut HeadlessFrames, checks: &mut Vec<(&'static str, bo
     with(run, |view| view.page.paper = Some(small));
     let start = |run: &mut HeadlessFrames| {
         let mut view = run.world.remove_resource::<View>().expect("the view");
-        view.start_film(&run.world, Of::Run);
+        let is_begun = view.start_film(&run.world, Of::Run).is_ok();
         run.world.insert_resource(view);
         run.frame(1.0 / 60.0, view::update);
-        hud(run).contains("film: ")
+        is_begun && hud(run).contains("film: ")
     };
     let wait = |run: &mut HeadlessFrames| {
         for _ in 0..6000 {

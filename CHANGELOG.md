@@ -27,6 +27,10 @@ any of them may change how something works.
   list has a line for each. Sessions keep them.
 - Films, as MP4 (H.264): of a full turn, of a run, or from view to view, from the menus while the window
   goes on being used, or with `--film`, `--film-of` and `--seconds` without one.
+- Scripts: everything the keys and menus do, and all the command line's options, as commands in a text file,
+  one to a line; `--run figure.gzs`, and with `--no-window` nothing on the screen. The distance or angle
+  between atoms in every frame, RMSD, RMSF and the atoms themselves as CSV. `--pipe` answers another
+  program in JSON.
 - Residues in several conformations: 0 shows all of them, and not the first of each alone; an atom
   picked says which it is of and how much of the crystal is so. `alt B` and `occupancy < 1` as
   selections, `--all-conformations` on the command line.

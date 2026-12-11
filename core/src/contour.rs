@@ -1,5 +1,7 @@
 //! How a [map](crate::map) is shown: at which level, as lines or a surface, near which atoms.
 
+use std::fmt;
+
 use crate::map::{Kind, Map, Unit};
 use crate::select::Selection;
 
@@ -114,6 +116,19 @@ impl Asked {
             shape,
             near,
         })
+    }
+}
+
+impl fmt::Display for Asked {
+    /// As [`Asked::read`] reads it, where it has a level.
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        let sign = if self.both { "±" } else { "" };
+        let mut level = self.level.iter();
+        level.try_for_each(|level| write!(f, "{sign}{level}"))?;
+        let mut shape = self.shape.iter();
+        shape.try_for_each(|shape| write!(f, " as {}", shape.name()))?;
+        let mut near = self.near.iter();
+        near.try_for_each(|near| write!(f, " around {}", near.text()))
     }
 }
 
@@ -284,7 +299,8 @@ impl Contour {
         }
     }
 
-    fn set(&mut self, dial: Dial, to: f64) {
+    /// Sets `dial` to `to`.
+    pub fn set(&mut self, dial: Dial, to: f64) {
         match dial {
             Dial::Level => self.level = to,
             Dial::Scale => self.scale = Some(to),

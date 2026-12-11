@@ -136,7 +136,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     run.frame(1.0 / 60.0, view::update);
     steps.push(drawn(&run));
     if let Some(mut v) = run.world.get_resource_mut::<View>() {
-        v.close(0);
+        v.close(0).expect("another is shown");
     }
     run.frame(1.0 / 60.0, view::update);
     steps.push(drawn(&run));
@@ -158,7 +158,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
 
     // A file no longer there cannot be shown again: said, and nothing is changed.
     if let Some(mut v) = run.world.get_resource_mut::<View>() {
-        v.close(1);
+        v.close(1).expect("another is shown");
     }
     run.frame(1.0 / 60.0, view::update);
     let without = drawn(&run);

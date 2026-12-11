@@ -225,9 +225,108 @@ impl Action {
         )
     }
 
+    /// Whether it asks for something in the window, or shows something of the window's alone.
+    pub fn needs_a_window(self) -> bool {
+        matches!(
+            self,
+            Action::SaveAs
+                | Action::Open
+                | Action::Add
+                | Action::Fetch
+                | Action::FetchBeside
+                | Action::Words
+                | Action::Paper
+                | Action::Sequence
+                | Action::Parts
+        )
+    }
+
     /// Whether it puts the camera somewhere else.
     pub fn moves_the_view(self) -> bool {
         matches!(self, Action::ResetView | Action::Centre | Action::Site)
+    }
+
+    /// Every action there is: those the menus list, and those with a key alone.
+    pub fn every() -> Vec<Action> {
+        let mut every: Vec<Action> = menus().into_iter().flat_map(|menu| menu.actions).collect();
+        let others = BINDINGS.iter().map(|binding| binding.action);
+        let others: Vec<Action> = others.filter(|action| !every.contains(action)).collect();
+        every.extend(others);
+        every
+    }
+
+    /// The command that does it ([`crate::command`]).
+    pub fn command(self) -> String {
+        let command = match self {
+            Action::Undo => "undo",
+            Action::Redo => "redo",
+            Action::TogglePlay => "play",
+            Action::Next => "frame next",
+            Action::Previous => "frame previous",
+            Action::First => "frame first",
+            Action::Last => "frame last",
+            Action::ResetView => "reset",
+            Action::Style(style) => return format!("style {}", style.name()),
+            Action::ClearPicks => "select nothing",
+            Action::Words => "select",
+            Action::Select(Choice::Ligands) => "select ligand",
+            Action::Select(Choice::Protein) => "select protein",
+            Action::Select(Choice::Nucleic) => "select nucleic",
+            Action::Select(Choice::Water) => "select water",
+            Action::Select(Choice::Around) => "extend around",
+            Action::Select(Choice::Chains) => "extend chains",
+            Action::Select(Choice::Others) => "invert",
+            Action::Centre => "centre",
+            Action::Colour(colouring) => return format!("colour {}", colouring.name()),
+            Action::NextColouring => "colour next",
+            Action::Save => "save",
+            Action::SaveAs => "save as",
+            Action::Picture => "picture",
+            Action::CutOut => "picture transparent",
+            Action::Film(of) => return format!("film {}", of.name()),
+            Action::StopFilm => "film stop",
+            Action::KeepView => "keep",
+            Action::KeepInPlace => "keep in place",
+            Action::NextView => "view next",
+            Action::PlayViews => "view all",
+            Action::Paper => "size",
+            Action::Key => "key",
+            Action::Background(background) => return format!("background {}", background.name()),
+            Action::NextBackground => "background next",
+            Action::Light(light) => return format!("light {}", light.name()),
+            Action::NextLight => "light next",
+            Action::Outlines => "outlines",
+            Action::Fade => "depth-cue",
+            Action::Site => "around",
+            Action::Open => "open",
+            Action::Add => "add",
+            Action::Fetch => "fetch",
+            Action::FetchBeside => "fetch beside",
+            Action::Hide => "hide",
+            Action::Name => "label",
+            Action::Contacts => "contacts",
+            Action::Keep => "measure",
+            Action::Sequence => "panel sequence",
+            Action::Parts => "panel list",
+            Action::NextAssembly => "assembly next",
+            Action::Conformations => "conformations",
+            Action::Superpose => "superpose",
+            Action::Box => "box",
+            Action::Whole => "whole",
+            Action::Fit => "fit",
+            Action::Plots => "plot",
+            Action::Faster => "pace faster",
+            Action::Slower => "pace slower",
+            Action::Smoother => "smooth more",
+            Action::LessSmooth => "smooth less",
+            Action::Higher => "level higher",
+            Action::Lower => "level lower",
+            Action::Shape(shape) => return format!("level as {}", shape.name()),
+            Action::NextShape => "level as next",
+            Action::BothSides => "both-sides",
+            Action::Near => "near",
+        };
+        command.into()
     }
 
     /// What it does, as its menu's item says it.

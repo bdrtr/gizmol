@@ -87,7 +87,7 @@ program.
 
 **Done when** a notebook makes a hundred figures overnight, and the same ones again the next night.
 
-- [ ] Every action a command: one table for keys, menus and scripts.
+- [x] Every action a command: one table for keys, menus and scripts.
 - [ ] A command line in the window, with a history that saves as a script.
 - [ ] A Python package that loads, selects, shows and draws without a window.
 

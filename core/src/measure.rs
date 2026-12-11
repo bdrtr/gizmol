@@ -52,6 +52,22 @@ impl Measure {
 }
 
 impl Measure {
+    /// The value, Å or degrees.
+    pub fn number(&self) -> f64 {
+        match *self {
+            Measure::Distance(value) | Measure::Angle(value) | Measure::Dihedral(value) => value,
+        }
+    }
+
+    /// What is measured between so many atoms, and in what, as a table's heading.
+    pub fn heading(atoms: usize) -> &'static str {
+        match atoms {
+            2 => "distance (Å)",
+            3 => "angle (°)",
+            _ => "dihedral angle (°)",
+        }
+    }
+
     /// The value alone, as it is written on a drawing: `2.05 Å`, `104.5°`.
     pub fn value(&self) -> String {
         match self {

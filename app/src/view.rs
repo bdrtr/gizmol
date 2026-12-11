@@ -12,6 +12,7 @@
 //! [`View::open`]), and F fetches an entry of an archive ([`Fetching`]). What keys do, the menus
 //! do too ([`menu`]). What it has of maps is in [`maps`].
 
+mod commands;
 mod maps;
 mod tour;
 
@@ -64,11 +65,13 @@ use crate::pace::Pace;
 use crate::page::{self, Page, Room};
 use crate::parts;
 use crate::plots;
+use crate::script::{Outcome, Said, Script};
 use crate::selected::{self, Chosen, Found, Selected};
 use crate::sequence;
 use crate::session::{self, Session};
 use crate::skin::{Of, Paint, Skin, Skins, Wanted};
 use crate::still::{self, Picture, Sheet};
+use crate::tabling::Tabling;
 use crate::timeline;
 use crate::tour::{Stop, Trip};
 use crate::widgets;
@@ -84,6 +87,9 @@ const DOUBLE_CLICK: f32 = 0.4;
 
 /// How long the HUD says where a picture went, seconds.
 const NOTICE_SECONDS: f32 = 8.0;
+
+/// What is said where something needs several frames.
+const NO_RUN: &str = "there is one frame here, and no run";
 
 /// The nearest the camera's near plane comes, Å: the engine's default.
 const NEAREST: f32 = 0.1;
@@ -141,11 +147,13 @@ pub struct Look {
     pub paper: Option<Paper>,
     /// Whether the key to the colours is there.
     pub keyed: bool,
+    /// The scripts to be done once all this is shown.
+    pub run: Vec<PathBuf>,
 }
 
 impl Look {
-    /// It with nothing said but what is behind the molecule, how its drawing is finished, and the page
-    /// that is on.
+    /// It with nothing said but what is behind the molecule, how its drawing is finished, the page
+    /// that is on, and the scripts.
     pub fn of_finish_alone(&self) -> Look {
         Look {
             background: self.background,
@@ -154,6 +162,7 @@ impl Look {
             faded: self.faded,
             paper: self.paper,
             keyed: self.keyed,
+            run: self.run.clone(),
             ..Look::default()
         }
     }
@@ -184,6 +193,7 @@ impl Default for Look {
             faded: false,
             paper: None,
             keyed: false,
+            run: Vec::new(),
         }
     }
 }
@@ -192,8 +202,8 @@ impl Default for Look {
 pub enum First {
     /// As the command line says, with these maps.
     Look(Box<Look>, Mapped),
-    /// As a session does, from its file.
-    Session(Box<Session>, PathBuf),
+    /// As a session does, from its file; then these scripts are done.
+    Session(Box<Session>, PathBuf, Vec<PathBuf>),
 }
 
 impl First {
@@ -201,7 +211,7 @@ impl First {
     pub fn paper(&self) -> Option<Paper> {
         match self {
             First::Look(look, _) => look.paper,
-            First::Session(session, _) => session.state.pose.page.paper,
+            First::Session(session, ..) => session.state.pose.page.paper,
         }
     }
 }
@@ -258,6 +268,8 @@ enum Then {
     Beside,
     /// The session at this path, which names them, is shown.
     Session(PathBuf),
+    /// These files, some of which they are, are shown, beside what is or in its place.
+    These(Vec<PathBuf>, bool),
     /// What is shown is saved in the one.
     Save,
 }
@@ -389,6 +401,11 @@ pub struct View {
     stop: Option<usize>,
     /// The way being gone from one to another.
     trip: Option<Trip>,
+    /// The commands to be done, and how what one of them began ended.
+    pub script: Script,
+    ended: Option<Outcome>,
+    /// A table being made.
+    table: Option<Tabling>,
     /// The file dialog, if it is open, and what is to be done with what is chosen.
     choosing: Option<(Choosing, Then)>,
     /// The entries being fetched, if some are, and the same of them.
@@ -478,14 +495,14 @@ impl View {
     }
 
     /// Saves what is shown in its session's file; or, if it has none or `anew`, in one to be chosen.
-    fn save(&mut self, anew: bool) {
+    fn save(&mut self, anew: bool) -> Result<(), String> {
         if !self.models.are_files() {
-            let said = "a session names files, and this molecule is in none: open one first";
-            self.notice = Some((said.into(), NOTICE_SECONDS));
-            return;
+            return Err(
+                "a session names files, and this molecule is in none: open one first".into(),
+            );
         }
         match self.saved_in().filter(|_| !anew) {
-            Some(path) => self.save_in(path.into()),
+            Some(path) => self.save_in(path.into())?,
             None if self.choosing.is_none() => {
                 let name = &self.models.each()[0].called;
                 let choosing = Choosing::to_save(&self.folder, name);
@@ -493,6 +510,7 @@ impl View {
             }
             None => {}
         }
+        Ok(())
     }
 
     /// The file its session is in, if it was saved in one or opened from it.
@@ -501,16 +519,12 @@ impl View {
     }
 
     /// Saves what is shown in the session at `path`, and from then on there.
-    pub fn save_in(&mut self, path: PathBuf) {
-        let said = match self.session().save(&path) {
-            Ok(()) => {
-                let said = format!("saved: {}", path.display());
-                self.saved.insert(self.document, path);
-                said
-            }
-            Err(e) => format!("not saved: {e}"),
-        };
-        self.notice = Some((said, NOTICE_SECONDS));
+    pub fn save_in(&mut self, path: PathBuf) -> Result<(), String> {
+        let saved = self.session().save(&path);
+        saved.map_err(|e| format!("not saved: {e}"))?;
+        self.say(format!("saved: {}", path.display()));
+        self.saved.insert(self.document, path);
+        Ok(())
     }
 
     /// Shows what `state` was of; or says why a structure of it cannot be read again, and changes
@@ -549,20 +563,17 @@ impl View {
     }
 
     /// Undoes the last step, or does the last undone again.
-    pub fn go(&mut self, way: Way) {
+    pub fn go(&mut self, way: Way) -> Result<(), String> {
         let now = self.state();
-        let Some(next) = self.history.next(way).cloned() else {
-            let said = match way {
-                Way::Back => "there is nothing to undo",
-                Way::On => "there is nothing undone to do again",
-            };
-            self.notice = Some((said.into(), NOTICE_SECONDS));
-            return;
+        let nothing = match way {
+            Way::Back => "there is nothing to undo",
+            Way::On => "there is nothing undone to do again",
         };
-        match self.restore(&next, next.is_seen_apart(&now)) {
-            Ok(()) => self.history.went(way, self.state()),
-            Err(e) => self.notice = Some((format!("not shown again: {e}"), NOTICE_SECONDS)),
-        }
+        let next = self.history.next(way).cloned().ok_or(nothing)?;
+        let shown = self.restore(&next, next.is_seen_apart(&now));
+        shown.map_err(|e| format!("not shown again: {e}"))?;
+        self.history.went(way, self.state());
+        Ok(())
     }
 
     /// Takes in what the structures shown are now, as one system.
@@ -600,102 +611,103 @@ impl View {
 
     /// Shows the next of the assemblies a file states, and after the last the atoms as it lists them,
     /// from the same side ([`assembled`](Self::assembled) says of which).
-    fn next_assembly(&mut self) {
+    fn next_assembly(&mut self) -> Result<(), String> {
         let k = self.assembled();
-        match self.models.each()[k].next_assembly() {
-            Ok(which) => {
-                self.models.get_mut(k).show_assembly(which);
-                self.let_go();
-                self.read();
-                self.hold_all();
-            }
-            Err(said) => self.notice = Some((said.into(), NOTICE_SECONDS)),
-        }
+        let which = self.models.each()[k].next_assembly()?;
+        self.show_assembly(k..k + 1, which);
+        Ok(())
+    }
+
+    /// Shows assembly `which` of the structures in places `of`, or their atoms as their files list them.
+    fn show_assembly(&mut self, of: std::ops::Range<usize>, which: Option<usize>) {
+        of.for_each(|k| self.models.get_mut(k).show_assembly(which));
+        self.let_go();
+        self.read();
+        self.hold_all();
     }
 
     /// Shows every conformation of the residues that have several, or the first of each: what is
     /// drawn another way stays so, and the camera where it is.
-    fn toggle_conformations(&mut self) {
+    fn toggle_conformations(&mut self) -> Result<(), String> {
         let Some(has_every) = self.models.has_every_conformation() else {
             let has_run = |m: &Model| m.files().is_some_and(|files| !files.run.is_empty());
             let said = match self.models.each().iter().any(has_run) {
                 true => "a run is of one conformation of each residue",
                 false => "the file has one conformation of each residue",
             };
-            self.notice = Some((said.into(), NOTICE_SECONDS));
-            return;
+            return Err(said.into());
         };
-        if let Err(why) = self.models.show_every_conformation(!has_every) {
-            self.notice = Some((why, NOTICE_SECONDS));
-        }
+        let shown = self.models.show_every_conformation(!has_every);
         // (an atom has another place among them now)
         self.picks.clear();
         self.last_click = None;
         self.surfaces.clear();
         self.read();
+        shown
     }
 
     /// Lays the structures over the first, or back where their files have them.
-    fn superpose(&mut self) {
+    fn superpose(&mut self) -> Result<(), String> {
         if self.models.each().len() < 2 {
-            let said = "one structure is shown: add another with D, to lay it over this one";
-            self.notice = Some((said.into(), NOTICE_SECONDS));
-            return;
+            return Err(
+                "one structure is shown: add another with D, to lay it over this one".into(),
+            );
         }
         self.models.superpose(!self.models.are_superposed());
         self.read();
         self.hold_all();
+        Ok(())
     }
 
     /// Draws the box, with the camera far enough to hold it, or takes it away.
-    fn toggle_box(&mut self) {
+    fn toggle_box(&mut self) -> Result<(), String> {
         if self.trajectory.frames.at(self.frame).cell.is_none() {
-            let said = "the file states no box, nor a unit cell";
-            self.notice = Some((said.into(), NOTICE_SECONDS));
-            return;
+            return Err("the file states no box, nor a unit cell".into());
         }
         self.boxed = !self.boxed;
         if self.boxed {
             self.hold_all();
         }
+        Ok(())
     }
 
     /// Has the molecules of every simulation shown whole, or as their files have them.
-    fn toggle_whole(&mut self) {
-        let Some(are_whole) = self.models.are_whole() else {
-            self.notice = Some((Unmade::NoBox.to_string(), NOTICE_SECONDS));
-            return;
-        };
+    fn toggle_whole(&mut self) -> Result<(), String> {
+        let are_whole = self.models.are_whole().ok_or(Unmade::NoBox.to_string())?;
         self.models.show_whole(!are_whole);
         self.surfaces.clear();
         self.read();
         self.hold_all();
+        Ok(())
     }
 
     /// Lays every frame over the one shown, by what is selected or, with nothing, by everything that
     /// stands for a protein, DNA or RNA; or leaves them as they move.
-    fn toggle_fit(&mut self) {
-        let onto = (!self.models.are_fitted()).then(|| Onto {
-            frame: self.frame,
-            by: self.said_or_all().0,
-        });
-        if let Err(why) = self.models.lay_frames(onto.as_ref()) {
-            self.notice = Some((format!("not laid over one another: {why}"), NOTICE_SECONDS));
-            return;
-        }
+    fn toggle_fit(&mut self) -> Result<(), String> {
+        let by = (!self.models.are_fitted()).then(|| self.said_or_all().0);
+        self.fit(by)
+    }
+
+    /// Lays every frame over the one shown `by` this, or leaves them as they move.
+    fn fit(&mut self, by: Option<Selection>) -> Result<(), String> {
+        let frame = self.frame;
+        let onto = by.map(|by| Onto { frame, by });
+        let laid = self.models.lay_frames(onto.as_ref());
+        laid.map_err(|why| format!("not laid over one another: {why}"))?;
         self.surfaces.clear();
         self.read();
+        Ok(())
     }
 
     /// Draws each frame as the mean of it and of `beside` on either side.
-    fn smooth(&mut self, beside: usize) {
+    fn smooth(&mut self, beside: usize) -> Result<(), String> {
         if let Some(why) = self.models.no_run().filter(|_| beside > 0) {
-            self.notice = Some((format!("not smoothed: {why}"), NOTICE_SECONDS));
-            return;
+            return Err(format!("not smoothed: {why}"));
         }
         self.models.smooth(beside);
         self.surfaces.clear();
         self.read();
+        Ok(())
     }
 
     /// What is selected and the frame its distances are measured in; with nothing, everything.
@@ -722,9 +734,9 @@ impl View {
 
     /// Shows the structure in place `k` no more, nor the parts of the scene that were of it alone.
     /// The last one stays.
-    pub fn close(&mut self, k: usize) {
+    pub fn close(&mut self, k: usize) -> Result<(), String> {
         if self.models.each().len() < 2 {
-            return;
+            return Err("it is the only one shown: open another in its place".into());
         }
         let some = |found: &Result<Vec<bool>, SelectError>| {
             let atoms = found.as_ref();
@@ -743,6 +755,7 @@ impl View {
         self.scene.measures.retain(|_| stays.next() == Some(true));
         self.replan();
         self.hold_all();
+        Ok(())
     }
 
     /// Has the camera hold everything drawn, from the side it is on; on a site, it stays there.
@@ -878,15 +891,10 @@ impl View {
     }
 
     /// Selects one of the menu's choices.
-    fn choose(&mut self, choice: Choice) {
+    fn choose(&mut self, choice: Choice) -> Result<(), String> {
         let selected = self.selected.found().map(|found| &found.of);
-        let chosen = match choice.text(selected) {
-            Some(text) => self.select(&text),
-            None => Err("nothing is selected yet: click an atom, or say it in words with W".into()),
-        };
-        if let Err(error) = chosen {
-            self.notice = Some((error, NOTICE_SECONDS));
-        }
+        let nothing = "nothing is selected yet: click an atom, or say it in words with W";
+        self.select(&choice.text(selected).ok_or(nothing)?)
     }
 
     /// The part of the scene selected, if its row of the list was clicked.
@@ -959,14 +967,11 @@ impl View {
 
     /// Writes the names of what is selected beside it: its residues', then its atoms', then none. With
     /// nothing selected, takes every name away.
-    fn name(&mut self) {
+    fn name(&mut self) -> Result<(), String> {
         let Some(found) = self.selected.found() else {
-            if !self.scene.write_nothing() {
-                let said =
-                    "select what to name first: I writes its residues' names, then its atoms'";
-                self.notice = Some((said.into(), NOTICE_SECONDS));
-            }
-            return;
+            let had = self.scene.write_nothing();
+            let said = "select what to name first: I writes its residues' names, then its atoms'";
+            return had.then_some(()).ok_or(said.into());
         };
         let next = match self.scene.naming(&found.of) {
             None => Some(Naming::Residues),
@@ -975,6 +980,7 @@ impl View {
         };
         self.scene.write(found.of.clone(), next, found.frame);
         self.selected.move_part(|_| None);
+        Ok(())
     }
 
     /// Draws the polar contacts of what is selected, then all of them, then none. With nothing selected,
@@ -1032,12 +1038,20 @@ impl View {
         self.replan();
     }
 
-    /// Does `action`, if it needs the view alone; [`perform`](Self::perform) does the others.
+    /// Does `action`, if it needs the view alone, or says why not; [`perform`](Self::perform) does the
+    /// others.
     pub fn act(&mut self, action: Action) {
+        if let Err(why) = self.attempt(action) {
+            self.say(why);
+        }
+    }
+
+    /// Does `action`, or not, and why.
+    fn attempt(&mut self, action: Action) -> Result<(), String> {
         self.follow_selection();
         let last = self.trajectory.frames.count() - 1;
         if action.needs_frames() && last == 0 {
-            return;
+            return Err(NO_RUN.into());
         }
         match action {
             Action::TogglePlay => {
@@ -1045,7 +1059,6 @@ impl View {
                 self.playing = !self.playing && self.trip.is_none();
                 self.trip = None;
                 self.pace.begin();
-                return;
             }
             Action::Next => self.frame = (self.frame + 1).min(last),
             Action::Previous => self.frame = self.frame.saturating_sub(1),
@@ -1085,10 +1098,10 @@ impl View {
                 self.replan();
                 self.turn_about_site();
             }
-            Action::Undo => self.go(Way::Back),
-            Action::Redo => self.go(Way::On),
+            Action::Undo => self.go(Way::Back)?,
+            Action::Redo => self.go(Way::On)?,
             Action::Name => {
-                self.name();
+                self.name()?;
                 self.replan();
             }
             Action::Contacts => {
@@ -1097,43 +1110,34 @@ impl View {
             }
             Action::Keep => {
                 let picked = self.picks.atoms();
-                match Measured::new(&self.trajectory, &self.polymer, picked) {
-                    Some(measured) => {
-                        self.scene.measures.push(measured);
-                        self.select_nothing();
-                        self.replan();
-                    }
-                    None => {
-                        let said = "pick two to four atoms first: K keeps what is measured there";
-                        self.notice = Some((said.into(), NOTICE_SECONDS));
-                    }
-                }
+                let measured = Measured::new(&self.trajectory, &self.polymer, picked);
+                let nothing = "pick two to four atoms first: K keeps what is measured there";
+                self.scene.measures.push(measured.ok_or(nothing)?);
+                self.select_nothing();
+                self.replan();
             }
             Action::Style(style) => self.restyle((style, self.look().1)),
             Action::ClearPicks => {
                 self.trip = None;
                 self.select_nothing();
             }
-            Action::Select(choice) => self.choose(choice),
+            Action::Select(choice) => self.choose(choice)?,
             Action::Centre => {
-                let (centre, radius) = match self.selected.found() {
-                    Some(found) => (found.set.centre, found.set.radius as f32),
-                    None => self.framed,
-                };
-                self.centre = centre;
-                self.orbit.distance = Orbit::framing(radius).distance;
+                let found = self.selected.found();
+                let found = found.map(|found| (found.set.centre, found.set.radius as f32));
+                self.turn_about(found.unwrap_or(self.framed));
             }
             Action::Colour(colouring) => self.restyle((self.look().0, colouring)),
             Action::NextColouring => {
                 let (style, colouring) = self.look();
                 self.restyle((style, colouring.next(|c| self.suits(c))));
             }
-            Action::NextAssembly => self.next_assembly(),
-            Action::Conformations => self.toggle_conformations(),
-            Action::Superpose => self.superpose(),
-            Action::Box => self.toggle_box(),
-            Action::Whole => self.toggle_whole(),
-            Action::Fit => self.toggle_fit(),
+            Action::NextAssembly => self.next_assembly()?,
+            Action::Conformations => self.toggle_conformations()?,
+            Action::Superpose => self.superpose()?,
+            Action::Box => self.toggle_box()?,
+            Action::Whole => self.toggle_whole()?,
+            Action::Fit => self.toggle_fit()?,
             Action::Faster => self.pace.change(true),
             Action::Slower => self.pace.change(false),
             Action::Smoother | Action::LessSmooth => {
@@ -1143,7 +1147,7 @@ impl View {
                     _ => BESIDE.iter().rev().find(|b| **b < now),
                 };
                 if let Some(&beside) = next {
-                    self.smooth(beside);
+                    self.smooth(beside)?;
                 }
             }
             Action::Plots => {
@@ -1157,7 +1161,7 @@ impl View {
             | Action::Shape(_)
             | Action::NextShape
             | Action::BothSides
-            | Action::Near => self.act_on_map(action),
+            | Action::Near => self.act_on_map(action)?,
             Action::Light(light) => self.finish.light = light,
             Action::NextLight => self.finish.light = self.finish.light.next(),
             Action::Outlines => self.finish.outlined ^= true,
@@ -1170,9 +1174,9 @@ impl View {
             Action::NextBackground => self.background = self.background.next(),
             Action::KeepView => self.keep(false),
             Action::KeepInPlace => self.keep(true),
-            Action::NextView => self.go_to_next_stop(),
-            Action::PlayViews => self.play_stops(),
-            Action::StopFilm => self.stop_film(),
+            Action::NextView => self.go_to_next_stop()?,
+            Action::PlayViews => self.play_stops()?,
+            Action::StopFilm => self.stop_film()?,
             // Done by `perform`, as they need the world.
             Action::Save
             | Action::SaveAs
@@ -1194,6 +1198,7 @@ impl View {
         if action.goes_to_a_frame() || action.moves_the_view() {
             self.trip = None;
         }
+        Ok(())
     }
 
     /// Turns the camera about the site, near enough to hold it; with none, about everything.
@@ -1202,6 +1207,11 @@ impl View {
             Some(site) => (site.centre, site.radius as f32),
             None => self.framed,
         };
+        self.turn_about((centre, radius));
+    }
+
+    /// Turns the camera about the middle of a sphere, near enough to hold it.
+    fn turn_about(&mut self, (centre, radius): ([f64; 3], f32)) {
         self.centre = centre;
         self.orbit.distance = Orbit::framing(radius).distance;
     }
@@ -1243,14 +1253,21 @@ impl View {
         self.centre = [0, 1, 2].map(|k| self.centre[k] - f64::from(moved[k]));
     }
 
-    /// Does `action`.
+    /// Does `action`, or says why not.
     fn perform(&mut self, world: &mut World, action: Action) {
+        if let Err(why) = self.attempt_in(world, action) {
+            self.say(why);
+        }
+    }
+
+    /// Does `action`, or not, and why.
+    fn attempt_in(&mut self, world: &mut World, action: Action) -> Result<(), String> {
         match action {
-            Action::Save => self.save(false),
-            Action::SaveAs => self.save(true),
-            Action::Picture => self.start_picture(world, false),
-            Action::CutOut => self.start_picture(world, true),
-            Action::Film(what) => self.start_film(world, what),
+            Action::Save => self.save(false)?,
+            Action::SaveAs => self.save(true)?,
+            Action::Picture => self.start_picture(world, false)?,
+            Action::CutOut => self.start_picture(world, true)?,
+            Action::Film(what) => self.start_film(world, what)?,
             Action::Open => self.start_choosing(Then::Open),
             Action::Add => self.start_choosing(Then::Beside),
             Action::Fetch => menu::type_identifier(world, false),
@@ -1262,8 +1279,9 @@ impl View {
             }
             Action::Sequence => sequence::toggle(world),
             Action::Parts => parts::toggle(world),
-            action => self.act(action),
+            action => self.attempt(action)?,
         }
+        Ok(())
     }
 
     /// Whether what `action` does is so now, for its menu to mark.
@@ -1298,10 +1316,12 @@ impl View {
         match first {
             First::Look(look, maps) => {
                 self.mapped = maps;
+                self.add_scripts(&look.run);
                 self.show(*look)
             }
-            First::Session(session, path) => {
+            First::Session(session, path, scripts) => {
                 self.show_session(&session, &path)?;
+                self.add_scripts(&scripts);
                 self.amiss(Vec::new())
             }
         }
@@ -1353,7 +1373,7 @@ impl View {
             }
         }
         if look.beside != self.models.beside() {
-            self.smooth(look.beside);
+            amiss.extend(self.smooth(look.beside).err());
         }
         self.plotted = look.plot.map(|of| (of, 0));
         self.replan();
@@ -1662,10 +1682,10 @@ impl View {
             Then::Open => self.open(paths, false),
             Then::Beside => self.open(paths, true),
             Then::Session(path) => self.open(&[path], false),
+            Then::These(paths, beside) => self.open(&paths, beside),
             Then::Save => {
                 let path = paths.first().cloned().ok_or("no file was chosen")?;
-                self.save_in(session::named(path)?);
-                Ok(())
+                self.save_in(session::named(path)?)
             }
         }
     }
@@ -1677,17 +1697,13 @@ impl View {
         };
         let opened = done.finish();
         let opened = opened.and_then(|paths| self.follow_on(then, &paths));
-        if let Err(e) = opened {
-            self.notice = Some((format!("not fetched: {e}"), NOTICE_SECONDS));
-        }
+        let opened = opened.map(|()| Said::Nothing);
+        self.end(opened.map_err(|e| format!("not fetched: {e}")));
     }
 
     /// Starts a picture of what is shown, at twice the window's size, unless one is being drawn;
     /// `cut_out`, with nothing behind it.
-    fn start_picture(&mut self, world: &World, cut_out: bool) {
-        if self.picture.is_some() {
-            return;
-        }
+    fn start_picture(&mut self, world: &World, cut_out: bool) -> Result<(), String> {
         let [wide, high] = window_size(world);
         let (size, scale) = match self.page.paper {
             Some(paper) => (paper.pixels(), 1.0),
@@ -1702,7 +1718,8 @@ impl View {
             transparent: cut_out,
             interface: false,
         };
-        self.picture = Some(Picture::start(self, &self.folder, sheet, scale));
+        let out = still::free_path(&self.folder, &self.models.names(), "png");
+        self.draw_picture(out, sheet, scale)
     }
 
     /// Opens the file dialog, unless it is open, for `then` to be done with the files chosen.
@@ -1737,11 +1754,9 @@ impl View {
         let Some(picture) = self.picture.take() else {
             return;
         };
-        let text = match picture.finish() {
-            Ok(path) => format!("picture: {}", path.display()),
-            Err(e) => format!("picture: not drawn: {e}"),
-        };
-        self.notice = Some((text, NOTICE_SECONDS));
+        let drawn = picture.finish();
+        let drawn = drawn.map(|path| Said::Note(format!("picture: {}", path.display())));
+        self.end(drawn.map_err(|e| format!("picture: not drawn: {e}")));
     }
 
     /// Whether what is on the screen is not yet what the view asks for: a surface, or a map's, is
@@ -2030,6 +2045,9 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         stops: Arc::default(),
         stop: None,
         trip: None,
+        script: Script::default(),
+        ended: None,
+        table: None,
         choosing: None,
         fetching: None,
         notice: None,
@@ -2084,6 +2102,8 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     view.follow_fetching();
     view.play(dt);
     view.travel(dt);
+    view.follow_table();
+    view.follow_script(world);
     // A gesture begun on the menus or the sequence panel is theirs: it neither moves the camera nor
     // picks.
     let over_panel = on_menu
@@ -2201,6 +2221,15 @@ struct Panels {
     parts: bool,
 }
 
+impl Panels {
+    fn of(world: &World) -> Panels {
+        Panels {
+            sequence: sequence::is_shown(world),
+            parts: parts::is_shown(world),
+        }
+    }
+}
+
 /// The keys and the menus: what they ask for done.
 fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_menu: bool) {
     // While an identifier or a selection is typed, its letters are not keys.
@@ -2220,10 +2249,7 @@ fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_menu: bool)
             view.perform(world, binding.action);
         }
     }
-    let panels = Panels {
-        sequence: sequence::is_shown(world),
-        parts: parts::is_shown(world),
-    };
+    let panels = Panels::of(world);
     let several = view.trajectory.frames.count() > 1;
     let has_map = !view.mapped.shown().is_empty();
     let is_for = |action: Action| match action {

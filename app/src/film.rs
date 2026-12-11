@@ -139,12 +139,12 @@ pub struct Film {
 }
 
 impl Film {
-    /// Starts drawing `tour` from what `view` shows now, on pictures like `sheet`, into a new file in
-    /// `folder` named after what is shown; what is written on them `scale` times as large.
-    pub fn start(view: &View, folder: &Path, tour: Tour, sheet: Sheet, scale: f32) -> Film {
-        let (source, pose) = view.whole();
+    /// Starts drawing `tour` from what `view` shows now, on pictures like `sheet`, into `out`; what is
+    /// written on them `scale` times as large.
+    pub fn start(view: &View, out: PathBuf, tour: Tour, sheet: Sheet, scale: f32) -> Film {
+        let (source, mut pose) = view.whole();
+        pose.page.paper = sheet.paper;
         let maps = view.maps().still();
-        let out = still::free_path(folder, &view.models().names(), "mp4");
         let progress = Arc::new(Progress::default());
         let told = progress.clone();
         let drawing = std::thread::spawn(move || {

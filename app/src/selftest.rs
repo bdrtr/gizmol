@@ -3,6 +3,7 @@
 //! another molecule, refused when broken, and recovered — then a protein in a cartoon.
 
 mod chemistry;
+mod commands;
 mod conformations;
 mod finish;
 mod history;
@@ -1662,6 +1663,7 @@ pub fn run() -> bool {
     finish::check(&dir, &mut checks);
     page::check(&dir, &mut checks);
     tour::check(&dir, &mut checks);
+    commands::check(&dir, &mut checks);
     maps::check(&dir, &mut checks);
     menu_bar(&dir, &mut checks);
     molecular_surface(&dir, &mut checks);

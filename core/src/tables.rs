@@ -1,0 +1,152 @@
+//! Tables to be read by other programs, as CSV: what is measured in every frame of a run, how much each
+//! residue moves, and the atoms themselves. Frames and atoms are counted from 1, as files do.
+
+use crate::Trajectory;
+
+/// What is measured in each frame, as `heading` says, to four decimals: the frames from 1, and when each
+/// is where `times` says. One where there was nothing to measure is left out.
+pub fn over_frames(heading: &str, values: &[f64], times: &[Option<f64>]) -> String {
+    let timed = times.iter().any(Option::is_some);
+    let time = if timed { "time (ps)," } else { "" };
+    let mut table = format!("frame,{time}{heading}\n");
+    for (k, value) in values.iter().enumerate().filter(|(_, v)| !v.is_nan()) {
+        let time = times.get(k).copied().flatten();
+        let time = match (timed, time) {
+            // (one a file has in 32 bits is written as short as it was: 100, not 100.00000762939453)
+            (true, Some(time)) if f64::from(time as f32) == time => format!("{},", time as f32),
+            (true, Some(time)) => format!("{time},"),
+            (true, None) => ",".into(),
+            (false, _) => String::new(),
+        };
+        table += &format!("{},{time}{value:.4}\n", k + 1);
+    }
+    table
+}
+
+/// The RMSF of `atoms` of `trajectory`: the number of each, and who it is where the file says.
+pub fn rmsf(rmsf: &[f64], atoms: &[u32], trajectory: &Trajectory) -> String {
+    let named = trajectory.labels.len() == trajectory.elements.len();
+    let mut table = String::from(match named {
+        true => "chain,residue,number,atom,index,RMSF (Å)\n",
+        false => "index,RMSF (Å)\n",
+    });
+    for (&atom, rmsf) in atoms.iter().zip(rmsf) {
+        if named {
+            let label = &trajectory.labels[atom as usize];
+            for part in [&label.chain, &label.residue, &label.number, &label.name] {
+                table += &field(part);
+                table.push(',');
+            }
+        }
+        let number = trajectory.number_of(atom as usize);
+        table += &format!("{number},{rmsf:.4}\n");
+    }
+    table
+}
+
+/// The atoms of `trajectory` that are `marked`, and where they are in frame `frame`, Å. What the file
+/// does not say of an atom is empty, and so is where one is that is not in the frame.
+pub fn atoms(trajectory: &Trajectory, marked: &[bool], frame: usize) -> String {
+    let frame = trajectory.frames.at(frame);
+    let mut table = String::from(
+        "index,atom,element,residue,number,chain,alternate,structure,B,occupancy,charge,x,y,z\n",
+    );
+    let number = |of: &[f32], i: usize| match of.get(i) {
+        Some(number) if number.is_finite() => number.to_string(),
+        _ => String::new(),
+    };
+    let blank = crate::AtomLabel::default();
+    for i in (0..marked.len()).filter(|&i| marked[i]) {
+        let label = trajectory.labels.get(i).unwrap_or(&blank);
+        let structure = trajectory.structures.get(trajectory.structure_of(i));
+        let place = match frame.has(i) {
+            true => frame.exact()[i].map(|v| v.to_string()),
+            false => Default::default(),
+        };
+        let said = [
+            trajectory.number_of(i).to_string(),
+            field(&label.name),
+            trajectory.elements[i].symbol().into(),
+            field(&label.residue),
+            field(&label.number),
+            field(&label.chain),
+            label
+                .alternate
+                .map_or(String::new(), |c| field(&c.to_string())),
+            structure.map_or(String::new(), |s| field(&s.name)),
+            number(&trajectory.b_factors, i),
+            number(&trajectory.occupancies, i),
+            number(&trajectory.charges, i),
+        ];
+        table += &format!("{},{}\n", said.join(","), place.join(","));
+    }
+    table
+}
+
+/// `text` in a column: one with a comma or a quotation mark in it, which a name in an mmCIF file may
+/// have, in quotation marks.
+fn field(text: &str) -> String {
+    match text.contains([',', '"', '\n']) {
+        true => format!("\"{}\"", text.replace('"', "\"\"")),
+        false => text.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::formats;
+    use crate::samples;
+
+    fn crambin() -> Trajectory {
+        formats::pdb::parse(include_str!("../tests/data/1crn.pdb")).expect("it reads")
+    }
+
+    #[test]
+    fn what_is_measured_in_each_frame_has_its_time_where_the_file_says() {
+        let rmsd = [0.0, f64::NAN, 1.234_56];
+        assert_eq!(
+            over_frames(
+                "RMSD (Å)",
+                &rmsd,
+                &[Some(0.1), None, Some(f64::from(100.1_f32))]
+            ),
+            "frame,time (ps),RMSD (Å)\n1,0.1,0.0000\n3,100.1,1.2346\n"
+        );
+        assert_eq!(
+            over_frames("RMSD (Å)", &rmsd, &[None; 3]),
+            "frame,RMSD (Å)\n1,0.0000\n3,1.2346\n"
+        );
+    }
+
+    #[test]
+    fn the_residues_are_named_as_the_file_does() {
+        let mut crambin = crambin();
+        crambin.labels[1].chain = "A,\"1\"".into();
+        assert_eq!(
+            rmsf(&[0.5, 0.25], &[1, 8], &crambin),
+            "chain,residue,number,atom,index,RMSF (Å)\n\
+             \"A,\"\"1\"\"\",THR,1,CA,2,0.5000\nA,THR,2,CA,9,0.2500\n"
+        );
+        crambin.labels.clear();
+        let table = rmsf(&[0.5], &[6], &crambin);
+        assert_eq!(table, "index,RMSF (Å)\n7,0.5000\n");
+    }
+
+    #[test]
+    fn the_atoms_have_what_the_file_says_of_them() {
+        let crambin = crambin();
+        let mut marked = vec![false; crambin.elements.len()];
+        marked[1] = true;
+        let table = atoms(&crambin, &marked, 0);
+        let lines: Vec<&str> = table.lines().collect();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(lines[0].split(',').count(), lines[1].split(',').count());
+        assert!(lines[1].starts_with("2,CA,C,THR,1,A,,"), "{}", lines[1]);
+        // A file that names nothing.
+        let benzene = samples::benzene();
+        let table = atoms(&benzene, &[true; 12], 0);
+        assert_eq!(table.lines().count(), 13);
+        assert!(table.lines().nth(1).unwrap().starts_with("1,,C,,,,,"));
+    }
+}

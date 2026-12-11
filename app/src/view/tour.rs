@@ -2,7 +2,8 @@
 
 use std::sync::Arc;
 
-use crate::film::{self, Film, Of};
+use crate::command::Change;
+use crate::film::{self, Of};
 use crate::tour::{Seen, Stop, Tour, Trip};
 use crate::video::RATE;
 
@@ -27,35 +28,57 @@ impl View {
 
     /// Keeps what is shown, and from where, after the view last gone to or kept; or `in_place` of it.
     pub(super) fn keep(&mut self, in_place: bool) {
-        let pose = self.pose();
-        let at = self.chosen_stop();
-        let speed = self.pace.speed();
-        let said = match at.filter(|_| in_place) {
-            Some(k) => {
-                let stop = &mut Arc::make_mut(&mut self.stops)[k];
-                stop.pose = pose;
-                format!("{} is as it is shown now", stop.called)
-            }
-            None => {
-                let k = at.map_or(self.stops.len(), |at| at + 1);
-                let before = k.checked_sub(1).map(|before| self.stops[before].pose.frame);
-                let stop = Stop::new(pose, self.free_number(), before, speed);
-                let said = format!("{} is kept · Tab: from one to the next", stop.called);
-                Arc::make_mut(&mut self.stops).insert(k, stop);
-                self.stop = Some(k);
-                said
-            }
-        };
+        if let Some(k) = self.chosen_stop().filter(|_| in_place) {
+            let pose = self.pose();
+            let stop = &mut Arc::make_mut(&mut self.stops)[k];
+            stop.pose = pose;
+            let said = format!("{} is as it is shown now", stop.called);
+            return self.say(said);
+        }
+        // The first number none is called after.
+        let mut names = (1..).map(|n| format!("view {n}"));
+        let name = names.find(|name| !self.is_kept(name));
+        self.add_stop(name.expect("a number, of them all"));
+    }
+
+    /// Keeps it under `name`, unless there is one of that name.
+    pub(super) fn keep_as(&mut self, name: &str) -> Result<(), String> {
+        if self.is_kept(name) {
+            return Err(format!("a view is kept as {name} already"));
+        }
+        self.add_stop(name.into());
+        Ok(())
+    }
+
+    fn is_kept(&self, name: &str) -> bool {
+        self.stops.iter().any(|stop| stop.called == name)
+    }
+
+    fn add_stop(&mut self, name: String) {
+        let k = self.chosen_stop().map_or(self.stops.len(), |at| at + 1);
+        let before = k.checked_sub(1).map(|before| self.stops[before].pose.frame);
+        let stop = Stop::new(self.pose(), name, before, self.pace.speed());
+        let said = format!("{} is kept · Tab: from one to the next", stop.called);
+        Arc::make_mut(&mut self.stops).insert(k, stop);
+        self.stop = Some(k);
         self.say(said);
     }
 
-    /// The first number no view kept is called after.
-    fn free_number(&self) -> usize {
-        let is_free = |n: &usize| {
-            let name = format!("view {n}");
-            !self.stops.iter().any(|stop| stop.called == name)
-        };
-        (1..).find(is_free).expect("a number, of them all")
+    /// Does `change` to view `k`.
+    pub(super) fn change_stop(&mut self, k: usize, change: &Change) -> Result<(), String> {
+        match change {
+            Change::Up if k > 0 => self.raise_stop(k),
+            Change::Down if k + 1 < self.stops.len() => self.raise_stop(k + 1),
+            Change::Remove => self.remove_stop(k),
+            Change::Way(seconds) => Arc::make_mut(&mut self.stops)[k].way = *seconds,
+            Change::Stay(seconds) => Arc::make_mut(&mut self.stops)[k].stay = *seconds,
+            Change::Called(name) if self.is_kept(name) && self.stops[k].called != *name => {
+                return Err(format!("a view is kept as {name} already"));
+            }
+            Change::Called(name) => Arc::make_mut(&mut self.stops)[k].called = name.clone(),
+            _ => return Err(format!("view {} has none on that side", k + 1)),
+        }
+        Ok(())
     }
 
     /// Goes to view `k` of those kept.
@@ -67,22 +90,19 @@ impl View {
     }
 
     /// Goes to the next of the views kept, the first after the last.
-    pub(super) fn go_to_next_stop(&mut self) {
+    pub(super) fn go_to_next_stop(&mut self) -> Result<(), String> {
         match self.stops.len() {
-            0 => self.say("no view is kept: Ctrl+D keeps one".into()),
+            0 => return Err("no view is kept: Ctrl+D keeps one".into()),
             count => self.go_to_stop(self.chosen_stop().map_or(0, |k| (k + 1) % count)),
         }
+        Ok(())
     }
 
     /// Goes from view to view as their film would.
-    pub(super) fn play_stops(&mut self) {
-        match self.tour(Of::Views, None) {
-            Ok(tour) => {
-                self.trip = Some(Trip::new(tour));
-                (self.playing, self.stop) = (false, None);
-            }
-            Err(why) => self.say(why),
-        }
+    pub(super) fn play_stops(&mut self) -> Result<(), String> {
+        self.trip = Some(Trip::new(self.tour(Of::Views, None)?));
+        (self.playing, self.stop) = (false, None);
+        Ok(())
     }
 
     /// Has view `k` a place further up, in that of the one before.
@@ -189,14 +209,8 @@ impl View {
     }
 
     /// Starts a film of `what`, unless one is being drawn.
-    pub fn start_film(&mut self, world: &World, what: Of) {
-        if self.film.is_some() {
-            return self.say("a film is being drawn: one at a time".into());
-        }
-        let tour = match self.tour(what, None) {
-            Ok(tour) => tour,
-            Err(why) => return self.say(why),
-        };
+    pub fn start_film(&mut self, world: &World, what: Of) -> Result<(), String> {
+        let tour = self.tour(what, None)?;
         let [wide, high] = window_size(world);
         let shaped = (
             (FILM_HEIGHT * wide / high.max(1.0)) as u32,
@@ -205,17 +219,18 @@ impl View {
         let paper = self.page.paper;
         let sheet = film::sheet(paper.is_none().then_some(shaped), paper);
         let scale = sheet.size.1 as f32 / high.max(1.0);
-        self.film = Some(Film::start(self, &self.folder, tour, sheet, scale));
+        let out = still::free_path(&self.folder, &self.models.names(), "mp4");
+        self.draw_film(out, tour, sheet, scale)?;
         // (how far it is, in place of what was said before)
         self.notice = None;
+        Ok(())
     }
 
     /// Stops the film being drawn.
-    pub(super) fn stop_film(&mut self) {
-        match &self.film {
-            Some(film) => film.stop(),
-            None => self.say("no film is being drawn".into()),
-        }
+    pub(super) fn stop_film(&mut self) -> Result<(), String> {
+        let film = self.film.as_ref().ok_or("no film is being drawn")?;
+        film.stop();
+        Ok(())
     }
 
     /// Takes in a film that is done.
@@ -223,10 +238,9 @@ impl View {
         let Some(film) = self.film.take_if(|film| film.is_done()) else {
             return;
         };
-        self.say(match film.finish() {
-            Ok(path) => format!("film: {}", path.display()),
-            Err(e) => format!("film: not drawn: {e}"),
-        });
+        let drawn = film.finish();
+        let drawn = drawn.map(|path| Said::Note(format!("film: {}", path.display())));
+        self.end(drawn.map_err(|e| format!("film: not drawn: {e}")));
     }
 }
 

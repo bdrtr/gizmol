@@ -22,6 +22,7 @@ the window, with its key beside it.
 - [Sessions](#sessions)
 - [Pictures](#pictures)
 - [Views and films](#views-and-films)
+- [Scripts](#scripts): [for another program](#for-another-program)
 - [The command line](#the-command-line)
 - [What is read from a file](#what-is-read-from-a-file)
 - [Large structures](#large-structures)
@@ -480,6 +481,7 @@ three steps: select the protein, G; select the ligand, V. Atoms count alike, wha
 A long run is measured while the window goes on, all over it first and then in between, so its course
 shows at once. CSV, by each plot, writes its numbers beside the file: `md-rmsd.csv`, `md-rmsf.csv`.
 `--plot all` opens the plots from the command line, and with `--interface` draws them into a picture.
+A [script](#scripts) writes the same tables, and those of a distance or an angle in every frame.
 
 ### Smoothing
 
@@ -673,6 +675,85 @@ gizmol pocket.gizmol --film pocket.mp4 --size 1280x720
 The films are H.264, which players, browsers and presentations show. A second at 1920 × 1080 takes 0.2 to
 2 MB; where a journal sets a limit, a smaller `--size` is what helps most.
 
+## Scripts
+
+A figure that has to be made again, or a hundred alike, is a script: a text file of commands, one to a
+line, done from the top. Lines that begin with `#` are remarks.
+
+```text
+# haem.gzs: the iron of a haemoglobin, and what holds it
+open 4hhb
+style cartoon
+colour chain
+draw ligand as licorice
+around ligand and chain A
+measure chain A and 87 and atom NE2 to chain A and ligand and atom FE
+light soft
+background white
+turn 30 10
+picture haem.png 85x60mm
+save haem.gizmol
+```
+
+```bash
+gizmol --run haem.gzs --no-window                   # done, and nothing on the screen
+gizmol --run haem.gzs                               # in a window, which stays
+gizmol 1a3n --run look.gzs --image 1a3n.png         # of one entry after another
+```
+
+Each command waits until the one before it is done, a picture drawn or an entry fetched. The first that
+cannot be done ends the script and is named with its file and its line; without a window gizmol then
+exits with an error, as a script of the shell or a Makefile expects. What was asked for, such as the
+distance `measure` finds, goes to standard output, and what was done to standard error. Files are named as
+seen from the folder gizmol was started in, and a name with blanks in it is in quotation marks. `--run -`
+reads standard input.
+
+**The words** are those of [the command line](#the-command-line)'s options, with the same after them.
+`help` lists all, `help draw` says one. Every menu's item has its command too: a word with nothing after
+it does what its key does, which depends on what there is (`light next` is 9, `hide` hides what is
+selected), and with something after it exactly that, whatever there was. Scripts want the second.
+
+| | |
+|---|---|
+| Files | `open FILE or IDENTIFIER...`, `add` the same beside what is shown, `close NAME`, `save FILE.gizmol`, `run FILE`; `fetch` asks in the window |
+| Structures | `assembly 2` or `none`, `conformations all` or `first`, `superpose on` or `off` |
+| A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` in the window |
+| All of it | `style cartoon`, `colour chain`, `clear` |
+| Some of it | `draw SELECTION as STYLE, COLOURING`, `hide`, `label`, `label-atoms`, `contacts` and `polar-contacts SELECTION`, `around SELECTION` for the residues within 5 Å, `site SELECTION` for itself alone; `hide nothing`, and so on, takes those away |
+| What is in the list | `part 2 off`, `on`, `up`, `down`, `remove` or `as licorice, chain`; `list` says what there is |
+| Selected | `select SELECTION` or `nothing`, `extend around` or `chains`, `invert`; `style` and `colour` are then for that |
+| Measured | `measure ATOM to ATOM`, of three an angle, of four a dihedral; `measurement 1 off`, `on` or `remove` |
+| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
+| Maps | `level ±3 as lines`, `both-sides on`, `near SELECTION` or `nothing`, `scale 5`, `map 1 off`; with `of 2:` before the rest, the second map |
+| The look | `background white`, `light soft`, `outlines on`, `depth-cue on`, `key on`, `size 85x60mm` |
+| The camera | `reset`, `turn 90 10` in degrees about the vertical and up, `zoom 2`, `centre SELECTION`, `camera` as a session has it |
+| Views | `keep NAME`, `view NAME`, `view NAME way 3`, `stay 2`, `called NAME`, `up`, `down` or `remove` |
+| Drawn | `picture OUT.png`, then a size and `transparent`; `film OUT.mp4`, then `turn`, `run` or `views`, `20 s` and a size |
+| The window | `panel list`, `panel sequence`, `undo`, `redo`, `help` |
+
+A turn is from where the camera is: `reset` first has it the same each time. The distance of a ligand's
+atom from a residue's through a run, with nothing drawn at all:
+
+```bash
+echo 'follow ASP and 25 and chain A and atom CG to ligand and atom O2' |
+  gizmol md.gro md.xtc --no-window --run - > distance.csv
+```
+
+### For another program
+
+`--pipe` is for a program that wants to drive gizmol: it reads commands from standard input until that
+ends, draws no window, and answers each line with one line of JSON. The first line says which gizmol it
+is. `answer` is what was asked for, `note` what was done, and `error` why not; after an error it goes on
+with the next.
+
+```text
+                                  {"gizmol":"0.1.0"}
+open 1crn                         {}
+measure #1 to #2                  {"answer":"1.50 Å"}
+picture crambin.png 800x600       {"note":"picture: crambin.png"}
+stile cartoon                     {"error":"no command stile: is it style?"}
+```
+
 ## The command line
 
 ```text
@@ -680,7 +761,8 @@ gizmol [FILE or IDENTIFIER [RUN]...]... [MAP]... [options]
                                                     RUN: the XTC, TRR or DCD of the one before it
                                                     MAP: a CCP4, MRC, Gaussian cube or OpenDX
 gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--depth-cue]
-                      [--key] [--size SIZE] [--image OUT.png ... | --film OUT.mp4 ...]
+                      [--key] [--size SIZE] [--run SCRIPT]
+                      [--image OUT.png ... | --film OUT.mp4 ...]
 
 --superpose                                         of several files, the others over the first
 --box                                               the box of a simulation, or a unit cell
@@ -725,6 +807,11 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 --film-of turn | run | views                        once round, every frame, the views kept; left out,
                                                     the last of these there is
 --seconds 20                                        how long it is
+
+--run SCRIPT                                        then do what its lines say; - for standard input
+--no-window                                         with --run: no window, and exit when it is done
+--pipe                                              no window: do what standard input says, line by
+                                                    line, and answer each in JSON
 
 --test                                              gizmol's own checks
 --version                                           which gizmol it is

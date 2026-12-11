@@ -442,7 +442,7 @@ impl Panel {
         let clicked = |node: Entity| clicks.get(node).is_some_and(|c| c.0);
         for (k, row) in self.structures.iter().enumerate() {
             if clicked(row.close) {
-                return view.close(k);
+                return view.close(k).unwrap_or_else(|why| view.say(why));
             }
             if clicked(row.row) {
                 return view.choose_structure(k);

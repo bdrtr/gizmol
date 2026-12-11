@@ -1,6 +1,5 @@
 //! A session: saved, opened again the same, and kept apart from what is opened over it.
 
-use crate::history::Way;
 use crate::view::Pose;
 
 use super::*;
@@ -63,7 +62,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     run.frame(1.0 / 60.0, view::update);
     with(&mut run, |view| view.click(Some(40)));
     let path = dir.join("figure.gizmol");
-    with(&mut run, |view| view.save_in(path.clone()));
+    let is_saved = with(&mut run, |view| view.save_in(path.clone())).is_ok();
     let saved = shown(&run);
     let says = hud(&run).contains("saved: ");
 
@@ -75,6 +74,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     checks.push((
         "a session opens as it was saved: structures, parts, names, measurements, picks and camera",
         added
+            && is_saved
             && says
             && opened
             && no_file
@@ -90,7 +90,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     save(&mut run);
     let changed = shown(&run);
     for _ in 0..2 {
-        with(&mut run, |view| view.go(Way::Back));
+        with(&mut run, |view| view.act(Action::Undo));
     }
     let before = shown(&run).0.scene == over.0.scene && view(&run).saved_in().is_none();
     let reopened = open(&mut run, &path, false).is_ok();

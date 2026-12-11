@@ -2,7 +2,6 @@
 
 use gizmol_core::colour::Colouring;
 
-use crate::history::Way;
 use crate::models::Models;
 use crate::plots;
 
@@ -140,7 +139,7 @@ fn boxed(run: &mut HeadlessFrames, dir: &Path, checks: &mut Vec<(&'static str, b
 /// Goes a step back, as Ctrl+Z does.
 pub fn undo(run: &mut HeadlessFrames) {
     if let Some(mut view) = run.world.get_resource_mut::<View>() {
-        view.go(Way::Back);
+        view.act(Action::Undo);
     }
     run.frame(1.0 / 60.0, view::update);
 }

@@ -466,9 +466,9 @@ fn orbitals_and_alone(
     ));
 
     let session = dir.join("orbitals.gizmol");
-    with(run, |view| {
+    let is_saved = with(run, |view| {
         view.set_dial(1, Dial::Level, 0.8);
-        view.save_in(session.clone());
+        view.save_in(session.clone()).is_ok()
     });
     settle(run);
     let saved = (view(run).pose().maps, drawn(run, 1, false));
@@ -508,7 +508,8 @@ fn orbitals_and_alone(
     let again = opened(&mut other, &session);
     checks.push((
         "a session opens with its maps as they were",
-        again
+        is_saved
+            && again
             && view(&other).pose().maps == saved.0
             && drawn(&other, 1, false) == saved.1
             && drawn(&other, 0, false).is_none(),

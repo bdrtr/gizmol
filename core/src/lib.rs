@@ -12,6 +12,7 @@
 //! - [`together`]: several structures as one system, and none of them joined to another.
 //! - [`superpose`]: one structure laid over another, and how near they come.
 //! - [`motion`]: a run's frames laid over one of them, and how far and how much it moves.
+//! - [`tables`]: what is measured in each frame, and the atoms, as CSV.
 //! - [`plot`]: the numbers along a plot's axes, and the pixels its line passes.
 //! - [`bonds`]: bonds from distances, and the file's own.
 //! - [`dictionary`]: the standard residues' double bonds, for a file that states none.
@@ -81,6 +82,7 @@ pub mod smooth;
 pub mod style;
 pub mod superpose;
 pub mod surface;
+pub mod tables;
 pub mod together;
 pub mod unit_cell;
 mod vector;

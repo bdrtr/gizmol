@@ -22,6 +22,10 @@
 //! --size "85x60mm 600dpi"      a picture's size in print, at 300 dots an inch unless given; in a
 //!                              window, for the pictures drawn from it
 //! --key                        the key to the colours
+//! gizmol FILE --run FIG.gzs    then do what a script says, a command to a line (`help` among them
+//!   [--no-window]              lists all); - for standard input. Without a window, exit then
+//! gizmol FILE --pipe           do each command standard input says, with no window, and answer each
+//!                              with a line of JSON: for other programs
 //! gizmol --test                the viewer driven without a window: its own checks
 //!
 //! --assembly 2 | none          which of the assemblies FILE states is shown, the first unless given;
@@ -59,6 +63,7 @@
 //! ```
 
 mod background;
+mod command;
 mod console;
 mod contours;
 mod controls;
@@ -83,6 +88,7 @@ mod pace;
 mod page;
 mod parts;
 mod plots;
+mod script;
 mod selected;
 mod selftest;
 mod sequence;
@@ -90,6 +96,7 @@ mod session;
 mod skin;
 mod slider;
 mod still;
+mod tabling;
 mod timeline;
 mod tour;
 mod video;
@@ -97,7 +104,7 @@ mod view;
 mod widgets;
 
 use std::io::IsTerminal;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use gizmo::prelude::*;
 use gizmo::simple::{SimpleAppExt, SimpleSceneState};
@@ -106,14 +113,15 @@ use gizmol_core::conformations::Conformations;
 use gizmol_core::contacts::Which;
 use gizmol_core::contour::Asked;
 use gizmol_core::notes::{Measured, Naming};
-use gizmol_core::paper::{Paper, SIDES};
 use gizmol_core::scene::{Part, Role};
 use gizmol_core::select::Selection;
 use gizmol_core::site;
 use gizmol_core::style::Style;
 
 use crate::background::Background;
+use crate::command::Size;
 use crate::models::{Files, Models, Source};
+use crate::script::Said;
 use crate::session::Session;
 use crate::still::Sheet;
 use crate::view::First;
@@ -123,11 +131,13 @@ const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose
 [--assembly NUMBER] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--plot SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--level 'LEVEL as SHAPE around SELECTION'] [--scale NUMBER] \
 [--label SELECTION] [--label-atoms SELECTION] [--contacts SELECTION] [--polar-contacts SELECTION] [--measure 'ATOM to ATOM...'] \
-[--around SELECTION] [--select SELECTION] [--image OUT.png [--interface] | --film OUT.mp4 [--film-of turn|run|views] [--seconds SECONDS]] | --test | --version | --help
+[--around SELECTION] [--select SELECTION] [--image OUT.png [--interface] | --film OUT.mp4 [--film-of turn|run|views] [--seconds SECONDS]] \
+[--run SCRIPT [--no-window]] [--pipe] | --test | --version | --help
   FILE: a structure, a trajectory, or a session saved by gizmol (.gizmol), opened by itself
   MAP: given as a FILE is, CCP4, MRC, Gaussian cube or OpenDX: a density, an orbital or a potential
   LEVEL: of a map, each --level for the next: 1.5 (σ of a crystal's, else its own unit); ±3, under -3 too
   SHAPE: lines, surface, see-through-surface
+  SCRIPT: commands, one to a line; - for standard input. `help` among them says what there are
   RUN: a trajectory of the structure before it, XTC, TRR or DCD; several are one after another
   IDENTIFIER: an entry of the PDB (4hhb), or a UniProt accession (P69905) for AlphaFold's model
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
@@ -146,7 +156,7 @@ const ODD: &str = "give how many frames each is drawn the mean of: 3, 5, 7…";
 
 /// What the command line asks for.
 #[derive(Debug, PartialEq)]
-enum Command {
+enum Job {
     Help,
     Version,
     Test,
@@ -161,6 +171,10 @@ enum Command {
         transparent: bool,
         interface: bool,
     },
+    /// The same without one: what its scripts draw.
+    Run(Vec<PathBuf>, view::Look),
+    /// The same, and then what standard input says, for another program.
+    Pipe(Vec<PathBuf>, view::Look),
     /// The same, drawn into a film: of what was asked for, and as long.
     Film {
         files: Vec<PathBuf>,
@@ -173,21 +187,22 @@ enum Command {
 }
 
 /// Reads the command line, the program's name left out.
-fn parse(args: &[String]) -> Result<Command, String> {
+fn parse(args: &[String]) -> Result<Job, String> {
     let mut files = Vec::new();
     let (mut out, mut film) = (None, None);
     let (mut film_of, mut seconds) = (None, None);
     let mut size = None;
     let (mut transparent, mut interface) = (false, false);
+    let (mut has_window, mut piped) = (true, false);
     let mut look = view::Look::default();
     let (mut drawn, mut others) = (Vec::new(), Vec::new());
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         let mut value = |option: &str| args.next().ok_or_else(|| format!("{option} needs a value"));
         match arg.as_str() {
-            "--test" => return Ok(Command::Test),
-            "--help" | "-h" => return Ok(Command::Help),
-            "--version" | "-V" => return Ok(Command::Version),
+            "--test" => return Ok(Job::Test),
+            "--help" | "-h" => return Ok(Job::Help),
+            "--version" | "-V" => return Ok(Job::Version),
             "--image" => out = Some(PathBuf::from(value("--image")?)),
             "--film" => {
                 let path = PathBuf::from(value("--film")?);
@@ -212,12 +227,17 @@ fn parse(args: &[String]) -> Result<Command, String> {
                     format!("--seconds {given}: give how long the film is, 0.1 to 3600")
                 })?);
             }
-            "--size" => match asked_size(value("--size")?)? {
-                Size::Pixels(w, h) => size = Some((w, h)),
-                Size::Print(paper) => look.paper = Some(paper),
-            },
+            "--size" => {
+                match command::read_size(value("--size")?).map_err(|e| format!("--size {e}"))? {
+                    Size::Pixels(w, h) => size = Some((w, h)),
+                    Size::Print(paper) => look.paper = Some(paper),
+                }
+            }
             "--key" => look.keyed = true,
             "--interface" => interface = true,
+            "--run" => look.run.push(PathBuf::from(value("--run")?)),
+            "--no-window" => has_window = false,
+            "--pipe" => piped = true,
             "--superpose" => look.superpose = true,
             "--box" => look.boxed = true,
             "--as-filed" => look.whole = false,
@@ -306,6 +326,27 @@ fn parse(args: &[String]) -> Result<Command, String> {
             return Err(format!("{option} is for a map: give its file too"));
         }
     }
+    if !has_window || piped {
+        let wrong = match look.run.is_empty() {
+            _ if piped && (out.is_some() || film.is_some() || size.is_some()) => {
+                "--pipe: there is no --image, --film nor --size in pixels with it: the commands say that"
+            }
+            _ if piped && look.run.iter().any(|path| path == Path::new("-")) => {
+                "--pipe: standard input is what it reads already, and not --run's"
+            }
+            _ if piped => return Ok(Job::Pipe(files, look)),
+            true => "--no-window is for --run: there is nothing to do without one",
+            false if out.is_some() || film.is_some() => {
+                "--no-window: there is none with --image or --film"
+            }
+            false if size.is_some() => "--size in pixels is for --image and --film",
+            false => return Ok(Job::Run(files, look)),
+        };
+        return Err(wrong.into());
+    }
+    if interface && !look.run.is_empty() {
+        return Err("--interface does not go with --run".into());
+    }
     if let Some(film) = film {
         let not_for_one = [
             ("--image", out.is_some()),
@@ -320,7 +361,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
         if size.is_some() && look.paper.is_some() {
             return Err("--size: give it in pixels or in print, not both".into());
         }
-        return Ok(Command::Film {
+        return Ok(Job::Film {
             files,
             look,
             out: film,
@@ -345,7 +386,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
         (Some(_), Some(_)) if look.paper.is_some() && !interface => {
             Err("--size: give it in pixels or in print, not both".into())
         }
-        (Some(out), size) => Ok(Command::Image {
+        (Some(out), size) => Ok(Job::Image {
             files,
             look,
             out,
@@ -359,7 +400,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
         ),
         (None, None) if interface => Err("--interface is for --image".into()),
         (None, None) if transparent => Err("--background transparent is for --image".into()),
-        (None, None) => Ok(Command::View(files, look)),
+        (None, None) => Ok(Job::View(files, look)),
     }
 }
 
@@ -372,33 +413,6 @@ fn over_zero(text: &str) -> Result<f64, String> {
 
 fn selection(text: &str) -> Result<Selection, String> {
     Selection::parse(text).map_err(|e| format!("{text}: {e}"))
-}
-
-/// What `--size` is given.
-enum Size {
-    /// `WIDTHxHEIGHT`.
-    Pixels(u32, u32),
-    /// The same with a unit, and perhaps how fine.
-    Print(Paper),
-}
-
-fn asked_size(text: &str) -> Result<Size, String> {
-    if text.contains(|c: char| c.is_alphabetic() && !c.eq_ignore_ascii_case(&'x')) {
-        let paper = Paper::read(text).map_err(|e| format!("--size {e}"))?;
-        return Ok(Size::Print(paper));
-    }
-    let (least, most) = SIDES;
-    let bad = || {
-        format!(
-            "--size {text}: give WIDTHxHEIGHT, each {least} to {most}, as 1600x1000; or 85x60mm"
-        )
-    };
-    let (w, h) = text.split_once(['x', 'X']).ok_or_else(bad)?;
-    let side = |s: &str| s.parse().ok().filter(|v| (least..=most).contains(v));
-    Ok(Size::Pixels(
-        side(w).ok_or_else(bad)?,
-        side(h).ok_or_else(bad)?,
-    ))
 }
 
 /// What files, or entries of an archive, name; without one, the built-in molecule.
@@ -452,7 +466,7 @@ fn opened(files: Vec<PathBuf>, look: view::Look) -> Result<(Models, First), Stri
     if look.of_finish_alone() != look {
         return Err(format!(
             "{}: a session says how it is drawn; of those options only --background, --light, \
-             --outlines, --depth-cue, --size and --key go with it",
+             --outlines, --depth-cue, --size, --key and --run go with it",
             path.display()
         ));
     }
@@ -469,7 +483,30 @@ fn opened(files: Vec<PathBuf>, look: view::Look) -> Result<(Models, First), Stri
     pose.page.paper = look.paper.or(pose.page.paper);
     pose.page.keyed |= look.keyed;
     let models = Models::of(&session.state.arranged)?;
-    Ok((models, First::Session(Box::new(session), path.into())))
+    let first = First::Session(Box::new(session), path.into(), look.run);
+    Ok((models, first))
+}
+
+/// A world that shows `models` as `first` says, with no window to draw it in.
+fn set_up((models, first): (Models, First)) -> Result<World, String> {
+    let mut world = World::new();
+    view::setup_on(
+        &mut world,
+        gizmo::renderer::text::FontId::UNRESOLVED,
+        models,
+    );
+    view::begin(&mut world, first)?;
+    Ok(world)
+}
+
+/// Does without a window what the scripts say that come with what is `shown`, and `then` this.
+fn run(shown: (Models, First), then: Option<command::Command>) -> Result<(), String> {
+    let mut world = set_up(shown)?;
+    script::without_a_window(&mut world, then, |said| match said {
+        Said::Nothing => {}
+        Said::Note(note) => eprintln!("gizmol: {note}"),
+        Said::Answer(answer) => println!("{answer}"),
+    })
 }
 
 /// Says at a terminal how far a film is, on one line.
@@ -497,16 +534,16 @@ fn main() {
         std::process::exit(2);
     });
     let (files, look) = match command {
-        Command::Version => {
+        Job::Version => {
             println!("gizmol {}", env!("CARGO_PKG_VERSION"));
             return;
         }
-        Command::Help => {
+        Job::Help => {
             println!("{USAGE}");
             return;
         }
-        Command::Test => gizmo::simple::run_self_test(selftest::run),
-        Command::Image {
+        Job::Test => gizmo::simple::run_self_test(selftest::run),
+        Job::Image {
             files,
             look,
             out,
@@ -514,6 +551,15 @@ fn main() {
             transparent,
             interface,
         } => {
+            if !look.run.is_empty() {
+                let picture = command::Command::Picture {
+                    out,
+                    size: size.map(|(wide, high)| Size::Pixels(wide, high)),
+                    transparent,
+                };
+                let done = opened(files, look).and_then(|shown| run(shown, Some(picture)));
+                return done.unwrap_or_else(|e| give_up(e));
+            }
             let drawn = opened(files, look).and_then(|(models, first)| {
                 let sheet = match interface {
                     true => Sheet::of_window(size),
@@ -523,7 +569,7 @@ fn main() {
             });
             return drawn.unwrap_or_else(|e| give_up(e));
         }
-        Command::Film {
+        Job::Film {
             files,
             look,
             out,
@@ -531,13 +577,35 @@ fn main() {
             of,
             seconds,
         } => {
+            if !look.run.is_empty() {
+                let film = command::Command::Film {
+                    out,
+                    of,
+                    seconds,
+                    size: size.map(|(wide, high)| Size::Pixels(wide, high)),
+                };
+                let done = opened(files, look).and_then(|shown| run(shown, Some(film)));
+                return done.unwrap_or_else(|e| give_up(e));
+            }
             let drawn = opened(files, look).and_then(|(models, first)| {
                 let sheet = film::sheet(size, first.paper());
                 film::write(models, first, &out, sheet, (of, seconds), told())
             });
             return drawn.unwrap_or_else(|e| give_up(e));
         }
-        Command::View(files, look) => (files, look),
+        Job::Pipe(files, look) => {
+            let done = opened(files, look).and_then(|shown| {
+                let mut world = set_up(shown)?;
+                let (asks, answers) = (std::io::stdin().lock(), std::io::stdout().lock());
+                script::answered(&mut world, asks, answers)
+            });
+            return done.unwrap_or_else(|e| give_up(e));
+        }
+        Job::Run(files, look) => {
+            let done = opened(files, look).and_then(|shown| run(shown, None));
+            return done.unwrap_or_else(|e| give_up(e));
+        }
+        Job::View(files, look) => (files, look),
     };
     // What cannot be read is told where it was asked for: in the terminal, with no window; or, when
     // the file was dropped on the program, in the window.
@@ -596,8 +664,9 @@ fn prepare(renderer: &mut gizmo::renderer::Renderer) -> gizmo::renderer::text::F
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gizmol_core::paper::Paper;
 
-    fn parsed(line: &str) -> Result<Command, String> {
+    fn parsed(line: &str) -> Result<Job, String> {
         // Words in single quotes are one argument, as in a shell.
         let quoted = line.split('\'').enumerate();
         let args = quoted.flat_map(|(k, text)| match k % 2 {
@@ -610,14 +679,14 @@ mod tests {
     #[test]
     fn the_command_line_is_read_as_the_usage_says() {
         let plain = view::Look::default();
-        assert_eq!(parsed(""), Ok(Command::View(Vec::new(), plain.clone())));
+        assert_eq!(parsed(""), Ok(Job::View(Vec::new(), plain.clone())));
         assert_eq!(
             parsed("a.pdb"),
-            Ok(Command::View(vec!["a.pdb".into()], plain.clone()))
+            Ok(Job::View(vec!["a.pdb".into()], plain.clone()))
         );
         assert_eq!(
             parsed("4hhb run.pdb --superpose"),
-            Ok(Command::View(
+            Ok(Job::View(
                 vec!["4hhb".into(), "run.pdb".into()],
                 view::Look {
                     superpose: true,
@@ -627,7 +696,7 @@ mod tests {
         );
         assert_eq!(
             parsed("1ejg.cif --all-conformations"),
-            Ok(Command::View(
+            Ok(Job::View(
                 vec!["1ejg.cif".into()],
                 view::Look {
                     conformations: Conformations::All,
@@ -637,7 +706,7 @@ mod tests {
         );
         assert_eq!(
             parsed("md.gro --box --as-filed --fit 'chain A' --smooth 5 --plot all"),
-            Ok(Command::View(
+            Ok(Job::View(
                 vec!["md.gro".into()],
                 view::Look {
                     boxed: true,
@@ -651,7 +720,7 @@ mod tests {
         );
         assert_eq!(
             parsed("a.pdb --style ball-and-stick --colour rainbow --background white"),
-            Ok(Command::View(
+            Ok(Job::View(
                 vec!["a.pdb".into()],
                 view::Look {
                     style: Some(Style::BallAndStick),
@@ -663,7 +732,7 @@ mod tests {
         );
         assert_eq!(
             parsed("a.pdb --light soft --outlines --depth-cue"),
-            Ok(Command::View(
+            Ok(Job::View(
                 vec!["a.pdb".into()],
                 view::Look {
                     light: Some(finish::Light::Soft),
@@ -681,7 +750,7 @@ mod tests {
                  --draw 'chain B as surface, rainbow' --label ligand --label-atoms HEM --contacts HEM --polar-contacts 'chain A' \
                  --measure '#1 to #2'"
             ),
-            Ok(Command::View(
+            Ok(Job::View(
                 Vec::new(),
                 view::Look {
                     colouring: Colouring::Chain,
@@ -707,12 +776,12 @@ mod tests {
             };
             assert_eq!(
                 parsed(&format!("--assembly {given}")),
-                Ok(Command::View(Vec::new(), look))
+                Ok(Job::View(Vec::new(), look))
             );
         }
         assert_eq!(
             parsed("a.pdb a.map b.map --level 2 --level '±3.5 as surface around ligand'"),
-            Ok(Command::View(
+            Ok(Job::View(
                 vec!["a.pdb".into(), "a.map".into(), "b.map".into()],
                 view::Look {
                     maps: vec![
@@ -733,18 +802,18 @@ mod tests {
             };
             assert_eq!(
                 parsed(&format!("--colour {name}")),
-                Ok(Command::View(Vec::new(), look))
+                Ok(Job::View(Vec::new(), look))
             );
         }
         for style in Style::ALL {
             assert!(USAGE.contains(&style.name().replace(' ', "-")));
         }
-        assert_eq!(parsed("a.pdb --test"), Ok(Command::Test));
-        assert_eq!(parsed("-h"), Ok(Command::Help));
-        assert_eq!(parsed("4hhb --version"), Ok(Command::Version));
+        assert_eq!(parsed("a.pdb --test"), Ok(Job::Test));
+        assert_eq!(parsed("-h"), Ok(Job::Help));
+        assert_eq!(parsed("4hhb --version"), Ok(Job::Version));
         assert_eq!(
             parsed("a.pdb --image out.png"),
-            Ok(Command::Image {
+            Ok(Job::Image {
                 files: vec!["a.pdb".into()],
                 look: plain.clone(),
                 out: "out.png".into(),
@@ -755,7 +824,7 @@ mod tests {
         );
         assert_eq!(
             parsed("--size 800x600 --image o.png --background transparent"),
-            Ok(Command::Image {
+            Ok(Job::Image {
                 files: Vec::new(),
                 look: plain.clone(),
                 out: "o.png".into(),
@@ -775,11 +844,11 @@ mod tests {
         };
         assert_eq!(
             parsed("--size 85x60mm@600dpi --key"),
-            Ok(Command::View(Vec::new(), column.clone()))
+            Ok(Job::View(Vec::new(), column.clone()))
         );
         assert_eq!(
             parsed("--size '85 x 60 mm 600 dpi' --key --image o.png"),
-            Ok(Command::Image {
+            Ok(Job::Image {
                 files: Vec::new(),
                 look: column,
                 out: "o.png".into(),

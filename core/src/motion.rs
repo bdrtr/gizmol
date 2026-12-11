@@ -17,6 +17,7 @@ use std::fmt;
 use std::sync::Arc;
 
 use crate::assembly::Operation;
+use crate::measure::Measure;
 use crate::parallel::{in_parallel_on, threads};
 use crate::polymer::{is_water, Polymer};
 use crate::superpose;
@@ -257,6 +258,26 @@ impl Measuring {
     }
 }
 
+/// What is between `atoms` ([`Measure::of`]) in each frame of `trajectory`, not a number where there is
+/// nothing to measure, and when each frame is where its file says; on a `share` of the machine's threads.
+pub fn followed(
+    trajectory: &Trajectory,
+    atoms: &[u32],
+    share: f64,
+) -> (Vec<f64>, Vec<Option<f64>>) {
+    let measured = |k: usize| {
+        let Ok(frame) = trajectory.frames.once(k) else {
+            return (f64::NAN, None);
+        };
+        let places: Vec<[f64; 3]> = atoms.iter().map(|&a| frame.exact()[a as usize]).collect();
+        let measure = Measure::of(&places);
+        (measure.map_or(f64::NAN, |m| m.number()), frame.time)
+    };
+    let threads = (threads() as f64 * share).round() as usize;
+    let measured = in_parallel_on(threads, trajectory.frames.count(), measured);
+    measured.into_iter().unzip()
+}
+
 /// When the frames of a run are, ps, where they are evenly apart in time: the first, and how long after
 /// it each next is. `times` are those known; none where they are not so, as of files put one after
 /// another, or where fewer than two are known.
@@ -272,52 +293,6 @@ pub fn evenly_apart(times: &[Option<f64>]) -> Option<(f64, f64)> {
     // Files have them in 32 bits, and steps of 2 fs are written to fewer digits still.
     let near = |(k, t): (usize, f64)| (from + each * k as f64 - t).abs() < 0.1 * each;
     (each > 0.0 && known.all(near)).then_some((from, each))
-}
-
-/// The table of each frame's RMSD, as CSV: the frames from 1, and when each is where `times` says.
-pub fn rmsd_table(rmsd: &[f64], times: &[Option<f64>]) -> String {
-    let timed = times.iter().any(Option::is_some);
-    let mut table = String::from(match timed {
-        true => "frame,time (ps),RMSD (Å)\n",
-        false => "frame,RMSD (Å)\n",
-    });
-    for (k, rmsd) in rmsd.iter().enumerate().filter(|(_, rmsd)| !rmsd.is_nan()) {
-        let time = times.get(k).copied().flatten();
-        let time = match (timed, time) {
-            (true, Some(time)) => format!("{time},"),
-            (true, None) => ",".into(),
-            (false, _) => String::new(),
-        };
-        table += &format!("{},{time}{rmsd:.4}\n", k + 1);
-    }
-    table
-}
-
-/// The table of the RMSF of `atoms` of `trajectory`, as CSV: the number of each, from 1, and who it
-/// is where the file says.
-pub fn rmsf_table(rmsf: &[f64], atoms: &[u32], trajectory: &Trajectory) -> String {
-    let named = trajectory.labels.len() == trajectory.elements.len();
-    let mut table = String::from(match named {
-        true => "chain,residue,number,atom,index,RMSF (Å)\n",
-        false => "index,RMSF (Å)\n",
-    });
-    // (a name with a comma or a quotation mark in it, which an mmCIF file may have)
-    let field = |text: &str| match text.contains([',', '"']) {
-        true => format!("\"{}\"", text.replace('"', "\"\"")),
-        false => text.to_string(),
-    };
-    for (&atom, rmsf) in atoms.iter().zip(rmsf) {
-        if named {
-            let label = &trajectory.labels[atom as usize];
-            for part in [&label.chain, &label.residue, &label.number, &label.name] {
-                table += &field(part);
-                table.push(',');
-            }
-        }
-        let number = trajectory.number_of(atom as usize);
-        table += &format!("{number},{rmsf:.4}\n");
-    }
-    table
 }
 
 /// The frames of `count` in the order a run is measured in: every so many over the whole of it, then
@@ -509,30 +484,5 @@ mod tests {
         assert_eq!(evenly_apart(&[None, None]), None);
         assert_eq!(evenly_apart(&[Some(1.0), None]), None);
         assert_eq!(evenly_apart(&[Some(1.0), Some(1.0)]), None);
-    }
-
-    #[test]
-    fn the_tables_name_what_the_file_does() {
-        let rmsd = [0.0, f64::NAN, 1.234_56];
-        assert_eq!(
-            rmsd_table(&rmsd, &[Some(0.0), None, Some(2.5)]),
-            "frame,time (ps),RMSD (Å)\n1,0,0.0000\n3,2.5,1.2346\n"
-        );
-        assert_eq!(
-            rmsd_table(&rmsd, &[None; 3]),
-            "frame,RMSD (Å)\n1,0.0000\n3,1.2346\n"
-        );
-        let (mut crambin, polymer) = crambin();
-        crambin.labels[1].chain = "A,\"1\"".into();
-        let of = representatives(&crambin, &polymer, |_| true);
-        let table = rmsf_table(&[0.5, 0.25], &of.atoms[..2], &crambin);
-        assert_eq!(
-            table,
-            "chain,residue,number,atom,index,RMSF (Å)\n\
-             \"A,\"\"1\"\"\",THR,1,CA,2,0.5000\nA,THR,2,CA,9,0.2500\n"
-        );
-        crambin.labels.clear();
-        let table = rmsf_table(&[0.5], &[6], &crambin);
-        assert_eq!(table, "index,RMSF (Å)\n7,0.5000\n");
     }
 }

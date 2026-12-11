@@ -9,7 +9,7 @@ use gizmol_core::key::{self, Entry};
 use gizmol_core::map::{self, Map};
 use gizmol_core::select::Selection;
 
-use super::{View, NOTICE_SECONDS};
+use super::View;
 use crate::contours::{Contours, Wanted};
 use crate::controls::Action;
 use crate::maps::{Maps, Opened, Shown};
@@ -21,6 +21,8 @@ const THIN: f32 = 0.0019;
 const COARSER: f32 = 1.2;
 
 /// What is said where a surface is to be coloured by a potential and there is none.
+pub(super) const NO_MAP: &str = "no map is shown: open one with O, such as a CCP4 file or a cube";
+
 pub(super) const NO_POTENTIAL: &str =
     "potential: none is shown to colour by: open its map, such as the .dx that APBS writes";
 
@@ -177,7 +179,7 @@ impl Mapped {
     }
 
     /// Does `change` to how map `k` is drawn.
-    fn change(&mut self, k: usize, change: impl FnOnce(&Map, &mut Contour)) {
+    pub(super) fn change(&mut self, k: usize, change: impl FnOnce(&Map, &mut Contour)) {
         let Some(shown) = self.shown.get(k) else {
             return;
         };
@@ -338,12 +340,8 @@ impl View {
     }
 
     /// Does `action` to the map it is for; with none, says so.
-    pub(super) fn act_on_map(&mut self, action: Action) {
-        let Some(k) = self.mapped.meant() else {
-            let said = "no map is shown: open one with O, such as a CCP4 file or a cube";
-            self.notice = Some((said.into(), NOTICE_SECONDS));
-            return;
-        };
+    pub(super) fn act_on_map(&mut self, action: Action) -> Result<(), String> {
+        let k = self.mapped.meant().ok_or(NO_MAP)?;
         let selected = self.selected.found().map(|f| (f.of.clone(), f.frame));
         let dial = self.dials(k)[0];
         self.mapped.change(k, |map, contour| match action {
@@ -355,6 +353,7 @@ impl View {
             Action::Near => contour.near = selected,
             _ => {}
         });
+        Ok(())
     }
 
     /// Whether `action` is how the map it is for is drawn now.

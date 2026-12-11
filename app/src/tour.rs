@@ -35,12 +35,12 @@ pub struct Stop {
 }
 
 impl Stop {
-    /// `pose` kept, called after its `number`; after one of frame `before`, so long after it that a
-    /// run between the two is played at `speed` frames a second, within reason.
-    pub fn new(pose: Pose, number: usize, before: Option<usize>, speed: f32) -> Stop {
+    /// `pose` kept under a name; after one of frame `before`, so long after it that a run between the
+    /// two is played at `speed` frames a second, within reason.
+    pub fn new(pose: Pose, called: String, before: Option<usize>, speed: f32) -> Stop {
         let frames = before.map_or(0, |before| before.abs_diff(pose.frame));
         Stop {
-            called: format!("view {number}"),
+            called,
             way: (frames as f32 / speed).clamp(WAY, 20.0).round(),
             stay: STAY,
             pose,
@@ -414,14 +414,13 @@ mod tests {
     #[test]
     fn a_view_kept_further_on_in_a_run_is_as_long_a_way_off() {
         let at = |frame| pose(seen(0.0, 10.0, [0.0; 3], frame));
-        let way = |frame, before| Stop::new(at(frame), 2, before, 30.0).way;
+        let way = |frame, before| Stop::new(at(frame), "b".into(), before, 30.0).way;
         assert_eq!(way(0, None), WAY);
         assert_eq!(way(10, Some(0)), WAY);
         assert_eq!(way(300, Some(0)), 10.0);
         assert_eq!(way(0, Some(300)), 10.0);
         assert_eq!(way(100_000, Some(0)), 20.0);
-        let mut stop = Stop::new(at(0), 1, None, 30.0);
-        assert_eq!(stop.called, "view 1");
+        let mut stop = Stop::new(at(0), "a".into(), None, 30.0);
         stop.change_way(true);
         assert_eq!(stop.way, 3.0);
         (0..20).for_each(|_| stop.change_way(false));

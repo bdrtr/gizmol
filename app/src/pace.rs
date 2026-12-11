@@ -42,6 +42,11 @@ impl Pace {
         self.speed = *next.unwrap_or(&self.speed);
     }
 
+    /// So many frames a second, one of the [`PACES`] or not.
+    pub fn set(&mut self, speed: f32) {
+        self.speed = speed;
+    }
+
     /// Begins at the frame shown.
     pub fn begin(&mut self) {
         (self.since, self.next) = (0.0, 1);

@@ -24,7 +24,7 @@ use gizmo::ui::{
     AlignItems, BorderRadius, Clicked, Display, FlexDirection, Node, PositionType, Style as Layout,
     UiRect, Val, ZIndex,
 };
-use gizmol_core::motion::{evenly_apart, rmsd_table, rmsf_table, Kind};
+use gizmol_core::motion::{evenly_apart, Kind};
 use gizmol_core::plot::{columns, means, round_numbers, written};
 use gizmol_core::select::Selection;
 use gizmol_core::{AtomLabel, Trajectory};
@@ -350,11 +350,8 @@ impl Panel {
             return;
         };
         let (what, table) = match which {
-            Which::Frames => ("rmsd", rmsd_table(&motion.rmsd, &motion.times)),
-            Which::Residues => {
-                let atoms = &motion.atoms.atoms;
-                ("rmsf", rmsf_table(&motion.rmsf, atoms, model.moving()))
-            }
+            Which::Frames => ("rmsd", motion.rmsd_table()),
+            Which::Residues => ("rmsf", motion.rmsf_table(model.moving())),
         };
         let out = free_path(view.folder(), &model.called, what);
         let still = match motion.is_done() {
@@ -393,17 +390,7 @@ impl Panel {
     /// Starts to measure `what` of the first run that has some of it, unless that is under way.
     fn ask(&mut self, view: &View, what: &(Selection, usize)) {
         let models = view.models().each();
-        let runs = || (0..models.len()).filter(|&k| models[k].has_run());
-        let has_some = |&k: &usize| {
-            let of = |atom: usize| view.trajectory.structure_of(atom) == k;
-            let atoms = what.0.atoms(&view.trajectory, &view.polymer, what.1);
-            atoms.is_ok_and(|atoms| (0..atoms.len()).any(|atom| atoms[atom] && of(atom)))
-        };
-        let run = match runs().count() {
-            1 => runs().next(),
-            _ => runs().find(has_some).or(runs().next()),
-        };
-        let Some(k) = run else {
+        let Some(k) = view.run_with_some_of(what) else {
             (self.course, self.motion) = (None, None);
             return;
         };

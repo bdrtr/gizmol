@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use gizmol_core::motion::{coarse_to_fine, Fit, Measuring, Representatives};
 use gizmol_core::polymer::Polymer;
 use gizmol_core::select::Selection;
-use gizmol_core::Trajectory;
+use gizmol_core::{tables, Trajectory};
 
 use crate::models::{stand_for, Model, Onto};
 
@@ -21,7 +21,7 @@ const NEWS: Duration = Duration::from_millis(120);
 
 /// The share of the machine's threads that measures, and while the run is played: the rest is for what
 /// is drawn. A laptop whose processor slows down once much of it is busy measures no faster on more.
-const SHARE: f64 = 0.25;
+pub const SHARE: f64 = 0.25;
 const SHARE_PLAYED: f64 = 0.125;
 
 /// What is measured, and how.
@@ -86,6 +86,26 @@ impl Motion {
     pub fn is_done(&self) -> bool {
         self.through == self.rmsd.len()
     }
+
+    /// Each frame's RMSD, as a table.
+    pub fn rmsd_table(&self) -> String {
+        tables::over_frames("RMSD (Å)", &self.rmsd, &self.times)
+    }
+
+    /// Each residue's RMSF, as a table; `run` is what was measured.
+    pub fn rmsf_table(&self, run: &Trajectory) -> String {
+        tables::rmsf(&self.rmsf, &self.atoms.atoms, run)
+    }
+}
+
+/// `of` measured, all of it, while this waits.
+pub fn whole(of: &Of) -> Result<Motion, String> {
+    let last = Mutex::new(Err("there is no run".into()));
+    let never = AtomicBool::new(false);
+    measure(of, [&never, &never], &|news| {
+        *last.lock().unwrap_or_else(PoisonError::into_inner) = news;
+    })?;
+    last.into_inner().unwrap_or_else(PoisonError::into_inner)
 }
 
 /// The last there is of it, or why there is nothing; none before the first frames are measured.

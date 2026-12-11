@@ -46,6 +46,10 @@ pub struct Orbit {
     pub distance: f32,
 }
 
+/// The nearest and the farthest from the centre, Å.
+pub const NEAREST: f32 = 0.5;
+pub const FARTHEST: f32 = 5000.0;
+
 impl Default for Orbit {
     /// That of a single point.
     fn default() -> Orbit {
@@ -66,13 +70,18 @@ impl Orbit {
 
     /// Turns by a drag of `(dx, dy)` pixels: right drags the near side right, up tips it back.
     pub fn drag(&mut self, dx: f32, dy: f32) {
-        self.yaw -= dx * TURN;
-        self.pitch = (self.pitch + dy * TURN).clamp(-1.5, 1.5);
+        self.turn(-dx * TURN, dy * TURN);
+    }
+
+    /// Turns by so many radians about the vertical, and up.
+    pub fn turn(&mut self, about: f32, up: f32) {
+        self.yaw += about;
+        self.pitch = (self.pitch + up).clamp(-1.5, 1.5);
     }
 
     /// Moves by `notches` of the wheel, positive nearer.
     pub fn zoom(&mut self, notches: f32) {
-        self.distance = (self.distance * ZOOM.powf(notches)).clamp(0.5, 5000.0);
+        self.distance = (self.distance * ZOOM.powf(notches)).clamp(NEAREST, FARTHEST);
     }
 
     /// The camera's position for the drawing to be at `place` in the window.
