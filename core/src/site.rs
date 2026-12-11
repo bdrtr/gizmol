@@ -1,17 +1,13 @@
-//! A site: the residues within reach of some atoms' residues — a ligand's binding pocket, or what
-//! surrounds an amino acid. What PyMOL writes `byres all within 5 of byres sele`.
+//! A site: the part of a system a view is narrowed to — a ligand's binding pocket, what surrounds
+//! an amino acid — and where it is, for the camera to go to.
 //!
-//! Whole residues, both ways: picking one atom of a heme takes in the heme, and an amino acid
-//! with one atom within reach is shown entire, side chain and backbone, so what holds the ligand
-//! reads as residues. Water is taken in too: a water bridging a ligand to its protein is part of
-//! the site. An atom the file does not place in a residue (XYZ) is a residue of its own.
-//!
-//! The site is found in one frame and kept as the trajectory plays, as a selection is.
-
-use std::ops::Range;
+//! Most are the residues within [`REACH`] of something, which a selection says: `residues within 5
+//! of HEM`. Whole residues, so that what holds the ligand reads as residues, and the water that
+//! bridges it to its protein with them.
 
 use crate::model::distance;
 use crate::polymer::residues;
+use crate::select::Selection;
 use crate::Trajectory;
 
 /// How near an atom of a residue must come to the atoms a site is around for the residue to be
@@ -19,7 +15,13 @@ use crate::Trajectory;
 /// water.
 pub const REACH: f64 = 5.0;
 
-/// The residues within reach of some atoms' residues.
+/// What the site of `of` is: the residues within [`REACH`] of it, its own included.
+pub fn around(of: &Selection) -> Selection {
+    let text = format!("residues within {REACH} of ({})", of.text());
+    Selection::parse(&text).expect("a selection within a selection")
+}
+
+/// The atoms a view is narrowed to.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Site {
     /// Whether each atom is in it.
@@ -33,63 +35,24 @@ pub struct Site {
 }
 
 impl Site {
-    /// The residues with an atom within `reach` Å, in frame `frame`, of an atom of the residues
-    /// `around` are in, theirs included. None when `around` is empty.
-    pub fn around(
-        trajectory: &Trajectory,
-        around: &[u32],
-        frame: usize,
-        reach: f64,
-    ) -> Option<Site> {
-        if around.is_empty() {
+    /// The site of `atoms`, as they are in frame `frame`. None when there are none.
+    pub fn of(trajectory: &Trajectory, atoms: Vec<bool>, frame: usize) -> Option<Site> {
+        if !atoms.contains(&true) {
             return None;
         }
-        let count = trajectory.elements.len();
-        let ranges: Vec<Range<u32>> = if trajectory.labels.len() == count {
-            residues(&trajectory.labels).collect()
-        } else {
-            (0..count as u32).map(|i| i..i + 1).collect()
-        };
-        let mut residue_of = vec![0; count];
-        for (r, range) in ranges.iter().enumerate() {
-            for atom in range.clone() {
-                residue_of[atom as usize] = r;
-            }
-        }
         let positions = &trajectory.frames[frame].positions;
-        let mut taken = vec![false; ranges.len()];
-        for &atom in around {
-            taken[residue_of[atom as usize]] = true;
-        }
-        let core: Vec<[f64; 3]> = (0..count)
-            .filter(|&i| taken[residue_of[i]])
-            .map(|i| positions[i])
-            .collect();
-        // Only atoms in the box around the core, grown by the reach, can be within it.
-        let mut lo = [f64::INFINITY; 3];
-        let mut hi = [f64::NEG_INFINITY; 3];
-        for p in &core {
-            for k in 0..3 {
-                lo[k] = lo[k].min(p[k] - reach);
-                hi[k] = hi[k].max(p[k] + reach);
-            }
-        }
-        let in_box = |p: &[f64; 3]| (0..3).all(|k| (lo[k]..=hi[k]).contains(&p[k]));
-        for (i, p) in positions.iter().enumerate() {
-            let r = residue_of[i];
-            if !taken[r] && in_box(p) && core.iter().any(|c| distance(*c, *p) <= reach) {
-                taken[r] = true;
-            }
-        }
-        let atoms: Vec<bool> = (0..count).map(|i| taken[residue_of[i]]).collect();
-        let shown: Vec<[f64; 3]> = (0..count)
-            .filter(|&i| atoms[i])
-            .map(|i| positions[i])
-            .collect();
-        let (centre, radius) = bounds(&shown);
+        let taken = positions.iter().zip(&atoms).filter(|(_, &taken)| taken);
+        let taken: Vec<[f64; 3]> = taken.map(|(p, _)| *p).collect();
+        let (centre, radius) = bounds(&taken);
+        let residues = match trajectory.labels.len() == atoms.len() {
+            true => residues(&trajectory.labels)
+                .filter(|r| atoms[r.start as usize..r.end as usize].contains(&true))
+                .count(),
+            false => taken.len(),
+        };
         Some(Site {
             atoms,
-            residues: taken.iter().filter(|&&t| t).count(),
+            residues,
             centre,
             radius,
         })
@@ -116,17 +79,25 @@ fn bounds(points: &[[f64; 3]]) -> ([f64; 3], f64) {
 
 #[cfg(test)]
 mod tests {
+    use std::ops::Range;
+
     use super::*;
     use crate::formats::pdb;
+    use crate::polymer::Polymer;
+
+    /// The site of what `text` selects in the first frame.
+    fn site(t: &Trajectory, text: &str) -> Option<Site> {
+        let atoms = Selection::parse(text).and_then(|s| s.atoms(t, &Polymer::of(t), 0));
+        Site::of(t, atoms.expect(text), 0)
+    }
 
     #[test]
     fn a_site_is_the_residues_within_reach_of_the_picked_ones() {
         let t = pdb::parse(include_str!("../tests/data/1crn.pdb")).expect("crambin reads");
         let ranges: Vec<Range<u32>> = residues(&t.labels).collect();
-        // One atom of Tyr 29's side chain: the site is around all of Tyr 29.
         let tyr = &ranges[28];
         assert_eq!(t.labels[tyr.start as usize].residue, "TYR");
-        let site = Site::around(&t, &[tyr.start + 8], 0, REACH).expect("a site");
+        let site = site(&t, "residues within 5 of 29").expect("a site");
         let positions = &t.frames[0].positions;
         let near = |r: &Range<u32>| {
             r.clone().any(|i| {
@@ -157,10 +128,10 @@ mod tests {
     fn without_residues_each_atom_is_its_own() {
         let t = crate::samples::water_stretch(4);
         // O at the origin, its hydrogens about 1 Å away: within 0.5 Å, the oxygen alone.
-        let alone = Site::around(&t, &[0], 0, 0.5).expect("a site");
+        let alone = site(&t, "residues within 0.5 of #1").expect("a site");
         assert_eq!((alone.atoms, alone.residues), (vec![true, false, false], 1));
-        let all = Site::around(&t, &[0], 0, REACH).expect("a site");
+        let all = site(&t, "residues within 5 of #1").expect("a site");
         assert_eq!(all.residues, 3);
-        assert!(Site::around(&t, &[], 0, REACH).is_none());
+        assert!(Site::of(&t, vec![false; 3], 0).is_none());
     }
 }

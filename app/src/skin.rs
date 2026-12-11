@@ -1,8 +1,8 @@
-//! The molecular surface of what a view shows, made on a thread of its own: GroEL–GroES's takes a
-//! second, and the window goes on meanwhile. What is drawn of it is made there too — coloured, cut
-//! along the borders between its colours, down to a site, and readied for the GPU, so that the frame
-//! that brings it has only to copy it there — but from the surface last made where that is of the
-//! same atoms in the same places: another colouring or a site makes no other.
+//! The molecular surfaces of what a view shows, made on threads of their own: GroEL–GroES's takes a
+//! second, and the window goes on meanwhile. What is drawn of one is made there too — coloured, cut
+//! along the borders between its colours, down to the atoms shown, and readied for the GPU, so that
+//! the frame that brings it has only to copy it there — but from a surface made before where there
+//! is one round the same atoms in the same places: another colouring or a site makes no other.
 
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -15,6 +15,10 @@ use gizmol_core::surface::{self, Sphere};
 
 use crate::draw;
 
+/// How many surfaces are kept where fewer are drawn: one no longer drawn is there at once when it
+/// is again.
+const KEPT: usize = 4;
+
 /// What a surface is of: the same atoms in the same places have the same one.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Of {
@@ -22,8 +26,8 @@ pub struct Of {
     pub loaded: u64,
     /// Its frame.
     pub frame: usize,
-    /// Whether each atom is hidden: the surface is made without those.
-    pub hidden: Vec<bool>,
+    /// Whether each atom is one it is made round.
+    pub round: Vec<bool>,
 }
 
 /// How a surface is drawn.
@@ -32,9 +36,18 @@ pub struct Paint {
     /// What gives its atoms their colours.
     pub colouring: Colouring,
     /// Whether each atom's part of it is drawn; `None`, all of it.
-    pub site: Option<Vec<bool>>,
+    pub shown: Option<Vec<bool>>,
     /// What is drawn at the origin.
     pub centre: [f64; 3],
+}
+
+/// A surface asked for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wanted {
+    /// What it is of.
+    pub of: Of,
+    /// How it is drawn.
+    pub paint: Paint,
 }
 
 /// A surface as it is drawn.
@@ -58,7 +71,7 @@ struct Bare {
 impl Bare {
     /// As it is drawn with `paint`, each atom in its colour of `colours`.
     fn drawn(&self, paint: &Paint, colours: &[[f32; 3]]) -> Skin {
-        let shown = |atom: u32| paint.site.as_ref().is_none_or(|s| s[atom as usize]);
+        let shown = |atom: u32| paint.shown.as_ref().is_none_or(|s| s[atom as usize]);
         let alike = |atom: u32| shown(atom).then(|| colours[atom as usize]);
         let reach = surface::reach(&self.spheres, self.origin);
         let by = [0, 1, 2].map(|k| self.origin[k] - paint.centre[k]);
@@ -70,90 +83,175 @@ impl Bare {
     }
 }
 
-/// The surface last made, as it was last drawn, and the one being made.
+/// The surfaces last made, and those being made.
 #[derive(Default)]
 pub struct Skins {
-    bare: Option<Arc<Bare>>,
-    drawn: Option<(Of, Paint, Skin)>,
-    making: Option<Making>,
-}
-
-struct Making {
-    of: Of,
-    paint: Paint,
-    thread: JoinHandle<(Arc<Bare>, Skin)>,
+    places: Vec<Place>,
 }
 
 impl Skins {
-    /// The surface of `of` drawn with `paint`, if it is made. If it is not, it is being made from
-    /// then on: of what `spheres` gives, on a grid `spacing` Å apart, unless the last was of the
-    /// same; in what `colours` gives its atoms. Ask again next frame.
+    /// The surfaces `wanted`, in their order, once all are made. Those that are not are being made
+    /// from then on: round what `spheres` gives, on a grid `spacing` Å apart, unless one round the
+    /// same atoms is there; in what `colours` gives the atoms. Ask again next frame.
+    pub fn get(
+        &mut self,
+        wanted: &[Wanted],
+        spheres: impl Fn(&Of) -> Vec<Sphere>,
+        colours: impl Fn(&Paint) -> Vec<[f32; 3]>,
+        spacing: f64,
+    ) -> Option<Vec<Skin>> {
+        let places = self.places_for(wanted);
+        let mut made = Vec::with_capacity(wanted.len());
+        for (want, &k) in wanted.iter().zip(&places) {
+            self.places[k].take_in(want);
+            let mut bares = self.places.iter().filter_map(|p| p.bare.as_ref());
+            let bare = bares.find(|b| b.of == want.of).cloned();
+            // One round the same atoms being made for another is waited for, not made twice.
+            let others = self.places.iter().enumerate().filter(|(i, _)| *i != k);
+            let mut making = others.filter_map(|(_, p)| p.making.as_ref());
+            let is_coming = bare.is_none() && making.any(|m| m.want.of == want.of);
+            let place = &mut self.places[k];
+            let skin = place.made(want);
+            if skin.is_none() && place.making.is_none() && !is_coming {
+                let spheres = bare.is_none().then(|| spheres(&want.of));
+                place.make(
+                    want,
+                    bare,
+                    spheres.unwrap_or_default(),
+                    colours(&want.paint),
+                    spacing,
+                );
+            }
+            made.push(skin);
+        }
+        let made: Vec<Skin> = made.into_iter().collect::<Option<_>>()?;
+        while self.places.len() > KEPT.max(wanted.len()) {
+            let oldest = (0..self.places.len()).min_by_key(|&i| self.places[i].asked);
+            self.places.remove(oldest.expect("there are places"));
+        }
+        Some(made)
+    }
+
+    /// A place for each of `wanted`: the one that has it, or it coming, or one round its atoms;
+    /// else the least lately asked of those left, though it be at work on what is no longer asked
+    /// for; else a new one.
+    fn places_for(&mut self, wanted: &[Wanted]) -> Vec<usize> {
+        let mut places: Vec<Option<usize>> = vec![None; wanted.len()];
+        let fits: [fn(&Place, &Wanted) -> bool; 3] = [
+            |place, want| place.made(want).is_some(),
+            |place, want| place.making.as_ref().is_some_and(|m| m.want == *want),
+            |place, want| place.is_round(&want.of),
+        ];
+        for fits in fits {
+            for (k, want) in wanted.iter().enumerate() {
+                if places[k].is_none() {
+                    places[k] = (0..self.places.len())
+                        .find(|i| !places.contains(&Some(*i)) && fits(&self.places[*i], want));
+                }
+            }
+        }
+        for k in 0..wanted.len() {
+            if places[k].is_none() {
+                let free = (0..self.places.len()).filter(|i| !places.contains(&Some(*i)));
+                let oldest = free.min_by_key(|&i| self.places[i].asked);
+                places[k] = oldest.or_else(|| {
+                    self.places.push(Place::default());
+                    Some(self.places.len() - 1)
+                });
+            }
+        }
+        let places: Vec<usize> = places.into_iter().flatten().collect();
+        let now = 1 + self.places.iter().map(|p| p.asked).max().unwrap_or(0);
+        places.iter().for_each(|&i| self.places[i].asked = now);
+        places
+    }
+
+    /// Returns once the surfaces being made are done: the next [`get`](Self::get) has them.
+    pub fn wait(&self) {
+        let is_at_work = |p: &Place| p.making.as_ref().is_some_and(|m| !m.thread.is_finished());
+        while self.places.iter().any(is_at_work) {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+    }
+}
+
+/// A surface last made, as it was last drawn, and the one being made in its place.
+#[derive(Default)]
+struct Place {
+    bare: Option<Arc<Bare>>,
+    drawn: Option<(Wanted, Skin)>,
+    making: Option<Making>,
+    /// When it was last asked for: later is greater.
+    asked: u64,
+}
+
+struct Making {
+    want: Wanted,
+    thread: JoinHandle<(Arc<Bare>, Skin)>,
+}
+
+impl Place {
+    /// Takes in what was being made, once it is done; `want` is what is asked for now.
     ///
     /// One is made at a time, and not stopped midway: asked for another, this finishes the one it
     /// is at first.
-    pub fn get(
+    fn take_in(&mut self, want: &Wanted) {
+        let Some(done) = self.making.take_if(|m| m.thread.is_finished()) else {
+            return;
+        };
+        // Should making it panic, which says why on stderr, there is none: an empty one, not the
+        // same tried again each frame.
+        let (bare, skin) = match done.thread.join() {
+            Ok((bare, skin)) => (Some(bare), skin),
+            Err(_) => (None, no_atoms()),
+        };
+        // One no longer asked for does not take the place of the one that is.
+        if self.bare.as_ref().is_none_or(|b| b.of != want.of) {
+            self.bare = bare;
+        }
+        if self.made(want).is_none() {
+            self.drawn = Some((done.want, skin));
+        }
+    }
+
+    /// Makes `want` on a thread of its own: from `bare`, if that is there, else round `spheres`.
+    fn make(
         &mut self,
-        of: &Of,
-        paint: &Paint,
-        spheres: impl FnOnce() -> Vec<Sphere>,
-        colours: impl FnOnce() -> Vec<[f32; 3]>,
+        want: &Wanted,
+        bare: Option<Arc<Bare>>,
+        spheres: Vec<Sphere>,
+        colours: Vec<[f32; 3]>,
         spacing: f64,
-    ) -> Option<Skin> {
-        if let Some(done) = self.making.take_if(|m| m.thread.is_finished()) {
-            // Should making it panic, which says why on stderr, there is none: an empty one, not
-            // the same tried again each frame.
-            let (bare, skin) = match done.thread.join() {
-                Ok((bare, skin)) => (Some(bare), skin),
-                Err(_) => (None, no_atoms()),
-            };
-            // One no longer asked for does not take the place of the one that is.
-            if self.bare.as_ref().is_none_or(|b| b.of != *of) {
-                self.bare = bare;
-            }
-            if self.made(of, paint).is_none() {
-                self.drawn = Some((done.of, done.paint, skin));
-            }
-        }
-        let made = self.made(of, paint);
-        if made.is_none() && self.making.is_none() {
-            let bare = self.bare.clone().filter(|b| b.of == *of);
-            let spheres = bare.is_none().then(spheres).unwrap_or_default();
-            let (of, paint, colours) = (of.clone(), paint.clone(), colours());
-            self.making = Some(Making {
-                of: of.clone(),
-                paint: paint.clone(),
-                thread: std::thread::spawn(move || {
-                    let bare = bare.unwrap_or_else(|| {
-                        Arc::new(Bare {
-                            mesh: surface::around(&spheres, paint.centre, spacing),
-                            of,
-                            spheres,
-                            origin: paint.centre,
-                        })
-                    });
-                    let skin = bare.drawn(&paint, &colours);
-                    (bare, skin)
-                }),
+    ) {
+        let Wanted { of, paint } = want.clone();
+        let thread = std::thread::spawn(move || {
+            let bare = bare.unwrap_or_else(|| {
+                Arc::new(Bare {
+                    mesh: surface::around(&spheres, paint.centre, spacing),
+                    of,
+                    spheres,
+                    origin: paint.centre,
+                })
             });
-        }
-        made
+            let skin = bare.drawn(&paint, &colours);
+            (bare, skin)
+        });
+        self.making = Some(Making {
+            want: want.clone(),
+            thread,
+        });
     }
 
-    /// What was last drawn, if it is of `of` and with `paint`.
-    fn made(&self, of: &Of, paint: &Paint) -> Option<Skin> {
-        let (made, with, skin) = self.drawn.as_ref()?;
-        (made == of && with == paint).then(|| skin.clone())
+    /// What was last drawn, if it is `want`.
+    fn made(&self, want: &Wanted) -> Option<Skin> {
+        let (made, skin) = self.drawn.as_ref()?;
+        (made == want).then(|| skin.clone())
     }
 
-    /// Returns once the surface being made, if one is, is done: the next [`get`](Self::get) has it.
-    pub fn wait(&self) {
-        while self
-            .making
-            .as_ref()
-            .is_some_and(|m| !m.thread.is_finished())
-        {
-            std::thread::sleep(std::time::Duration::from_millis(1));
-        }
+    /// Whether its surface, there or being made, is of `of`.
+    fn is_round(&self, of: &Of) -> bool {
+        let making = self.making.as_ref().is_some_and(|m| m.want.of == *of);
+        making || self.bare.as_ref().is_some_and(|b| b.of == *of)
     }
 }
 
@@ -174,37 +272,56 @@ mod tests {
         Of {
             loaded: 1,
             frame,
-            hidden: Vec::new(),
+            round: vec![true; 2],
         }
     }
 
     const WHOLE: Paint = Paint {
         colouring: Colouring::Standard,
-        site: None,
+        shown: None,
         centre: [0.0; 3],
     };
 
     /// Asks for two atoms of radius 1 at `frame`, 1 Å apart, and counts how many times they are
     /// asked for in turn.
     fn ask(skins: &mut Skins, frame: usize, paint: &Paint, asked: &mut usize) -> Option<Skin> {
-        let atoms = || {
-            *asked += 1;
+        let skins = ask_all(skins, &[(frame, paint.clone())], asked)?;
+        skins.into_iter().next()
+    }
+
+    /// The same, of several at once.
+    fn ask_all(
+        skins: &mut Skins,
+        wanted: &[(usize, Paint)],
+        asked: &mut usize,
+    ) -> Option<Vec<Skin>> {
+        let asked = std::cell::Cell::from_mut(asked);
+        let atoms = |of: &Of| {
+            asked.set(asked.get() + 1);
             let atom = |atom: u32| Sphere {
                 atom,
-                centre: [frame as f64 + f64::from(atom), 0.0, 0.0],
+                centre: [of.frame as f64 + f64::from(atom), 0.0, 0.0],
                 radius: 1.0,
             };
             vec![atom(0), atom(1)]
         };
-        let colours = || vec![[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
-        let skin = skins.get(&of(frame), paint, atoms, colours, 0.5)?;
-        // It is of this frame's atoms.
-        let middle = frame as f64 + 0.5 - paint.centre[0];
-        assert!(!skin.mesh.positions.is_empty());
-        for p in &skin.mesh.positions {
-            assert!((f64::from(p[0]) - middle).abs() < 1.8, "{p:?}");
+        let colours = |_: &Paint| vec![[1.0, 0.0, 0.0], [0.0, 0.0, 1.0]];
+        let want = |(frame, paint): &(usize, Paint)| Wanted {
+            of: of(*frame),
+            paint: paint.clone(),
+        };
+        let all: Vec<Wanted> = wanted.iter().map(want).collect();
+        let made = skins.get(&all, atoms, colours, 0.5)?;
+        // Each is of its frame's atoms.
+        assert_eq!(made.len(), wanted.len());
+        for (skin, (frame, paint)) in made.iter().zip(wanted) {
+            let middle = *frame as f64 + 0.5 - paint.centre[0];
+            assert!(!skin.mesh.positions.is_empty());
+            for p in &skin.mesh.positions {
+                assert!((f64::from(p[0]) - middle).abs() < 1.8, "{p:?}");
+            }
         }
-        Some(skin)
+        Some(made)
     }
 
     /// Asks until it is made.
@@ -237,7 +354,7 @@ mod tests {
         // Frame 5 begun, then frame 2 wanted again: there at once, and still once 5's is done.
         assert!(ask(&mut skins, 5, &WHOLE, &mut asked).is_none());
         assert!(ask(&mut skins, 2, &WHOLE, &mut asked).is_some());
-        while skins.making.is_some() {
+        while skins.places.iter().any(|p| p.making.is_some()) {
             assert!(ask(&mut skins, 2, &WHOLE, &mut asked).is_some());
         }
         assert!(ask(&mut skins, 2, &WHOLE, &mut asked).is_some());
@@ -250,7 +367,7 @@ mod tests {
         let whole = wait(&mut skins, 3, &WHOLE, &mut asked);
         // The second atom's part, about another point: cut where the two meet, halfway.
         let part = Paint {
-            site: Some(vec![false, true]),
+            shown: Some(vec![false, true]),
             centre: [4.0, 0.0, 0.0],
             ..WHOLE
         };
@@ -262,5 +379,29 @@ mod tests {
         assert!(half.mesh.triangles.len() < whole.mesh.triangles.len());
         assert_eq!(half.data.vertices().len(), half.mesh.positions.len());
         assert_eq!(asked, 1, "the surface itself is made once");
+    }
+
+    #[test]
+    fn several_are_made_at_once_and_one_of_the_same_atoms_not_twice() {
+        let (mut skins, mut asked) = (Skins::default(), 0);
+        let first = Paint {
+            shown: Some(vec![true, false]),
+            ..WHOLE
+        };
+        let both = [(1, WHOLE), (7, WHOLE), (1, first)];
+        for _ in 0..3 {
+            if ask_all(&mut skins, &both, &mut asked).is_some() {
+                break;
+            }
+            skins.wait();
+        }
+        assert!(ask_all(&mut skins, &both, &mut asked).is_some());
+        assert_eq!(asked, 2, "frame 1's and frame 7's");
+        // In another order, or fewer of them, they are there at once.
+        let turned = [both[2].clone(), both[0].clone(), both[1].clone()];
+        assert!(ask_all(&mut skins, &turned, &mut asked).is_some());
+        assert!(ask_all(&mut skins, &both[1..2], &mut asked).is_some());
+        assert!(ask_all(&mut skins, &both, &mut asked).is_some());
+        assert_eq!(asked, 2);
     }
 }

@@ -19,6 +19,11 @@ pub struct TriMesh {
 }
 
 impl TriMesh {
+    /// Whether it has no triangles.
+    pub fn is_empty(&self) -> bool {
+        self.triangles.is_empty()
+    }
+
     /// The triangles' corners.
     fn corners(&self) -> impl Iterator<Item = [[f64; 3]; 3]> + '_ {
         let at = |v: u32| self.positions[v as usize].map(f64::from);

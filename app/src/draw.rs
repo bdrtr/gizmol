@@ -1,5 +1,5 @@
-//! The engine side of drawing: a style's [`Shapes`] as two Gizmo instance sets — a sphere per
-//! ball, a cylinder per stick, each in its atom's colour — and a cartoon's and a
+//! The engine side of drawing: the [`Shapes`] as two Gizmo instance sets — a sphere per
+//! ball, a cylinder per stick, each in its atom's colour — and a cartoon's and each
 //! surface's [`TriMesh`], each vertex in its amino acid's or its atom's. The colours are a
 //! [`gizmol_core::colour::Colouring`]'s.
 //!
@@ -24,25 +24,31 @@ use gizmol_core::style::{Ball, Shapes, Stick};
 
 use crate::skin::Skin;
 
-/// The two sets that draw a style's shapes, in the shapes' order — `balls` copy `i` is the shapes'
-/// ball `i`, `sticks` copies `2k` and `2k + 1` are its bond `k`'s halves — and the cartoon's and the
-/// surface's meshes.
+/// The two sets that draw what is balls and sticks, in the [`Shapes`]' order — `balls` copy `i` is
+/// the shapes' ball `i`, `sticks` copy `i` its stick `i` — and the cartoon's and the surfaces'
+/// meshes.
 pub struct Drawing {
     balls: Entity,
     sticks: Entity,
     ribbons: Entity,
-    surface: Entity,
-    /// What the surface's mesh was last given. It stays the GPU's while another style hides it: a
-    /// large one takes longer to upload than a frame lasts.
-    surface_given: Option<Arc<TriMesh>>,
+    /// One for each surface drawn at once so far, and one at least.
+    surfaces: Vec<Surface>,
     /// What the sets' meshes are made with.
     detail: Detail,
+}
+
+/// A mesh that draws a surface, or is hidden.
+struct Surface {
+    entity: Entity,
+    /// What it was last given. It stays the GPU's while it is hidden: a large one takes longer to
+    /// upload than a frame lasts.
+    given: Option<Arc<TriMesh>>,
 }
 
 /// How much of what is inside a see-through surface it hides.
 const VEIL: f32 = 0.4;
 
-/// The surface's material, white: each vertex's colour multiplies it.
+/// A surface's material, white: each vertex's colour multiplies it.
 ///
 /// See-through, its nearest layer alone is drawn over what is inside: its far side and its inner
 /// walls would cover that up again, and the triangles of one mesh come in no order to blend.
@@ -72,22 +78,11 @@ impl Drawing {
             ))
         };
         let (balls, sticks) = (set(detail.sphere()), set(detail.cylinder()));
-        // The ribbons' material is the surface's when that is not seen through.
-        let mut mesh = || {
-            world.spawn_bundle((
-                Transform::new(Vec3::ZERO),
-                GlobalTransform::default(),
-                surface_material(false),
-                MeshRenderer::new(),
-            ))
-        };
-        let (ribbons, surface) = (mesh(), mesh());
         Self {
             balls,
             sticks,
-            ribbons,
-            surface,
-            surface_given: None,
+            ribbons: new_mesh(world),
+            surfaces: vec![Surface::new(world)],
             detail,
         }
     }
@@ -97,9 +92,10 @@ impl Drawing {
         self.ribbons
     }
 
-    /// The surface's mesh: a `MeshData` once one was drawn, hidden (`IsHidden`) while none is.
-    pub fn surface(&self) -> Entity {
-        self.surface
+    /// The surfaces' meshes: each a `MeshData` once one was drawn, hidden (`IsHidden`) while none
+    /// is. One surface alone is the first's.
+    pub fn surfaces(&self) -> Vec<Entity> {
+        self.surfaces.iter().map(|s| s.entity).collect()
     }
 
     /// Draws the cartoon's `mesh` ([`mesh_data`]), or, with `None` or one of no triangles, none.
@@ -107,20 +103,36 @@ impl Drawing {
         show_mesh(world, self.ribbons, mesh);
     }
 
-    /// Draws the surface `skin`, or, with `None` or one of no triangles, none; `see_through`, over
-    /// what is inside it.
-    pub fn show_surface(&mut self, world: &mut World, skin: Option<&Skin>, see_through: bool) {
-        let Some(skin) = skin.filter(|s| !s.data.is_empty()) else {
-            world.add_component(self.surface, IsHidden);
-            return;
-        };
-        let given = self.surface_given.as_ref();
-        if !given.is_some_and(|mesh| Arc::ptr_eq(mesh, &skin.mesh)) {
-            world.add_component(self.surface, skin.data.clone());
-            self.surface_given = Some(skin.mesh.clone());
+    /// Draws `skins`, and no other surface; each that is see-through, over what is inside it.
+    pub fn show_surfaces(&mut self, world: &mut World, skins: &[(Skin, bool)]) {
+        // Each in the mesh that has it already, if one has; the rest in those left over.
+        let mut free: Vec<usize> = (0..self.surfaces.len()).collect();
+        let mut left = Vec::new();
+        for (skin, see_through) in skins.iter().filter(|(s, _)| !s.data.is_empty()) {
+            let has = |&k: &usize| {
+                let given = self.surfaces[k].given.as_ref();
+                given.is_some_and(|mesh| Arc::ptr_eq(mesh, &skin.mesh))
+            };
+            match free.iter().position(has) {
+                Some(at) => self.surfaces[free.remove(at)].show(world, *see_through),
+                None => left.push((skin, *see_through)),
+            }
         }
-        world.add_component(self.surface, surface_material(see_through));
-        world.remove_component::<IsHidden>(self.surface);
+        for (skin, see_through) in left {
+            let k = if free.is_empty() {
+                self.surfaces.push(Surface::new(world));
+                self.surfaces.len() - 1
+            } else {
+                free.remove(0)
+            };
+            let surface = &mut self.surfaces[k];
+            world.add_component(surface.entity, skin.data.clone());
+            surface.given = Some(skin.mesh.clone());
+            surface.show(world, see_through);
+        }
+        for k in free {
+            world.add_component(self.surfaces[k].entity, IsHidden);
+        }
     }
 
     /// The spheres' set: a copy per atom.
@@ -163,6 +175,30 @@ impl Drawing {
         world.add_component(self.balls, MeshInstances::new(balls));
         world.add_component(self.sticks, MeshInstances::new(sticks));
     }
+}
+
+impl Surface {
+    fn new(world: &mut World) -> Surface {
+        Surface {
+            entity: new_mesh(world),
+            given: None,
+        }
+    }
+
+    fn show(&self, world: &mut World, see_through: bool) {
+        world.add_component(self.entity, surface_material(see_through));
+        world.remove_component::<IsHidden>(self.entity);
+    }
+}
+
+/// An entity for a mesh, with none yet, of the material ribbons and surfaces not seen through have.
+fn new_mesh(world: &mut World) -> Entity {
+    world.spawn_bundle((
+        Transform::new(Vec3::ZERO),
+        GlobalTransform::default(),
+        surface_material(false),
+        MeshRenderer::new(),
+    ))
 }
 
 /// Draws `mesh` as `entity`, or, with `None` or one of no triangles, nothing.

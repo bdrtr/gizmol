@@ -27,7 +27,6 @@ use std::sync::Mutex;
 use crate::cells::Cells;
 use crate::mesh::TriMesh;
 use crate::parallel::{in_parallel, threads};
-use crate::polymer::{is_water, Polymer};
 use crate::vector::{add, any_across, cross, dot, length, scale, sub};
 use crate::Trajectory;
 
@@ -40,17 +39,6 @@ const MAX_POINTS: f64 = 4.0e7;
 /// Grid layers worked on at once by one thread.
 const LAYERS: usize = 8;
 
-/// Whether the surface of a system is drawn round atom `atom`: its proteins, DNA and RNA
-/// (`polymer`'s), so a ligand is seen in its pocket; with none of these, everything but water.
-pub fn encloses(trajectory: &Trajectory, polymer: &Polymer, atom: u32) -> bool {
-    let i = atom as usize;
-    if !polymer.is_empty() {
-        return polymer.members[i];
-    }
-    let label = trajectory.labels.get(i);
-    !label.is_some_and(|l| is_water(&l.residue))
-}
-
 /// An atom's van der Waals sphere.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Sphere {
@@ -62,23 +50,16 @@ pub struct Sphere {
     pub radius: f64,
 }
 
-/// What a system's surface is drawn round in frame `frame`: the atoms [`encloses`] says, less the
-/// `hidden` ones (empty: none is). These are as if they were not there: the surface closes over
-/// where they touched the rest, so hiding a chain shows the face it was bound to.
-pub fn spheres(
-    trajectory: &Trajectory,
-    polymer: &Polymer,
-    hidden: &[bool],
-    frame: usize,
-) -> Vec<Sphere> {
-    let hides = |atom: u32| hidden.get(atom as usize).copied().unwrap_or(false);
-    let atoms = (0..trajectory.elements.len() as u32)
-        .filter(|&atom| !hides(atom) && encloses(trajectory, polymer, atom));
+/// The spheres of the atoms `round` marks, where they are in frame `frame`. The others are as if
+/// they were not there: the surface closes over where they touched these, so a chain's alone shows
+/// the face it was bound by.
+pub fn spheres(trajectory: &Trajectory, round: &[bool], frame: usize) -> Vec<Sphere> {
+    let atoms = round.iter().enumerate().filter(|(_, &is_in)| is_in);
     atoms
-        .map(|atom| Sphere {
-            atom,
-            centre: trajectory.frames[frame].positions[atom as usize],
-            radius: trajectory.elements[atom as usize].vdw_radius(),
+        .map(|(i, _)| Sphere {
+            atom: i as u32,
+            centre: trajectory.frames[frame].positions[i],
+            radius: trajectory.elements[i].vdw_radius(),
         })
         .collect()
 }
@@ -735,10 +716,14 @@ fn push_quad(mesh: &mut TriMesh, quad: [u32; 4], out: bool) {
 mod tests {
     use super::*;
     use crate::formats::pdb;
+    use crate::polymer::Polymer;
 
-    /// The surface of what is shown of a system.
+    /// The surface of a system's proteins, DNA and RNA, but for its `hidden` atoms (empty: none is).
     fn of(t: &Trajectory, hidden: &[bool], origin: [f64; 3], spacing: f64) -> TriMesh {
-        around(&spheres(t, &Polymer::of(t), hidden, 0), origin, spacing)
+        let mut round = Polymer::of(t).members;
+        let hidden = round.iter_mut().zip(hidden);
+        hidden.for_each(|(is_in, &hidden)| *is_in &= !hidden);
+        around(&spheres(t, &round, 0), origin, spacing)
     }
 
     fn sphere(atom: u32, centre: [f64; 3], radius: f64) -> Sphere {
@@ -924,7 +909,7 @@ mod tests {
             let to = |i: usize| length(sub(p, places[i])) - t.elements[i].vdw_radius();
             (0..places.len()).map(to).fold(f64::INFINITY, f64::min)
         };
-        let reach = reach(&spheres(&t, &Polymer::of(&t), &[], 0), origin);
+        let reach = reach(&spheres(&t, &Polymer::of(&t).members, 0), origin);
         let mut overlapping = 0;
         for ((p, n), &atom) in mesh.positions.iter().zip(&mesh.normals).zip(&mesh.owner) {
             let reached = reach(atom, p.map(f64::from));
@@ -956,7 +941,7 @@ mod tests {
     #[test]
     fn a_hidden_strand_s_place_is_closed_over() {
         let t = pdb::parse(include_str!("../tests/data/1bna.pdb")).expect("1BNA reads");
-        let hidden = t.in_chains(&["B".to_string()]);
+        let hidden: Vec<bool> = t.labels.iter().map(|l| l.chain == "B").collect();
         let both = of(&t, &[], [0.0; 3], 0.6);
         let alone = of(&t, &hidden, [0.0; 3], 0.6);
         assert_closed(&both);
@@ -969,26 +954,6 @@ mod tests {
             alone.area(),
             part.area()
         );
-        // Water is in the file, and in no surface.
-        let water = |a: u32| is_water(&t.labels[a as usize].residue);
-        assert!((0..t.labels.len() as u32).any(water));
-        assert!(!both.owner.iter().any(|&a| water(a)));
-    }
-
-    #[test]
-    fn a_system_with_no_polymer_is_all_enclosed_but_water() {
-        let mut t = pdb::parse(
-            "\
-HETATM    1  C1  LIG A   1       0.000   0.000   0.000  1.00  0.00           C
-HETATM    2  O   HOH A   2       8.000   0.000   0.000  1.00  0.00           O
-",
-        )
-        .expect("two atoms read");
-        let polymer = Polymer::of(&t);
-        assert!(encloses(&t, &polymer, 0) && !encloses(&t, &polymer, 1));
-        // No names, as in an XYZ file: nothing is known to be water.
-        t.labels.clear();
-        assert!(encloses(&t, &polymer, 1));
     }
 
     #[test]

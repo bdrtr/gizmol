@@ -51,7 +51,7 @@ pub fn write(source: Source, look: view::Look, out: &Path, sheet: Sheet) -> Resu
 /// Draws `source` on `sheet`, once `adjust` has set its view up.
 fn draw(
     source: Source,
-    adjust: impl FnOnce(&mut View),
+    adjust: impl FnOnce(&mut View) -> Result<(), String>,
     sheet: Sheet,
 ) -> Result<image::RgbaImage, String> {
     let size = sheet.size;
@@ -65,7 +65,7 @@ fn draw(
         match view::setup(scene.world, font, source) {
             Ok(()) => {
                 if let Some(mut view) = scene.world.get_resource_mut::<View>() {
-                    adjust(&mut view);
+                    failed = adjust(&mut view).err();
                     view.text = sheet.interface;
                 }
                 if sheet.interface {
@@ -131,7 +131,11 @@ impl Picture {
         let (source, pose) = view.snapshot();
         let out = free_path(folder, &view.name);
         let drawing = std::thread::spawn(move || {
-            let drawn = draw(source, |view| view.set_pose(pose), sheet);
+            let adjust = |view: &mut View| {
+                view.set_pose(pose);
+                Ok(())
+            };
+            let drawn = draw(source, adjust, sheet);
             drawn.and_then(|picture| save(&picture, &out)).map(|()| out)
         });
         Picture { drawing }
@@ -207,8 +211,9 @@ mod tests {
                 view.show(view::Look {
                     style: Some(Style::SpaceFilling),
                     ..Default::default()
-                });
+                })?;
                 (view.orbit.pitch, view.orbit.distance) = (pitch, 60.0);
+                Ok(())
             };
             let picture = draw_rightly(source, adjust, small(false));
             picture.map(|picture| picture.get_pixel(160, 120).0)

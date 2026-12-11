@@ -21,6 +21,10 @@
 //! --background grey | white | black | transparent
 //!                              how FILE is first shown, in a window or an image; transparent is
 //!                              for an image
+//! --draw "ligand as licorice"  over that, some of it another way; may be given more than once
+//! --draw "chain B as surface, rainbow"
+//! --hide "water"               some of it not at all
+//! --around "ligand"            only the residues within 5 Å of some of it
 //! ```
 
 mod background;
@@ -44,17 +48,22 @@ use std::path::PathBuf;
 use gizmo::prelude::*;
 use gizmo::simple::{SimpleAppExt, SimpleSceneState};
 use gizmol_core::colour::Colouring;
+use gizmol_core::scene::{Part, Role};
+use gizmol_core::select::Selection;
+use gizmol_core::site;
 use gizmol_core::style::Style;
 
 use crate::background::Background;
 
 const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER] [--style STYLE] [--colour COLOURING] \
 [--background BACKGROUND] \
-[--assembly NUMBER] [--image OUT.png [--size WIDTHxHEIGHT] [--interface]] | --test | --help
+[--assembly NUMBER] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
+[--around SELECTION] [--image OUT.png [--size WIDTHxHEIGHT] [--interface]] | --test | --help
   IDENTIFIER: an entry of the PDB (4hhb), or a UniProt accession (P69905) for AlphaFold's model
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
   COLOURING: standard, chain, rainbow, b-factor, confidence
   BACKGROUND: grey, white, black, transparent (with --image)
+  SELECTION: which atoms, as in chain A and 40-60, ligand, HEM, within 5 of ligand
   NUMBER: which of the biological assemblies FILE states, from 1; none for its atoms as listed";
 
 /// An image's size when `--size` does not give one, pixels.
@@ -83,6 +92,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
     let mut size = None;
     let (mut transparent, mut interface) = (false, false);
     let mut look = view::Look::default();
+    let (mut drawn, mut others) = (Vec::new(), Vec::new());
     let mut args = args.iter();
     while let Some(arg) = args.next() {
         let mut value = |option: &str| args.next().ok_or_else(|| format!("{option} needs a value"));
@@ -94,16 +104,18 @@ fn parse(args: &[String]) -> Result<Command, String> {
             "--interface" => interface = true,
             "--style" => {
                 let name = value("--style")?;
-                let style = Style::ALL
-                    .into_iter()
-                    .find(|s| s.name().replace(' ', "-") == *name);
-                look.style = Some(style.ok_or_else(|| format!("no style {name}"))?);
+                look.style = Some(Style::named(name).ok_or_else(|| format!("no style {name}"))?);
             }
             "--colour" | "--color" => {
                 let name = value("--colour")?;
-                let named = |c: &Colouring| c.name().replace(' ', "-").eq_ignore_ascii_case(name);
-                let colouring = Colouring::ALL.into_iter().find(named);
+                let colouring = Colouring::named(name);
                 look.colouring = colouring.ok_or_else(|| format!("no colouring {name}"))?;
+            }
+            "--draw" => drawn.push(value("--draw")?),
+            "--hide" => others.push(Part::new(selection(value("--hide")?)?, Role::Hidden, 0)),
+            "--around" => {
+                let around = site::around(&selection(value("--around")?)?);
+                others.push(Part::new(around, Role::Site, 0));
             }
             "--assembly" => {
                 let which = value("--assembly")?;
@@ -126,6 +138,10 @@ fn parse(args: &[String]) -> Result<Command, String> {
             extra => return Err(format!("one file at a time: {extra} is a second")),
         }
     }
+    for text in drawn {
+        look.parts.push(Part::read(text, look.colouring)?);
+    }
+    look.parts.extend(others);
     match (out, size) {
         (Some(_), _) if transparent && interface => {
             Err("--interface is not for a transparent image".into())
@@ -145,6 +161,10 @@ fn parse(args: &[String]) -> Result<Command, String> {
         (None, None) if transparent => Err("--background transparent is for --image".into()),
         (None, None) => Ok(Command::View(file, look)),
     }
+}
+
+fn selection(text: &str) -> Result<Selection, String> {
+    Selection::parse(text).map_err(|e| format!("{text}: {e}"))
 }
 
 /// `WIDTHxHEIGHT`, each 16 to 8192 pixels.
@@ -230,8 +250,8 @@ fn main() {
             }
             sequence::setup(scene.world, font);
             menu::setup(scene.world, font);
-            view::show_as(scene.world, look);
-            if let Some(told) = refused.or(misgiving) {
+            let shown = view::show_as(scene.world, look);
+            if let Some(told) = refused.or(shown.err()).or(misgiving) {
                 view::tell(scene.world, told);
             }
         })
@@ -264,17 +284,22 @@ mod tests {
     use super::*;
 
     fn parsed(line: &str) -> Result<Command, String> {
-        let args: Vec<String> = line.split_whitespace().map(String::from).collect();
-        parse(&args)
+        // Words in single quotes are one argument, as in a shell.
+        let quoted = line.split('\'').enumerate();
+        let args = quoted.flat_map(|(k, text)| match k % 2 {
+            0 => text.split_whitespace().map(String::from).collect(),
+            _ => vec![text.to_string()],
+        });
+        parse(&args.collect::<Vec<String>>())
     }
 
     #[test]
     fn the_command_line_is_read_as_the_usage_says() {
         let plain = view::Look::default();
-        assert_eq!(parsed(""), Ok(Command::View(None, plain)));
+        assert_eq!(parsed(""), Ok(Command::View(None, plain.clone())));
         assert_eq!(
             parsed("a.pdb"),
-            Ok(Command::View(Some("a.pdb".into()), plain))
+            Ok(Command::View(Some("a.pdb".into()), plain.clone()))
         );
         assert_eq!(
             parsed("a.pdb --style ball-and-stick --colour rainbow --background white"),
@@ -284,12 +309,36 @@ mod tests {
                     style: Some(Style::BallAndStick),
                     colouring: Colouring::Rainbow,
                     background: Background::White,
-                    ..plain
+                    ..plain.clone()
+                }
+            ))
+        );
+        // What is drawn another way is in the colours of all, wherever they are said.
+        let part = |of: &str, role| Part::new(Selection::parse(of).expect(of), role, 0);
+        assert_eq!(
+            parsed(
+                "--draw 'HEM as licorice' --around 'chain A and 87' --colour chain --hide water \
+                 --draw 'chain B as surface, rainbow'"
+            ),
+            Ok(Command::View(
+                None,
+                view::Look {
+                    colouring: Colouring::Chain,
+                    parts: vec![
+                        part("HEM", Role::Drawn(Style::Licorice, Colouring::Chain)),
+                        part("chain B", Role::Drawn(Style::Surface, Colouring::Rainbow)),
+                        part("residues within 5 of (chain A and 87)", Role::Site),
+                        part("water", Role::Hidden),
+                    ],
+                    ..plain.clone()
                 }
             ))
         );
         for (given, assembly) in [("1", Some(0)), ("12", Some(11)), ("none", None)] {
-            let look = view::Look { assembly, ..plain };
+            let look = view::Look {
+                assembly,
+                ..plain.clone()
+            };
             assert_eq!(
                 parsed(&format!("--assembly {given}")),
                 Ok(Command::View(None, look))
@@ -299,7 +348,10 @@ mod tests {
         for colouring in Colouring::ALL {
             let name = colouring.name().to_lowercase().replace(' ', "-");
             assert!(USAGE.contains(&name), "{name}");
-            let look = view::Look { colouring, ..plain };
+            let look = view::Look {
+                colouring,
+                ..plain.clone()
+            };
             assert_eq!(
                 parsed(&format!("--colour {name}")),
                 Ok(Command::View(None, look))
@@ -314,7 +366,7 @@ mod tests {
             parsed("a.pdb --image out.png"),
             Ok(Command::Image {
                 file: Some("a.pdb".into()),
-                look: plain,
+                look: plain.clone(),
                 out: "out.png".into(),
                 sheet: still::Sheet {
                     size: IMAGE_SIZE,
@@ -358,6 +410,8 @@ mod tests {
             ("--assembly 0", "give its number"),
             ("--assembly dimer", "give its number"),
             ("--shade dark", "no option --shade"),
+            ("--draw ligand", "as in `ligand as licorice`"),
+            ("--hide 'chain'", "chain: "),
         ] {
             let error = parsed(line).expect_err(line);
             assert!(error.contains(says), "{line}: {error}");

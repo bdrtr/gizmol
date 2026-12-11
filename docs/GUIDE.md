@@ -8,7 +8,9 @@ the window, with its key beside it.
 - [Picking and measuring](#picking-and-measuring)
 - [Styles](#styles): [cartoon](#cartoon), [surface](#surface)
 - [Colours](#colours)
+- [One part another way](#one-part-another-way)
 - [Sites and hidden chains](#sites-and-hidden-chains)
+- [Selections](#selections)
 - [The sequence](#the-sequence)
 - [Biological assemblies](#biological-assemblies)
 - [Trajectories](#trajectories)
@@ -102,6 +104,19 @@ C steps through them.
 
 The text in the corner says what the ends of a scale are.
 
+## One part another way
+
+With atoms picked, the keys and menus of styles and colours are for their residues alone, over
+whatever the rest is drawn as: pick a residue of the cartoon and press 3 for its sticks, or 6 for
+the surface round it. The text in the corner says what they act on, and how that is drawn. Esc lets
+the picks go, and the keys are for everything again; what was drawn another way stays so.
+
+Where two parts of a drawing have the same atom, the later one decides. Sticks over a cartoon leave
+the ribbon as it is.
+
+A surface of some residues is their patch of the surface of the whole chains they are in, so a
+pocket is open on the side its ligand is on.
+
 ## Sites and hidden chains
 
 **N** narrows the view to the residues within 5 Å of the picked atoms' residues: pick one atom of a
@@ -111,6 +126,34 @@ of the surface with the ligand in it. N again, or R, shows everything.
 
 **H** hides the chains of the picked atoms, to see past them. On a surface, the face the hidden chain
 was bound to is closed over and shows. H with nothing picked brings them all back.
+
+## Selections
+
+Which atoms, said in words. The command line takes them (`--draw`, `--hide`, `--around`), and the
+text in the corner says them.
+
+| | |
+|---|---|
+| `all`, `none` | |
+| `protein`, `dna`, `rna`, `nucleic`, `polymer` | the chains a cartoon is drawn along |
+| `water`, `ion` | an ion is a residue of one atom |
+| `ligand` | everything else: cofactors, drugs, sugars, lipids |
+| `backbone`, `sidechain` | of proteins; of DNA and RNA, the sugars and phosphates, and the bases |
+| `helix`, `strand`, `coil` | of proteins, as drawn in the frame |
+| `chain A`, `chain A, B` | |
+| `40`, `40-60`, `52A`, `-5--1` | residues by number |
+| `HEM`, `ALA, GLY` | residues by name |
+| `atom CA`, `atom H*` | atoms by name, `*` standing for any ending |
+| `element Fe` | |
+| `#120`, `#1-100` | atoms by their number in the file |
+| `b > 50`, `confidence < 70` | by B factor, or what the file has in its place |
+| `within 5 of X` | atoms within 5 Å of one of `X`, and `X` itself |
+| `residues X`, `chains X` | every residue, every chain, with an atom in `X` |
+| `not X`, `X and Y`, `X or Y`, `(X)` | `not` binds closest, then `and`, then `or` |
+
+Words are read in any case, names of chains as they are written. What is in double quotes is a name
+and not a word. Other programs' words for these are read too: `resi`, `resid`, `resn`, `resname`,
+`name`, `elem`, `byres`, `same residue as`, `sheet`, `solvent`.
 
 ## The sequence
 
@@ -154,6 +197,10 @@ gizmol [FILE or IDENTIFIER] [options]
 --colour standard | chain | rainbow | b-factor | confidence
 --background grey | white | black | transparent     transparent with --image
 --assembly 2 | none                                 the second the file states; the atoms as listed
+--draw "SELECTION as STYLE, COLOURING"              some of it another way, as often as you like;
+                                                    the colouring may be left out
+--hide "SELECTION"                                  some of it not at all
+--around "SELECTION"                                only the residues within 5 Å of it
 
 --image OUT.png                                     no window: draw the first view and exit
 --size 1600x1000                                    its size
@@ -171,6 +218,16 @@ for f in *.cif; do gizmol "$f" --image "${f%.cif}.png" --background white; done
 Nor does it need a graphics card: on a server or a cluster's node Mesa's software driver
 (`mesa-vulkan-drivers` on Debian and Ubuntu) draws the same picture with the processor, in seconds
 instead of a moment.
+
+A drug in its pocket, a surface round it and the residues it touches in sticks. The order counts:
+the sticks come after the surface that would cover them.
+
+```bash
+gizmol 1hsg --background white --image pocket.png \
+  --draw "polymer and residues within 6 of ligand as see-through surface, chain" \
+  --draw "polymer and residues within 4 of ligand as licorice, chain" \
+  --draw "ligand as licorice"
+```
 
 ## What is read from a file
 

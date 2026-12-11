@@ -10,7 +10,9 @@
 //! - [`dictionary`]: the standard residues' double bonds, for a file that states none.
 //! - [`polymer`]: proteins as chains of amino acids, and where each chain runs unbroken.
 //! - [`secondary`]: helices and strands, as the file states them or as hydrogen bonds show them.
+//! - [`select`]: which atoms, said in words: `chain A and 40-60`, `residues within 5 of ligand`.
 //! - [`sequence`]: each chain's amino acids and nucleotides as one-letter codes.
+//! - [`scene`]: what is drawn, as a list of selections, each in a style and a colouring.
 //! - [`style`]: how atoms and bonds become balls and sticks to draw.
 //! - [`cartoon`]: proteins drawn as ribbons, helices and arrows through their alpha carbons.
 //! - [`surface`]: the molecular surface, what water rolled over the atoms can touch.
@@ -42,7 +44,9 @@ mod parallel;
 pub mod pick;
 pub mod polymer;
 pub mod samples;
+pub mod scene;
 pub mod secondary;
+pub mod select;
 pub mod sequence;
 pub mod site;
 pub mod style;

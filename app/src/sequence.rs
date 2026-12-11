@@ -11,6 +11,8 @@
 //! whatever the font. The UI lays them out and says which was clicked; this module makes them and
 //! keeps them in step with the view. The panel exists only in a window: pictures leave it out.
 
+use std::sync::Arc;
+
 use gizmo::core::HierarchyExt;
 use gizmo::prelude::*;
 use gizmo::renderer::components::{Text, TextAnchor};
@@ -19,7 +21,7 @@ use gizmo::ui::{
     AlignItems, BackgroundColor, ButtonBundle, Clicked, ClipContent, Display, FlexDirection,
     FlexWrap, Interaction, Node, NodeBundle, PositionType, Scroll, Style as Layout, UiRect, Val,
 };
-use gizmol_core::colour::Colouring;
+use gizmol_core::scene::Plan;
 use gizmol_core::secondary::{self, Secondary};
 use gizmol_core::sequence::{self, Chain};
 
@@ -53,6 +55,14 @@ const HOVERED: [f32; 4] = [1.0, 1.0, 1.0, 0.18];
 const CLEAR: [f32; 4] = [0.0; 4];
 const LABEL: [f32; 4] = [0.94, 0.95, 0.97, 1.0];
 
+/// What letters are coloured for.
+struct Coloured {
+    loaded: u64,
+    chain: usize,
+    plan: Arc<Plan>,
+    structure: Vec<Vec<Secondary>>,
+}
+
 /// The panel: its nodes, and what they show.
 pub struct Panel {
     font: FontId,
@@ -70,8 +80,8 @@ pub struct Panel {
     shown: bool,
     /// The [`View::loaded`] count the chains were read at.
     loaded: Option<u64>,
-    /// What the letters were coloured for: the load, the chain, the colouring and the structure.
-    coloured: Option<(u64, usize, Colouring, Vec<Vec<Secondary>>)>,
+    /// What the letters were coloured for.
+    coloured: Option<Coloured>,
     /// The picks the marks were set for.
     picks: Vec<u32>,
     /// The letter the pointer is over.
@@ -378,14 +388,11 @@ impl Panel {
     /// The letters coloured as the cartoon colours their residues; in a style without one, by the
     /// structure the file states or hydrogen bonds show.
     fn colour(&mut self, world: &mut World, view: &View) {
-        let key = (view.loaded, self.chosen, view.colouring);
-        let fresh = self
-            .coloured
-            .as_ref()
-            .is_some_and(|(loaded, chosen, colouring, structure)| {
-                (*loaded, *chosen, *colouring) == key
-                    && (view.structure.is_empty() || *structure == view.structure)
-            });
+        let fresh = self.coloured.as_ref().is_some_and(|c| {
+            (c.loaded, c.chain) == (view.loaded, self.chosen)
+                && Arc::ptr_eq(&c.plan, &view.plan)
+                && (view.structure.is_empty() || c.structure == view.structure)
+        });
         if fresh || self.cells.is_empty() {
             return;
         }
@@ -395,7 +402,7 @@ impl Panel {
         } else {
             view.structure.clone()
         };
-        let colours = view.colouring.residues(t, &view.polymer, &structure);
+        let colours = view.plan.residue_colours(t, &view.polymer, &structure);
         let monomers = &self.chains[self.chosen].monomers;
         let mut texts = world.query_mut::<&mut Text>();
         for (&cell, monomer) in self.cells.iter().zip(monomers) {
@@ -405,7 +412,12 @@ impl Panel {
                 text.color = opaque(colour);
             }
         }
-        self.coloured = Some((key.0, key.1, key.2, view.structure.clone()));
+        self.coloured = Some(Coloured {
+            loaded: view.loaded,
+            chain: self.chosen,
+            plan: view.plan.clone(),
+            structure: view.structure.clone(),
+        });
     }
 
     /// The letters of residues with an atom picked marked, the one under the pointer lit.

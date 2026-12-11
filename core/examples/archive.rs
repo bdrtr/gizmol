@@ -15,8 +15,10 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use gizmol_core::cartoon::{self, Resolution};
+use gizmol_core::colour::Colouring;
 use gizmol_core::polymer::Polymer;
-use gizmol_core::style::{Scope, Style};
+use gizmol_core::scene::Scene;
+use gizmol_core::style::Style;
 use gizmol_core::{bonds, formats, secondary, Trajectory};
 
 fn main() {
@@ -112,7 +114,8 @@ fn draw(t: &Trajectory) -> Result<(), String> {
     }
     let bonds = bonds::of(t);
     for style in [Style::BallAndStick, Style::Cartoon] {
-        let shapes = style.shapes(t, &bonds, &polymer, Scope::default(), last, origin);
+        let plan = Scene::of_all(style, Colouring::Standard).plan(t, &polymer);
+        let shapes = plan.shapes(t, &bonds, &polymer, last, origin);
         let bad = shapes.sticks.iter().filter(|s| odd(&s.from) || odd(&s.to));
         let bad = bad.count() + shapes.balls.iter().filter(|b| odd(&b.centre)).count();
         if bad > 0 {

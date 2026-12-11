@@ -21,7 +21,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   yüzey, 1,4 Å su: atom+su yarıçaplı toplar; ızgara noktasının topların birleşim kabuğuna uzaklığı kesin hesaplanır —
   en derinde olduğu topun açık yaması ya da iki topun kesişim çemberinin açık yayı — ve yüzey bunun 1,4 olduğu yer;
   üçgenler surface net. Testi: kabuğu nokta bulutuyla kaba kuvvet, krambinde her köşeye su sığar. `app/src/skin.rs` onu kendi iş
-  parçacığında yaptırır ve saklar: anahtar yükleme + kare + gizli atomlar (`Of`). Renk, site ve merkez (`Paint`) yüzeyi
+  parçacığında yaptırır ve saklar: anahtar yükleme + kare + çevrelenen atomlar (`Of`). Renk, site ve merkez (`Paint`) yüzeyi
   yeniden hesaplatmaz ama çizilecek hâli (`borders.rs` kesimi, site yaması, `.prepared()` ile yüklemeye hazır
   `MeshData`) yine orada hazırlanır; başka biçimde yüzey silinmez, `IsHidden` ile gizlenir (dönüş tek kare): C
   ve N'den sonra da `settle`. `borders.rs`: köşeleri ayrı renkten atomların olan üçgen, iki atomun vdW küresine eşit
@@ -30,9 +30,12 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   ekrandakine bakar (`Placed`), oynatma bekler. Testte 5/H/kare sonrası `settle`. N'de yalnız sitenin yaması çizilir:
   motor arka yüzleri çizmediği için öndeki duvar kendiliğinden açık), `mesh.rs` (`TriMesh`: şerit ve yüzeyin ortak örgüsü,
   `owner` = amino asit ya da atom), `cells.rs` (27 hücrelik komşu arama: bağlar, DSSP, yüzey), `colour.rs` (standart / zincir / gökkuşağı: atomların ve amino asitlerin
-  renkleri), `site.rs` (N: seçilenlerin kalıntılarına 5 Å içindeki bütün kalıntılar, su dahil; basıldığı karede bulunur,
-  sabit kalır). `style::Scope` = site + gizli atomlar (H: seçilenlerin zincirleri; `Trajectory::in_chains`); her stile ve
-  `cartoon::ribbons`'a (gizli omurgalar atlanır, numaralama korunur) verilir. Bağ dereceleri: `Trajectory::orders`
+  renkleri), `select.rs` (seçim dili; metin hâliyle
+  saklanır, tıklama da metin yazar: `of_residues`, `of_chains`), `scene.rs` (çizim listesi: `Scene` = `Part`'lar — seçim,
+  rol, uzaklıkların ölçüldüğü kare — ve ondan `Plan`: her atomu ve kalıntıyı hangi parça çiziyor. Bir atomu son parçası
+  çizer; top şeridi/yüzeyi silmez, şerit/yüzey topun yerini alır. Yüzey parçası, zincirlerinin yüzeyinden kesilir; aynı
+  atomların çevresindeki yüzey bir kez hesaplanır), `site.rs` (N: seçilenlerin kalıntılarına 5 Å içindeki bütün kalıntılar,
+  su dahil; basıldığı karede bulunur, sabit kalır: listede `Role::Site`, H `Role::Hidden`). Bağ dereceleri: `Trajectory::orders`
   (yalnız 2/3; mmCIF'in `_chem_comp_bond`'undan, kalıntı türü + atom adıyla `by_key` üzerinden; dosya hiç bildirmiyorsa
   — PDB, ya da 1EHZ gibi o kategorisi olmayan mmCIF — `dictionary.rs`: 20 amino asit + 8 nükleotidin CCD'deki ikili
   bağları, eski `O1P`/`O2P` adları da; ligandlar tek bağ kalır, ağ yok. 4HHB/1AON/1BNA'da PDB = mmCIF birebir), `Style::shows_orders` (ball and stick + cartoon'un ligandları): ince çubuklar (×0,6, merkezler 3
@@ -50,7 +53,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   geçer; `View::loaded` yükleme sayacı paneli tetikler), `marks.rs` seçilen atomların
   haleleri (her şeyin üstünde) ve numaraları, `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
   üstteki çubuk (menüler + kimlik alanı; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold), `hud.rs`, `orbit.rs`,
-  `selftest.rs` (`--test`, 51 denetim; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
+  `selftest.rs` (`--test`, 52 denetim; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
   `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son altısı yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Renk doğruluğu (`app/src/background.rs`): ton eğrisi kapalı (`TonemapCurve::None`), parıltı, kenar karartması, gren ve
@@ -83,7 +86,7 @@ Işık `Generic`: gölge yok, bilerek (derinliği SSAO veriyor).
 
 ```bash
 cargo test --release --workspace   # çekirdek
-./target/release/gizmol --test     # görüntüleyici, 51 denetim
+./target/release/gizmol --test     # görüntüleyici, 52 denetim
 cargo fmt --all                    # biçim (rustfmt varsayılanı, 100 sütun)
 cargo clippy --workspace --all-targets -- -D warnings
 ```

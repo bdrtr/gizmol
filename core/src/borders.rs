@@ -297,7 +297,7 @@ mod tests {
     #[test]
     fn crambin_s_surface_keeps_its_shape_and_has_its_elements_apart() {
         let t = crate::formats::pdb::parse(include_str!("../tests/data/1crn.pdb")).unwrap();
-        let spheres = surface::spheres(&t, &Polymer::of(&t), &[], 0);
+        let spheres = surface::spheres(&t, &Polymer::of(&t).members, 0);
         let origin = t.bounds().0;
         let mesh = surface::around(&spheres, origin, 0.5);
         let element = |atom: u32| t.elements[atom as usize];

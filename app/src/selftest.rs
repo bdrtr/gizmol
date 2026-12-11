@@ -3,6 +3,7 @@
 //! another molecule, refused when broken, and recovered — then a protein in a cartoon.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use gizmo::core::input::mouse;
 use gizmo::prelude::*;
@@ -12,8 +13,8 @@ use gizmo::simple::{GpuFrames, GpuFramesError, HeadlessFrames};
 use gizmol_core::colour::Colouring;
 use gizmol_core::formats::xyz;
 use gizmol_core::measure::Measure;
+use gizmol_core::mesh::TriMesh;
 use gizmol_core::secondary::Secondary;
-use gizmol_core::site::{self, Site};
 use gizmol_core::{samples, Trajectory};
 
 use gizmol_core::style::Style;
@@ -70,6 +71,35 @@ fn settle(run: &mut HeadlessFrames) {
 
 fn view(run: &HeadlessFrames) -> impl std::ops::Deref<Target = View> + '_ {
     run.world.get_resource::<View>().expect("the view")
+}
+
+/// The style and the colouring of everything that no part of the scene says otherwise of.
+fn look(run: &HeadlessFrames) -> (Style, Colouring) {
+    view(run).scene.look()
+}
+
+/// The one surface drawn, if one is.
+fn surface(run: &HeadlessFrames) -> Option<Arc<TriMesh>> {
+    match view(run).surfaces.as_slice() {
+        [(mesh, _)] => Some(mesh.clone()),
+        _ => None,
+    }
+}
+
+/// Whether each atom is in a residue with an atom within 5 Å of one of the residue `atom` is in, in
+/// the first frame; and how many residues those are.
+fn near(run: &HeadlessFrames, atom: u32) -> (Vec<bool>, usize) {
+    let v = view(run);
+    let t = &v.trajectory;
+    let of = |i: usize| (&t.labels[i].chain, &t.labels[i].number);
+    let count = t.elements.len();
+    let own: Vec<usize> = (0..count).filter(|&i| of(i) == of(atom as usize)).collect();
+    let touches = |&i: &usize| own.iter().any(|&j| distance(t, 0, i, j) <= 5.0);
+    let near: std::collections::HashSet<_> = (0..count).filter(touches).map(of).collect();
+    (
+        (0..count).map(|i| near.contains(&of(i))).collect(),
+        near.len(),
+    )
 }
 
 /// The copies a set draws.
@@ -188,7 +218,7 @@ fn ribbon_vertices(run: &HeadlessFrames) -> usize {
 
 /// The vertices drawn of the surface: none while there is none, or it is hidden.
 fn surface_vertices(run: &HeadlessFrames) -> usize {
-    let surface = view(run).drawing.surface();
+    let surface = view(run).drawing.surfaces()[0];
     let hidden = run.world.query::<&gizmo::core::IsHidden>();
     if hidden.get(surface).is_some() {
         return 0;
@@ -240,7 +270,7 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let balls = |run: &HeadlessFrames| copies(run, sets(run).0).len();
     checks.push((
         "a protein opens as a cartoon: ribbons, no balls, its structure as the file states",
-        view(&run).style == Style::Cartoon
+        look(&run).0 == Style::Cartoon
             && ribbon_vertices(&run) > 0
             && balls(&run) == 0
             && hud(&run).contains(
@@ -258,13 +288,40 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         picked.len() == 1 && name(&picked[0]) == "CA" && hud(&run).contains("\n1  C  CA "),
     ));
 
+    // With it picked the keys are for its residue: over the cartoon, in licorice and then in
+    // balls, its own atoms alone.
+    let ribbons = ribbon_vertices(&run);
+    let labels = view(&run).trajectory.labels.clone();
+    let number = &labels[picked[0] as usize].number;
+    let residue = labels.iter().filter(|l| l.number == *number).count();
+    let keys = format!("keys and menus: chain A and {number}, ");
+    let target = hud(&run).contains(&format!("{keys}cartoon"));
+    press(&mut run, KeyCode::Digit3);
+    let licorice = (ribbon_vertices(&run), balls(&run), look(&run).0);
+    press(&mut run, KeyCode::Digit2);
+    let parts = view(&run).scene.parts.len();
+    let filling = hud(&run).contains(&format!("{keys}space filling"));
+    press(&mut run, KeyCode::Escape);
+    checks.push((
+        "3 with a residue picked draws it in licorice over the cartoon; 2, the same one in balls",
+        target
+            && licorice == (ribbons, residue, Style::Cartoon)
+            && filling
+            && parts == 2
+            && balls(&run) == residue,
+    ));
+
     press(&mut run, KeyCode::Digit1);
     let as_balls = (ribbon_vertices(&run), balls(&run));
     press(&mut run, KeyCode::Digit4);
     checks.push((
-        "1 draws its 327 atoms and no ribbons; 4 the cartoon again",
-        as_balls == (0, 327) && ribbon_vertices(&run) > 0 && balls(&run) == 0,
+        "1 draws its 327 atoms and no ribbons; 4 the cartoon again, the residue over it",
+        as_balls == (0, 327) && ribbon_vertices(&run) == ribbons && balls(&run) == residue,
     ));
+    if let Some(mut v) = run.world.get_resource_mut::<View>() {
+        v.show(view::Look::default()).expect("everything is there");
+    }
+    run.frame(1.0 / 60.0, view::update);
 
     // C steps the colouring: by structure (helix, strand, coil), by chain (crambin has one), a
     // rainbow (an amino acid each), by B factor, its scale in the HUD, and back.
@@ -274,7 +331,7 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         scaled.push(hud(&run).contains("B factor: blue"));
         seen.push((
             mesh_colours(&run, view(&run).drawing.ribbons()),
-            hud(&run).contains(view(&run).colouring.name()),
+            hud(&run).contains(look(&run).1.name()),
         ));
         press(&mut run, KeyCode::KeyC);
     }
@@ -294,25 +351,21 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     click_atom(&mut run, tyr);
     let before = (view(&run).orbit.distance, balls(&run));
     press(&mut run, KeyCode::KeyN);
-    let want = Site::around(&view(&run).trajectory, &[tyr], 0, site::REACH)
-        .map(|s| (s.atoms.iter().filter(|&&a| a).count(), s.residues));
+    let (atoms, residues) = near(&run, tyr);
+    let atoms = atoms.iter().filter(|&&a| a).count();
     let narrowed = (
         balls(&run),
         ribbon_vertices(&run) > 0,
         view(&run).orbit.distance,
     );
-    let said = want.is_some_and(|(_, residues)| {
-        hud(&run).contains(&format!("site: {residues} residues within 5 Å"))
-    });
+    let said = hud(&run).contains(&format!(
+        "site: {residues} residues, residues within 5 of (chain A and 29) ·"
+    ));
     press(&mut run, KeyCode::KeyN);
     let after = (view(&run).orbit.distance, balls(&run));
     checks.push((
         "N shows the residues around the picked one over the cartoon, nearer; N again, all",
-        want.map(|w| w.0) == Some(narrowed.0)
-            && narrowed.1
-            && narrowed.2 < before.0
-            && said
-            && after == before,
+        atoms == narrowed.0 && narrowed.1 && narrowed.2 < before.0 && said && after == before,
     ));
     press(&mut run, KeyCode::Escape);
 
@@ -380,7 +433,7 @@ fn dna(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     });
     let mut run = HeadlessFrames::new(world);
     seconds(&mut run, 0.25);
-    let shown = view(&run).style == Style::Cartoon
+    let shown = look(&run).0 == Style::Cartoon
         && ribbon_vertices(&run) > 0
         && copies(&run, sets(&run).0).is_empty()
         && hud(&run).contains("cartoon: 24 nucleotides in 2 chains\n");
@@ -764,11 +817,12 @@ fn menu_bar(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     checks.push((
         "a menu's item does what its key does; its clicks turn and pick nothing",
         opened
-            && view(&run).style == Style::Licorice
+            && view(&run).look().0 == Style::Licorice
             && !menu::is_open(&run.world)
             && picked.len() == 1
             && view(&run).orbit == before
-            && view(&run).picks.atoms() == picked,
+            && view(&run).picks.atoms() == picked
+            && look(&run).0 == Style::Cartoon,
     ));
 
     // One menu open, another by passing over its title; a press beside them closes it, and Escape
@@ -802,8 +856,8 @@ fn menu_bar(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     }
     let untouched = {
         let v = view(&run);
-        (v.style, v.colouring, v.background)
-    } == (Style::Licorice, Colouring::Standard, Background::White);
+        (v.look(), v.background)
+    } == ((Style::Licorice, Colouring::Standard), Background::White);
     press(&mut run, KeyCode::Enter);
     run.frame(1.0 / 60.0, view::update);
     let said = hud(&run).contains("1cb: not an identifier; one is like 4HHB");
@@ -813,7 +867,7 @@ fn menu_bar(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     press(&mut run, KeyCode::Digit1);
     checks.push((
         "an identifier's letters are not keys while it is typed; what is none is said to be",
-        untouched && said && kept && view(&run).style == Style::BallAndStick,
+        untouched && said && kept && view(&run).look().0 == Style::BallAndStick,
     ));
 }
 
@@ -821,7 +875,7 @@ fn menu_bar(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
 /// surface of; `beside` the ribbons, the nearest with no alpha carbon before or behind it.
 fn front_of_surface(run: &HeadlessFrames, beside: bool) -> (Vec2, u32) {
     let v = view(run);
-    let surface = v.surface.as_ref().expect("a surface");
+    let surface = surface(run).expect("a surface");
     let eye = v.orbit.eye();
     let carbons: Vec<Vec3> = v
         .polymer
@@ -849,7 +903,7 @@ fn front_of_surface(run: &HeadlessFrames, beside: bool) -> (Vec2, u32) {
 /// which atom it is.
 fn front_of_ribbons(run: &HeadlessFrames) -> (Vec2, u32) {
     let v = view(run);
-    let surface = v.surface.as_ref().expect("a surface");
+    let surface = surface(run).expect("a surface");
     let eye = v.orbit.eye();
     let to = |atom: u32| Vec3::from(v.ball(atom).centre) - eye;
     let mut carbons: Vec<u32> = v.polymer.monomers().map(|(_, trace)| trace).collect();
@@ -874,7 +928,7 @@ fn front_of_ribbons(run: &HeadlessFrames) -> (Vec2, u32) {
 /// only of those `which` says.
 fn surface_lies_on(run: &HeadlessFrames, which: impl Fn(u32) -> bool) -> bool {
     let v = view(run);
-    let Some(surface) = v.surface.as_ref().filter(|s| !s.triangles.is_empty()) else {
+    let Some(surface) = surface(run).filter(|s| !s.triangles.is_empty()) else {
         return false;
     };
     surface.triangles.iter().flatten().all(|&k| {
@@ -888,8 +942,8 @@ fn surface_lies_on(run: &HeadlessFrames, which: impl Fn(u32) -> bool) -> bool {
 /// Whether every triangle drawn of the surface has its three corners in one colour.
 fn surface_is_cut(run: &HeadlessFrames) -> bool {
     let v = view(run);
-    let colours = v.colouring.atoms(&v.trajectory, &v.polymer);
-    v.surface.as_ref().is_some_and(|surface| {
+    let colours = look(run).1.atoms(&v.trajectory, &v.polymer);
+    surface(run).is_some_and(|surface| {
         surface.triangles.iter().all(|tri| {
             let [a, b, c] = tri.map(|k| colours[surface.owner[k as usize] as usize]);
             a == b && b == c
@@ -925,7 +979,7 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         && whole > 0
         && ribbon_vertices(&run) == 0
         && counts(&run).0 == 0
-        && mesh_colours(&run, view(&run).drawing.surface()) == 4
+        && mesh_colours(&run, view(&run).drawing.surfaces()[0]) == 4
         && surface_lies_on(&run, |_| true)
         && hud(&run).contains("surface: what water can touch");
     let (at, atom) = front_of_surface(&run, false);
@@ -934,6 +988,7 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         "5 draws crambin's surface once it is made; a click on it picks the atom there",
         drawn && view(&run).picks.atoms() == [atom],
     ));
+    press(&mut run, KeyCode::Escape);
 
     // C: the old colours stay until the new are ready. Along the chain each amino acid has its own,
     // and more borders to cut; in either colouring no triangle is of two.
@@ -941,15 +996,15 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     press(&mut run, KeyCode::KeyC);
     let kept = view(&run).is_behind() && surface_vertices(&run) == whole;
     settle(&mut run);
-    while view(&run).colouring != Colouring::Rainbow {
+    while look(&run).1 != Colouring::Rainbow {
         press(&mut run, KeyCode::KeyC);
         settle(&mut run);
     }
-    let coloured = mesh_colours(&run, view(&run).drawing.surface()) > 40
+    let coloured = mesh_colours(&run, view(&run).drawing.surfaces()[0]) > 40
         && surface_vertices(&run) > whole
         && surface_is_cut(&run)
         && surface_lies_on(&run, |_| true);
-    while view(&run).colouring != Colouring::Standard {
+    while look(&run).1 != Colouring::Standard {
         press(&mut run, KeyCode::KeyC);
         settle(&mut run);
     }
@@ -960,8 +1015,10 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
 
     // N: the part of it that is the site's, about its atoms as they are drawn now, the camera
     // turned about them; N again, all of it. Then the cartoon, and no surface to click.
-    let residues = Site::around(&view(&run).trajectory, &[atom], 0, site::REACH);
-    let in_site = residues.map_or_else(Vec::new, |s| s.atoms);
+    let (in_site, _) = near(&run, atom);
+    // Later than a double click's second.
+    seconds(&mut run, 0.5);
+    click(&mut run, at);
     press(&mut run, KeyCode::KeyN);
     settle(&mut run);
     let part = surface_vertices(&run);
@@ -969,19 +1026,20 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     press(&mut run, KeyCode::KeyN);
     settle(&mut run);
     let again = surface_vertices(&run) == whole && surface_lies_on(&run, |_| true);
+    press(&mut run, KeyCode::Escape);
     press(&mut run, KeyCode::Digit4);
     checks.push((
         "N cuts the surface to the site's; N again, all of it; 4, the cartoon in its place",
         cut && again
             && (ribbon_vertices(&run), surface_vertices(&run)) == (ribbons, 0)
-            && view(&run).surface.is_none(),
+            && surface(&run).is_none(),
     ));
 
     // 6: the ribbons inside the same surface, which is drawn see-through, there at once. A click
     // goes to what is inside, and beside it to the surface. 5: as before.
     press(&mut run, KeyCode::Digit6);
     let material = |run: &HeadlessFrames| {
-        let surface = view(run).drawing.surface();
+        let surface = view(run).drawing.surfaces()[0];
         let m = run.world.query::<&MaterialDesc>().get(surface).cloned();
         m.map(|m| (m.is_transparent, m.single_layer, m.albedo.w < 1.0))
     };
@@ -1032,15 +1090,15 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     // N while the surface is being made: the camera turns to the site at once, in the cartoon still
     // there, and nothing moves when the surface comes.
     let c4 = view(&run).polymer.nucleic[0].nucleotides[5].c4;
-    if let Some(mut v) = run.world.get_resource_mut::<View>() {
-        v.picks.click(Some(c4));
-    }
     let place = |run: &HeadlessFrames| {
         let centre = Vec3::from(view(run).ball(c4).centre);
         gizmo::pointer::world_to_screen(&run.world, centre).unwrap_or(Vec2::NAN)
     };
     let whole_view = place(&run);
     press(&mut run, KeyCode::Digit5);
+    if let Some(mut v) = run.world.get_resource_mut::<View>() {
+        v.picks.click(Some(c4));
+    }
     press(&mut run, KeyCode::KeyN);
     // The tube on the screen passes the C4' where the view says it is.
     let passed = {
@@ -1086,7 +1144,7 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         run.frame(1.0 / 60.0, view::update);
         on_atoms &= surface_lies_on(&run, |_| true);
         if !view(&run).is_behind() {
-            let spot = view(&run).surface.as_ref().map(|s| s.positions.clone());
+            let spot = surface(&run).map(|s| s.positions.clone());
             seen.insert(format!("{spot:?}"));
         }
     }

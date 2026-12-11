@@ -5,8 +5,9 @@
 //! [`refresh`] brings the drawing up to date when the atoms, bonds, style or frame changed. A
 //! click picks the atom under the cursor; the picked atoms are marked ([`Marks`]) and measured in
 //! the HUD; a double click turns the camera about the atom, and a drag of the right button moves
-//! the view. N narrows the drawing to the residues around the picked ones ([`Site`]) and turns
-//! the camera about them; H hides the picked atoms' chains. P draws what is shown into a picture
+//! the view. What is drawn is a list ([`Scene`]): with atoms picked, a style or a colouring is
+//! their residues' alone, over the rest's. N narrows the drawing to the residues around the picked
+//! ones and turns the camera about them; H hides the picked atoms' chains. P draws what is shown into a picture
 //! ([`still::Picture`]) while the window goes on; O opens another file ([`Choosing`],
 //! [`View::open`]), and F fetches an entry of an archive ([`Fetching`]). What keys do, the menus
 //! do too ([`menu`]).
@@ -25,9 +26,11 @@ use gizmol_core::colour::Colouring;
 use gizmol_core::mesh::TriMesh;
 use gizmol_core::pick::{self, Picks};
 use gizmol_core::polymer::Polymer;
+use gizmol_core::scene::{Part, Plan, Role, Scene};
 use gizmol_core::secondary::{self, Secondary};
-use gizmol_core::site::{self, Site};
-use gizmol_core::style::{Ball, Scope, Style};
+use gizmol_core::select::{self, Selection};
+use gizmol_core::site;
+use gizmol_core::style::{Ball, Style};
 use gizmol_core::{bonds, cartoon, surface, Trajectory};
 
 use crate::background::{Background, EXPOSURE};
@@ -41,7 +44,7 @@ use crate::menu::{self, Asked};
 use crate::open::Choosing;
 use crate::orbit::Orbit;
 use crate::sequence;
-use crate::skin::{Of, Paint, Skin, Skins};
+use crate::skin::{Of, Paint, Skin, Skins, Wanted};
 use crate::still::{self, Picture, Sheet};
 
 /// Frames played per second.
@@ -70,7 +73,7 @@ const MOST_ATOMS: usize = 3_000_000;
 
 /// How a system is first shown, where the command line says: which of its assemblies, a style in
 /// place of the one chosen for it, a colouring and a background.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Look {
     /// The assembly, from 0; none for the atoms as the file lists them.
     pub assembly: Option<usize>,
@@ -78,6 +81,8 @@ pub struct Look {
     pub style: Option<Style>,
     /// The colouring.
     pub colouring: Colouring,
+    /// What of it is drawn another way, or not at all.
+    pub parts: Vec<Part>,
     /// What is behind it.
     pub background: Background,
 }
@@ -89,16 +94,16 @@ impl Default for Look {
             assembly: Some(0),
             style: None,
             colouring: Colouring::default(),
+            parts: Vec::new(),
             background: Background::default(),
         }
     }
 }
 
-/// Shows the view in `world` as `look` says, from the next frame.
-pub fn show_as(world: &mut World, look: Look) {
-    if let Some(mut view) = world.get_resource_mut::<View>() {
-        view.show(look);
-    }
+/// Shows the view in `world` as `look` says, from the next frame ([`View::show`]).
+pub fn show_as(world: &mut World, look: Look) -> Result<(), String> {
+    let view = world.get_resource_mut::<View>();
+    view.map_or(Ok(()), |mut view| view.show(look))
 }
 
 /// Says `what` in the window, long enough to be read there first.
@@ -108,20 +113,14 @@ pub fn tell(world: &mut World, what: String) {
     }
 }
 
-/// How the view shows what it shows, as a picture keeps it: the style and colouring, the site,
-/// the frame, where the camera is and what it turns about.
+/// How the view shows what it shows, as a picture keeps it: what is drawn and how, the frame, where
+/// the camera is and what it turns about.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Pose {
-    /// The style.
-    pub style: Style,
-    /// The colouring.
-    pub colouring: Colouring,
+    /// What is drawn, and how.
+    pub scene: Scene,
     /// What is behind it.
     pub background: Background,
-    /// What the drawing is narrowed to, if anything.
-    pub site: Option<Site>,
-    /// The chains hidden.
-    pub hidden: Vec<String>,
     /// The frame.
     pub frame: usize,
     /// The camera.
@@ -164,34 +163,30 @@ pub struct View {
     /// Their amino acids' structure in the frame drawn, while the cartoon is: as the file states
     /// it, else from hydrogen bonds. Empty in other styles.
     pub structure: Vec<Vec<Secondary>>,
-    /// The molecular surface last made, and the one being made.
+    /// The molecular surfaces last made, and those being made.
     skins: Skins,
-    /// What of it is drawn, as it is drawn: what a click can meet. None in other styles.
-    pub surface: Option<Arc<TriMesh>>,
-    /// How atoms and bonds are drawn.
-    pub style: Style,
-    /// How they are coloured.
-    pub colouring: Colouring,
+    /// What of them is drawn, as it is drawn, and whether it is seen through: what a click can meet.
+    pub surfaces: Vec<(Arc<TriMesh>, bool)>,
+    /// What is drawn, and how: a list of selections, each in a style and a colouring.
+    pub scene: Scene,
+    /// Which part of the scene draws what of the trajectory.
+    pub plan: Arc<Plan>,
+    /// What the keys of styles and colours, N and H act on.
+    target: Target,
     /// What is behind it.
     pub background: Background,
     /// What the colours drawn say ([`Colouring::legend`]).
-    pub legend: Option<String>,
+    pub legend: Vec<String>,
     /// The instance sets drawing them.
     pub drawing: Drawing,
     /// The atoms picked, to be described and measured.
     pub picks: Picks,
-    /// The residues around the picked ones the drawing is narrowed to (N), if it is.
-    pub site: Option<Site>,
-    /// The chains hidden (H), sorted, as the file names them.
-    pub hidden: Vec<String>,
     /// How many times a trajectory has been loaded: what the sequence panel watches to read its
     /// chains again.
     pub loaded: u64,
     /// Whether the button went down on the menus or the sequence panel: the gesture is theirs, and
     /// turns and picks nothing here.
     on_panel: bool,
-    /// Whether each atom is hidden: in one of the chains hidden.
-    hidden_atoms: Vec<bool>,
     /// Their halos and numbers.
     pub marks: Marks,
     /// The frame shown, from 0.
@@ -247,12 +242,22 @@ struct LastClick {
     picks: Picks,
 }
 
+/// What the keys act on: the residues picked, or everything.
+struct Target {
+    /// The atoms picked it was worked out for, and the plan.
+    of: (Picks, Arc<Plan>),
+    /// The residues picked, as a selection; none for everything.
+    residues: Option<Selection>,
+    /// How it is drawn.
+    look: (Style, Colouring),
+}
+
 /// What the drawing on the screen shows: what the view asks for, but for the moments a surface is
 /// being made, when the last drawing stays ([`View::is_behind`]). The camera, the picked atoms'
-/// marks and a click go by this, so all on the screen is of one frame and one style.
-#[derive(Clone, Copy, Debug, PartialEq)]
+/// marks and a click go by this, so all on the screen is of one frame and one scene.
+#[derive(Clone, Debug)]
 struct Placed {
-    style: Style,
+    plan: Arc<Plan>,
     frame: usize,
     /// What is drawn at the origin.
     centre: [f64; 3],
@@ -345,10 +350,10 @@ impl View {
     fn let_go(&mut self) {
         self.picks.clear();
         self.last_click = None;
-        self.site = None;
-        self.hidden.clear();
+        self.scene.let_go(Role::Site);
+        self.scene.let_go(Role::Hidden);
         // A surface still on the screen is of atoms that are gone: nothing to click.
-        self.surface = None;
+        self.surfaces.clear();
         self.centre = self.middle;
     }
 
@@ -360,23 +365,71 @@ impl View {
         if trajectory.elements != self.trajectory.elements {
             self.let_go();
         }
-        self.hidden_atoms = trajectory.in_chains(&self.hidden);
         self.bonds = bonds::of(&trajectory);
         self.polymer = Polymer::of(&trajectory);
         let (centre, radius) = trajectory.bounds();
         self.radius = radius as f32;
         // A view centred elsewhere, on a site or by hand, stays there.
-        if self.site.is_none() && self.centre == self.middle {
+        if self.plan.site.is_none() && self.centre == self.middle {
             self.centre = centre;
         }
         self.middle = centre;
         self.frame = self.frame.min(trajectory.frames.len() - 1);
         self.trajectory = trajectory;
         self.loaded += 1;
+        self.replan();
+    }
+
+    /// Takes in a scene changed, or other atoms: which of its parts draws what of them, and the
+    /// drawing made again.
+    fn replan(&mut self) {
+        self.plan = Arc::new(self.scene.plan(&self.trajectory, &self.polymer));
         self.stale = true;
     }
 
+    /// Takes in other atoms picked, or drawn another way: what the keys act on.
+    fn retarget(&mut self) {
+        let (picks, plan) = &self.target.of;
+        if *picks == self.picks && Arc::ptr_eq(plan, &self.plan) {
+            return;
+        }
+        let (t, polymer) = (&self.trajectory, &self.polymer);
+        let said = select::of_residues(t, self.picks.atoms());
+        let residues = said.and_then(|text| Selection::parse(&text).ok());
+        let atoms = residues.as_ref();
+        let atoms = atoms.and_then(|of| of.atoms(t, polymer, self.frame).ok());
+        let look = atoms.and_then(|atoms| self.plan.look_of(polymer, &atoms));
+        self.target = Target {
+            of: (self.picks.clone(), self.plan.clone()),
+            residues,
+            look: look.unwrap_or(self.scene.look()),
+        };
+    }
+
+    /// The residues the keys act on, as a selection, if they do not act on everything.
+    pub fn target(&self) -> Option<&Selection> {
+        self.target.residues.as_ref()
+    }
+
+    /// How what the keys act on is drawn: its style and its colouring.
+    pub fn look(&self) -> (Style, Colouring) {
+        self.target.look
+    }
+
+    /// Draws what the keys act on as `look`.
+    fn restyle(&mut self, look: (Style, Colouring)) {
+        let before = self.scene.clone();
+        match self.target.residues.clone() {
+            Some(of) => self.scene.draw(of, look, self.frame),
+            None => self.scene.draw_all(look),
+        }
+        if self.scene != before {
+            self.replan();
+        }
+    }
+
     fn act(&mut self, action: Action) {
+        self.retarget();
         let last = self.trajectory.frames.len() - 1;
         if action.needs_frames() && last == 0 {
             return;
@@ -392,57 +445,41 @@ impl View {
             Action::First => self.frame = 0,
             Action::Last => self.frame = last,
             Action::ResetView => {
-                self.stale |= self.site.take().is_some();
+                if self.plan.site.is_some() {
+                    self.scene.let_go(Role::Site);
+                    self.replan();
+                }
                 self.centre = self.middle;
                 self.orbit = Orbit::framing(self.radius);
             }
-            // The picked atoms' chains hidden too, and the picks let go; with none picked, every
-            // chain shown again.
+            // The picked atoms' chains hidden too, and the picks let go; with none picked, all
+            // that is hidden shown again.
             Action::Hide => {
-                let labels = &self.trajectory.labels;
-                let picked = self
-                    .picks
-                    .atoms()
-                    .iter()
-                    .filter_map(|&a| labels.get(a as usize));
-                let mut chains: Vec<String> = picked.map(|l| l.chain.clone()).collect();
-                if !chains.is_empty() {
-                    chains.extend(self.hidden.iter().cloned());
+                let picked = self.picks.atoms();
+                let said = select::of_chains(&self.trajectory, picked)
+                    .or_else(|| select::of_residues(&self.trajectory, picked));
+                match said.and_then(|text| Selection::parse(&text).ok()) {
+                    Some(chains) => self.scene.hide(chains, self.frame),
+                    None => self.scene.let_go(Role::Hidden),
                 }
                 self.picks.clear();
-                self.hide(chains);
+                self.replan();
             }
             Action::Site => {
-                self.site = match self.site.take() {
-                    Some(_) => None,
-                    None => Site::around(
-                        &self.trajectory,
-                        self.picks.atoms(),
-                        self.frame,
-                        site::REACH,
-                    ),
-                };
-                // Turned about the site, near enough to hold it; or about everything again.
-                let (centre, radius) = match &self.site {
-                    Some(site) => (site.centre, site.radius as f32),
-                    None => (self.middle, self.radius),
-                };
-                self.centre = centre;
-                self.orbit.distance = Orbit::framing(radius).distance;
-                self.stale = true;
+                if self.plan.site.is_some() {
+                    self.scene.let_go(Role::Site);
+                } else if let Some(of) = &self.target.residues {
+                    self.scene.narrow(site::around(of), self.frame);
+                }
+                self.replan();
+                self.turn_about_site();
             }
-            Action::Style(style) => {
-                self.stale |= style != self.style;
-                self.style = style;
-            }
+            Action::Style(style) => self.restyle((style, self.target.look.1)),
             Action::ClearPicks => self.picks.clear(),
-            Action::Colour(colouring) => {
-                self.stale |= colouring != self.colouring;
-                self.colouring = colouring;
-            }
+            Action::Colour(colouring) => self.restyle((self.target.look.0, colouring)),
             Action::NextColouring => {
-                self.colouring = self.colouring.next(&self.trajectory);
-                self.stale = true;
+                let (style, colouring) = self.target.look;
+                self.restyle((style, colouring.next(&self.trajectory)));
             }
             Action::NextAssembly => self.next_assembly(),
             Action::Background(background) => self.background = background,
@@ -453,6 +490,16 @@ impl View {
         if action.needs_frames() {
             self.playing = false;
         }
+    }
+
+    /// Turns the camera about the site, near enough to hold it; with none, about everything.
+    fn turn_about_site(&mut self) {
+        let (centre, radius) = match &self.plan.site {
+            Some(site) => (site.centre, site.radius as f32),
+            None => (self.middle, self.radius),
+        };
+        self.centre = centre;
+        self.orbit.distance = Orbit::framing(radius).distance;
     }
 
     /// A click on `atom`, or on nothing: picks the atom or lets it go, or lets them all go
@@ -504,44 +551,47 @@ impl View {
     /// Whether what `action` does is so now, for its menu to mark.
     fn is_on(&self, action: Action, sequence: bool) -> bool {
         match action {
-            Action::Style(style) => self.style == style,
-            Action::Colour(colouring) => self.colouring == colouring,
+            Action::Style(style) => self.look().0 == style,
+            Action::Colour(colouring) => self.look().1 == colouring,
             Action::Background(background) => self.background == background,
-            Action::Site => self.site.is_some(),
+            Action::Site => self.plan.site.is_some(),
             Action::Sequence => sequence,
             Action::TogglePlay => self.playing,
             _ => false,
         }
     }
 
-    /// Shows it as `look` says, from the next frame.
-    pub fn show(&mut self, look: Look) {
+    /// Shows it as `look` says, from the next frame. An error says which of its parts are of
+    /// nothing the file has; the rest is shown.
+    pub fn show(&mut self, look: Look) -> Result<(), String> {
         if look.assembly != self.assembly {
             self.show_assembly(look.assembly);
         }
-        self.style = look.style.unwrap_or(self.style);
-        self.colouring = look.colouring;
+        let style = look.style.unwrap_or(self.scene.look().0);
+        self.scene = Scene::of_all(style, look.colouring);
+        self.scene.parts.extend(look.parts);
         self.background = look.background;
-        self.stale = true;
-    }
-
-    /// Hides `chains`, and shows every other.
-    fn hide(&mut self, mut chains: Vec<String>) {
-        chains.sort();
-        chains.dedup();
-        self.hidden_atoms = self.trajectory.in_chains(&chains);
-        self.hidden = chains;
-        self.stale = true;
+        self.replan();
+        if self.plan.site.is_some() {
+            self.turn_about_site();
+        }
+        let parts = self.scene.parts.iter().zip(&self.plan.found);
+        let amiss = parts.filter_map(|(part, found)| {
+            let error = found.as_ref().err()?;
+            Some(format!("{}: {error}", part.of.text()))
+        });
+        let amiss: Vec<String> = amiss.collect();
+        match amiss.is_empty() {
+            true => Ok(()),
+            false => Err(amiss.join("\n")),
+        }
     }
 
     /// How it shows what it shows now.
     pub fn pose(&self) -> Pose {
         Pose {
-            style: self.style,
-            colouring: self.colouring,
+            scene: self.scene.clone(),
             background: self.background,
-            site: self.site.clone(),
-            hidden: self.hidden.clone(),
             frame: self.frame,
             orbit: self.orbit,
             centre: self.centre,
@@ -551,31 +601,30 @@ impl View {
     /// Shows what it shows as `pose` says, from the next frame; the frame if the trajectory has
     /// it, else the last.
     pub fn set_pose(&mut self, pose: Pose) {
-        self.style = pose.style;
-        self.colouring = pose.colouring;
+        self.scene = pose.scene;
         self.background = pose.background;
-        self.site = pose.site;
-        self.hide(pose.hidden);
         self.frame = pose.frame.min(self.trajectory.frames.len() - 1);
         self.orbit = pose.orbit;
         self.centre = pose.centre;
-        self.stale = true;
+        self.replan();
     }
 
     /// What a picture of it is drawn from: the atoms with the first frame, which bonds and chains
-    /// are found from, and the frame shown (not the rest of a long trajectory); and how they are
-    /// shown.
+    /// are found from, the frame shown and those the scene's selections are found in (not the rest
+    /// of a long trajectory); and how they are shown.
     pub fn snapshot(&self) -> (Source, Pose) {
-        let kept: &[usize] = if self.frame == 0 {
-            &[0]
-        } else {
-            &[0, self.frame]
-        };
-        let copy = self.trajectory.with_frames(kept);
-        let pose = Pose {
-            frame: kept.len() - 1,
-            ..self.pose()
-        };
+        let mut pose = self.pose();
+        let last = self.trajectory.frames.len() - 1;
+        let found_in = pose.scene.parts.iter().map(|part| part.frame.min(last));
+        let mut kept: Vec<usize> = found_in.chain([0, self.frame]).collect();
+        kept.sort_unstable();
+        kept.dedup();
+        let place = |frame: usize| kept.partition_point(|&k| k < frame.min(last));
+        for part in &mut pose.scene.parts {
+            part.frame = place(part.frame);
+        }
+        pose.frame = place(self.frame);
+        let copy = self.trajectory.with_frames(&kept);
         (Source::Memory(self.name.clone(), Box::new(copy)), pose)
     }
 
@@ -590,8 +639,11 @@ impl View {
         (self.watching, self.playing, self.frame) = (true, false, 0);
         self.assembly = Look::default().assembly;
         self.let_go();
+        let colouring = self.scene.look().1;
+        self.scene = Scene::default();
         self.read(trajectory);
-        self.style = Style::default_for(&self.polymer);
+        self.scene = Scene::of_all(Style::default_for(&self.polymer), colouring);
+        self.replan();
         self.orbit = Orbit::framing(self.radius);
         Ok(())
     }
@@ -688,7 +740,7 @@ impl View {
 
     /// Whether what is on the screen is not yet what the view asks for: a surface is being made.
     pub fn is_behind(&self) -> bool {
-        self.stale || self.placed.is_none_or(|p| p.frame != self.frame)
+        self.stale || self.placed.as_ref().is_none_or(|p| p.frame != self.frame)
     }
 
     /// Waits for the surface being made, if one is: the next frame shows it. For where no one
@@ -700,69 +752,67 @@ impl View {
     /// What the view asks to be drawn.
     fn wanted(&self) -> Placed {
         Placed {
-            style: self.style,
+            plan: self.plan.clone(),
             frame: self.frame,
             centre: self.centre,
         }
     }
 
     /// What is on the screen: as drawn, its frame one the trajectory has, should it have been read
-    /// again with fewer since.
+    /// again with fewer since; and its plan one of this trajectory's, should its atoms be others.
     fn on_screen(&self) -> Placed {
-        let drawn = self.placed.unwrap_or(self.wanted());
-        Placed {
-            frame: drawn.frame.min(self.trajectory.frames.len() - 1),
-            ..drawn
+        let mut drawn = self.placed.clone().unwrap_or(self.wanted());
+        drawn.frame = drawn.frame.min(self.trajectory.frames.len() - 1);
+        if drawn.plan.hidden.len() != self.trajectory.elements.len() {
+            drawn.plan = self.plan.clone();
         }
+        drawn
     }
 
     /// Atom `atom`'s ball where it is on the screen.
     pub fn ball(&self, atom: u32) -> Ball {
-        let Placed {
-            style,
-            frame,
-            centre,
-        } = self.on_screen();
-        style.ball(&self.trajectory, frame, centre, atom)
+        let on = self.on_screen();
+        on.plan.ball(&self.trajectory, on.frame, on.centre, atom)
     }
 
     /// What is drawn as `placed` says as balls and sticks, and the atoms that lets be picked.
-    fn shapes(&self, placed: Placed) -> gizmol_core::style::Shapes {
-        placed.style.shapes(
-            &self.trajectory,
-            &self.bonds,
-            &self.polymer,
-            Scope {
-                site: self.site.as_ref(),
-                hidden: &self.hidden_atoms,
-            },
-            placed.frame,
-            placed.centre,
-        )
+    fn shapes(&self, placed: &Placed) -> gizmol_core::style::Shapes {
+        let (t, polymer) = (&self.trajectory, &self.polymer);
+        placed
+            .plan
+            .shapes(t, &self.bonds, polymer, placed.frame, placed.centre)
     }
 
-    /// The molecular surface of this frame, about what is drawn at the origin, in this colouring;
-    /// with a site, the part of it that is the site's. None while it is being made, which this
-    /// begins.
-    fn surface_drawn(&mut self) -> Option<Skin> {
-        let of = Of {
-            loaded: self.loaded,
-            frame: self.frame,
-            hidden: self.hidden_atoms.clone(),
-        };
-        let paint = Paint {
-            colouring: self.colouring,
-            site: self.site.as_ref().map(|s| s.atoms.clone()),
-            centre: self.centre,
-        };
+    /// The molecular surfaces of this frame, about what is drawn at the origin, and whether each is
+    /// seen through. None while one is being made, which this begins.
+    fn surfaces_drawn(&mut self) -> Option<Vec<(Skin, bool)>> {
+        let plan = &self.plan;
+        let wanted = plan.surfaces.iter().map(|skin| Wanted {
+            of: Of {
+                loaded: self.loaded,
+                frame: self.frame,
+                round: skin.round.clone(),
+            },
+            paint: Paint {
+                colouring: plan.look(skin.part).1,
+                shown: skin.shown.clone(),
+                centre: self.centre,
+            },
+        });
+        let wanted: Vec<Wanted> = wanted.collect();
+        if wanted.is_empty() {
+            return Some(Vec::new());
+        }
         let (t, polymer) = (&self.trajectory, &self.polymer);
-        self.skins.get(
-            &of,
-            &paint,
-            || surface::spheres(t, polymer, &of.hidden, of.frame),
-            || paint.colouring.atoms(t, polymer),
+        let skins = self.skins.get(
+            &wanted,
+            |of| surface::spheres(t, &of.round, of.frame),
+            |paint| paint.colouring.atoms(t, polymer),
             draw::spacing_for(t.elements.len()),
-        )
+        )?;
+        let see_through = |part: usize| plan.look(part).0 == Style::SeeThrough;
+        let parts = plan.surfaces.iter().map(|skin| see_through(skin.part));
+        Some(skins.into_iter().zip(parts).collect())
     }
 
     /// Whether a file is shown, not the molecule built in.
@@ -772,27 +822,28 @@ impl View {
 
     /// Whether it draws proteins, DNA and RNA as ribbons.
     pub fn has_ribbons(&self) -> bool {
-        self.style.has_ribbons(self.site.is_some())
+        self.plan.ribbons.iter().any(Option::is_some)
     }
 
-    /// The cartoon's ribbons and tubes of this frame, about what is drawn at the origin, in this
-    /// colouring; notes their helices and strands, which the HUD names.
+    /// The cartoon's ribbons and tubes of this frame, about what is drawn at the origin, coloured;
+    /// notes their helices and strands, which the HUD names.
     fn ribbons_drawn(&mut self) -> MeshData {
         let (t, polymer) = (&self.trajectory, &self.polymer);
         self.structure = secondary::assign(t, polymer, self.frame);
         // A nucleotide counted twice: its stretch of tube, and its rung, which is at most as
         // many triangles again.
         let monomers = polymer.residue_count() + 2 * polymer.nucleotide_count();
+        let drawn: Vec<bool> = self.plan.ribbons.iter().map(Option::is_some).collect();
         let ribbons = cartoon::ribbons(
             t,
             polymer,
             &self.structure,
-            &self.hidden_atoms,
+            &drawn,
             self.frame,
             self.centre,
             draw::resolution_for(monomers),
         );
-        let colours = self.colouring.residues(t, polymer, &self.structure);
+        let colours = self.plan.residue_colours(t, polymer, &self.structure);
         draw::mesh_data(&ribbons, &colours)
     }
 
@@ -880,6 +931,7 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         TextAnchor::TopLeft,
         Vec2::new(16.0, menu::HEIGHT + 10.0),
     ),));
+    let plan = Arc::new(Plan::default());
     let mut view = View {
         name,
         trajectory: Trajectory::single("", Vec::new(), Vec::new()),
@@ -889,16 +941,18 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         polymer: Polymer::default(),
         structure: Vec::new(),
         skins: Skins::default(),
-        surface: None,
-        style: Style::BallAndStick,
-        colouring: Colouring::Standard,
+        surfaces: Vec::new(),
+        scene: Scene::default(),
+        plan: plan.clone(),
+        target: Target {
+            of: (Picks::default(), plan),
+            residues: None,
+            look: Scene::default().look(),
+        },
         background: Background::default(),
-        legend: None,
+        legend: Vec::new(),
         drawing: Drawing::new(world),
         picks: Picks::default(),
-        site: None,
-        hidden: Vec::new(),
-        hidden_atoms: Vec::new(),
         loaded: 0,
         on_panel: false,
         marks: Marks::new(world, font),
@@ -926,7 +980,8 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         last_click: None,
     };
     view.read(trajectory);
-    view.style = Style::default_for(&view.polymer);
+    view.scene = Scene::of_all(Style::default_for(&view.polymer), Colouring::default());
+    view.replan();
     view.orbit = Orbit::framing(view.radius);
     refresh(world, &mut view);
     world.insert_resource(view);
@@ -1044,6 +1099,7 @@ fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_menu: bool)
 
 /// Brings the drawing, the camera and the text up to the view.
 fn refresh(world: &mut World, view: &mut View) {
+    view.retarget();
     if view.is_behind() {
         redraw(world, view);
     }
@@ -1063,25 +1119,25 @@ fn refresh(world: &mut World, view: &mut View) {
 /// Draws what the view asks for in place of what is on the screen. A surface not made yet leaves
 /// that as it is, all of it, until it is.
 fn redraw(world: &mut World, view: &mut View) {
-    let mut surface = None;
-    if view.style.has_surface() {
-        surface = view.surface_drawn();
-        if surface.is_none() {
-            return;
-        }
-    }
+    let Some(surfaces) = view.surfaces_drawn() else {
+        return;
+    };
     let wanted = view.wanted();
-    let shapes = view.shapes(wanted);
-    let colours = view.colouring.atoms(&view.trajectory, &view.polymer);
+    let shapes = view.shapes(&wanted);
+    let (t, plan) = (&view.trajectory, &view.plan);
+    let colours = plan.atom_colours(t, &view.polymer);
+    let legends = plan.drawing().into_iter().map(|part| plan.look(part).1);
+    let mut legend: Vec<String> = legends.filter_map(|c| c.legend(t)).collect();
+    legend.sort();
+    legend.dedup();
+    view.legend = legend;
     view.drawing.show(world, &shapes, &colours);
     view.structure.clear();
     let ribbons = view.has_ribbons().then(|| view.ribbons_drawn());
     view.drawing.show_ribbons(world, ribbons);
-    let see_through = view.style == Style::SeeThrough;
-    view.drawing
-        .show_surface(world, surface.as_ref(), see_through);
-    view.surface = surface.map(|s| s.mesh);
-    view.legend = view.colouring.legend(&view.trajectory);
+    view.drawing.show_surfaces(world, &surfaces);
+    let meshes = surfaces.into_iter().map(|(skin, see)| (skin.mesh, see));
+    view.surfaces = meshes.collect();
     (view.stale, view.placed) = (false, Some(wanted));
 }
 
@@ -1091,17 +1147,17 @@ fn redraw(world: &mut World, view: &mut View) {
 fn pointed(world: &World, view: &View) -> Option<u32> {
     let ray = gizmo::pointer::cursor_ray(world)?;
     let (origin, direction) = (ray.origin.to_array(), ray.direction.to_array());
-    let ball = pick::first_hit(view.shapes(view.on_screen()).pickable(), origin, direction);
-    let skin = view
-        .surface
-        .as_ref()
-        .and_then(|s| s.first_hit(origin, direction));
-    let seen = match (ball, skin) {
-        (Some(_), Some(_)) if view.on_screen().style == Style::SeeThrough => ball,
+    let ball = pick::first_hit(view.shapes(&view.on_screen()).pickable(), origin, direction);
+    let nearest = |see_through: bool| {
+        let surfaces = view.surfaces.iter().filter(|s| s.1 == see_through);
+        let hits = surfaces.filter_map(|(mesh, _)| mesh.first_hit(origin, direction));
+        hits.min_by(|a, b| a.distance.total_cmp(&b.distance))
+    };
+    let solid = match (ball, nearest(false)) {
         (Some(ball), Some(skin)) if skin.distance < ball.distance => Some(skin),
         (ball, skin) => ball.or(skin),
     };
-    seen.map(|hit| hit.atom)
+    solid.or_else(|| nearest(true)).map(|hit| hit.atom)
 }
 
 /// Puts the camera on its orbit, and the light just above and beside it: what faces the viewer
@@ -1131,6 +1187,7 @@ fn aim(world: &mut World, view: &View) {
         view.orbit.distance + from_centre.dot(forward)
     };
     let (held, reach) = view
+        .plan
         .site
         .as_ref()
         .map_or((view.middle, view.radius), |s| (s.centre, s.radius as f32));

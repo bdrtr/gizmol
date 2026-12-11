@@ -3,6 +3,13 @@
 What changed for someone who uses gizmol. Versions are [semantic](https://semver.org); before 1.0
 any of them may change how something works.
 
+## Unreleased
+
+- A part of a structure can be drawn its own way: with atoms picked, styles and colours are for
+  their residues alone.
+- Selections, such as `chain A and 40-60` or `residues within 5 of ligand`, and `--draw`, `--hide`
+  and `--around`, which take them.
+
 ## [0.1.0] — 2026-12-11
 
 The first release.

@@ -186,6 +186,12 @@ impl Colouring {
         }
     }
 
+    /// The colouring called `name`, in any case, its words apart by spaces or dashes: `b-factor`.
+    pub fn named(name: &str) -> Option<Colouring> {
+        let mut all = Colouring::ALL.into_iter();
+        all.find(|c| crate::style::is_named(c.name(), name))
+    }
+
     /// Whether it says something of `trajectory`: not of its B factors where the file gives none,
     /// nor of them as what they are not.
     pub fn suits(self, trajectory: &Trajectory) -> bool {

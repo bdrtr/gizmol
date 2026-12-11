@@ -6,6 +6,8 @@ use gizmo::app::hot_data::HotData;
 use gizmo::prelude::*;
 use gizmo::renderer::components::Text;
 use gizmol_core::measure::{self, Measure};
+use gizmol_core::scene::Role;
+use gizmol_core::select::Selection;
 use gizmol_core::Trajectory;
 
 use crate::background;
@@ -19,13 +21,14 @@ pub fn text(world: &World, view: &View) -> String {
     let n = t.frames.len();
     let mut lines = Vec::new();
 
+    let (style, colouring) = view.scene.look();
     let mut head = format!(
         "{} · {} atoms · {} bonds · {}, {} colours",
         view.name,
         t.elements.len(),
         view.bonds.len(),
-        view.style.name(),
-        view.colouring.name()
+        style.name(),
+        colouring.name()
     );
     if n > 1 {
         let playing = if view.playing { " (playing)" } else { "" };
@@ -70,7 +73,7 @@ pub fn text(world: &World, view: &View) -> String {
         }
         lines.push(line);
     }
-    if view.style.has_surface() {
+    if !view.plan.surfaces.is_empty() {
         lines.push(if view.is_behind() {
             "surface: being made…".to_string()
         } else {
@@ -82,31 +85,26 @@ pub fn text(world: &World, view: &View) -> String {
     }
     lines.extend(view.legend.clone());
     // What the drawing is narrowed to.
-    if let Some(site) = &view.site {
+    let said = |role: Role| {
+        let of = view.scene.of_role(role).map(Selection::text);
+        of.collect::<Vec<_>>().join("; ")
+    };
+    if let Some(site) = &view.plan.site {
         lines.push(format!(
-            "site: {} residues within {} Å of the picked ones' · N: everything again",
+            "site: {} {}, {} · N: everything again",
             site.residues,
-            gizmol_core::site::REACH
+            if site.residues == 1 {
+                "residue"
+            } else {
+                "residues"
+            },
+            said(Role::Site)
         ));
     }
-    // The chains hidden.
-    if !view.hidden.is_empty() {
-        let names: Vec<&str> = view
-            .hidden
-            .iter()
-            .map(|c| {
-                if c.is_empty() {
-                    "(unnamed)"
-                } else {
-                    c.as_str()
-                }
-            })
-            .collect();
-        let chains = if names.len() == 1 { "chain" } else { "chains" };
-        lines.push(format!(
-            "hidden: {chains} {} · H with nothing picked: all",
-            names.join(", ")
-        ));
+    // What is hidden of it.
+    let hidden = said(Role::Hidden);
+    if !hidden.is_empty() {
+        lines.push(format!("hidden: {hidden} · H with nothing picked: all"));
     }
     // A picture being drawn, or where the last one went.
     if let Some(notice) = view.notice() {
@@ -127,6 +125,16 @@ pub fn text(world: &World, view: &View) -> String {
         .collect();
     if let Some(measured) = Measure::of(&points) {
         lines.push(measured.to_string());
+    }
+    // What the keys and menus of styles and colours act on, when it is not everything.
+    if let Some(of) = view.target() {
+        let (style, colouring) = view.look();
+        lines.push(format!(
+            "keys and menus: {}, {}, {} colours · Esc: everything again",
+            of.text(),
+            style.name(),
+            colouring.name()
+        ));
     }
     // The residue under the pointer in the sequence panel.
     if let Some(residue) = sequence::hovered(world, view) {

@@ -132,7 +132,9 @@ struct Ring {
 
 /// The cartoon of `polymer`'s backbones in frame `frame`, relative to `origin`, each amino acid
 /// drawn as `structure` says (as [`crate::secondary::assign`] gives it), then its DNA and RNA —
-/// but for backbones whose atoms are `hidden` (empty: none is).
+/// those of them that `drawn` says, in the order of [`Polymer::monomers`] (empty: all). A stretch
+/// of a backbone is drawn where it is in the whole, and closed where it ends: halfway to the next
+/// residue.
 ///
 /// Each vertex's [`owner`](TriMesh::owner) is the amino acid or nucleotide it is drawn for: its
 /// place among all the backbones', backbone after backbone, as
@@ -143,7 +145,7 @@ pub fn ribbons(
     trajectory: &Trajectory,
     polymer: &Polymer,
     structure: &[Vec<Secondary>],
-    hidden: &[bool],
+    drawn: &[bool],
     frame: usize,
     origin: [f64; 3],
     resolution: Resolution,
@@ -151,19 +153,26 @@ pub fn ribbons(
     let mut out = TriMesh::default();
     let mut first = 0;
     let (sections, sides) = (resolution.sections.max(1), resolution.sides.max(3));
-    let hides = |atom: u32| hidden.get(atom as usize).copied().unwrap_or(false);
+    // Whether each residue of the backbone that begins at `first`, `count` long, is drawn.
+    let of_backbone = |first: u32, count: usize| -> Vec<bool> {
+        let is_drawn = |i| drawn.get(i).copied().unwrap_or(drawn.is_empty());
+        (first as usize..first as usize + count)
+            .map(is_drawn)
+            .collect()
+    };
     for (backbone, kinds) in polymer.backbones.iter().zip(structure) {
-        if hides(backbone.residues[0].ca) {
-            first += backbone.residues.len() as u32;
-            continue;
+        let drawn = of_backbone(first, backbone.residues.len());
+        if drawn.contains(&true) {
+            let (points, across) = guide(trajectory, backbone, frame, origin);
+            for rings in stretches(protein_rings(&points, &across, kinds, sections), &drawn) {
+                tube(&rings, sides, first, &mut out);
+            }
         }
-        let (points, across) = guide(trajectory, backbone, frame, origin);
-        let rings = protein_rings(&points, &across, kinds, sections);
-        tube(&rings, sides, first, &mut out);
         first += backbone.residues.len() as u32;
     }
     for backbone in &polymer.nucleic {
-        if hides(backbone.nucleotides[0].c4) {
+        let drawn = of_backbone(first, backbone.nucleotides.len());
+        if !drawn.contains(&true) {
             first += backbone.nucleotides.len() as u32;
             continue;
         }
@@ -171,8 +180,13 @@ pub fn ribbons(
         let profiles = vec![NUCLEIC; points.len()];
         let arrows = vec![false; points.len() - 1];
         let rings = rings(&points, &transported(&points), &profiles, &arrows, sections);
-        tube(&rings, sides, first, &mut out);
+        for rings in stretches(rings, &drawn) {
+            tube(&rings, sides, first, &mut out);
+        }
         for (owner, (&from, to)) in points.iter().zip(rungs).enumerate() {
+            if !drawn[owner] {
+                continue;
+            }
             let Some(to) = to.filter(|&to| length(sub(to, from)) > 1e-3) else {
                 continue;
             };
@@ -189,6 +203,35 @@ pub fn ribbons(
         first += backbone.nucleotides.len() as u32;
     }
     out
+}
+
+/// A backbone's `rings` in the stretches of it whose residues are `drawn`, each to the first ring
+/// of the residue after it: halfway there, or at it where rings are few.
+fn stretches(rings: Vec<Ring>, drawn: &[bool]) -> Vec<Vec<Ring>> {
+    if drawn.iter().all(|&d| d) {
+        return vec![rings];
+    }
+    let mut found: Vec<Vec<Ring>> = Vec::new();
+    // Whether the ring before was of a residue drawn.
+    let mut within = false;
+    for ring in rings {
+        let is_drawn = drawn[ring.owner];
+        if is_drawn && !within {
+            found.push(Vec::new());
+        }
+        if let Some(stretch) = found.last_mut().filter(|_| is_drawn || within) {
+            // The ring it ends at is its last residue's.
+            let owner = match stretch.last() {
+                Some(last) if !is_drawn => last.owner,
+                _ => ring.owner,
+            };
+            stretch.push(Ring { owner, ..ring });
+        }
+        within = is_drawn;
+    }
+    // A backbone's last residue, with one ring to it: nothing to draw a band between.
+    found.retain(|stretch| stretch.len() > 1);
+    found
 }
 
 /// What a backbone's band is drawn along: its alpha carbons relative to `origin`, and at each the
@@ -530,6 +573,12 @@ mod tests {
     /// Every edge is crossed once each way, and the volume the triangles enclose is positive: a
     /// closed surface, facing out.
     fn assert_closed(r: &TriMesh) {
+        assert_shared(r);
+        assert!(r.volume() > 0.0, "{}", r.volume());
+    }
+
+    /// Every edge is crossed once each way: no triangle is missing.
+    fn assert_shared(r: &TriMesh) {
         let edges = r.edges();
         for (&(a, b), &n) in &edges {
             assert_eq!(n, 1, "edge {a}–{b} is crossed {n} times one way");
@@ -539,7 +588,6 @@ mod tests {
                 "edge {a}–{b} is not crossed back"
             );
         }
-        assert!(r.volume() > 0.0, "{}", r.volume());
     }
 
     #[test]
@@ -637,13 +685,67 @@ mod tests {
     }
 
     #[test]
-    fn a_hidden_strand_is_left_out_and_the_numbering_kept() {
+    fn a_strand_not_drawn_is_left_out_and_the_numbering_kept() {
         let (t, polymer) = dodecamer();
-        let hidden = t.in_chains(&["A".to_string()]);
-        let r = ribbons(&t, &polymer, &[], &hidden, 0, [0.0; 3], FINE);
+        let second: Vec<bool> = (0..24).map(|k| k >= 12).collect();
+        let r = ribbons(&t, &polymer, &[], &second, 0, [0.0; 3], FINE);
         assert_closed(&r);
         let drawn: std::collections::BTreeSet<u32> = r.owner.iter().copied().collect();
         assert_eq!(drawn, (12..24).collect());
+    }
+
+    #[test]
+    fn stretches_of_a_backbone_are_closed_and_where_they_are_in_the_whole() {
+        let t = pdb::parse(include_str!("../tests/data/1crn.pdb")).expect("crambin reads");
+        let polymer = Polymer::of(&t);
+        let structure = secondary::assign(&t, &polymer, 0);
+        let coarse = Resolution {
+            sections: 1,
+            sides: 3,
+        };
+        for resolution in [FINE, coarse] {
+            let whole = ribbons(&t, &polymer, &structure, &[], 0, [0.0; 3], resolution);
+            let points: std::collections::HashSet<[u32; 3]> = whole
+                .positions
+                .iter()
+                .map(|p| p.map(f32::to_bits))
+                .collect();
+            // Crambin's strands are 1–4 and 32–35: an arrowhead cut after, one before, one alone,
+            // and either end of the chain.
+            for wanted in [
+                vec![0, 1, 2],
+                vec![3],
+                vec![4, 5, 20, 45],
+                vec![44, 45],
+                (1..45).collect(),
+            ] {
+                let drawn: Vec<bool> = (0..46).map(|k| wanted.contains(&k)).collect();
+                let r = ribbons(&t, &polymer, &structure, &drawn, 0, [0.0; 3], resolution);
+                assert_shared(&r);
+                // So coarse, a helix's band passes through itself, and has no inside.
+                assert!(resolution == coarse || r.volume() > 0.0);
+                let owners: std::collections::BTreeSet<u32> = r.owner.iter().copied().collect();
+                // At one ring a residue, the chain's last has no band of its own.
+                let alone = |k: &u32| resolution == coarse && *k == 45 && !wanted.contains(&44);
+                let expected = wanted.iter().copied().filter(|k| !alone(k)).collect();
+                assert_eq!(owners, expected, "{wanted:?} at {resolution:?}");
+                // But for the middles of the caps where it was cut.
+                let moved = |p: &&[f32; 3]| !points.contains(&p.map(f32::to_bits));
+                let starts = |k: &&u32| !wanted.contains(&k.wrapping_sub(1));
+                let stretches = wanted.iter().filter(starts).count();
+                assert!(r.positions.iter().filter(moved).count() <= 2 * stretches);
+            }
+            let none = ribbons(
+                &t,
+                &polymer,
+                &structure,
+                &[false; 46],
+                0,
+                [0.0; 3],
+                resolution,
+            );
+            assert!(none.is_empty());
+        }
     }
 
     #[test]
