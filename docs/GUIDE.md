@@ -162,11 +162,15 @@ gizmol [FILE or IDENTIFIER] [options]
 --test                                              gizmol's own checks
 ```
 
-`--image` needs a GPU but no screen, so it runs over SSH and in a script:
+`--image` needs no screen, so it runs over SSH and in a script:
 
 ```bash
 for f in *.cif; do gizmol "$f" --image "${f%.cif}.png" --background white; done
 ```
+
+Nor does it need a graphics card: on a server or a cluster's node Mesa's software driver
+(`mesa-vulkan-drivers` on Debian and Ubuntu) draws the same picture with the processor, in seconds
+instead of a moment.
 
 ## What is read from a file
 

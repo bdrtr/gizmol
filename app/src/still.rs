@@ -56,7 +56,8 @@ fn draw(
 ) -> Result<image::RgbaImage, String> {
     let size = sheet.size;
     let mut failed = None;
-    let mut run = GpuFrames::new(size.0, size.1, |scene, _state| {
+    // By the processor where there is no graphics card: slower, on a server or a cluster's node.
+    let mut run = GpuFrames::on_any_adapter(size.0, size.1, |scene, _state| {
         let font = crate::prepare(scene.renderer);
         match view::setup(scene.world, font, source) {
             Ok(()) => {
@@ -72,7 +73,10 @@ fn draw(
             Err(e) => failed = Some(e),
         }
     })
-    .map_err(|e| format!("cannot draw without a window: {e}"))?;
+    .map_err(|_| {
+        "cannot draw without a window: there is no Vulkan, Metal or DirectX 12 driver here (on \
+         Linux, Mesa's draws without a graphics card: mesa-vulkan-drivers)"
+    })?;
     if let Some(e) = failed {
         return Err(e);
     }

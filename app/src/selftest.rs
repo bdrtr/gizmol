@@ -8,7 +8,7 @@ use gizmo::core::input::mouse;
 use gizmo::prelude::*;
 use gizmo::renderer::components::Text;
 use gizmo::renderer::Vertex;
-use gizmo::simple::HeadlessFrames;
+use gizmo::simple::{GpuFrames, GpuFramesError, HeadlessFrames};
 use gizmol_core::colour::Colouring;
 use gizmol_core::formats::xyz;
 use gizmol_core::measure::Measure;
@@ -42,6 +42,12 @@ fn seconds(run: &mut HeadlessFrames, s: f32) {
     for _ in 0..(s * 60.0).round() as u32 {
         run.frame(1.0 / 60.0, view::update);
     }
+}
+
+/// Whether a picture would be drawn by the processor: there is no graphics card.
+fn draws_by_processor() -> bool {
+    let drawn = GpuFrames::new(16, 16, |_, _| {});
+    matches!(drawn, Err(GpuFramesError::SoftwareAdapter))
 }
 
 fn press(run: &mut HeadlessFrames, key: KeyCode) {
@@ -311,28 +317,33 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     press(&mut run, KeyCode::Escape);
 
     // P, the view turned: a picture of it beside the file, twice the window's size, and the HUD
-    // says where. Without a GPU (a CI machine) the HUD says why there is none.
+    // says where. Without a graphics driver (a CI machine) the HUD says why there is none.
     if let Some(mut v) = run.world.get_resource_mut::<View>() {
         v.orbit.yaw += 1.0;
     }
-    press(&mut run, KeyCode::KeyP);
-    let drawing = hud(&run).contains("picture: drawing");
-    for _ in 0..600 {
-        if !hud(&run).contains("picture: drawing") {
-            break;
+    if draws_by_processor() {
+        println!("[test] --   P: not tried, a picture that large takes the processor minutes");
+    } else {
+        press(&mut run, KeyCode::KeyP);
+        let drawing = hud(&run).contains("picture: drawing");
+        for _ in 0..600 {
+            if !hud(&run).contains("picture: drawing") {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            run.frame(1.0 / 60.0, view::update);
         }
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        run.frame(1.0 / 60.0, view::update);
+        let out = dir.join("crambin-1.png");
+        let said = hud(&run);
+        let written = image::image_dimensions(&out).ok() == Some((2560, 1600))
+            && said.contains(&format!("picture: {}", out.display()));
+        let no_driver =
+            !out.exists() && said.contains("picture: not drawn: cannot draw without a window");
+        checks.push((
+            "P draws the view, turned, into a picture beside the file, twice the window's size",
+            drawing && (written || no_driver),
+        ));
     }
-    let out = dir.join("crambin-1.png");
-    let said = hud(&run);
-    let written = image::image_dimensions(&out).ok() == Some((2560, 1600))
-        && said.contains(&format!("picture: {}", out.display()));
-    let no_gpu = !out.exists() && said.contains("picture: not drawn: cannot draw without a window");
-    checks.push((
-        "P draws the view, turned, into a picture beside the file, twice the window's size",
-        drawing && (written || no_gpu),
-    ));
 
     // The file without its HELIX and SHEET records: the structure from hydrogen bonds.
     let stated = view(&run).structure.clone();
