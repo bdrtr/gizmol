@@ -3,6 +3,8 @@
 Araştırmacılar için molekül görüntüleyici, Gizmo motorunda (sahibin yan projesi, 2026-12-10'da açıldı). Lisans
 MIT OR Apache-2.0. İlk hedef masaüstü. Sahibin isteği (2026-12-10): temiz, büyümeye açık mimari, biçimli kod,
 herkesin rahatça katkı yapabileceği bir proje — yapı ve kurallar `CONTRIBUTING.md`'de (İngilizce, dışa dönük).
+Yol haritası `ROADMAP.md`'de (sahibin isteği, 2026-12-11: olgun bir program oluncaya kadar): aşama sırası ve her birinin
+bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan değiştirme.
 
 - `core/` (`gizmol-core`): motordan bağımsız model; pencere olmadan karar verilebilen her şey burada ve burada
   test edilir. `model.rs` (Trajectory/Frame; PDB/mmCIF'te atomların kimliği `AtomLabel`, yazarların numarası), `element.rs` (118 element; tablo ASE 3.30 veri dosyalarından

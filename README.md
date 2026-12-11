@@ -106,8 +106,8 @@ missing a value is drawn with a stand-in and named on screen.
 ## Building
 
 Rust 1.96 or later. On Linux, first install `libasound2-dev libudev-dev pkg-config
-libwayland-dev libxkbcommon-dev` (Debian/Ubuntu names). The engine is fetched at its released
-tag.
+libwayland-dev libxkbcommon-dev` (Debian/Ubuntu names). The engine is fetched at the
+commit `Cargo.toml` names.
 
 ```bash
 cargo test --release --workspace   # gizmol-core: elements, formats, bonds, styles, cartoons
@@ -117,7 +117,8 @@ cargo run --release -- --test      # the viewer driven without a window
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md): how the code is laid out, and how to add a file format,
-a drawing style or a key — usually one module and one line in a list.
+a drawing style or a key — usually one module and one line in a list. [ROADMAP.md](ROADMAP.md) says
+what is missing and in what order it is meant to come.
 
 ## Licence
 

@@ -1,7 +1,8 @@
 # Contributing to gizmol
 
 Thank you for helping. gizmol is meant to be easy to extend: most contributions — a file format,
-a drawing style, element data — touch one module and one list.
+a drawing style, element data — touch one module and one list. What is wanted, and in what order,
+is in [ROADMAP.md](ROADMAP.md); the items marked *(first)* there are good ones to start with.
 
 ## Building
 
