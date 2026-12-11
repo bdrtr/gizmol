@@ -138,6 +138,33 @@ fn without_a_window(
                 if atoms.lines().count() == 2 && atoms.contains(&format!(",{x},"))),
     ));
 
+    let lines = format!(
+        "open {}\narea all\narea 1-9\narea 1-9 beside all\nareas 1-9 beside all\nopen {}\nfollow-area all",
+        named(crambin),
+        named(moving)
+    );
+    let (said, done, _) = run_script(dir, &lines);
+    let answers = said.iter().filter_map(|said| match said {
+        Said::Answer(answer) => Some(answer.as_str()),
+        _ => None,
+    });
+    let answers: Vec<&str> = answers.collect();
+    let of = |answer: &str| {
+        answer
+            .strip_suffix(" Å²")
+            .and_then(|n| n.parse::<f64>().ok())
+    };
+    let whole = matches!(&answers[..], [whole, alone, beside, each, frames]
+        if of(whole) > of(alone)
+            && of(alone) > of(beside)
+            && of(beside) > Some(0.0)
+            && each.lines().count() == 10
+            && frames.lines().count() == 25);
+    checks.push((
+        "the area water can touch is said, of a part alone and beside the rest, and in every frame",
+        done.is_ok() && whole,
+    ));
+
     let lines = format!("open {}\n\nhide 99\nstyle licorice", named(crambin));
     let (_, done, world) = run_script(dir, &lines);
     let shown = world.get_resource::<View>().expect("the view");

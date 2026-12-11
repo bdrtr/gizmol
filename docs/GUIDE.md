@@ -728,6 +728,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | What is in the list | `part 2 off`, `on`, `up`, `down`, `remove` or `as licorice, chain`; `list` says what there is |
 | Selected | `select SELECTION` or `nothing`, `extend around` or `chains`, `invert`; `style` and `colour` are then for that |
 | Measured | `measure ATOM to ATOM`, of three an angle, of four a dihedral; `measurement 1 off`, `on` or `remove` |
+| Area | `area SELECTION`, what water can touch of it in Å²; `areas` of each residue, `follow-area` in every frame |
 | Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
 | Maps | `level ±3 as lines`, `both-sides on`, `near SELECTION` or `nothing`, `scale 5` or `usual`, `map 1 off`; with `of 2:` before the rest, the second map |
 | The look | `background white`, `light soft`, `outlines on`, `depth-cue on`, `key on`, `size 85x60mm` |
@@ -743,6 +744,23 @@ atom from a residue's through a run, with nothing drawn at all:
 echo 'follow ASP and 25 and chain A and atom CG to ligand and atom O2' |
   gizmol md.gro md.xtc --no-window --run - > distance.csv
 ```
+
+**The area water can touch**, or solvent-accessible surface area, is of the surface that the middle of a
+water molecule, a ball of 1.4 Å, goes over when it is rolled round the atoms. `area SELECTION` is that of the
+selection alone, as if nothing else were there; `area SELECTION beside ANOTHER` is what is left of it with
+the other around it. So the area that two chains hide of each other is that of each less that of both:
+
+```text
+open 2ptc
+area chain E and protein                         # 9286.7 Å²
+area chain I and protein                         # 3906.8 Å²
+area protein                                     # 11794.9 Å²: 1398.6 less
+areas chain I beside protein into inhibitor.csv  # of each residue, in the complex
+```
+
+`follow-area protein into area.csv` has it for every frame of a run. The radii are the elements' van der
+Waals radii, and hydrogens count where the file has them; [how near that is to
+others](CHECKED.md#the-area-water-can-touch).
 
 A script that stands for itself begins with `defaults`: every option as gizmol starts with it, and
 nothing kept of what was shown or [done](#made-of-what-was-done) before.

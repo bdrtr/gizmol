@@ -36,6 +36,12 @@ any of them may change how something works.
   picture, film and table saved on the way.
 - A Python package, in `python/`, for scripts and notebooks: every command as a method, numbers and tables
   for what is measured, and pictures that show themselves.
+- The area water can touch, of anything that can be selected, alone or beside something else: `area`, of
+  each of its residues `areas`, and in every frame `follow-area`.
+- Strands worked out from the hydrogen bonds are DSSP's to the residue: a bulge no longer cuts one in two,
+  and a lone bridge beside one is no longer part of it.
+- What gizmol works out, held against DSSP and CE on a hundred entries:
+  [docs/CHECKED.md](docs/CHECKED.md).
 - Residues in several conformations: 0 shows all of them, and not the first of each alone; an atom
   picked says which it is of and how much of the crystal is so. `alt B` and `occupancy < 1` as
   selections, `--all-conformations` on the command line.

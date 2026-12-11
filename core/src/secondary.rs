@@ -9,9 +9,9 @@
 //!
 //! - **helix**: two consecutive turns, `i - 1 → i + 3` and `i → i + 4`, make residues `i` to
 //!   `i + 3` helical (DSSP's α-helix, `H`; its 3₁₀ and π helices are left as coil);
-//! - **strand**: a residue bridged to another chain or a distant part of its own, as a parallel or
-//!   an antiparallel pair, whose neighbour along the chain is bridged too (DSSP's ladders, `E`, less
-//!   its bulges; an isolated bridge stays coil);
+//! - **strand**: two or more residues in a row bridged to as many of another chain or a distant part
+//!   of their own, in parallel or antiparallel, and what bulges between two such stretches (DSSP's
+//!   ladders, `E`; an isolated bridge stays coil);
 //! - a helix wins where both apply.
 
 use std::collections::{HashMap, HashSet};
@@ -177,7 +177,120 @@ fn energy(acceptor: &Amide, donor: &Amide) -> Option<f64> {
     let (o, h) = (acceptor.o?, donor.h?);
     let (c, n) = (acceptor.c, donor.n);
     let inverse = |a, b| 1.0 / distance(a, b).max(0.5);
-    Some(COULOMB * (inverse(o, n) + inverse(c, h) - inverse(o, h) - inverse(c, n)))
+    let energy = COULOMB * (inverse(o, n) + inverse(c, h) - inverse(o, h) - inverse(c, n));
+    // (DSSP rounds it to a thousandth before it looks whether it is enough)
+    Some((energy * 1000.0).round() / 1000.0)
+}
+
+/// Two stretches of backbone side by side in a sheet, held by bridges.
+struct Ladder {
+    /// Whether they run the same way.
+    is_parallel: bool,
+    /// The first and the last amino acid of the one that comes first.
+    one: (usize, usize),
+    /// Those of the other.
+    other: (usize, usize),
+    /// How many bridges there are.
+    rungs: usize,
+}
+
+/// The ladders that `bridges` make: pairs of amino acids, the lesser first, and whether they are
+/// parallel, in order. Those in a row are one ladder, and so are two ladders with no more than a
+/// bulge between them, as DSSP has it: up to one amino acid more on one side and four on the other.
+fn ladders(bridges: &[(usize, usize, bool)], backbone_of: &[usize]) -> Vec<Ladder> {
+    let mut ladders: Vec<Ladder> = Vec::new();
+    // Which ladder a bridge would go on with.
+    let mut going_on: HashMap<(usize, usize, bool), usize> = HashMap::new();
+    for &(i, j, is_parallel) in bridges {
+        let of_one_backbone = |ladder: &Ladder| {
+            backbone_of[ladder.one.1] == backbone_of[i]
+                && backbone_of[ladder.other.1] == backbone_of[j]
+        };
+        let known = going_on.remove(&(i, j, is_parallel));
+        let k = match known.filter(|&k| of_one_backbone(&ladders[k])) {
+            Some(k) => {
+                let ladder = &mut ladders[k];
+                ladder.one.1 = i;
+                if is_parallel {
+                    ladder.other.1 = j;
+                } else {
+                    ladder.other.0 = j;
+                }
+                ladder.rungs += 1;
+                k
+            }
+            None => {
+                ladders.push(Ladder {
+                    is_parallel,
+                    one: (i, i),
+                    other: (j, j),
+                    rungs: 1,
+                });
+                ladders.len() - 1
+            }
+        };
+        let next = if is_parallel {
+            Some(j + 1)
+        } else {
+            j.checked_sub(1)
+        };
+        if let Some(next) = next {
+            going_on.insert((i + 1, next, is_parallel), k);
+        }
+    }
+
+    ladders.sort_by_key(|ladder| (ladder.one.0, ladder.other.0));
+    let mut whole: Vec<Ladder> = Vec::new();
+    let mut is_taken = vec![false; ladders.len()];
+    for k in 0..ladders.len() {
+        if is_taken[k] {
+            continue;
+        }
+        let Ladder {
+            is_parallel,
+            mut one,
+            mut other,
+            mut rungs,
+        } = ladders[k];
+        for (next, is_taken) in ladders.iter().zip(&mut is_taken).skip(k + 1) {
+            if next.one.0 >= one.1 + 6 || backbone_of[next.one.0] != backbone_of[one.1] {
+                break;
+            }
+            // How far it is from the end of this one to the start of that, on either side.
+            let here = next.one.0.checked_sub(one.1).filter(|&far| far > 0);
+            let there = if is_parallel {
+                next.other.0.checked_sub(other.1)
+            } else {
+                other.0.checked_sub(next.other.1)
+            };
+            let (Some(here), Some(there)) = (here, there) else {
+                continue;
+            };
+            let is_bulge = (there < 6 && here < 3) || there < 3;
+            if *is_taken
+                || next.is_parallel != is_parallel
+                || backbone_of[next.other.0] != backbone_of[other.0]
+                || !is_bulge
+            {
+                continue;
+            }
+            *is_taken = true;
+            one.1 = next.one.1;
+            if is_parallel {
+                other.1 = next.other.1;
+            } else {
+                other.0 = next.other.0;
+            }
+            rungs += next.rungs;
+        }
+        whole.push(Ladder {
+            is_parallel,
+            one,
+            other,
+            rungs,
+        });
+    }
+    whole
 }
 
 /// Each amino acid's structure from the hydrogen bonds in frame `frame`, as this module's
@@ -252,38 +365,36 @@ pub fn from_hydrogen_bonds(
             }
         }
     }
-    let hb = |i: Option<usize>, j: Option<usize>| match (i, j) {
-        (Some(i), Some(j)) => bonded.contains(&(i, j)),
-        _ => false,
-    };
+    let hb = |i: usize, j: usize| bonded.contains(&(i, j));
 
     let mut kind = vec![Secondary::Coil; count];
-    // Bridges, then the strands: bridged amino acids with a bridged neighbour.
-    let mut bridged = vec![false; count];
+    // Bridges, each between two amino acids with a neighbour on either side.
+    near.sort_unstable();
+    let mut bridges = Vec::new();
     for &(i, j) in &near {
         if along(i, 1) == Some(j) || along(i, 2) == Some(j) {
             continue;
         }
-        let (i_, j_) = (Some(i), Some(j));
-        let parallel = (hb(along(i, -1), j_) && hb(j_, along(i, 1)))
-            || (hb(along(j, -1), i_) && hb(i_, along(j, 1)));
-        let antiparallel = (hb(i_, j_) && hb(j_, i_))
-            || (hb(along(i, -1), along(j, 1)) && hb(along(j, -1), along(i, 1)));
-        if parallel || antiparallel {
-            bridged[i] = true;
-            bridged[j] = true;
+        let (Some(before_i), Some(after_i)) = (along(i, -1), along(i, 1)) else {
+            continue;
+        };
+        let (Some(before_j), Some(after_j)) = (along(j, -1), along(j, 1)) else {
+            continue;
+        };
+        if (hb(before_i, j) && hb(j, after_i)) || (hb(before_j, i) && hb(i, after_j)) {
+            bridges.push((i, j, true));
+        } else if (hb(i, j) && hb(j, i)) || (hb(before_i, after_j) && hb(before_j, after_i)) {
+            bridges.push((i, j, false));
         }
     }
-    for i in 0..count {
-        let neighbour_bridged = [-1, 1]
-            .into_iter()
-            .any(|s| along(i, s).is_some_and(|n| bridged[n]));
-        if bridged[i] && neighbour_bridged {
-            kind[i] = Secondary::Sheet;
+    for ladder in ladders(&bridges, &backbone_of) {
+        if ladder.rungs > 1 {
+            kind[ladder.one.0..=ladder.one.1].fill(Secondary::Sheet);
+            kind[ladder.other.0..=ladder.other.1].fill(Secondary::Sheet);
         }
     }
     // Helices: turns `i → i + 4` at two consecutive amino acids.
-    let turn = |i: usize| along(i, 4).is_some_and(|j| bonded.contains(&(i, j)));
+    let turn = |i: usize| along(i, 4).is_some_and(|j| hb(i, j));
     for i in 1..count {
         if along(i, -1).is_some() && turn(i - 1) && turn(i) {
             kind[i..=i + 3].fill(Secondary::Helix);
@@ -400,6 +511,70 @@ mod tests {
         );
     }
 
+    type Ends = (usize, usize);
+
+    /// The ladders of `bridges` between two backbones of 20, the second from 20 on: where each is on
+    /// either side, and its rungs.
+    fn between(bridges: &[(usize, usize, bool)]) -> Vec<(Ends, Ends, usize)> {
+        let backbone_of: Vec<usize> = (0..40).map(|i| i / 20).collect();
+        ladders(bridges, &backbone_of)
+            .iter()
+            .map(|ladder| (ladder.one, ladder.other, ladder.rungs))
+            .collect()
+    }
+
+    #[test]
+    fn bridges_in_a_row_are_a_ladder() {
+        let parallel = [(3, 25, true), (4, 26, true), (5, 27, true)];
+        assert_eq!(between(&parallel), [((3, 5), (25, 27), 3)]);
+        let antiparallel = [(3, 27, false), (4, 26, false)];
+        assert_eq!(between(&antiparallel), [((3, 4), (26, 27), 2)]);
+        // Not those of two kinds, nor one that leads the other way.
+        let mixed = [(3, 25, true), (4, 26, false), (5, 27, false)];
+        assert!(between(&mixed).iter().all(|ladder| ladder.2 == 1));
+    }
+
+    #[test]
+    fn a_ladder_goes_on_past_a_bulge_and_not_past_a_loop() {
+        // One more here and four more there, the most there may be.
+        assert_eq!(
+            between(&[(3, 25, true), (5, 30, true)]),
+            [((3, 5), (25, 30), 2)]
+        );
+        assert_eq!(
+            between(&[(3, 30, false), (5, 25, false)]),
+            [((3, 5), (25, 30), 2)]
+        );
+        // As many more here, and one there.
+        assert_eq!(
+            between(&[(3, 25, true), (8, 27, true)]),
+            [((3, 8), (25, 27), 2)]
+        );
+        // More than that, on one side or on both.
+        for far in [
+            [(3, 25, true), (5, 31, true)],
+            [(3, 25, true), (9, 27, true)],
+            [(3, 25, true), (6, 28, true)],
+        ] {
+            assert_eq!(between(&far).len(), 2, "{far:?}");
+        }
+        // Two bulges, one after another, are one strand still.
+        assert_eq!(
+            between(&[(3, 25, true), (5, 26, true), (7, 27, true)]),
+            [((3, 7), (25, 27), 3)]
+        );
+    }
+
+    #[test]
+    fn a_ladder_ends_with_its_chain() {
+        // 19 is the last of the first backbone and 20 the first of the second.
+        let backbone_of: Vec<usize> = (0..60).map(|i| i / 20).collect();
+        let on = |bridges: &[(usize, usize, bool)]| ladders(bridges, &backbone_of).len();
+        assert_eq!(on(&[(18, 45, true), (19, 46, true)]), 1);
+        assert_eq!(on(&[(19, 45, true), (20, 46, true)]), 2);
+        assert_eq!(on(&[(5, 39, true), (6, 40, true)]), 2);
+    }
+
     #[test]
     fn an_ideal_alpha_helix_is_helix_but_at_its_ends() {
         let t = peptide(14, -57.0, -47.0);
@@ -451,17 +626,17 @@ mod tests {
         let stated = from_spans(&t, &polymer, &t.secondary);
         let found = from_hydrogen_bonds(&t, &polymer, 0);
         // Both helices and the two strands of its little sheet, give or take a residue at the
-        // ends: DSSP's own result for 1CRN.
+        // ends: DSSP's own result for 1CRN (its version 4.6.1).
         assert_eq!(
             line(&found),
-            ["-EEE--HHHHHHHHHHH-----HHHHHHHH--EE------------"]
+            ["-EE---HHHHHHHHHHH-----HHHHHHHH--EE------------"]
         );
         let agree = stated[0]
             .iter()
             .zip(&found[0])
             .filter(|(a, b)| a == b)
             .count();
-        assert!(agree >= 41, "{agree} of 46");
+        assert!(agree >= 40, "{agree} of 46");
     }
 
     #[test]

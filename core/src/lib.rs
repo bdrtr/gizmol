@@ -44,6 +44,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod area;
 pub mod assembly;
 pub mod bonds;
 pub mod borders;

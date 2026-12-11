@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 
+use gizmol_core::area::Open;
 use gizmol_core::measure::Measure;
 use gizmol_core::motion::followed;
 use gizmol_core::notes::Measured;
@@ -25,6 +26,17 @@ pub enum Table {
     Followed(Measured),
     /// The atoms of this, in the frame shown.
     Atoms(Selection),
+    /// The area of each residue of this, in the frame shown.
+    Areas(Bare),
+    /// The area of this in each frame.
+    AreaFollowed(Bare),
+}
+
+/// What the area is of that water can touch, as if there were nothing else but what is `beside` it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Bare {
+    pub of: Selection,
+    pub beside: Option<Selection>,
 }
 
 /// The same, found in what is shown.
@@ -33,6 +45,8 @@ pub enum Source {
     Rmsf(Of, Arc<Trajectory>),
     Followed(Arc<Trajectory>, Vec<u32>),
     Atoms(Arc<Trajectory>, Vec<bool>, usize),
+    Areas(Arc<Trajectory>, Vec<bool>, Open, usize),
+    AreaFollowed(Arc<Trajectory>, Open),
 }
 
 impl Source {
@@ -45,6 +59,13 @@ impl Source {
                 tables::over_frames(Measure::heading(atoms.len()), &values, &times)
             }
             Source::Atoms(of, marked, frame) => tables::atoms(of, marked, *frame),
+            Source::Areas(of, marked, open, frame) => {
+                tables::areas(of, marked, &open.of_atoms(of, *frame))
+            }
+            Source::AreaFollowed(of, open) => {
+                let (areas, times) = open.followed(of, SHARE);
+                tables::over_frames("area (Å²)", &areas, &times)
+            }
         })
     }
 }

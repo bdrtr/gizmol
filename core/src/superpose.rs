@@ -512,6 +512,29 @@ mod tests {
     }
 
     #[test]
+    fn an_rmsd_is_what_numpy_has() {
+        // The backbone of crambin's residues 19–27 in two crystals, and the RMSD that numpy's singular
+        // value decomposition gives for it.
+        let backbone = |text: &str| -> Vec<[f64; 3]> {
+            let t = pdb::parse(text).expect("it reads");
+            let is_in = |label: &crate::AtomLabel| {
+                let number: i32 = label.number.parse().expect("a number");
+                (19..=27).contains(&number) && ["N", "CA", "C", "O"].contains(&label.name.as_str())
+            };
+            let frame = t.frames.at(0);
+            let atoms = (0..t.elements.len()).filter(|&i| is_in(&t.labels[i]));
+            atoms.map(|i| frame.positions[i]).collect()
+        };
+        let one = backbone(include_str!("../tests/data/1crn.pdb"));
+        let other = backbone(include_str!("../tests/data/1ejg_19-27.pdb"));
+        assert_eq!((one.len(), other.len()), (36, 36));
+        let laid = fit(&one, &other);
+        let off = |(a, b): (&[f64; 3], &[f64; 3])| distance(laid.apply(*a), *b).powi(2);
+        let rmsd = (one.iter().zip(&other).map(off).sum::<f64>() / 36.0).sqrt();
+        assert!((rmsd - 0.057_846_831_413).abs() < 1e-9, "{rmsd}");
+    }
+
+    #[test]
     fn a_mirror_image_is_not_turned_into_the_other() {
         // A chiral centre: four points with no plane of symmetry, and their image.
         let hand = [

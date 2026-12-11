@@ -40,7 +40,8 @@ apart["frame"], apart["distance (Å)"]                            # its columns,
 pandas.DataFrame(run.rmsf("protein"))                            # a table is rows, each a dict
 ```
 
-`follow`, `rmsd`, `rmsf` and `atoms` give such tables, which `save("apart.csv")` writes.
+`follow`, `rmsd`, `rmsf`, `areas`, `follow_area` and `atoms` give such tables, which `save("apart.csv")`
+writes. `area("chain A", beside="chain B")` is a number: what water can touch of the one by the other, in Å².
 
 **Pictures and films** go into a file, or with no name are there to be shown: `view.picture()`,
 `view.film(of="turn", seconds=8)`.

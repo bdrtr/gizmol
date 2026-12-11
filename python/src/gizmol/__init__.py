@@ -228,6 +228,21 @@ class View:
         """The same in every frame of a run."""
         return self._table(f"follow {_between(atoms)}")
 
+    def area(self, selection: str = "all", beside: Optional[str] = None) -> float:
+        """The area of it that water can touch in the frame shown, Å², as if there were nothing else but
+        what is `beside` it: `area("chain A") + area("chain B") - area("chain A or chain B")` is what
+        two chains hide of each other."""
+        answer = self._ask(f"area {_bare(selection, beside)}")["answer"]
+        return float(answer.split()[0])
+
+    def areas(self, selection: str = "all", beside: Optional[str] = None) -> Table:
+        """The same of each of its residues."""
+        return self._table(f"areas {_bare(selection, beside)}")
+
+    def follow_area(self, selection: str = "all", beside: Optional[str] = None) -> Table:
+        """The same of the whole in every frame of a run."""
+        return self._table(f"follow-area {_bare(selection, beside)}")
+
     def rmsd(self, selection: str = "all") -> Table:
         """How far each frame is from the first, or from the one the run is laid over (`fit`)."""
         return self._table(f"rmsd {_said(selection)}")
@@ -450,6 +465,11 @@ def _opened(word: str, names: Sequence[Name]) -> str:
 
 def _between(atoms: Sequence[str]) -> str:
     return " to ".join(map(_said, atoms))
+
+
+def _bare(selection: str, beside: Optional[str]) -> str:
+    of = _said(selection)
+    return of if beside is None else f"{of} beside {_said(beside)}"
 
 
 def _size(size: Union[str, Tuple[int, int], None]) -> Optional[str]:

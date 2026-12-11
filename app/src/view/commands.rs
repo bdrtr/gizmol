@@ -1,6 +1,7 @@
 //! Doing what a [`Command`] says, for a script and for what is typed in the window. What keys and
 //! menus do is [`View::attempt_in`]'s; here is what else there is to say.
 
+use gizmol_core::area::Open;
 use gizmol_core::contour::{Asked, Contour};
 use gizmol_core::map::Map;
 use gizmol_core::measure::Measure;
@@ -14,7 +15,7 @@ use crate::page;
 use crate::prompt;
 use crate::record::{self, Moment, Own, Record};
 use crate::script;
-use crate::tabling::{Source, Table};
+use crate::tabling::{Bare, Source, Table};
 
 use super::*;
 
@@ -323,6 +324,11 @@ impl View {
                 if out.is_some() {
                     self.note_done(command.clone());
                 }
+            }
+            Command::Area(of) => {
+                let (_, open) = self.open_of(of)?;
+                let area = open.whole(&self.trajectory, self.frame);
+                return Ok(format!("{area:.1} Å²"));
             }
             Command::List => return Ok(self.listed()),
             Command::Help(word) => return command::help(word.as_deref()),
@@ -685,7 +691,23 @@ impl View {
                 let atoms = self.find(of)?.set.atoms;
                 Source::Atoms(self.trajectory.clone(), atoms, self.frame)
             }
+            Table::Areas(of) => {
+                let (atoms, open) = self.open_of(of)?;
+                Source::Areas(self.trajectory.clone(), atoms, open, self.frame)
+            }
+            Table::AreaFollowed(of) => {
+                Source::AreaFollowed(self.trajectory.clone(), self.open_of(of)?.1)
+            }
         })
+    }
+
+    /// The atoms an area is of, and what of them water can touch.
+    fn open_of(&self, Bare { of, beside }: &Bare) -> Result<(Vec<bool>, Open), String> {
+        let atoms = self.find(of)?.set.atoms;
+        let beside = beside.as_ref().map(|beside| self.find(beside));
+        let beside = beside.transpose()?.map(|beside| beside.set.atoms);
+        let open = Open::new(&self.trajectory, &atoms, beside.as_deref());
+        Ok((atoms, open))
     }
 
     /// The first run that has some of `what`, or the only one there is.

@@ -1,0 +1,83 @@
+# Held against others
+
+What gizmol works out, beside what other programs say of the same entries of the PDB, and why they differ
+where they do. Anyone can repeat it; how is said under each.
+
+Last done on 11 December 2026.
+
+| | Against | On | The same |
+|---|---|---|---|
+| Helices and strands | DSSP 4.6.1 | 47,162 amino acids of 93 entries | 99.98 %: all but 9 |
+| The area water can touch | DSSP 4.6.1 | the same | 0.70 Å² from it on average, 13 amino acids by more than 5 Å²; a whole entry by 0.33 % at most |
+| RMSD | CE, as the RCSB PDB runs it | 41 pairs of chains | all, to the hundredth of an Å it gives |
+
+## Helices and strands
+
+gizmol works these out from the backbone's hydrogen bonds where a file states none, as a simulation's does
+not, by [DSSP](https://pdb-redo.eu/dssp)'s rules. A cartoon has three kinds of backbone where DSSP has
+eight: its α helices (`H`) are helices here, its strands (`E`) strands, and the rest is neither, a bridge
+alone (`B`) and 3₁₀ helices (`G`) among it. Counted so, nine amino acids differ:
+
+- Eight in 1GFL, on two turns next to the chromophore. The file has no carbonyl oxygen for serine 65, and
+  DSSP leaves out an amino acid without its whole backbone. Here its N–H holds the turn.
+- One in 1BRS, for the same reason: the last residue of chain F has no such oxygen, so that DSSP has the
+  strand end one sooner.
+
+Since its version 4 DSSP has an amino acid that is in an α helix and in a π helix (`I`) be in the latter.
+Here it is a helix either way, 155 of them; the 67 that are in a π helix alone are in none here, as those
+of a 3₁₀ helix are not.
+
+## The area water can touch
+
+`area` finds it by points on each atom's sphere, as DSSP does, 1000 of them where DSSP has 401. With the radii
+and the atoms DSSP takes, the two are the same but for the points and for DSSP's rounding to a whole Å².
+
+gizmol's own answers are with other radii, and for other atoms:
+
+- The radii are the elements' van der Waals radii, the ones it draws. DSSP's are those of a carbon with its
+  hydrogens. Ubiquitin (1UBQ) has 4,871 Å² here and 4,913 in DSSP; trypsin with its inhibitor (2PTC) 11,795
+  and 11,798.
+- Hydrogens count where the file has them.
+- Of a residue in several conformations, one counts. DSSP has the atoms of them all there at once, which
+  may change such a residue and its neighbours by tens of Å².
+
+```bash
+mkdir dssp && curl -o dssp/1ubq.dssp https://pdb-redo.eu/dssp/db/1ubq/legacy      # and so on
+gizmol 1ubq --no-window --run /dev/null                                           # fetched, and kept
+cargo run --release -p gizmol-core --example dssp -- ~/.cache/gizmol dssp each
+```
+
+The entries:
+
+```text
+12e8 1a0s 1acj 1ake 1aoi 1aon 1atp 1bl8 1brs 1bxw 1ca2 1cbs 1cdk 1cfc 1cho 1cll 1crn 1ctr 1d66 
+1dhf 1ema 1eve 1f88 1fbi 1fin 1fkb 1fkj 1fqy 1gfl 1gnr 1got 1gua 1gzm 1hck 1hho 1hpv 1hsg 1hvr 
+1hzh 1iep 1igd 1igt 1igy 1j4n 1k4c 1lyz 1m17 1mbn 1mbo 1okc 1opj 1osa 1pga 1pgb 1pw4 1qjp 1rbp 
+1rev 1rtd 1rzl 1shg 1stm 1stp 1tim 1tup 1u19 1ubq 1ypi 2ace 2bn2 2cba 2gb1 2hyy 2itx 2lyz 2por 
+2ptc 2rh1 2src 3cln 3dfr 3eml 3og7 3oxc 3ptb 3sn6 4ake 4cha 4dfr 4hhb 4q21 5p21 7tim 
+```
+
+## RMSD
+
+The least root-mean-square distance between atoms in pairs, which `rmsd`, `superpose on` and G go by.
+For each pair of chains the RCSB PDB's [alignment service](https://www.rcsb.org/alignment) was asked for
+CE's alignment, and gizmol laid the alpha carbons of the pairs it lists over one another. From 0.17 to
+5.86 Å, every RMSD is the one CE says; and numpy's singular value decomposition, another way to the same
+number, agrees to a millionth of an Å. TM-align's RMSDs are not for this: they count pairs that it then
+leaves out of its list.
+
+This is of the fit. Which atoms gizmol pairs is its own choice, by the two sequences, and the number it says is for those.
+
+The chains:
+
+```text
+1ake:A – 4ake:A, 1bxw:A – 1qjp:A, 1cll:A – 1cfc:A, 1cll:A – 1osa:A, 1ema:A – 1gfl:A, 1eve:A – 
+1acj:A, 1eve:A – 2ace:A, 1f88:A – 1gzm:A, 1f88:A – 1u19:A, 1f88:A – 2rh1:A, 1fkb:A – 1fkj:A, 
+1fqy:A – 1j4n:A, 1hck:A – 1fin:A, 1hsg:A – 1hpv:A, 1hsg:A – 1hvr:A, 1hsg:A – 3oxc:A, 1iep:A – 
+1opj:A, 1iep:A – 2hyy:A, 1iep:A – 2src:A, 1lyz:A – 2lyz:A, 1m17:A – 2itx:A, 1m17:A – 3og7:A, 
+1mbn:A – 1mbo:A, 1pga:A – 1igd:A, 1pga:A – 1pgb:A, 1pga:A – 2gb1:A, 1rbp:A – 1cbs:A, 1tim:A – 
+1ypi:A, 1tim:A – 7tim:A, 2cba:A – 1ca2:A, 2rh1:A – 3eml:A, 3cln:A – 1cll:A, 3ptb:A – 4cha:B, 
+4dfr:A – 1dhf:A, 4dfr:A – 3dfr:A, 4hhb:A – 1hho:A, 4hhb:A – 1mbn:A, 4hhb:B – 1hho:B, 5p21:A – 
+1gnr:A, 5p21:A – 1gua:A, 5p21:A – 4q21:A
+
+```

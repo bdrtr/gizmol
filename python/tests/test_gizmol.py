@@ -67,6 +67,17 @@ class OfCrambin(unittest.TestCase):
         self.assertEqual(self.view.measure("#1", "#2", "#3"), 108.2)
         self.assertEqual(self.view.measure("#1", "#2", "#3", "#5"), -116.8)
 
+    def test_the_area_water_can_touch_is_a_number_and_a_table(self):
+        whole = self.view.area()
+        self.assertTrue(2900 < whole < 3100, whole)
+        first, rest = (self.view.area(some, beside="all") for some in ("1-9", "10-46"))
+        self.assertAlmostEqual(first + rest, whole, delta=0.2)
+        self.assertGreater(self.view.area("1-9"), first)
+        areas = self.view.areas("1-9", "all")
+        self.assertEqual((len(areas), areas[1]["residue"], areas[1]["number"]), (9, "THR", 2))
+        self.assertAlmostEqual(sum(areas["area (Å²)"]), first, delta=0.1)
+        self.assertEqual(len(self.view.follow_area("1-9")), 1)
+
     def test_atoms_are_a_table(self):
         atoms = self.view.atoms("chain A and 1")
         self.assertEqual(len(atoms), 7)

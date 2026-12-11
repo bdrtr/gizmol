@@ -44,6 +44,40 @@ pub fn rmsf(rmsf: &[f64], atoms: &[u32], trajectory: &Trajectory) -> String {
     table
 }
 
+/// The area of each residue that has some of the atoms `marked`, of those: `areas` are the atoms' own
+/// ([`crate::area`]). Of atoms the file names nothing of, each one's.
+pub fn areas(trajectory: &Trajectory, marked: &[bool], areas: &[f64]) -> String {
+    let residues: Vec<_> = trajectory.residues().collect();
+    if residues.is_empty() {
+        let mut table = String::from("index,area (Å²)\n");
+        for i in (0..marked.len()).filter(|&i| marked[i]) {
+            table += &format!("{},{:.2}\n", trajectory.number_of(i), areas[i]);
+        }
+        return table;
+    }
+    let mut each: Vec<Option<f64>> = vec![None; residues.len()];
+    let owners = trajectory.residues_owning(&residues);
+    for (residue, &owner) in residues.iter().zip(&owners) {
+        for i in residue.clone().map(|i| i as usize).filter(|&i| marked[i]) {
+            *each[owner].get_or_insert(0.0) += areas[i];
+        }
+    }
+    let mut table = String::from("chain,residue,number,structure,area (Å²)\n");
+    for (residue, area) in residues.iter().zip(each) {
+        let Some(area) = area else { continue };
+        let first = residue.start as usize;
+        let label = &trajectory.labels[first];
+        let structure = trajectory.structures.get(trajectory.structure_of(first));
+        for part in [&label.chain, &label.residue, &label.number] {
+            table += &field(part);
+            table.push(',');
+        }
+        let structure = structure.map_or(String::new(), |s| field(&s.name));
+        table += &format!("{structure},{area:.2}\n");
+    }
+    table
+}
+
 /// The atoms of `trajectory` that are `marked`, and where they are in frame `frame`, Å. What the file
 /// does not say of an atom is empty, and so is where one is that is not in the frame.
 pub fn atoms(trajectory: &Trajectory, marked: &[bool], frame: usize) -> String {
@@ -131,6 +165,25 @@ mod tests {
         crambin.labels.clear();
         let table = rmsf(&[0.5], &[6], &crambin);
         assert_eq!(table, "index,RMSF (Å)\n7,0.5000\n");
+    }
+
+    #[test]
+    fn the_area_of_a_residue_is_its_marked_atoms() {
+        let mut crambin = crambin();
+        let count = crambin.elements.len();
+        let marked: Vec<bool> = (0..count).map(|i| (5..9).contains(&i)).collect();
+        let each: Vec<f64> = (0..count).map(|i| i as f64).collect();
+        // (the first two are threonine 1's last, the others threonine 2's first)
+        assert_eq!(
+            areas(&crambin, &marked, &each),
+            "chain,residue,number,structure,area (Å²)\nA,THR,1,,11.00\nA,THR,2,,15.00\n"
+        );
+        crambin.labels.clear();
+        let table = areas(&crambin, &marked, &each);
+        assert!(
+            table.starts_with("index,area (Å²)\n6,5.00\n7,6.00\n"),
+            "{table}"
+        );
     }
 
     #[test]

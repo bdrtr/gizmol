@@ -31,7 +31,7 @@ use crate::models::beside_of;
 use crate::orbit::Orbit;
 use crate::script;
 use crate::session::seen_from;
-use crate::tabling::Table;
+use crate::tabling::{Bare, Table};
 
 /// Something gizmol is told to do.
 #[derive(Clone, Debug, PartialEq)]
@@ -126,6 +126,8 @@ pub enum Command {
     },
     /// Makes a table, into a file or as the answer.
     Table(Table, Option<PathBuf>),
+    /// Says how much of something water can touch.
+    Area(Bare),
     /// Says what there is: the structures, what is drawn, the maps, the measurements, the views.
     List,
     /// Says what the commands are, or one of them.
@@ -572,6 +574,24 @@ const WORDS: &[Word] = &[
         |rest| table(rest, |of| Ok(Table::Followed(Measured::read(of)?))),
     ),
     word(
+        "area",
+        "SELECTION [beside SELECTION]",
+        "the area water can touch, as if there were nothing else but what is beside it",
+        |rest| Ok(Command::Area(bare(rest)?)),
+    ),
+    word(
+        "areas",
+        "SELECTION [beside SELECTION] [into FILE.csv]",
+        "a table of that of each of its residues",
+        |rest| table(rest, |of| Ok(Table::Areas(bare(of)?))),
+    ),
+    word(
+        "follow-area",
+        "SELECTION [beside SELECTION] [into FILE.csv]",
+        "a table of the area in every frame",
+        |rest| table(rest, |of| Ok(Table::AreaFollowed(bare(of)?))),
+    ),
+    word(
         "rmsd",
         "SELECTION [into FILE.csv]",
         "a table of how far it is in every frame from the one laid over",
@@ -837,6 +857,18 @@ fn quoted(text: &str) -> String {
 
 fn selection(text: &str) -> Result<Selection, String> {
     Selection::parse(text).map_err(|e| e.to_string())
+}
+
+/// What an area is of, and what is beside it.
+fn bare(text: &str) -> Result<Bare, String> {
+    let (of, beside) = match text.rsplit_once(" beside ") {
+        Some((of, beside)) => (of, Some(selection(beside)?)),
+        None => (text, None),
+    };
+    Ok(Bare {
+        of: selection(of)?,
+        beside,
+    })
 }
 
 /// The table `of` says it is of, and the file it goes into.
@@ -1189,14 +1221,25 @@ impl Display for Command {
                     Table::Rmsf(of) => write!(f, "rmsf {}", of.text()),
                     Table::Atoms(of) => write!(f, "atoms {}", of.text()),
                     Table::Followed(of) => write!(f, "follow {}", Between(of)),
+                    Table::Areas(of) => write!(f, "areas {of}"),
+                    Table::AreaFollowed(of) => write!(f, "follow-area {of}"),
                 }?;
                 out.iter()
                     .try_for_each(|out| write!(f, " into {}", Path(out)))
             }
+            Command::Area(of) => write!(f, "area {of}"),
             Command::List => f.write_str("list"),
             Command::Help(None) => f.write_str("help"),
             Command::Help(Some(word)) => write!(f, "help {word}"),
         }
+    }
+}
+
+impl Display for Bare {
+    fn fmt(&self, f: &mut Formatter) -> fmt::Result {
+        f.write_str(self.of.text())?;
+        let mut beside = self.beside.iter();
+        beside.try_for_each(|beside| write!(f, " beside {}", beside.text()))
     }
 }
 
@@ -1395,6 +1438,11 @@ mod tests {
             "atoms ligand",
             "atoms ligand into \"the atoms.csv\"",
             "follow #12 to #40 into d.csv",
+            "area protein",
+            "area chain A beside chain A or chain B",
+            "areas 12-40 beside protein into \"the areas.csv\"",
+            "follow-area ligand beside all",
+            "follow-area protein into area.csv",
             "rmsd protein",
             "rmsf chain A into rmsf.csv",
             "list",
