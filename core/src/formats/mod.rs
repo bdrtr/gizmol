@@ -12,10 +12,16 @@
 //! [`MOTIONS`], and [`read_over`] opens one over the structure of its atoms. Its frames are read as
 //! they are asked for; **adding such a format** is a module here that opens a file as a
 //! [`Source`], and a line in [`MOTIONS`].
+//!
+//! A map is numbers on a grid: its formats are in [`MAPS`], and [`read_maps`] opens one. A Gaussian
+//! cube is in both lists, being a molecule and what surrounds it.
 
+mod ccp4;
 pub mod cif;
 mod common;
+pub mod cube;
 mod dcd;
+mod dx;
 pub mod gro;
 pub mod mmcif;
 pub mod mol2;
@@ -34,6 +40,7 @@ use std::path::{Path, PathBuf};
 pub use stored::Stored;
 
 use crate::frames::{Frames, Joined, Source};
+use crate::map::Map;
 use crate::Trajectory;
 
 /// A file format gizmol reads.
@@ -78,6 +85,41 @@ pub const FORMATS: &[Format] = &[
         name: "MOL2",
         extensions: &["mol2"],
         parse: mol2::parse,
+    },
+    Format {
+        name: "Gaussian cube",
+        extensions: &["cube", "cub"],
+        parse: cube::parse,
+    },
+];
+
+/// A format of maps: numbers on a grid.
+#[derive(Clone, Copy, Debug)]
+pub struct MapFormat {
+    /// Its name, as messages give it.
+    pub name: &'static str,
+    /// The file extensions that mean it, lower case, without the dot.
+    pub extensions: &'static [&'static str],
+    /// Reads a file's maps, one or more; or says why there are none.
+    pub read: fn(Stored) -> Result<Vec<Map>, String>,
+}
+
+/// Every such format gizmol reads.
+pub const MAPS: &[MapFormat] = &[
+    MapFormat {
+        name: "CCP4/MRC",
+        extensions: &["ccp4", "map", "mrc"],
+        read: ccp4::read,
+    },
+    MapFormat {
+        name: "Gaussian cube",
+        extensions: &["cube", "cub"],
+        read: cube::read,
+    },
+    MapFormat {
+        name: "OpenDX",
+        extensions: &["dx"],
+        read: dx::read,
     },
 ];
 
@@ -130,15 +172,26 @@ pub fn motion_for_path(path: &Path) -> Option<&'static Motion> {
 /// The format a path's extension names, in any case; for a gzipped file, the extension before
 /// `.gz`.
 pub fn for_path(path: &Path) -> Option<&'static Format> {
+    let extension = inner_extension(path)?;
+    let is_it = |f: &&Format| f.extensions.contains(&extension.as_str());
+    FORMATS.iter().find(is_it)
+}
+
+/// The format of maps that a path's extension names, as [`for_path`] finds a structure's.
+pub fn map_for_path(path: &Path) -> Option<&'static MapFormat> {
+    let extension = inner_extension(path)?;
+    let is_it = |f: &&MapFormat| f.extensions.contains(&extension.as_str());
+    MAPS.iter().find(is_it)
+}
+
+/// A path's extension, lower case, or the one before `.gz`.
+fn inner_extension(path: &Path) -> Option<String> {
     let inner = if is_gzipped(path) {
         Path::new(path.file_stem()?)
     } else {
         path
     };
-    let extension = inner.extension()?.to_str()?.to_ascii_lowercase();
-    FORMATS
-        .iter()
-        .find(|f| f.extensions.contains(&extension.as_str()))
+    Some(inner.extension()?.to_str()?.to_ascii_lowercase())
 }
 
 /// Whether the path ends in `.gz`, in any case.
@@ -187,6 +240,10 @@ pub enum ReadError {
     Alone(PathBuf, &'static Motion),
     /// The file of frames was refused, or cannot be laid over the structure.
     Motion(PathBuf, &'static Motion, String),
+    /// No format in [`MAPS`] has the file's extension, and a map was asked for.
+    NotMap(PathBuf),
+    /// The file of a map was refused.
+    Map(PathBuf, &'static MapFormat, String),
 }
 
 /// Formats with their extensions, as a message lists them.
@@ -199,6 +256,10 @@ fn motions() -> String {
     listed(MOTIONS.iter().map(|m| (m.name, m.extensions)))
 }
 
+fn maps() -> String {
+    listed(MAPS.iter().map(|m| (m.name, m.extensions)))
+}
+
 impl fmt::Display for ReadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -206,11 +267,12 @@ impl fmt::Display for ReadError {
                 let known = FORMATS.iter().map(|f| (f.name, f.extensions));
                 write!(
                     f,
-                    "{}: not a format gizmol reads yet ({}; any of them gzipped, .gz; and over one \
-                     of them {})",
+                    "{}: not a format gizmol reads yet ({}; any of them gzipped, .gz; over one of \
+                     them {}; and maps, {})",
                     path.display(),
                     listed(known),
-                    motions()
+                    motions(),
+                    maps()
                 )
             }
             ReadError::Io(path, e) => write!(f, "{}: {e}", path.display()),
@@ -230,6 +292,12 @@ impl fmt::Display for ReadError {
             ReadError::Motion(path, motion, why) => {
                 write!(f, "{} ({}): {why}", path.display(), motion.name)
             }
+            ReadError::NotMap(path) => {
+                write!(f, "{}: not a map ({})", path.display(), maps())
+            }
+            ReadError::Map(path, format, why) => {
+                write!(f, "{} ({}): {why}", path.display(), format.name)
+            }
         }
     }
 }
@@ -240,7 +308,9 @@ impl std::error::Error for ReadError {
             ReadError::UnknownFormat(_)
             | ReadError::NotFrames(_)
             | ReadError::Alone(..)
-            | ReadError::Motion(..) => None,
+            | ReadError::Motion(..)
+            | ReadError::NotMap(_)
+            | ReadError::Map(..) => None,
             ReadError::Io(_, e) => Some(e),
             ReadError::Parse(_, _, e) => Some(e),
         }
@@ -249,11 +319,19 @@ impl std::error::Error for ReadError {
 
 /// Reads a structure or trajectory file, its format chosen by extension, unzipped first if it is
 /// gzipped. It is called what the file is, its extensions left out ([`name_of`]).
+///
+/// A map's file is a structure of no atoms: what there is to see where nothing else is opened with it
+/// ([`read_maps`]).
 pub fn read(path: &Path) -> Result<Trajectory, ReadError> {
     let unknown = || match motion_for_path(path) {
         Some(motion) => ReadError::Alone(path.to_path_buf(), motion),
         None => ReadError::UnknownFormat(path.to_path_buf()),
     };
+    if for_path(path).is_none() && map_for_path(path).is_some() {
+        let io = |e| ReadError::Io(path.to_path_buf(), e);
+        std::fs::metadata(path).map_err(io)?;
+        return Ok(Trajectory::single("", Vec::new(), Vec::new()).named(name_of(path)));
+    }
     let format = for_path(path).ok_or_else(unknown)?;
     let text = text(path).map_err(|e| ReadError::Io(path.to_path_buf(), e))?;
     let read = (format.parse)(&text);
@@ -289,6 +367,33 @@ pub fn read_over(path: &Path, runs: &[PathBuf]) -> Result<Trajectory, ReadError>
     let refused = |why| ReadError::Motion(last.clone(), motion, why);
     let frames = Frames::read(Box::new(Joined::of(parts))).map_err(refused)?;
     structure.over(frames).map_err(refused)
+}
+
+/// Reads the maps in the file at `path`, unzipped first if it is gzipped. Each is called what the file
+/// is, and, if it has several, which it is of them.
+pub fn read_maps(path: &Path) -> Result<Vec<Map>, ReadError> {
+    let unknown = || ReadError::NotMap(path.to_path_buf());
+    let format = map_for_path(path).ok_or_else(unknown)?;
+    let io = |e| ReadError::Io(path.to_path_buf(), e);
+    let stored = match is_gzipped(path) {
+        false => Stored::open(path).map_err(io)?,
+        true => {
+            let file = std::fs::File::open(path).map_err(io)?;
+            let mut bytes = Vec::new();
+            let mut inside = flate2::read::MultiGzDecoder::new(std::io::BufReader::new(file));
+            inside.read_to_end(&mut bytes).map_err(io)?;
+            Stored::held(bytes)
+        }
+    };
+    let maps = (format.read)(stored);
+    let mut maps = maps.map_err(|why| ReadError::Map(path.to_path_buf(), format, why))?;
+    for map in &mut maps {
+        map.name = match map.name.as_str() {
+            "" => name_of(path),
+            which => format!("{}, {which}", name_of(path)),
+        };
+    }
+    Ok(maps)
 }
 
 /// What the structure in the file at `path` is called: `4hhb` for `4hhb.cif.gz`.

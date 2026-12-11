@@ -41,16 +41,22 @@
 //! --measure "#12 to #40"        a distance drawn and written; of three atoms an angle, of four a
 //!                              dihedral
 //! --around "ligand"            only the residues within 5 Å of some of it
+//! gizmol FILE MAP...           densities, orbitals and potentials (CCP4, MRC, Gaussian cube, OpenDX)
+//!                              over it, or by themselves
+//! --level "±3 as lines"        where a map is drawn and as what, one for each in turn; `around ligand`
+//!                              after it, near that alone
 //! --select "ligand"            selected as the window opens
 //! ```
 
 mod background;
 mod console;
+mod contours;
 mod controls;
 mod draw;
 mod fetch;
 mod history;
 mod hud;
+mod maps;
 mod marks;
 mod measuring;
 mod menu;
@@ -67,6 +73,7 @@ mod selftest;
 mod sequence;
 mod session;
 mod skin;
+mod slider;
 mod still;
 mod timeline;
 mod view;
@@ -78,6 +85,7 @@ use gizmo::prelude::*;
 use gizmo::simple::{SimpleAppExt, SimpleSceneState};
 use gizmol_core::colour::Colouring;
 use gizmol_core::contacts::Which;
+use gizmol_core::contour::Asked;
 use gizmol_core::notes::{Measured, Naming};
 use gizmol_core::scene::{Part, Role};
 use gizmol_core::select::Selection;
@@ -92,9 +100,13 @@ use crate::view::First;
 const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose] [--style STYLE] [--colour COLOURING] \
 [--background BACKGROUND] \
 [--assembly NUMBER] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--plot SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
+[--level 'LEVEL as SHAPE around SELECTION'] \
 [--label SELECTION] [--label-atoms SELECTION] [--contacts SELECTION] [--polar-contacts SELECTION] [--measure 'ATOM to ATOM...'] \
 [--around SELECTION] [--select SELECTION] [--image OUT.png [--size WIDTHxHEIGHT] [--interface]] | --test | --version | --help
   FILE: a structure, a trajectory, or a session saved by gizmol (.gizmol), opened by itself
+  MAP: given as a FILE is, CCP4, MRC, Gaussian cube or OpenDX: a density, an orbital or a potential
+  LEVEL: of a map, each --level for the next: 1.5 (σ of a crystal's, else its own unit); ±3, under -3 too
+  SHAPE: lines, surface, see-through-surface
   RUN: a trajectory of the structure before it, XTC, TRR or DCD; several are one after another
   IDENTIFIER: an entry of the PDB (4hhb), or a UniProt accession (P69905) for AlphaFold's model
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
@@ -182,6 +194,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
                 others.push(Part::new(selection(value(arg)?)?, Role::Joined(which), 0));
             }
             "--measure" => look.measures.push(Measured::read(value("--measure")?)?),
+            "--level" => look.maps.push(Asked::read(value("--level")?)?),
             "--around" => {
                 let around = site::around(&selection(value("--around")?)?);
                 others.push(Part::new(around, Role::Site, 0));
@@ -212,9 +225,15 @@ fn parse(args: &[String]) -> Result<Command, String> {
         look.parts.push(Part::read(text, look.colouring)?);
     }
     look.parts.extend(others);
-    let structures = files.iter().filter(|path| !models::is_of_run(path));
+    let opened = maps::among(&files, false);
+    let structures = opened.others.iter();
+    let structures = structures.filter(|path| !models::is_of_run(path));
     if look.superpose && structures.count() < 2 {
         return Err("--superpose lays structures over the first: give two or more".into());
+    }
+    let session = files.iter().any(|path| session::is_one(path));
+    if !look.maps.is_empty() && opened.maps.is_empty() && !session {
+        return Err("--level is for a map: give its file too".into());
     }
     match (out, size) {
         (Some(_), _) if transparent && interface => {
@@ -289,8 +308,12 @@ fn source(mut files: Files, look: &view::Look) -> Result<Source, String> {
 /// What the command line asks to be shown: the structures, and how they are.
 fn opened(files: Vec<PathBuf>, look: view::Look) -> Result<(Models, First), String> {
     let Some(path) = session::among(&files)? else {
-        let models = Models::read(sources(files, &look)?)?;
-        return Ok((models, First::Look(Box::new(look))));
+        let opened = maps::among(&files, true);
+        let mut maps = maps::Maps::default();
+        let shown = maps.open(&opened, &look.maps)?;
+        let models = Models::read(sources(opened.others, &look)?)?;
+        let maps = view::Mapped::of(maps, shown);
+        return Ok((models, First::Look(Box::new(look), maps)));
     };
     let background = look.background;
     if look.of_background_alone() != look {
@@ -491,6 +514,19 @@ mod tests {
                 Ok(Command::View(Vec::new(), look))
             );
         }
+        assert_eq!(
+            parsed("a.pdb a.map b.map --level 2 --level '±3.5 as surface around ligand'"),
+            Ok(Command::View(
+                vec!["a.pdb".into(), "a.map".into(), "b.map".into()],
+                view::Look {
+                    maps: vec![
+                        Asked::read("2").expect("a level"),
+                        Asked::read("±3.5 as surface around ligand").expect("a level"),
+                    ],
+                    ..plain.clone()
+                }
+            ))
+        );
         // Every style and colouring has its name there, spaces as dashes.
         for colouring in Colouring::ALL {
             let name = colouring.name().to_lowercase().replace(' ', "-");
@@ -565,6 +601,9 @@ mod tests {
             ("--image o.png --plot all", "for a window"),
             ("--smooth 4", "3, 5, 7"),
             ("--smooth some", "3, 5, 7"),
+            ("a.pdb --level 1.5", "give its file too"),
+            ("a.pdb a.map --level high", "give a level"),
+            ("a.pdb a.map --superpose", "two or more"),
         ] {
             let error = parsed(line).expect_err(line);
             assert!(error.contains(says), "{line}: {error}");

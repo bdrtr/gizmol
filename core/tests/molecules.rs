@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use gizmol_core::formats::{read_over, xyz};
+use gizmol_core::formats::{self, read_over, xyz};
 use gizmol_core::model::distance;
 use gizmol_core::{bonds, samples, Element, Trajectory};
 
@@ -100,8 +100,9 @@ fn a_file_is_read_by_its_extension() {
     assert!(
         unknown.contains(
             "not a format gizmol reads yet (XYZ: .xyz; PDB: .pdb, .ent; mmCIF: .cif, .mmcif; \
-             GRO: .gro; SDF: .sdf, .sd, .mol; MOL2: .mol2; any of them gzipped, .gz; and over one of \
-             them XTC: .xtc; TRR: .trr; DCD: .dcd)"
+             GRO: .gro; SDF: .sdf, .sd, .mol; MOL2: .mol2; Gaussian cube: .cube, .cub; any of them \
+             gzipped, .gz; over one of them XTC: .xtc; TRR: .trr; DCD: .dcd; and maps, CCP4/MRC: \
+             .ccp4, .map, .mrc; Gaussian cube: .cube, .cub; OpenDX: .dx)"
         ),
         "{unknown}"
     );
@@ -109,6 +110,58 @@ fn a_file_is_read_by_its_extension() {
         .unwrap_err()
         .to_string();
     assert!(missing.contains("missing.xyz"), "{missing}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Hydrogen's molecule and two orbitals about it, on eight points.
+const CUBE: &str = "H2
+two orbitals
+   -2   0.0  0.0 -2.0
+    2   2.0  0.0  0.0
+    2   0.0  2.0  0.0
+    2   0.0  0.0  4.0
+    1   1.0  0.0  0.0 -0.7
+    1   1.0  0.0  0.0  0.7
+    2    1    2
+ 0.5 -0.5 0.5  0.5 0.1 -0.1
+ 0.1  0.1 0.1 -0.1 0.1  0.1 0.0 0.0 0.0 0.0
+";
+
+#[test]
+fn a_map_is_read_beside_its_atoms_or_with_none() {
+    let dir = std::env::temp_dir().join(format!("gizmol-maps-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let cube = dir.join("h2.cube");
+    std::fs::write(&cube, CUBE).unwrap();
+    assert_eq!(gizmol_core::read(&cube).unwrap().elements.len(), 2);
+    let maps = formats::read_maps(&cube).unwrap();
+    let names: Vec<&str> = maps.iter().map(|m| m.name.as_str()).collect();
+    assert_eq!(names, ["h2, orbital 1", "h2, orbital 2"]);
+    assert_eq!(maps[1].range(), [-0.5, 0.5]);
+
+    // Gzipped, and of a format that has no atoms.
+    let dx = "object 1 class gridpositions counts 2 2 2\norigin 0 0 0\ndelta 1 0 0\ndelta 0 1 0\n\
+              delta 0 0 1\nobject 3 class array data follows\n0 1 2\n3 4 5\n6 -7\n";
+    let path = dir.join("pot.DX.gz");
+    let file = std::fs::File::create(&path).unwrap();
+    let mut gz = flate2::write::GzEncoder::new(file, flate2::Compression::fast());
+    std::io::Write::write_all(&mut gz, dx.as_bytes()).unwrap();
+    gz.finish().unwrap();
+    let maps = formats::read_maps(&path).unwrap();
+    assert_eq!(
+        (maps[0].name.as_str(), maps[0].range()),
+        ("pot", [-7.0, 6.0])
+    );
+    assert!(gizmol_core::read(&path).unwrap().elements.is_empty());
+
+    // What is wrong is said with the file and its format.
+    let broken = dir.join("broken.mrc");
+    std::fs::write(&broken, "not a map").unwrap();
+    let refused = formats::read_maps(&broken).unwrap_err().to_string();
+    let says = "broken.mrc (CCP4/MRC): it is shorter than a map's header";
+    assert!(refused.ends_with(says), "{refused}");
+    let refused = formats::read_maps(&dir.join("a.pdb")).unwrap_err();
+    assert!(refused.to_string().contains("not a map"), "{refused}");
     std::fs::remove_dir_all(&dir).ok();
 }
 

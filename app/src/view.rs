@@ -10,7 +10,9 @@
 //! narrows the drawing to the residues around it and turns the camera about them; H hides it. P
 //! draws what is shown into a picture ([`still::Picture`]) while the window goes on; O opens another file ([`Choosing`],
 //! [`View::open`]), and F fetches an entry of an archive ([`Fetching`]). What keys do, the menus
-//! do too ([`menu`]).
+//! do too ([`menu`]). What it has of maps is in [`maps`].
+
+mod maps;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -23,6 +25,7 @@ use gizmo::renderer::text::FontId;
 use gizmo::simple::{sync_transforms, SimpleSceneState};
 use gizmol_core::colour::Colouring;
 use gizmol_core::contacts::{Chemistry, Contact, Which};
+use gizmol_core::contour::Asked as AskedOfMap;
 use gizmol_core::mesh::TriMesh;
 use gizmol_core::model::distance;
 use gizmol_core::notes::{Measured, Naming};
@@ -59,6 +62,8 @@ use crate::skin::{Of, Paint, Skin, Skins, Wanted};
 use crate::still::{self, Picture, Sheet};
 use crate::timeline;
 use crate::widgets;
+
+pub use maps::Mapped;
 
 /// How far, in pixels, the mouse may move between a press and its release for them to be a click
 /// rather than a drag.
@@ -110,6 +115,8 @@ pub struct Look {
     pub parts: Vec<Part>,
     /// What is measured on it.
     pub measures: Vec<Measured>,
+    /// How the maps opened with it are drawn, in their order; those past the last, as is usual.
+    pub maps: Vec<AskedOfMap>,
     /// What is selected.
     pub selected: Option<Selection>,
     /// What is behind it, if not the usual.
@@ -141,6 +148,7 @@ impl Default for Look {
             colouring: Colouring::default(),
             parts: Vec::new(),
             measures: Vec::new(),
+            maps: Vec::new(),
             selected: None,
             background: None,
         }
@@ -149,8 +157,8 @@ impl Default for Look {
 
 /// How the view first shows what it shows.
 pub enum First {
-    /// As the command line says.
-    Look(Box<Look>),
+    /// As the command line says, with these maps.
+    Look(Box<Look>, Mapped),
     /// As a session does, from its file.
     Session(Box<Session>, PathBuf),
 }
@@ -178,6 +186,8 @@ pub struct Pose {
     pub background: Background,
     /// Whether the box is drawn.
     pub boxed: bool,
+    /// Which maps are, and how.
+    pub maps: Vec<crate::maps::Shown>,
     /// The frame.
     pub frame: usize,
     /// The camera.
@@ -264,6 +274,8 @@ pub struct View {
     pub marks: Marks,
     /// The names and the values written on the molecule.
     pub notes: Notes,
+    /// The maps, and what draws them.
+    mapped: Mapped,
     /// What they were made for: the drawing's count, whether the box was drawn, and the background
     /// their ink is for.
     noted: (u64, bool, Background),
@@ -428,6 +440,7 @@ impl View {
     /// Shows what `state` was of; or says why a structure of it cannot be read again, and changes
     /// nothing. The camera stays where it is unless it is `seen` from where it was.
     pub fn restore(&mut self, state: &State, seen: bool) -> Result<(), String> {
+        self.mapped.files_of(&state.pose.maps)?;
         if state.arranged != self.models.arranged() {
             self.models.arrange(&state.arranged)?;
             self.folder = folder_of(self.models.each()[0].path());
@@ -439,6 +452,7 @@ impl View {
         self.scene = state.pose.scene.clone();
         self.background = state.pose.background;
         self.boxed = state.pose.boxed;
+        self.mapped.restore(&state.pose.maps);
         self.replan();
         if seen {
             self.frame_drawn();
@@ -669,16 +683,19 @@ impl View {
     /// stays there.
     fn frame_drawn(&mut self) {
         let drawn = self.plan.drawn(&self.polymer);
+        let no_atoms = self.trajectory.elements.is_empty();
+        let maps = self.mapped.corners(no_atoms);
+        let of_map = || self.mapped.bounds().filter(|_| no_atoms);
         let (centre, radius) = match drawn.contains(&true) {
             true => self.trajectory.bounds_of(&drawn),
-            false => self.trajectory.bounds(),
+            false => of_map().unwrap_or_else(|| self.trajectory.bounds()),
         };
-        let whole = self.trajectory.bounds();
+        let whole = of_map().unwrap_or_else(|| self.trajectory.bounds());
         // The box's corners too, which may be far from a crystal's atoms.
         let cell = self.trajectory.frames.first().cell.filter(|_| self.boxed);
         let corners: Vec<[f64; 3]> = cell.map_or(Vec::new(), |c| c.outline().concat());
         let (centre, radius) = with_points((centre, radius), &corners);
-        let (middle, reach) = with_points(whole, &corners);
+        let (middle, reach) = with_points(whole, &[corners, maps].concat());
         self.extent = (middle, reach as f32);
         if self.plan.site.is_none() && self.centre == self.framed.0 {
             self.centre = centre;
@@ -1024,6 +1041,12 @@ impl View {
                     None => Some(self.said_or_all()),
                 }
             }
+            Action::Higher
+            | Action::Lower
+            | Action::Shape(_)
+            | Action::NextShape
+            | Action::BothSides
+            | Action::Near => self.act_on_map(action),
             Action::Background(background) => self.background = background,
             Action::NextBackground => self.background = self.background.next(),
             // Done by `perform`, as they need the world.
@@ -1124,6 +1147,7 @@ impl View {
             Action::Sequence => panels.sequence,
             Action::Parts => panels.parts,
             Action::TogglePlay => self.playing,
+            action if action.needs_a_map() => self.is_map_drawn(action),
             _ => false,
         }
     }
@@ -1132,7 +1156,10 @@ impl View {
     /// do not have; the rest is shown.
     pub fn begin(&mut self, first: First) -> Result<(), String> {
         match first {
-            First::Look(look) => self.show(*look),
+            First::Look(look, maps) => {
+                self.mapped = maps;
+                self.show(*look)
+            }
             First::Session(session, path) => {
                 self.show_session(&session, &path)?;
                 self.amiss(Vec::new())
@@ -1204,6 +1231,7 @@ impl View {
             scene: self.scene.clone(),
             background: self.background,
             boxed: self.boxed,
+            maps: self.mapped.shown().to_vec(),
             frame: self.frame,
             orbit: self.orbit,
             centre: self.centre,
@@ -1211,11 +1239,12 @@ impl View {
     }
 
     /// Shows what it shows as `pose` says, from the next frame; the frame if the trajectory has
-    /// it, else the last.
+    /// it, else the last. Its maps are read already ([`take_maps`](Self::take_maps)).
     pub fn set_pose(&mut self, pose: Pose) {
         self.scene = pose.scene;
         self.background = pose.background;
         self.boxed = pose.boxed;
+        self.mapped.restore(&pose.maps);
         self.frame = pose.frame.min(self.trajectory.frames.count() - 1);
         self.orbit = pose.orbit;
         self.centre = pose.centre;
@@ -1228,14 +1257,19 @@ impl View {
     pub fn snapshot(&self) -> (Source, Pose) {
         let mut pose = self.pose();
         let last = self.trajectory.frames.count() - 1;
-        let found_in = pose.scene.parts.iter().map(|part| part.frame.min(last));
-        let mut kept: Vec<usize> = found_in.chain([0, self.frame]).collect();
+        let near = pose.maps.iter().filter_map(|m| m.contour.near.as_ref());
+        let found_in = pose.scene.parts.iter().map(|part| part.frame);
+        let found_in = found_in.chain(near.map(|(_, frame)| *frame));
+        let found_in = found_in.chain([0, self.frame]).map(|frame| frame.min(last));
+        let mut kept: Vec<usize> = found_in.collect();
         kept.sort_unstable();
         kept.dedup();
         let place = |frame: usize| kept.partition_point(|&k| k < frame.min(last));
         for part in &mut pose.scene.parts {
             part.frame = place(part.frame);
         }
+        let near = pose.maps.iter_mut().filter_map(|m| m.contour.near.as_mut());
+        near.for_each(|(_, frame)| *frame = place(*frame));
         pose.frame = place(self.frame);
         let copy = self.trajectory.with_frames(&kept);
         (Source::Memory(self.models.names(), Box::new(copy)), pose)
@@ -1277,15 +1311,25 @@ impl View {
             self.start_fetching(missing, Then::Session(path.into()));
             return Ok(());
         }
-        let files = match Files::among(paths) {
+        // A map by itself is laid on the atoms shown; where there are none, it is all there is.
+        let has_atoms = self.models.are_files() && !self.trajectory.elements.is_empty();
+        let opened = crate::maps::among(paths, !has_atoms);
+        if opened.others.is_empty() {
+            return self.open_maps(&opened);
+        }
+        let files = match Files::among(&opened.others) {
             Ok(files) => files,
-            Err(run) => return self.follow_run(&run, beside),
+            Err(run) => {
+                self.follow_run(&run, beside)?;
+                return self.open_maps(&opened);
+            }
         };
         let read = files.into_iter().map(|f| Model::new(Source::File(f)));
         let read: Vec<Model> = read.collect::<Result<_, _>>()?;
+        self.mapped.read(&opened)?;
         if beside && self.models.are_files() {
             self.show_beside(read);
-            return Ok(());
+            return self.open_maps(&opened);
         }
         let mut read = read.into_iter();
         let Some(first) = read.next() else {
@@ -1293,6 +1337,8 @@ impl View {
         };
         self.folder = folder_of(first.path());
         self.models = Models::new(first, read.collect());
+        self.mapped.clear();
+        self.mapped.open(&opened)?;
         (self.playing, self.frame) = (false, 0);
         self.plotted = self.plotted.take().map(|_| (Selection::all(), 0));
         self.let_go();
@@ -1304,6 +1350,13 @@ impl View {
         self.replan();
         self.frame_drawn();
         self.orbit = Orbit::framing(self.framed.1);
+        Ok(())
+    }
+
+    /// Shows the maps `opened` too.
+    fn open_maps(&mut self, opened: &crate::maps::Opened) -> Result<(), String> {
+        self.mapped.open(opened)?;
+        self.frame_drawn();
         Ok(())
     }
 
@@ -1465,8 +1518,14 @@ impl View {
         self.notice = Some((text, NOTICE_SECONDS));
     }
 
-    /// Whether what is on the screen is not yet what the view asks for: a surface is being made.
+    /// Whether what is on the screen is not yet what the view asks for: a surface, or a map's, is
+    /// being made.
     pub fn is_behind(&self) -> bool {
+        self.is_stale() || self.mapped.is_behind()
+    }
+
+    /// Whether the atoms on the screen, and what is drawn of them, are not yet what it asks for.
+    pub fn is_stale(&self) -> bool {
         self.stale || self.placed.as_ref().is_none_or(|p| p.frame != self.frame)
     }
 
@@ -1474,6 +1533,7 @@ impl View {
     /// watches meanwhile, and how many frames pass must not hang on how long it takes.
     pub fn wait_for_surface(&self) {
         self.skins.wait();
+        self.mapped.wait();
     }
 
     /// What the view asks to be drawn.
@@ -1683,6 +1743,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         on_panel: false,
         marks: Marks::new(world, font),
         notes: Notes::new(world, font),
+        mapped: Mapped::default(),
         noted: (0, false, Background::default()),
         outline: Outline::new(world),
         inked_for: None,
@@ -1736,6 +1797,9 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     if view.models.poll(dt) {
         view.read_again();
     }
+    if view.mapped.poll(dt) {
+        view.frame_drawn();
+    }
 
     let cursor = input.mouse_position();
     let on_menu = menu::covers(world, cursor);
@@ -1786,7 +1850,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
         }
     }
     let notches = input.mouse_scroll();
-    if notches != 0.0 && !over_panel {
+    if notches != 0.0 && !over_panel && !(commanding(input) && view.turn_level(notches)) {
         view.orbit.zoom(notches);
     }
     view.follow_selection();
@@ -1798,13 +1862,13 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
         adding: commanding(input),
     };
     sequence::update(world, &mut view, pointer);
-    parts::update(world, &mut view);
     let pointer = widgets::Pointer {
         at: cursor,
         pressed: input.is_mouse_button_just_pressed(mouse::LEFT) && !on_menu,
         held: input.is_mouse_button_pressed(mouse::LEFT),
         adding: commanding(input),
     };
+    parts::update(world, &mut view, pointer);
     plots::update(world, &mut view, pointer);
     timeline::update(world, &mut view, pointer);
     let window = world.get_resource::<gizmo::core::window::WindowInfo>();
@@ -1888,9 +1952,15 @@ fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_menu: bool)
         parts: parts::is_shown(world),
     };
     let several = view.trajectory.frames.count() > 1;
+    let has_map = !view.mapped.shown().is_empty();
+    let is_for = |action: Action| match action {
+        action if action.needs_frames() => several,
+        action if action.needs_a_map() => has_map,
+        _ => true,
+    };
     view.follow_selection();
     let selected = view.selected().map_or("", |found| found.of.text());
-    match menu::update(world, several, selected, |a| view.is_on(a, panels)) {
+    match menu::update(world, is_for, selected, |a| view.is_on(a, panels)) {
         Some(Asked::Do(action)) => view.perform(world, action),
         Some(Asked::Fetch { entries, beside }) => {
             let then = if beside { Then::Beside } else { Then::Open };
@@ -1930,9 +2000,10 @@ pub fn make_ready(world: &mut World) {
 /// Brings the drawing, the camera and the text up to the view.
 fn refresh(world: &mut World, view: &mut View) {
     view.follow_selection();
-    if view.is_behind() {
+    if view.is_stale() {
         redraw(world, view);
     }
+    view.show_maps(world);
     aim(world, view);
     let picked: Vec<Option<Ball>> = view.picks.atoms().iter().map(|&a| view.ball(a)).collect();
     let ink = view.background.ink();

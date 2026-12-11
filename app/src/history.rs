@@ -32,6 +32,18 @@ impl State {
             && self.pose.scene == other.pose.scene
             && self.pose.background == other.pose.background
             && self.pose.boxed == other.pose.boxed
+            && self.pose.maps == other.pose.maps
+    }
+
+    /// Whether the same maps are drawn at other levels, and nothing else is.
+    fn differs_in_levels(&self, other: &State) -> bool {
+        let levelled = |state: &State| {
+            let mut state = state.clone();
+            let maps = state.pose.maps.iter_mut();
+            maps.for_each(|shown| shown.contour.level = 0.0);
+            state
+        };
+        !self.draws_as(other) && levelled(self).draws_as(&levelled(other))
     }
 
     /// Whether the step between this and `other` moved the camera by itself: other atoms came, or
@@ -58,6 +70,8 @@ pub struct History {
     now: Option<State>,
     before: Vec<State>,
     after: Vec<State>,
+    /// Whether the last step was of a map's level alone: one dragged further is the same step.
+    of_levels: bool,
 }
 
 impl History {
@@ -65,11 +79,15 @@ impl History {
     /// before it is gone.
     pub fn follow(&mut self, state: State) {
         if let Some(now) = self.now.take().filter(|now| !now.draws_as(&state)) {
-            if self.before.len() == MOST {
-                self.before.remove(0);
+            let of_levels = now.differs_in_levels(&state);
+            if !(of_levels && self.of_levels) {
+                if self.before.len() == MOST {
+                    self.before.remove(0);
+                }
+                self.before.push(now);
             }
-            self.before.push(now);
             self.after.clear();
+            self.of_levels = of_levels;
         }
         self.now = Some(state);
     }
@@ -96,6 +114,7 @@ impl History {
         };
         from.pop();
         to.extend(self.now.replace(state));
+        self.of_levels = false;
     }
 }
 
@@ -103,13 +122,16 @@ impl History {
 mod tests {
     use super::*;
     use crate::background::Background;
+    use crate::maps::{Shown, Which};
     use crate::orbit::Orbit;
+    use gizmol_core::contour::{Contour, Shape};
 
     fn state(background: Background, distance: f32) -> State {
         let pose = Pose {
             scene: Scene::default(),
             background,
             boxed: false,
+            maps: Vec::new(),
             frame: 0,
             orbit: Orbit {
                 distance,
@@ -150,6 +172,39 @@ mod tests {
         history.follow(state(Grey, 5.0));
         assert_eq!(go(&mut history, Way::On), None);
         assert_eq!(go(&mut history, Way::Back), Some((White, 2.0)));
+    }
+
+    #[test]
+    fn a_level_dragged_is_one_step() {
+        let at = |level: f64, background| {
+            let mut state = state(background, 1.0);
+            state.pose.maps.push(Shown {
+                which: Which {
+                    file: "a.ccp4".into(),
+                    number: 0,
+                },
+                contour: Contour {
+                    level,
+                    both: false,
+                    shape: Shape::Lines,
+                    near: None,
+                    on: true,
+                },
+            });
+            state
+        };
+        let mut history = History::default();
+        for level in [1.5, 1.6, 1.8, 2.2] {
+            history.follow(at(level, Background::Grey));
+        }
+        history.follow(at(2.2, Background::White));
+        history.follow(at(2.3, Background::White));
+        let mut levels = Vec::new();
+        while let Some(state) = history.next(Way::Back).cloned() {
+            levels.push(state.pose.maps[0].contour.level);
+            history.went(Way::Back, state);
+        }
+        assert_eq!(levels, [2.2, 2.2, 1.5]);
     }
 
     #[test]

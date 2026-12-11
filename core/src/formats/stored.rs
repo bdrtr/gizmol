@@ -16,7 +16,6 @@ pub struct Stored {
 
 enum Bytes {
     File(File),
-    #[cfg(test)]
     Held(Vec<u8>),
 }
 
@@ -30,8 +29,7 @@ impl Stored {
         })
     }
 
-    /// These bytes as if a file held them, for a test.
-    #[cfg(test)]
+    /// These bytes as if a file held them: what was in a gzipped one, or a test's.
     pub fn held(bytes: Vec<u8>) -> Stored {
         Stored {
             size: bytes.len() as u64,
@@ -53,7 +51,6 @@ impl Stored {
         let mut piece = vec![0; count];
         let read = match &self.bytes {
             Bytes::File(file) => read_at(file, start, &mut piece),
-            #[cfg(test)]
             Bytes::Held(bytes) => {
                 piece.copy_from_slice(&bytes[start as usize..][..count]);
                 Ok(())

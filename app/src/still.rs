@@ -136,9 +136,11 @@ impl Picture {
     /// after what is shown ([`free_path`]); what is written on it `scale` times as large.
     pub fn start(view: &View, folder: &Path, sheet: Sheet, scale: f32) -> Picture {
         let (source, pose) = view.snapshot();
+        let maps = view.maps().still();
         let out = free_path(folder, &view.models().names());
         let drawing = std::thread::spawn(move || {
             let adjust = |view: &mut View| {
+                view.take_maps(maps);
                 view.set_pose(pose);
                 view.letters = scale;
                 Ok(())

@@ -3,6 +3,7 @@
 
 use gizmo::prelude::KeyCode;
 use gizmol_core::colour::Colouring;
+use gizmol_core::contour::Shape;
 use gizmol_core::style::Style;
 
 use gizmol_core::select::Selection;
@@ -144,6 +145,18 @@ pub enum Action {
     Smoother,
     /// Of fewer, down to it alone.
     LessSmooth,
+    /// Raises the level of the map chosen in the list, or else of the first.
+    Higher,
+    /// Lowers it.
+    Lower,
+    /// Draws that map as lines, or a surface.
+    Shape(Shape),
+    /// Draws it as the next of these.
+    NextShape,
+    /// Draws it under its level's negative too, or no more.
+    BothSides,
+    /// Draws it near what is selected alone; with nothing selected, wherever it was.
+    Near,
 }
 
 impl Action {
@@ -160,6 +173,19 @@ impl Action {
                 | Action::LessSmooth
         );
         of_the_run || self.goes_to_a_frame()
+    }
+
+    /// Whether the action is one for a map alone.
+    pub fn needs_a_map(self) -> bool {
+        matches!(
+            self,
+            Action::Higher
+                | Action::Lower
+                | Action::Shape(_)
+                | Action::NextShape
+                | Action::BothSides
+                | Action::Near
+        )
     }
 
     /// Whether it goes to another frame, and so ends the playing.
@@ -223,6 +249,12 @@ impl Action {
             Action::Slower => "play slower",
             Action::Smoother => "smoother: the mean of more frames",
             Action::LessSmooth => "less smooth, down to each frame alone",
+            Action::Higher => "a higher level · Ctrl+wheel",
+            Action::Lower => "a lower level",
+            Action::Shape(shape) => shape.name(),
+            Action::NextShape => "the next of these",
+            Action::BothSides => "under the level's negative too",
+            Action::Near => "only near what is selected, or all",
         };
         let mut letters = label.chars();
         let first = letters.next().map(|c| c.to_uppercase().to_string());
@@ -374,6 +406,9 @@ pub const BINDINGS: &[Binding] = &[
     bind(KeyCode::ArrowDown, Action::Slower, "↓"),
     bind(KeyCode::KeyE, Action::Smoother, "E"),
     bind(KeyCode::KeyQ, Action::LessSmooth, "Q"),
+    bind(KeyCode::PageUp, Action::Higher, "PgUp"),
+    bind(KeyCode::PageDown, Action::Lower, "PgDn"),
+    bind(KeyCode::KeyY, Action::NextShape, "Y"),
 ];
 
 /// A menu: its title in the bar, and what it lists.
@@ -384,12 +419,13 @@ pub struct Menu {
     pub actions: Vec<Action>,
 }
 
-/// Every menu, in the order the bar has them. The last is for a trajectory of several frames
-/// alone.
+/// Every menu, in the order the bar has them. The last two are for what is not always there: a map,
+/// and a trajectory of several frames.
 pub fn menus() -> Vec<Menu> {
     let styles = Style::ALL.into_iter().map(Action::Style);
     let colours = Colouring::ALL.into_iter().map(Action::Colour);
     let backgrounds = Background::ALL.into_iter().map(Action::Background);
+    let shapes = Shape::ALL.into_iter().map(Action::Shape);
     vec![
         Menu {
             title: "File",
@@ -445,6 +481,14 @@ pub fn menus() -> Vec<Menu> {
         Menu {
             title: "Background",
             actions: backgrounds.chain([Action::NextBackground]).collect(),
+        },
+        Menu {
+            title: "Map",
+            actions: [Action::Higher, Action::Lower]
+                .into_iter()
+                .chain(shapes)
+                .chain([Action::NextShape, Action::Near, Action::BothSides])
+                .collect(),
         },
         Menu {
             title: "Frames",
@@ -504,12 +548,14 @@ mod tests {
     }
 
     #[test]
-    fn the_last_menu_alone_is_for_frames() {
+    fn the_last_menus_alone_are_for_a_map_and_for_frames() {
         let menus = menus();
-        let (frames, others) = menus.split_last().expect("menus");
+        let [others @ .., map, frames] = &menus[..] else {
+            panic!("menus");
+        };
         assert!(frames.actions.iter().all(|a| a.needs_frames()));
-        assert!(others
-            .iter()
-            .all(|m| m.actions.iter().all(|a| !a.needs_frames())));
+        assert!(map.actions.iter().all(|a| a.needs_a_map()));
+        let any = |a: &Action| a.needs_frames() || a.needs_a_map();
+        assert!(!others.iter().any(|m| m.actions.iter().any(any)));
     }
 }

@@ -9,6 +9,7 @@
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
+use gizmol_core::contour::{Contour, Shape};
 use gizmol_core::notes::Measured;
 use gizmol_core::scene::{Part, Role, Scene};
 use gizmol_core::select::Selection;
@@ -17,7 +18,8 @@ use serde::Deserialize;
 use crate::background::Background;
 use crate::fetch::{self, Entry};
 use crate::history::State;
-use crate::models::{self, Arranged, Files, Onto, Origin, Shown};
+use crate::maps::{Shown, Which};
+use crate::models::{self, Arranged, Files, Onto, Origin};
 use crate::orbit::Orbit;
 use crate::selected::Chosen;
 use crate::view::Pose;
@@ -184,6 +186,27 @@ impl Session {
                 line(format_args!("on = false"));
             }
         }
+        for Shown { which, contour } in &pose.maps {
+            line(format_args!("\n[[map]]"));
+            line(format_args!("file = {}", file_in(&which.file, folder)?));
+            if which.number > 0 {
+                line(format_args!("number = {}", which.number + 1));
+            }
+            line(format_args!("level = {:?}", contour.level));
+            if contour.both {
+                line(format_args!("both = true # under the level's negative too"));
+            }
+            line(format_args!("as = {}", quoted(contour.shape.name())));
+            if let Some((of, frame)) = &contour.near {
+                line(format_args!("near = {}", quoted(of.text())));
+                if *frame > 0 {
+                    line(format_args!("frame = {}", frame + 1));
+                }
+            }
+            if !contour.on {
+                line(format_args!("on = false"));
+            }
+        }
         for measured in &pose.scene.measures {
             line(format_args!("\n[[measurement]]"));
             line(format_args!("between = {}", list(&measured.between)));
@@ -215,7 +238,7 @@ impl Session {
         let file: File = toml::from_str(text).map_err(at_line)?;
 
         let each = file.structure.into_iter().map(|s| s.shown(folder));
-        let each: Vec<Shown> = each.collect::<Result<_, _>>()?;
+        let each: Vec<models::Shown> = each.collect::<Result<_, _>>()?;
         if each.is_empty() {
             return Err("it has no [[structure]]".into());
         }
@@ -234,6 +257,7 @@ impl Session {
             parts: parts.collect::<Result<_, _>>()?,
             measures: measures.collect::<Result<_, String>>()?,
         };
+        let maps = file.map.into_iter().map(|map| map.shown(folder));
         let background = Background::ALL
             .into_iter()
             .find(|b| b.name() == file.background);
@@ -242,6 +266,7 @@ impl Session {
             scene,
             background: background.ok_or_else(|| format!("no background {}", file.background))?,
             boxed: file.boxed,
+            maps: maps.collect::<Result<_, _>>()?,
             frame: from_one(file.frame)?,
             orbit: Orbit {
                 yaw,
@@ -300,6 +325,8 @@ struct File {
     #[serde(default)]
     part: Vec<PartOf>,
     #[serde(default)]
+    map: Vec<MapOf>,
+    #[serde(default)]
     measurement: Vec<Measurement>,
 }
 
@@ -337,7 +364,7 @@ struct Structure {
 }
 
 impl Structure {
-    fn shown(self, folder: &Path) -> Result<Shown, String> {
+    fn shown(self, folder: &Path) -> Result<models::Shown, String> {
         let path = match (&self.file, &self.entry) {
             (Some(file), None) => find(file, folder),
             (None, Some(entry)) => {
@@ -373,7 +400,7 @@ impl Structure {
                 "{called}: `smooth` is the number of frames each is drawn the mean of: 3, 5, 7…"
             )
         })?;
-        Ok(Shown {
+        Ok(models::Shown {
             onto,
             beside,
             name: files.name(),
@@ -410,6 +437,50 @@ impl PartOf {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct MapOf {
+    file: String,
+    #[serde(default = "one")]
+    number: usize,
+    level: f64,
+    #[serde(default)]
+    both: bool,
+    #[serde(rename = "as")]
+    shape: String,
+    near: Option<String>,
+    #[serde(default = "one")]
+    frame: usize,
+    #[serde(default = "yes")]
+    on: bool,
+}
+
+impl MapOf {
+    fn shown(self, folder: &Path) -> Result<Shown, String> {
+        let shape = Shape::named(&self.shape);
+        let shape =
+            shape.ok_or_else(|| format!("{}: no map is drawn as {}", self.file, self.shape));
+        if !(self.level.is_finite() && self.level >= 0.0) {
+            return Err(format!("{}: a level is not under 0", self.file));
+        }
+        let near = self.near.as_deref().map(selection).transpose()?;
+        let frame = from_one(self.frame)?;
+        Ok(Shown {
+            which: Which {
+                file: find(&self.file, folder),
+                number: from_one(self.number)?,
+            },
+            contour: Contour {
+                level: self.level,
+                both: self.both,
+                shape: shape?,
+                near: near.map(|of| (of, frame)),
+                on: self.on,
+            },
+        })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Measurement {
     between: Vec<String>,
     #[serde(default = "yes")]
@@ -426,7 +497,7 @@ fn yes() -> bool {
 
 /// A number counted from one in the file, from 0 here.
 fn from_one(number: usize) -> Result<usize, String> {
-    let error = || "frames and assemblies are counted from 1".to_string();
+    let error = || "frames, assemblies and maps are counted from 1".to_string();
     number.checked_sub(1).ok_or_else(error)
 }
 
@@ -435,7 +506,7 @@ fn selection(text: &str) -> Result<Selection, String> {
 }
 
 /// The files `shown` is from.
-fn files(shown: &Shown) -> Result<&Files, String> {
+fn files(shown: &models::Shown) -> Result<&Files, String> {
     match &shown.from {
         Origin::File(files) => Ok(files),
         Origin::Memory(_) => Err(format!(
@@ -521,7 +592,7 @@ mod tests {
 
     /// Two structures, one fetched and one in `folder`, and one of everything that is drawn.
     fn session(folder: &Path) -> Session {
-        let shown = |called: &str, path: PathBuf, assembly| Shown {
+        let shown = |called: &str, path: PathBuf, assembly| models::Shown {
             name: crate::models::file_name(&path),
             called: called.into(),
             from: Origin::File(path.into()),
@@ -568,6 +639,34 @@ mod tests {
                     },
                     background: Background::White,
                     boxed: true,
+                    maps: vec![
+                        Shown {
+                            which: Which {
+                                file: folder.join("md").join("diff.ccp4"),
+                                number: 0,
+                            },
+                            contour: Contour {
+                                level: 3.15,
+                                both: true,
+                                shape: Shape::Lines,
+                                near: Some((parsed("ligand"), 2)),
+                                on: true,
+                            },
+                        },
+                        Shown {
+                            which: Which {
+                                file: folder.join("homo.cube"),
+                                number: 4,
+                            },
+                            contour: Contour {
+                                level: 0.1 + 0.2,
+                                both: false,
+                                shape: Shape::SeeThrough,
+                                near: None,
+                                on: false,
+                            },
+                        },
+                    ],
                     frame: 6,
                     orbit: Orbit {
                         yaw: 0.1 + 0.2,

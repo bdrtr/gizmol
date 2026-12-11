@@ -25,6 +25,8 @@
 //! - [`surface`]: the molecular surface, what water rolled over the atoms can touch.
 //! - [`mesh`]: the triangles a cartoon or a surface is drawn as.
 //! - [`colour`]: colourings — by element and structure, by chain, or a rainbow along each chain.
+//! - [`contour`]: how a map is shown: at which level, as lines or a surface.
+//! - [`map`]: densities, orbitals and potentials on a grid, and their surfaces at a level.
 //! - [`pick`]: which ball the pointer is on, and the atoms a click picks.
 //! - [`measure`]: who a picked atom is, and the distance, angle or dihedral angle between them.
 //! - [`notes`]: the names written beside residues and atoms, and the measurements that stay.
@@ -45,14 +47,17 @@ mod cells;
 mod chemistry;
 pub mod colour;
 pub mod contacts;
+pub mod contour;
 pub mod dictionary;
 pub mod element;
 pub mod formats;
 pub mod frames;
+pub mod map;
 pub mod measure;
 pub mod mesh;
 pub mod model;
 pub mod motion;
+mod net;
 pub mod notes;
 mod parallel;
 pub mod pick;

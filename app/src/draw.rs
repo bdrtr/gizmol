@@ -56,7 +56,7 @@ const VEIL: f32 = 0.4;
 ///
 /// See-through, its nearest layer alone is drawn over what is inside: its far side and its inner
 /// walls would cover that up again, and the triangles of one mesh come in no order to blend.
-fn surface_material(see_through: bool) -> MaterialDesc {
+pub fn surface_material(see_through: bool) -> MaterialDesc {
     let opacity = if see_through { VEIL } else { 1.0 };
     MaterialDesc {
         is_transparent: see_through,
@@ -202,7 +202,7 @@ impl Surface {
 }
 
 /// An entity for a mesh, with none yet, of the material ribbons and surfaces not seen through have.
-fn new_mesh(world: &mut World) -> Entity {
+pub fn new_mesh(world: &mut World) -> Entity {
     world.spawn_bundle((
         Transform::new(Vec3::ZERO),
         GlobalTransform::default(),
@@ -212,7 +212,7 @@ fn new_mesh(world: &mut World) -> Entity {
 }
 
 /// Draws `mesh` as `entity`, or, with `None` or one of no triangles, nothing.
-fn show_mesh(world: &mut World, entity: Entity, mesh: Option<MeshData>) {
+pub fn show_mesh(world: &mut World, entity: Entity, mesh: Option<MeshData>) {
     if let Some(mesh) = mesh.filter(|m| !m.is_empty()) {
         world.add_component(entity, mesh);
     } else {

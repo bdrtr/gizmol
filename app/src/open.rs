@@ -6,10 +6,11 @@
 //! `rfd` hands it to the main thread, which the window's loop keeps turning. It lists the files
 //! gizmol reads, gzipped ones too.
 
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
-use gizmol_core::formats::{FORMATS, MOTIONS};
+use gizmol_core::formats::{FORMATS, MAPS, MOTIONS};
 
 use crate::session;
 
@@ -22,10 +23,10 @@ impl Choosing {
     /// Opens the dialog, in `folder`; it says whether what is chosen is shown `beside` the rest.
     pub fn start(folder: &Path, beside: bool) -> Choosing {
         let dialog = match beside {
-            true => dialog(folder, "Add structures to what is shown")
-                .add_filter("Structures and trajectories", &extensions(&[])),
-            false => dialog(folder, "Open structures, trajectories or a session").add_filter(
-                "Structures, trajectories and sessions",
+            true => dialog(folder, "Add structures or maps to what is shown")
+                .add_filter("Structures, trajectories and maps", &extensions(&[])),
+            false => dialog(folder, "Open structures, trajectories, maps or a session").add_filter(
+                "Structures, trajectories, maps and sessions",
                 &extensions(&[session::EXTENSION]),
             ),
         };
@@ -70,8 +71,12 @@ fn extensions(more: &[&'static str]) -> Vec<String> {
         .flat_map(|f| f.extensions.iter().copied())
         .chain(["gz"])
         .chain(MOTIONS.iter().flat_map(|m| m.extensions.iter().copied()))
+        .chain(MAPS.iter().flat_map(|m| m.extensions.iter().copied()))
         .chain(more.iter().copied());
+    // (a cube is a structure and a map)
+    let names: BTreeSet<&str> = names.collect();
     names
+        .into_iter()
         .flat_map(|e| [e.to_string(), e.to_ascii_uppercase()])
         .collect()
 }
@@ -92,6 +97,9 @@ mod tests {
             "md.gro",
             "md.xtc",
             "MD.DCD",
+            "1iep.ccp4",
+            "emd_1234.map.gz",
+            "homo.cube",
             "figure.gizmol",
         ] {
             let extension = Path::new(name).extension().and_then(|e| e.to_str());

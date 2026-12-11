@@ -19,15 +19,6 @@ fn shown(run: &HeadlessFrames) -> (Pose, Vec<u32>, Option<String>, bool) {
     )
 }
 
-/// Does `what` to the view, and draws a frame.
-fn with<T>(run: &mut HeadlessFrames, what: impl FnOnce(&mut View) -> T) -> T {
-    let mut view = run.world.get_resource_mut::<View>().expect("the view");
-    let done = what(&mut view);
-    drop(view);
-    run.frame(1.0 / 60.0, view::update);
-    done
-}
-
 fn save(run: &mut HeadlessFrames) {
     run.input.on_key_pressed(KeyCode::ControlLeft as u32);
     press(run, KeyCode::KeyS);

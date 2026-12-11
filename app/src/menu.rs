@@ -8,7 +8,7 @@ use gizmo::prelude::*;
 use gizmo::renderer::components::{Text, TextAnchor};
 use gizmo::renderer::text::FontId;
 use gizmo::ui::{
-    AlignItems, Clicked, Display, FlexDirection, Interaction, PositionType, Style as Layout,
+    AlignItems, Clicked, Display, FlexDirection, Interaction, Node, PositionType, Style as Layout,
     TextInput, UiRect, Val, ZIndex,
 };
 
@@ -52,8 +52,6 @@ pub struct Bar {
     open: Option<usize>,
     /// Whether a field had the keyboard in the last frame.
     typing: bool,
-    /// Whether the last is for this trajectory: it has several frames.
-    frames: bool,
 }
 
 /// A menu's nodes.
@@ -61,6 +59,8 @@ struct Dropped {
     title: Entity,
     list: Entity,
     items: Vec<Item>,
+    /// Whether there is what it is for.
+    there: bool,
 }
 
 struct Item {
@@ -154,7 +154,6 @@ pub fn setup(world: &mut World, font: FontId) {
         selection,
         open: None,
         typing: false,
-        frames: false,
     });
 }
 
@@ -221,7 +220,12 @@ fn drop_list(
         Item { action, row, mark }
     });
     let items = items.collect();
-    Dropped { title, list, items }
+    Dropped {
+        title,
+        list,
+        items,
+        there: true,
+    }
 }
 
 /// Whether window point `at` (pixels) is on the bar or the open menu: a press there is theirs.
@@ -302,17 +306,19 @@ pub fn item_node(world: &World, action: Action) -> Option<Entity> {
 }
 
 /// One frame: what was asked of the bar, and its nodes brought up to what is open, what the
-/// pointer is over, what is `selected` and what `is_on`; `frames`, whether there are several to
-/// step through.
+/// pointer is over, what is `selected` and what `is_on`. A menu is there if its first action
+/// `is_for` what is shown.
 pub fn update(
     world: &mut World,
-    frames: bool,
+    is_for: impl Fn(Action) -> bool,
     selected: &str,
     is_on: impl Fn(Action) -> bool,
 ) -> Option<Asked> {
     let mut bar = world.remove_resource::<Bar>()?;
     let asked = bar.take_clicks(world).or_else(|| bar.take_typed(world));
-    bar.frames = frames;
+    for menu in &mut bar.menus {
+        menu.there = menu.items.first().is_some_and(|i| is_for(i.action));
+    }
     bar.typing = bar.has_keyboard(world);
     bar.show(world, is_on);
     let mut fields = world.query_mut::<&mut TextInput>();
@@ -413,9 +419,19 @@ impl Bar {
                     text.content = mark.into();
                 }
             }
-            let there = self.frames || k + 1 < self.menus.len();
-            widgets::display(world, menu.title, there);
-            widgets::display(world, menu.list, there && self.open == Some(k));
+            let open = menu.there && self.open == Some(k);
+            widgets::display(world, menu.title, menu.there);
+            widgets::display(world, menu.list, open);
+            // Under its title, which is further left where one before it is not there.
+            let nodes = world.query::<&Node>();
+            let title = nodes.get(menu.title).filter(|n| n.visible);
+            let left = title.map(|n| Val::Px(n.position.x));
+            drop(nodes);
+            let mut layouts = world.query_mut::<&mut Layout>();
+            let list = layouts.get_mut(menu.list).zip(left);
+            if let Some((mut list, left)) = list.filter(|(l, left)| l.inset.left != *left) {
+                list.inset.left = left;
+            }
         }
     }
 }

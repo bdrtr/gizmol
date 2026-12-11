@@ -50,12 +50,15 @@ pub fn text(world: &World, view: &View) -> String {
         ),
         false => (t.elements.len(), view.bonds.len()),
     };
-    let mut head = format!(
-        "{} · {atoms} atoms · {bonds} bonds · {}, {} colours",
-        view.models().names(),
-        style.name(),
-        colouring.name()
-    );
+    let mut head = view.models().names();
+    // (a map opened by itself has none)
+    if atoms > 0 || view.maps().shown().is_empty() {
+        head += &format!(
+            " · {atoms} atoms · {bonds} bonds · {}, {} colours",
+            style.name(),
+            colouring.name()
+        );
+    }
     if n > 1 {
         let playing = if view.playing { " (playing)" } else { "" };
         head += &format!(" · frame {}/{n}{playing}", view.frame + 1);
@@ -142,7 +145,7 @@ pub fn text(world: &World, view: &View) -> String {
         lines.push(line);
     }
     if !view.plan.surfaces.is_empty() {
-        lines.push(if view.is_behind() {
+        lines.push(if view.is_stale() {
             "surface: being made…".to_string()
         } else {
             format!(
@@ -166,14 +169,15 @@ pub fn text(world: &World, view: &View) -> String {
             } else {
                 "residues"
             },
-            shortened_for_a_line(&said(Role::Site))
+            for_a_line(&said(Role::Site))
         ));
     }
     lines.extend(contacts_found(view));
+    lines.extend(view.maps_said());
     // What is hidden of it.
     let hidden = said(Role::Hidden);
     if !hidden.is_empty() {
-        let hidden = shortened_for_a_line(&hidden);
+        let hidden = for_a_line(&hidden);
         lines.push(format!(
             "hidden: {hidden} · H with nothing selected: all shown"
         ));
@@ -211,7 +215,7 @@ pub fn text(world: &World, view: &View) -> String {
         let atoms = found.set.atoms.iter().filter(|&&a| a).count();
         lines.push(format!(
             "selected: {} · {}, {} · {}, {} colours · Esc: nothing",
-            shortened_for_a_line(found.of.text()),
+            for_a_line(found.of.text()),
             count(found.set.residues, "residue"),
             count(atoms, "atom"),
             style.name(),
@@ -272,7 +276,7 @@ fn contacts_found(view: &View) -> Vec<String> {
         }
         let found = view.contacts.iter().filter(|c| c.kind == kind);
         let count = found.clone().count();
-        let (name, of) = (kind.name(count), shortened_for_a_line(&of));
+        let (name, of) = (kind.name(count), for_a_line(&of));
         if count == 0 {
             return Some(format!("no {name} of {of} · {}", kind.criterion()));
         }
@@ -295,7 +299,7 @@ fn contacts_found(view: &View) -> Vec<String> {
 }
 
 /// A selection's `text` as a line of this has room for it.
-fn shortened_for_a_line(text: &str) -> String {
+pub fn for_a_line(text: &str) -> String {
     shortened(text, (50, 20))
 }
 

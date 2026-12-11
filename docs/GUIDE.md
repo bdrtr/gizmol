@@ -11,6 +11,8 @@ the window, with its key beside it.
 - [Colours](#colours)
 - [One part another way](#one-part-another-way)
 - [Names and measurements that stay](#names-and-measurements-that-stay)
+- [Hydrogen bonds and contacts](#hydrogen-bonds-and-contacts)
+- [Densities, orbitals and potentials](#densities-orbitals-and-potentials)
 - [Sites and hidden parts](#sites-and-hidden-parts)
 - [Undo](#undo)
 - [The sequence](#the-sequence)
@@ -227,6 +229,57 @@ contact with a residue, its nearest. Contacts through the faces of a simulation'
 for. Of two structures laid over one another none are between the two; of a ligand or a protein docked
 to another, they are. Where the file of the protein has a ligand of its own in the same place, hide that.
 
+## Densities, orbitals and potentials
+
+A map gives a number at every point of a grid: a crystal's electron density, what an electron
+microscope saw, an orbital, an electrostatic potential. gizmol draws it where that number is at one
+level, and reads CCP4 and MRC files, Gaussian cubes and OpenDX. Open a map (O) over a structure and
+it is laid on it; open it with none, and it is shown by itself. A cube brings its own molecule.
+
+```bash
+gizmol 1iep 1iep.ccp4 1iep_diff.ccp4 --around STI
+```
+
+The densities of most crystal structures can be had from the
+[PDBe](https://www.ebi.ac.uk/pdbe/entry/pdb/1iep): `1iep.ccp4` is what was measured and
+`1iep_diff.ccp4` how it differs from the model.
+
+| | |
+|---|---|
+| the level higher and lower | PgUp and PgDn, Ctrl+wheel, or its line in the list on the right |
+| lines, a see-through surface, a surface | Y |
+| only near what is selected, or all of it again | the Map menu |
+| under the level's negative too | the Map menu |
+| one of several maps for these | a click on its row |
+
+The corner says what each map is and where it is drawn. A crystal's level is in σ, how far the
+numbers are spread about their mean, as crystallographers give it. Any other's is in the file's own
+unit, and σ is added for a microscope's density.
+
+| | first drawn at | as |
+|---|---|---|
+| a crystal's electron density | 1.5 σ, blue | lines |
+| differences, where the file's name has `diff` or `fofc` in it | 3 σ, green, and −3 σ, red | lines |
+| a microscope's density | what 1 in 100 of its points are over | a surface, seen through over a structure |
+| an orbital | 0.02, blue, and −0.02, orange | a see-through surface |
+| an electron density of quantum chemistry | 0.002, about a molecule's size | a see-through surface |
+| an electrostatic potential | 1 kT/e, blue, and −1 kT/e, red | a see-through surface |
+
+These are where to begin, not what is right: a microscope's density has a level its authors
+recommend, in its entry of the EMDB. A file does not say whether it is of differences. If a name
+misleads, turn on the level's negative.
+
+**What is near atoms.** A crystal's density goes on without end. It is drawn within 2 Å of the atoms
+that are drawn, so that what lies further off does not cover them, and in a site within 2 Å of the
+site's. Density that no atom explains is therefore out of sight beyond that: to look for it, open the
+map by itself, which draws the whole unit cell. Any other map is drawn whole, though a microscope's
+density in a site is only what is within 3 Å of it, as is any of them near what is selected.
+
+Of a cube with several orbitals the first is on and the others are in the list. A map too large to be
+drawn as it is has every second or third of its points taken, and the corner says so: narrow it to
+what is selected to see it all. Where a structure is laid over another, its map stays as the file has
+it.
+
 ## Sites and hidden parts
 
 **N** narrows the view to the residues within 5 Å of what is selected: click one atom of a ligand to
@@ -399,7 +452,7 @@ measured is not smoothed. Distances and angles, helices and strands, selections 
 ## Sessions
 
 **Ctrl+S** (Cmd+S on a Mac) saves what is shown as a session: the structures, every part and how it
-is drawn, names, measurements, what is selected, the background, the frame and the camera.
+is drawn, names, measurements, maps, what is selected, the background, the frame and the camera.
 **Ctrl+Shift+S** saves it under another name. O, or `gizmol pocket.gizmol`, opens it as it was, and
 `gizmol pocket.gizmol --image pocket.png` draws the same figure again without a window, so a figure
 can be kept as the few lines that make it.
@@ -446,6 +499,14 @@ on = false # in the list, but turned off
 
 [[measurement]]
 between = ["chain A and 25 and atom OD1", "chain B and 25 and atom OD1"]
+
+[[map]]
+file = "1hsg_diff.ccp4"
+# number = 2 # the second map of its file
+level = 3.0 # σ of a crystal's, else the file's own unit
+both = true # under the level's negative too
+as = "lines" # or surface, or see-through surface
+near = "ligand" # left out, all that is usual for it
 ```
 
 Later parts lie over earlier ones. At the top, `superpose = true` lays the structures over the first,
@@ -466,7 +527,9 @@ colours are the ones the palette names: no film curve, glow or vignette shifts t
 ## The command line
 
 ```text
-gizmol [FILE or IDENTIFIER [RUN]...]... [options]   RUN: the XTC, TRR or DCD of the one before it
+gizmol [FILE or IDENTIFIER [RUN]...]... [MAP]... [options]
+                                                    RUN: the XTC, TRR or DCD of the one before it
+                                                    MAP: a CCP4, MRC, Gaussian cube or OpenDX
 gizmol SESSION.gizmol [--background BACKGROUND] [--image OUT.png ...]
 
 --superpose                                         of several files, the others over the first
@@ -489,6 +552,9 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--image OUT.png ...]
 --polar-contacts "SELECTION"                        its hydrogen bonds and salt bridges
 --measure "#12 to #40"                              a distance drawn; between three atoms an angle,
                                                     between four a dihedral
+--level "LEVEL as SHAPE around SELECTION"           where a map is drawn, as what and near what, one
+                                                    for each in turn: 1.5, "±3 as lines",
+                                                    "0.02 as see-through surface", "2 around ligand"
 --around "SELECTION"                                only the residues within 5 Å of it
 --select "SELECTION"                                selected as the window opens
 
@@ -548,6 +614,12 @@ A file gzipped as the archives serve them (`1aon.cif.gz`, `pdb1crn.ent.gz`) is r
   0 the corner says so: the molecule was drawn as on paper, and its shape is not known.
 - **MOL2**, of small molecules and of proteins: atoms, all of their bonds with their orders, charges,
   residues and chains, the unit cell. A type of Amber's force fields is read for its element too.
+- **CCP4** and **MRC** (`.ccp4`, `.mrc`, `.map`): a [density](#densities-orbitals-and-potentials), of
+  either byte order and any order of its axes. A crystal's that covers a part of the unit cell is
+  filled to the whole by the symmetry the file states. It is taken for a crystal's where its space
+  group is not `P 1` or its cell's angles are not all right, and else for a microscope's.
+- **Gaussian cube** (`.cube`, `.cub`): the molecule, and its density or orbitals.
+- **OpenDX** (`.dx`), as APBS writes it: an electrostatic potential, in kT/e.
 - **XTC**, **TRR** and **DCD**, over any of these: the positions of a [run](#trajectories), its box
   and its times. Velocities and forces are passed over.
 

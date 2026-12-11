@@ -16,9 +16,8 @@
 //! arcs no third ball covers. So the only error in the surface is the grid's: what passes between
 //! its points.
 //!
-//! The triangles are the surface net of the grid (S. F. F. Gibson, *MICCAI* 1998): one vertex in
-//! each cell the surface passes through, moved onto it, and a quad across each grid edge it
-//! crosses. Each vertex is the atom's whose van der Waals sphere is nearest.
+//! The triangles are the surface net of the grid, its vertices moved onto the surface. Each vertex is
+//! the atom's whose van der Waals sphere is nearest.
 
 use std::f64::consts::TAU;
 use std::ops::Range;
@@ -26,6 +25,7 @@ use std::sync::Mutex;
 
 use crate::cells::Cells;
 use crate::mesh::TriMesh;
+use crate::net;
 use crate::parallel::{in_parallel, threads};
 use crate::vector::{add, any_across, cross, dot, length, scale, sub};
 use crate::Trajectory;
@@ -103,7 +103,7 @@ pub fn around(spheres: &[Sphere], origin: [f64; 3], spacing: f64) -> TriMesh {
     let near = neighbours(&balls);
     let arcs = exposed_arcs(&balls, &near);
     let field = Field::of(&grid, &balls, &near, &arcs);
-    net(&grid, &field, &balls, origin)
+    surface(&grid, &field, &balls, origin)
 }
 
 /// The points the distance is worked out at.
@@ -568,150 +568,32 @@ impl Slab<'_> {
     }
 }
 
-/// The surface's vertex in one cell of the grid.
-struct Vertex {
-    /// The cell's place in its layer of cells.
-    cell: usize,
-    position: [f32; 3],
-    normal: [f32; 3],
-    atom: u32,
-    /// Whether the surface crosses the cell's edge along each axis from its first corner, and if so
-    /// whether that corner is inside.
-    crossed: [Option<bool>; 3],
-}
-
-/// The vertices in the `z`th layer of cells, in their order.
-fn layer_of_net(
-    grid: &Grid,
-    field: &Field,
-    balls: &[Sphere],
-    origin: [f64; 3],
-    z: usize,
-) -> Vec<Vertex> {
-    let [nx, ny, _] = grid.size;
-    let level = PROBE as f32;
-    let mut made = Vec::new();
-    for y in 0..ny - 1 {
-        for x in 0..nx - 1 {
-            let cell = y * nx + x;
-            // The cell's corners: bit k of a corner's number is whether it is further on axis k.
-            let point =
-                |c: usize| (z + (c >> 2 & 1)) * grid.layer() + cell + (c & 1) + (c >> 1 & 1) * nx;
-            let corner: [f32; 8] = std::array::from_fn(|c| field.depth[point(c)]);
-            let inside = corner.iter().filter(|&&d| d > level).count();
-            if inside == 0 || inside == 8 {
-                continue;
-            }
-            let middle = crossing(&corner);
-            let at = [
-                x as f64 + middle[0],
-                y as f64 + middle[1],
-                z as f64 + middle[2],
-            ];
-            let normal = field.out_at(grid, at);
-            // Onto the surface: out by as much as it is too deep, a distance changing by as much
-            // as one moves.
-            let off = (field.depth_at(grid, at) - PROBE) / grid.spacing;
-            let at = add(at, scale(normal, off.clamp(-0.5, 0.5)));
-            let position = add(grid.low, scale(at, grid.spacing));
-            // The atom's whose ball it is deepest in, of the cell's corners' balls.
-            let atom = (0..8)
-                .filter(|&c| corner[c] > 0.0)
-                .map(|c| balls[field.ball[point(c)] as usize])
-                .map(|b| (b.radius - length(sub(position, b.centre)), b.atom))
-                .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)))
-                .map_or(0, |(_, atom)| atom);
-            let first = corner[0] > level;
-            made.push(Vertex {
-                cell,
-                position: sub(position, origin).map(|v| v as f32),
-                normal: normal.map(|v| v as f32),
-                atom,
-                crossed: [0, 1, 2]
-                    .map(|axis| (first != (corner[1 << axis] > level)).then_some(first)),
-            });
-        }
-    }
-    made
-}
-
 /// The surface net where `field` crosses the probe's radius.
-fn net(grid: &Grid, field: &Field, balls: &[Sphere], origin: [f64; 3]) -> TriMesh {
-    let nx = grid.size[0];
-    let layers = in_parallel(grid.size[2] - 1, |z| {
-        layer_of_net(grid, field, balls, origin, z)
-    });
-    let mut mesh = TriMesh::default();
-    // Each cell's vertex, in the layer of cells before and in this one. What a cell without one
-    // holds is never read: the four cells round a crossed edge each have one.
-    let mut before = vec![0; grid.layer()];
-    let mut here = vec![0; grid.layer()];
-    for layer in layers {
-        for vertex in layer {
-            here[vertex.cell] = mesh.positions.len() as u32;
-            mesh.positions.push(vertex.position);
-            mesh.normals.push(vertex.normal);
-            mesh.owner.push(vertex.atom);
-            // A quad across each crossed edge, joining the four cells round it, all made by now:
-            // this one and those before it along the other two axes.
-            for (axis, inside) in vertex.crossed.into_iter().enumerate() {
-                let Some(inside) = inside else {
-                    continue;
-                };
-                // The other two axes, in the order that turns counter-clockwise about this one.
-                let others = [(axis + 1) % 3, (axis + 2) % 3];
-                let cell = |back: [bool; 2]| {
-                    let is = |k: usize| (0..2).any(|o| others[o] == k && back[o]);
-                    let row = if is(2) { &before } else { &here };
-                    row[vertex.cell - usize::from(is(0)) - nx * usize::from(is(1))]
-                };
-                let round = [[false, false], [true, false], [true, true], [false, true]];
-                push_quad(&mut mesh, round.map(cell), inside);
-            }
+fn surface(grid: &Grid, field: &Field, balls: &[Sphere], origin: [f64; 3]) -> TriMesh {
+    let point = |[x, y, z]: [usize; 3]| z * grid.layer() + y * grid.size[0] + x;
+    let place = |cell: &net::Cell| {
+        let at = cell.middle;
+        let normal = field.out_at(grid, at);
+        // Onto the surface: out by as much as it is too deep, a distance changing by as much as one
+        // moves.
+        let off = (field.depth_at(grid, at) - PROBE) / grid.spacing;
+        let at = add(at, scale(normal, off.clamp(-0.5, 0.5)));
+        let position = add(grid.low, scale(at, grid.spacing));
+        // The atom's whose ball it is deepest in, of the cell's corners' balls.
+        let corner = |c: usize| point([0, 1, 2].map(|k| cell.at[k] + (c >> k & 1)));
+        let atom = (0..8)
+            .filter(|&c| cell.corners[c] > 0.0)
+            .map(|c| balls[field.ball[corner(c)] as usize])
+            .map(|b| (b.radius - length(sub(position, b.centre)), b.atom))
+            .max_by(|a, b| a.0.total_cmp(&b.0).then(b.1.cmp(&a.1)))
+            .map_or(0, |(_, atom)| atom);
+        net::Vertex {
+            position: sub(position, origin).map(|v| v as f32),
+            normal: normal.map(|v| v as f32),
+            owner: atom,
         }
-        std::mem::swap(&mut before, &mut here);
-    }
-    mesh
-}
-
-/// The middle of where the surface crosses the edges of a cell whose corners are `corner` deep, in
-/// cell widths from its first corner.
-fn crossing(corner: &[f32; 8]) -> [f64; 3] {
-    let mut sum = [0.0; 3];
-    let mut crossings = 0.0;
-    for axis in 0..3 {
-        for a in (0..8).filter(|c| c >> axis & 1 == 0) {
-            let (from, to) = (f64::from(corner[a]), f64::from(corner[a | 1 << axis]));
-            if (from > PROBE) == (to > PROBE) {
-                continue;
-            }
-            let mut crossing = [0, 1, 2].map(|k| (a >> k & 1) as f64);
-            crossing[axis] = (PROBE - from) / (to - from);
-            sum = add(sum, crossing);
-            crossings += 1.0;
-        }
-    }
-    scale(sum, 1.0 / crossings)
-}
-
-/// Adds the two triangles of `quad`, split along its shorter diagonal; its corners are
-/// counter-clockwise from outside if `out`, else clockwise.
-fn push_quad(mesh: &mut TriMesh, quad: [u32; 4], out: bool) {
-    let [a, b, c, d] = if out {
-        quad
-    } else {
-        [quad[0], quad[3], quad[2], quad[1]]
     };
-    let apart = |p: u32, q: u32| {
-        let (p, q) = (mesh.positions[p as usize], mesh.positions[q as usize]);
-        (0..3).map(|k| (p[k] - q[k]).powi(2)).sum::<f32>()
-    };
-    let triangles = if apart(a, c) <= apart(b, d) {
-        [[a, b, c], [a, c, d]]
-    } else {
-        [[a, b, d], [b, c, d]]
-    };
-    mesh.triangles.extend(triangles);
+    net::net(grid.size, PROBE as f32, |at| field.depth[point(at)], place)
 }
 
 #[cfg(test)]

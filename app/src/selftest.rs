@@ -4,6 +4,7 @@
 
 mod chemistry;
 mod history;
+mod maps;
 mod notes;
 mod session;
 mod several;
@@ -86,6 +87,15 @@ fn settle(run: &mut HeadlessFrames) {
         }
         run.frame(1.0 / 60.0, view::update);
     }
+}
+
+/// Does `what` to the view, and draws a frame.
+fn with<T>(run: &mut HeadlessFrames, what: impl FnOnce(&mut View) -> T) -> T {
+    let mut view = run.world.get_resource_mut::<View>().expect("the view");
+    let done = what(&mut view);
+    drop(view);
+    run.frame(1.0 / 60.0, view::update);
+    done
 }
 
 fn view(run: &HeadlessFrames) -> impl std::ops::Deref<Target = View> + '_ {
@@ -1644,6 +1654,7 @@ pub fn run() -> bool {
     simulation::check(&dir, &mut checks);
     timeline::check(&dir, &mut checks);
     chemistry::check(&dir, &mut checks);
+    maps::check(&dir, &mut checks);
     menu_bar(&dir, &mut checks);
     molecular_surface(&dir, &mut checks);
     std::fs::remove_dir_all(&dir).ok();

@@ -53,7 +53,10 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   112/214 çiftte 1,083 Å, 1HHO/4HHB). `contacts.rs` (`Role::Joined`, X): hidrojen bağı
   (Baker–Hubbard), tuz köprüsü, hidrofobik temas; ekrandaki karede her seferinde yeniden bulunur. `chemistry.rs` hangi atomun verip
   aldığını bağ derecelerinden çıkarır, dosyada yoksa hidrojeni yerleştirir. Bağımsız ölçüt: hidrojenli adk_oplsaa.gro'da düz
-  hesapla 186/186, hidrojenleri silinince 177'si. `notes.rs`: adlar (`Role::Named`, listede bir parça; yalnız çizilen adlandırılır, en çok 500) ve kalan ölçümler
+  hesapla 186/186, hidrojenleri silinince 177'si. `map.rs`: ızgaradaki sayılar (yoğunluk, orbital, potansiyel) ve bir seviyedeki yüzeyi ya da çizgileri; ağı `net.rs` kurar
+  (moleküler yüzeyle ortak). `Kind` sayıların ne olduğunu söyler; fark haritası olması gösterim işidir (`contour.rs`, `Contour::both`, dosya adından tahmin). Kristalin haritası birim
+  hücreyle yinelenir, dosyadaki simetriyle bütün hücreye doldurulur; seviyesi σ, ötekilerin dosyanın kendi birimi. Bağımsız ölçüt (1IEP): yoğunluk atomlarda ort. 2,06 σ, aynı yerler
+  kaydırılınca 0,00. `notes.rs`: adlar (`Role::Named`, listede bir parça; yalnız çizilen adlandırılır, en çok 500) ve kalan ölçümler
   (`Scene::measures`; atomlar numarayla değil seçimle tutulur, `select::of_atom`, dosya yeniden okununca da bulunsun diye);
   `Spread` yazıları birbirinden kaçırır, dönerken yer değiştirmesinler diye son yerlerini korur. `vector.rs` ortak vektör işlemleri, `samples.rs`. `formats::read` `.gz`'yi açar (flate2, saf Rust; Gizmo'da zaten vardı).
 - `app/` (`gizmol`): `view.rs` durum ve kare döngüsü, `models.rs` gösterilen yapılar (`Model`: izlenen dosyası, birimi, nereye
@@ -71,7 +74,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   `pointer_over_ui` değil panelin kök kutusu (`covers`): motorunki kırpmayı saymıyor, şeritten kaydırılıp çıkan harfler
   molekülün üstünü kapatırdı. UI'nin `BackgroundColor`'ı ve `Text` rengi doğrusal: sRGB'ler `draw::translucent`/`opaque`'tan
   geçer; `View::loaded` yükleme sayacı paneli tetikler), `parts.rs` sağdaki liste: yapılar, sonra çizilenler (L; birden çok yapı ya da parça varken kendiliğinden
-  açılır; satır seçiliyken biçim tuşları o parçayı yerinde değiştirir: `Selected::part`), `widgets.rs` çubuğun ve listenin
+  açılır; satır seçiliyken biçim tuşları o parçayı yerinde değiştirir: `Selected::part`), `maps.rs` + `view/maps.rs` + `contours.rs` + `parts/maps.rs` haritalar: dosyaları, hangileri nasıl gösteriliyor, varlıkları (`redraw`'dan ayrı; yenisi kendi iş parçacığında hazır olana dek eskisi durur ki sürüklenen seviye izlensin), listedeki satırı; yalnız haritadan oluşan görünüm atomsuz bir yapıdır, `widgets.rs` çubuğun ve listenin
   ortak kutuları, `selected.rs` seçili olan
   (tıklanan atomların kalıntıları, ya da sözle/Ctrl'le/dizide sürüklemeyle söylenen: hep bir `Selection`) ve noktalarının
   yeri, `marks.rs` tıklanan atomların haleleri (her şeyin üstünde) ve numaraları, seçilenlerin noktaları, `notes.rs` molekülün üstündeki yazılar ve kesik çizgiler (resimlerde de var: `View::letters` boyu,
@@ -82,7 +85,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   `still.rs`'teki `a_session_is_drawn_as_it_was`; yeni bir anahtar ya da başka anlam `VERSION`'ı artırır), `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
   üstteki çubuk (menüler + kimlik ve seçim alanları; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold), `hud.rs`, `orbit.rs` (kamera; alttaki paneller pencerenin
   ne kadarını örtüyorsa `eye_over` molekülü kalanın ortasına alır: `View::covered`),
-  `selftest.rs` (`--test`, 90 denetim; yeni konular `selftest/` altında kendi dosyasında, `several.rs` gibi; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
+  `selftest.rs` (`--test`, 97 denetim; yeni konular `selftest/` altında kendi dosyasında, `several.rs` gibi; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
   `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son altısı yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Renk doğruluğu (`app/src/background.rs`): ton eğrisi kapalı (`TonemapCurve::None`), parıltı, kenar karartması, gren ve
