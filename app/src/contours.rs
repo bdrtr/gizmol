@@ -12,7 +12,7 @@ use gizmol_core::contour::Shape;
 use gizmol_core::map::{Cut, Map, Near};
 use gizmol_core::style::Stick;
 
-use crate::draw::{self, mesh_data, opaque, stick_transform};
+use crate::draw::{self, mesh_data, opaque, stick_copy};
 use crate::finish::Light;
 use crate::maps::Which;
 
@@ -295,7 +295,7 @@ fn make(want: &Wanted, origin: [f64; 3]) -> Made {
 
 /// The lines as the engine's copies.
 fn copies(lines: &[[[f32; 3]; 2]], colour: [f32; 3], thick: f32) -> MeshInstances {
-    let colour = opaque(colour);
+    let colour = opaque(colour).truncate();
     let copies = lines.iter().map(|&[from, to]| {
         let line = Stick {
             atom: 0,
@@ -303,7 +303,7 @@ fn copies(lines: &[[[f32; 3]; 2]], colour: [f32; 3], thick: f32) -> MeshInstance
             to,
             radius: thick / 2.0,
         };
-        MeshInstance::new(stick_transform(&line)).with_color(colour)
+        stick_copy(&line).with_color(colour)
     });
-    MeshInstances::new(copies.collect::<Vec<_>>())
+    MeshInstances::compact(copies.collect::<Vec<_>>())
 }

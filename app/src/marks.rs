@@ -8,6 +8,7 @@ use gizmo::renderer::text::FontId;
 use gizmol_core::pick::Picks;
 use gizmol_core::style::Ball;
 
+use crate::draw::ball_copy;
 use crate::widgets;
 
 /// The halos' colour, linear: a warm yellow, seen through.
@@ -72,8 +73,9 @@ impl Marks {
 
     /// Marks what is selected with `dots`.
     pub fn show_selected(&self, world: &mut World, dots: &[Ball]) {
-        let dots: Vec<MeshInstance> = dots.iter().map(|dot| copy(dot, dot.radius)).collect();
-        world.add_component(self.dots, MeshInstances::new(dots));
+        let dots = dots.iter().map(|dot| ball_copy(dot, dot.radius));
+        let dots: Vec<_> = dots.collect();
+        world.add_component(self.dots, MeshInstances::compact(dots));
     }
 
     /// The numbers' texts: number `k + 1` is the `k`-th atom picked, blank when there is none.
@@ -87,9 +89,9 @@ impl Marks {
     pub fn show(&mut self, world: &mut World, balls: &[Option<Ball>], right: Vec3, ink: Vec4) {
         if balls != self.shown.as_slice() {
             let here = balls.iter().flatten();
-            let halos = here.map(|ball| copy(ball, halo_radius(ball)));
-            let halos: Vec<MeshInstance> = halos.collect();
-            world.add_component(self.halos, MeshInstances::new(halos));
+            let halos = here.map(|ball| ball_copy(ball, halo_radius(ball)));
+            let halos: Vec<_> = halos.collect();
+            world.add_component(self.halos, MeshInstances::compact(halos));
             self.shown = balls.to_vec();
         }
         let places: Vec<Option<Vec2>> = (0..Picks::MAX)
@@ -122,15 +124,6 @@ impl Marks {
             }
         }
     }
-}
-
-/// A copy of a sphere of radius 1 where `ball` is, of this radius.
-fn copy(ball: &Ball, radius: f32) -> MeshInstance {
-    MeshInstance::new(Mat4::from_scale_rotation_translation(
-        Vec3::splat(radius),
-        Quat::IDENTITY,
-        Vec3::from(ball.centre),
-    ))
 }
 
 /// A halo's radius about its ball, Å.

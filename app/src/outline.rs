@@ -5,7 +5,7 @@ use gizmol_core::model::distance;
 use gizmol_core::style::Stick;
 use gizmol_core::{Filling, UnitCell};
 
-use crate::draw::stick_transform;
+use crate::draw::stick_copy;
 
 /// A line's thickness, of the box's longest: a pixel or two with all of it in view.
 const THIN: f32 = 0.0016;
@@ -48,9 +48,10 @@ impl Outline {
                 to: place(to),
                 radius,
             };
-            MeshInstance::new(stick_transform(&line)).with_color(ink)
+            stick_copy(&line).with_color(ink.truncate())
         });
-        world.add_component(self.lines, MeshInstances::new(drawn.collect::<Vec<_>>()));
+        let drawn: Vec<_> = drawn.collect();
+        world.add_component(self.lines, MeshInstances::compact(drawn));
     }
 }
 

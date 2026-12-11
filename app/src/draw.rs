@@ -208,17 +208,16 @@ impl Drawing {
             let light = open
                 .as_ref()
                 .map_or(1.0, |open| finish::shade_of_ball(open[k]));
-            let colour = self.colours.1[atom as usize];
-            (colour.truncate() * light).extend(colour.w)
+            self.colours.1[atom as usize].truncate() * light
         };
         let balls = shapes.balls.iter().enumerate().map(|(k, ball)| {
             let colour = colour(ball.atom, &open_balls, k);
-            MeshInstance::new(ball_transform(ball)).with_color(colour)
+            ball_copy(ball, ball.radius).with_color(colour)
         });
         let balls: Vec<_> = balls.collect();
         let sticks = shapes.sticks.iter().enumerate().map(|(k, stick)| {
             let colour = colour(stick.atom, &open_sticks, k);
-            MeshInstance::new(stick_transform(stick)).with_color(colour)
+            stick_copy(stick).with_color(colour)
         });
         let sticks: Vec<_> = sticks.collect();
         self.balls.show(world, balls, detail);
@@ -438,18 +437,14 @@ fn coloured(mesh: &TriMesh, open: Option<&[f32]>, colour: impl Fn(usize) -> [f32
     MeshData::changing(vertices).with_indices(mesh.triangles.as_flattened())
 }
 
-/// The engine's sphere has radius 1.
-fn ball_transform(ball: &Ball) -> Mat4 {
-    Mat4::from_scale_rotation_translation(
-        Vec3::splat(ball.radius),
-        Quat::IDENTITY,
-        Vec3::from(ball.centre),
-    )
+/// The engine's sphere, whose radius is 1, where `ball` is and of this `radius`.
+pub fn ball_copy(ball: &Ball, radius: f32) -> CompactInstance {
+    CompactInstance::new(Vec3::splat(radius), Quat::IDENTITY, Vec3::from(ball.centre))
 }
 
 /// The engine's cylinder has radius 1 and runs from −1 to 1 on Y: centred on the stick, Y turned
 /// along it, stretched to its length.
-pub fn stick_transform(stick: &Stick) -> Mat4 {
+pub fn stick_copy(stick: &Stick) -> CompactInstance {
     let (from, to) = (Vec3::from(stick.from), Vec3::from(stick.to));
     let along = to - from;
     let length = along.length();
@@ -458,7 +453,7 @@ pub fn stick_transform(stick: &Stick) -> Mat4 {
     } else {
         Quat::IDENTITY
     };
-    Mat4::from_scale_rotation_translation(
+    CompactInstance::new(
         Vec3::new(stick.radius, length / 2.0, stick.radius),
         rotation,
         (from + to) * 0.5,
@@ -491,19 +486,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_stick_transform_puts_the_cylinder_ends_on_the_stick_ends() {
+    fn a_stick_s_copy_puts_the_cylinder_s_ends_on_its_own() {
         let stick = Stick {
             atom: 0,
             from: [1.0, 2.0, 3.0],
             to: [1.5, 1.0, 4.0],
             radius: 0.1,
         };
-        let t = stick_transform(&stick);
+        // To a thousandth of a bond: a copy's scale is a 16-bit float.
+        let t = stick_copy(&stick).transform();
         let end = |y: f32| t.transform_point3(Vec3::new(0.0, y, 0.0));
-        assert!(end(-1.0).distance(Vec3::from(stick.from)) < 1e-5);
-        assert!(end(1.0).distance(Vec3::from(stick.to)) < 1e-5);
-        assert!((t.x_axis.truncate().length() - 0.1).abs() < 1e-6);
-        assert!((t.z_axis.truncate().length() - 0.1).abs() < 1e-6);
+        assert!(end(-1.0).distance(Vec3::from(stick.from)) < 1e-3);
+        assert!(end(1.0).distance(Vec3::from(stick.to)) < 1e-3);
+        assert!((t.x_axis.truncate().length() - 0.1).abs() < 1e-4);
+        assert!((t.z_axis.truncate().length() - 0.1).abs() < 1e-4);
     }
 
     #[test]

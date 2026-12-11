@@ -12,7 +12,7 @@ use gizmol_core::style::Stick;
 use gizmol_core::Trajectory;
 
 use crate::background;
-use crate::draw::{opaque, stick_transform};
+use crate::draw::{opaque, stick_copy};
 use crate::widgets;
 
 /// The size of what is written, pixels in a window.
@@ -88,10 +88,10 @@ impl Notes {
                 to: place(to),
                 radius,
             };
-            MeshInstance::new(stick_transform(&dash)).with_color(colour)
+            stick_copy(&dash).with_color(colour.truncate())
         };
         let drawn = contacts.iter().take(contacts::MOST);
-        let mut lines: Vec<MeshInstance> = drawn
+        let mut lines: Vec<CompactInstance> = drawn
             .flat_map(|contact| {
                 let [from, to] = contact.ends().map(|atom| positions[atom as usize]);
                 let colour = opaque(contact.kind.colour());
@@ -118,7 +118,7 @@ impl Notes {
         });
         // (not that of a molecule that is in another frame)
         self.written.extend(labels.filter(|(_, at)| at.is_finite()));
-        world.add_component(self.dashes, MeshInstances::new(lines));
+        world.add_component(self.dashes, MeshInstances::compact(lines));
     }
 
     /// Writes it where it is in the window now, in `ink`, `scale` times as large as in a window whose

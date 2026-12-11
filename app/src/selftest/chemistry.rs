@@ -179,7 +179,7 @@ fn contacts(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         "X draws the 33 hydrogen bonds between DNA's strands, says by whose criterion, then all, none",
         polar == [33, 0, 0]
             && drawn.len() > 3 * 33
-            && drawn.iter().all(|dash| dash.color == blue)
+            && drawn.iter().all(|dash| dash.color.distance(blue) < KEPT)
             && said.contains("33 hydrogen bonds of chain A, blue · H···A < 2.5 Å")
             && said.contains("Baker & Hubbard 1984, hydrogens placed")
             && said.contains("no salt bridges of chain A")

@@ -101,7 +101,7 @@ impl Copies {
     }
 
     /// Draws `copies` and no others, as fine as `detail` while they are one set.
-    pub fn show(&mut self, world: &mut World, copies: Vec<MeshInstance>, detail: Detail) {
+    pub fn show(&mut self, world: &mut World, copies: Vec<CompactInstance>, detail: Detail) {
         let count = match copies.len() {
             0..=WHOLE => 1,
             many => many.div_ceil(PART),
@@ -115,7 +115,7 @@ impl Copies {
             let part = &mut self.parts[0];
             part.make(world, self.form, detail.unwrap_or(0));
             part.count = copies.len();
-            world.add_component(part.entity, MeshInstances::new(copies));
+            world.add_component(part.entity, MeshInstances::compact(copies));
             return;
         }
         // (what moves stays about where it was, and the order as good as it was)
@@ -127,9 +127,9 @@ impl Copies {
             self.parts.push(part);
         }
         for (part, which) in self.parts.iter_mut().zip(self.order.chunks(PART)) {
-            let its: Vec<MeshInstance> = which.iter().map(|&k| copies[k as usize]).collect();
+            let its: Vec<_> = which.iter().map(|&k| copies[k as usize]).collect();
             part.bound(&its);
-            world.add_component(part.entity, MeshInstances::new(its));
+            world.add_component(part.entity, MeshInstances::compact(its));
         }
         self.are_new = true;
     }
@@ -204,24 +204,21 @@ impl Part {
     }
 
     /// Takes in where `copies` are.
-    fn bound(&mut self, copies: &[MeshInstance]) {
-        let place = |copy: &MeshInstance| copy.transform.w_axis.truncate();
-        let (low, high) = copies.iter().map(place).fold(
+    fn bound(&mut self, copies: &[CompactInstance]) {
+        let places = copies.iter().map(CompactInstance::translation);
+        let (low, high) = places.fold(
             (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
             |(low, high), at| (low.min(at), high.max(at)),
         );
         self.count = copies.len();
         self.centre = (low + high) / 2.0;
-        let sides = |copy: &MeshInstance| {
-            let t = &copy.transform;
-            [t.x_axis, t.y_axis].map(|axis| axis.truncate().length())
-        };
-        let reach = |copy: &MeshInstance| {
-            let [radius, half] = sides(copy);
-            place(copy).distance(self.centre) + radius + half
+        // (a ball is scaled by its radius, a stick by its own and half its length)
+        let reach = |copy: &CompactInstance| {
+            let [radius, half, _] = copy.scale().to_array();
+            copy.translation().distance(self.centre) + radius + half
         };
         self.reach = copies.iter().map(reach).fold(0.0, f32::max);
-        self.radius = copies.iter().map(|c| sides(c)[0]).fold(0.0, f32::max);
+        self.radius = copies.iter().map(|c| c.scale().x).fold(0.0, f32::max);
     }
 
     /// Whether any of it can be in the window.
@@ -380,9 +377,9 @@ fn hull(corners: &[Vec3]) -> Vec<[u32; 3]> {
 
 /// The copies in an order that has those near one another about together: along a curve through all of the
 /// space they are in (Morton's).
-fn along_a_curve(copies: &[MeshInstance]) -> Vec<u32> {
+fn along_a_curve(copies: &[CompactInstance]) -> Vec<u32> {
     const CELLS: f32 = 1023.0;
-    let places = copies.iter().map(|copy| copy.transform.w_axis.truncate());
+    let places = copies.iter().map(CompactInstance::translation);
     let (low, high) = places.clone().fold(
         (Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)),
         |(low, high), at| (low.min(at), high.max(at)),
@@ -410,10 +407,10 @@ mod tests {
     use super::*;
 
     /// A block of `n`³ balls of radius 1, 3 apart, about the origin.
-    fn block(n: i32) -> Vec<MeshInstance> {
+    fn block(n: i32) -> Vec<CompactInstance> {
         let at = |k: i32| (k as f32 - (n - 1) as f32 / 2.0) * 3.0;
         let places = (0..n * n * n).map(|k| Vec3::new(at(k / n / n), at(k / n % n), at(k % n)));
-        let copies = places.map(|at| MeshInstance::new(Mat4::from_translation(at)));
+        let copies = places.map(|at| CompactInstance::new(Vec3::ONE, Quat::IDENTITY, at));
         copies.collect()
     }
 

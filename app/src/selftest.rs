@@ -168,6 +168,10 @@ fn near(run: &HeadlessFrames, atom: u32) -> (Vec<bool>, usize) {
     )
 }
 
+/// How near to what it was given a copy's scale and colour are, where that is about 1: it keeps them as
+/// 16-bit floats, a two-thousandth off at most.
+const KEPT: f32 = 1e-3;
+
 /// The copies a set draws.
 fn copies(run: &HeadlessFrames, set: Entity) -> Vec<MeshInstance> {
     run.world
@@ -1427,13 +1431,13 @@ pub fn run() -> bool {
     let oh = distance(&stretch, 0, 0, 1);
     checks.push((
         "a bond is drawn its length",
-        (stick_length(&run, 0) - oh).abs() < 1e-4,
+        (stick_length(&run, 0) - oh).abs() < KEPT,
     ));
     checks.push((
         "the sticks are as thick as the style says",
         stick
             .zip(Style::BallAndStick.stick_radius())
-            .is_some_and(|(c, r)| (scale_of(&c).0 - r).abs() < 1e-6),
+            .is_some_and(|(c, r)| (scale_of(&c).0 - r).abs() < KEPT * r),
     ));
 
     // Space plays at PLAY_FPS: half a second is ~15 frames on, and the bond follows the frame.
@@ -1443,7 +1447,7 @@ pub fn run() -> bool {
     checks.push(("space plays", playing && (13..=17).contains(&frame)));
     checks.push((
         "the bond follows the frame",
-        (stick_length(&run, 0) - distance(&stretch, frame, 0, 1)).abs() < 1e-4,
+        (stick_length(&run, 0) - distance(&stretch, frame, 0, 1)).abs() < KEPT,
     ));
     press(&mut run, KeyCode::Space);
     let paused_at = view(&run).frame;
@@ -1606,7 +1610,7 @@ pub fn run() -> bool {
     checks.push((
         "2: space filling, no sticks, vdW balls",
         counts(&run) == (3, 2, 0)
-            && filled.is_some_and(|r| (r - vdw).abs() < 1e-5)
+            && filled.is_some_and(|r| (r - vdw).abs() < KEPT)
             && hud(&run).contains("space filling"),
     ));
     press(&mut run, KeyCode::Digit3);

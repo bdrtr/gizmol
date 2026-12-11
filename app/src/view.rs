@@ -2096,10 +2096,12 @@ pub fn setup(
     sources: impl IntoIterator<Item = Source>,
 ) -> Result<(), String> {
     setup_on(world, font, Models::read(sources)?);
+    make_ready(world);
     Ok(())
 }
 
-/// The same with `models`.
+/// The same with `models`, and nothing drawn yet: the first frame draws it, or [`make_ready`], as it is
+/// asked for by then.
 pub fn setup_on(world: &mut World, font: FontId, models: Models) {
     let folder = folder_of(models.each()[0].path());
     let camera = world.spawn_bundle(CameraBundle {
@@ -2203,9 +2205,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
     view.frame_drawn();
     view.orbit = Orbit::framing(view.framed.1);
     view.note_opened();
-    refresh(world, &mut view);
     world.insert_resource(view);
-    sync_transforms(world);
 }
 
 /// Makes the menus and the panels about what is drawn, for [`update`] to keep up with it.
