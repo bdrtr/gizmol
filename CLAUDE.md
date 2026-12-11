@@ -39,8 +39,12 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   (yalnız 2/3; mmCIF'in `_chem_comp_bond`'undan, kalıntı türü + atom adıyla `by_key` üzerinden; dosya hiç bildirmiyorsa
   — PDB, ya da 1EHZ gibi o kategorisi olmayan mmCIF — `dictionary.rs`: 20 amino asit + 8 nükleotidin CCD'deki ikili
   bağları, eski `O1P`/`O2P` adları da; ligandlar tek bağ kalır, ağ yok. 4HHB/1AON/1BNA'da PDB = mmCIF birebir), `Style::shows_orders` (ball and stick + cartoon'un ligandları): ince çubuklar (×0,6, merkezler 3
-  yarıçap arayla) üçüncü bir komşunun düzleminde, yoksa herhangi dik yönde. `vector.rs` ortak vektör işlemleri, `samples.rs`. `formats::read` `.gz`'yi açar (flate2, saf Rust; Gizmo'da zaten vardı).
-- `app/` (`gizmol`): `view.rs` durum ve kare döngüsü, `draw.rs` şekiller → varlıklar, şerit ve yüzey (iki ayrı varlık;
+  yarıçap arayla) üçüncü bir komşunun düzleminde, yoksa herhangi dik yönde. `together.rs`: birkaç yapı tek sistem (`Trajectory::structures`: ad + atom aralığı); bağ, hidrojen bağı, zincir, yüzey iki
+  yapıyı birleştirmez, adı aynı olan zincirler `chain_of` ile ayrılır. `superpose.rs`: en iyi hizalanan zincir çifti (BLOSUM62),
+  Horn'un dördeyleri, 2 Å'dan uzak çiftler matchmaker'ın hızıyla atılır; ölçüt: numpy SVD ile son basamağa kadar aynı (4AKE/1AKE
+  112/214 çiftte 1,083 Å, 1HHO/4HHB). `vector.rs` ortak vektör işlemleri, `samples.rs`. `formats::read` `.gz`'yi açar (flate2, saf Rust; Gizmo'da zaten vardı).
+- `app/` (`gizmol`): `view.rs` durum ve kare döngüsü, `models.rs` gösterilen yapılar (`Model`: izlenen dosyası, birimi, nereye
+  yatırıldığı; `Models::system` hepsini tek `Trajectory` yapar; adlar burada tekilleşir, kapatınca değişmesin diye), `draw.rs` şekiller → varlıklar, şerit ve yüzey (iki ayrı varlık;
   yüzeyin malzemesi 6'da saydam + `with_single_layer`: yalnız en yakın katman) → `MeshData::changing`
   (analizsiz: 1AON'da açılışa 0,55 s kazandırıyor), `still.rs` resimler (pencere açmadan PNG, `GpuFrames`: `--image` ve P; P
   `View::snapshot` ile ilk kare + gösterilen kare ve `Pose`'u kendi iş parçacığına alır, pencere donmaz), `open.rs` (O:
@@ -50,13 +54,13 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   pencerede ve öz-testte kurulur — `UiPlugin` + `sequence::setup` — resimlerde yok. 3B girişini korurken
   `pointer_over_ui` değil panelin kök kutusu (`covers`): motorunki kırpmayı saymıyor, şeritten kaydırılıp çıkan harfler
   molekülün üstünü kapatırdı. UI'nin `BackgroundColor`'ı ve `Text` rengi doğrusal: sRGB'ler `draw::translucent`/`opaque`'tan
-  geçer; `View::loaded` yükleme sayacı paneli tetikler), `parts.rs` sağdaki çizim listesi (L; birden çok parça varken kendiliğinden
+  geçer; `View::loaded` yükleme sayacı paneli tetikler), `parts.rs` sağdaki liste: yapılar, sonra çizilenler (L; birden çok yapı ya da parça varken kendiliğinden
   açılır; satır seçiliyken biçim tuşları o parçayı yerinde değiştirir: `Selected::part`), `widgets.rs` çubuğun ve listenin
   ortak kutuları, `selected.rs` seçili olan
   (tıklanan atomların kalıntıları, ya da sözle/Ctrl'le/dizide sürüklemeyle söylenen: hep bir `Selection`) ve noktalarının
   yeri, `marks.rs` tıklanan atomların haleleri (her şeyin üstünde) ve numaraları, seçilenlerin noktaları, `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
   üstteki çubuk (menüler + kimlik ve seçim alanları; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold), `hud.rs`, `orbit.rs`,
-  `selftest.rs` (`--test`, 56 denetim; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
+  `selftest.rs` (`--test`, 60 denetim; yeni konular `selftest/` altında kendi dosyasında, `several.rs` gibi; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
   `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son altısı yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Renk doğruluğu (`app/src/background.rs`): ton eğrisi kapalı (`TonemapCurve::None`), parıltı, kenar karartması, gren ve
@@ -66,7 +70,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   renk yönü ters, sayılardan tahmin edilmez.
 - Biyolojik birim (`core/src/assembly.rs`): okuyucular `Trajectory::assemblies`'e atom aralığı + işlem yazar (mmCIF'te
   zincir `label_asym_id`, PDB'de yazarlarınki), `assembled(k)` kopyalanmış sistemi verir; `copied` her atomun dosyadaki
-  sırası (`#` numarası ondan). Pencere dosyanın ilk birimiyle açılır; `View::listed` dosyanın kendisi, `View::read`
+  sırası (`#` numarası ondan). Pencere dosyanın ilk birimiyle açılır; `Model::file` dosyanın kendisi, `Model::make`
   seçer, `View::load` çizileni alır. Anlaşılmayan birim hiç listelenmez (yarım molekül bütün sanılmasın). Bağımsız
   ölçüt: wwPDB'nin `XXXX-assembly1.cif`'leri (1HHO, 1STM, 2BFU, 4V4G: atom atom aynı).
 - Motor GitHub'dan, `Cargo.toml`'da iki yerde yazan commit'ten (`rev`): gizmol için motorda yapılan bir değişiklik
@@ -89,7 +93,7 @@ Işık `Generic`: gölge yok, bilerek (derinliği SSAO veriyor).
 
 ```bash
 cargo test --release --workspace   # çekirdek
-./target/release/gizmol --test     # görüntüleyici, 56 denetim
+./target/release/gizmol --test     # görüntüleyici, 60 denetim
 cargo fmt --all                    # biçim (rustfmt varsayılanı, 100 sütun)
 cargo clippy --workspace --all-targets -- -D warnings
 ```

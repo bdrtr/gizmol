@@ -94,10 +94,14 @@ pub enum Action {
     NextBackground,
     /// Narrows the drawing to the residues around what is selected, or widens it again.
     Site,
-    /// Opens another file, chosen in the platform's dialog.
+    /// Opens other files, chosen in the platform's dialog.
     Open,
+    /// The same, beside what is shown.
+    Add,
     /// Goes to the field an identifier is typed into.
     Fetch,
+    /// The same, for an entry beside what is shown.
+    FetchBeside,
     /// Hides what is selected, of picked atoms their whole chains; with nothing, shows what is
     /// hidden again.
     Hide,
@@ -107,6 +111,8 @@ pub enum Action {
     Parts,
     /// Shows the next of the biological assemblies the file states, or what it lists.
     NextAssembly,
+    /// Lays the structures shown over the first of them, or back where their files have them.
+    Superpose,
 }
 
 impl Action {
@@ -147,12 +153,15 @@ impl Action {
             Action::Background(background) => background.name(),
             Action::NextBackground => "the next of these",
             Action::Site => "only around what is selected",
-            Action::Open => "open a file…",
+            Action::Open => "open files…",
+            Action::Add => "add files to what is shown…",
             Action::Fetch => "fetch by identifier…",
+            Action::FetchBeside => "add by identifier…",
             Action::Hide => "hide what is selected, or show all",
             Action::Sequence => "sequence",
             Action::Parts => "the list of what is drawn",
             Action::NextAssembly => "the next assembly, or the file's atoms",
+            Action::Superpose => "structures laid over the first",
         };
         let mut letters = label.chars();
         let first = letters.next().map(|c| c.to_uppercase().to_string());
@@ -205,7 +214,9 @@ pub const BINDINGS: &[Binding] = &[
     bind(KeyCode::KeyP, Action::Picture, "P"),
     bind(KeyCode::KeyT, Action::CutOut, "T"),
     bind(KeyCode::KeyO, Action::Open, "O"),
+    bind(KeyCode::KeyD, Action::Add, "D"),
     bind(KeyCode::KeyF, Action::Fetch, "F"),
+    bind(KeyCode::KeyM, Action::Superpose, "M"),
     bind(KeyCode::KeyW, Action::Words, "W"),
     bind(KeyCode::KeyZ, Action::Centre, "Z"),
     bind(KeyCode::Escape, Action::ClearPicks, "Esc"),
@@ -233,7 +244,14 @@ pub fn menus() -> Vec<Menu> {
     vec![
         Menu {
             title: "File",
-            actions: vec![Action::Open, Action::Fetch, Action::Picture, Action::CutOut],
+            actions: vec![
+                Action::Open,
+                Action::Add,
+                Action::Fetch,
+                Action::FetchBeside,
+                Action::Picture,
+                Action::CutOut,
+            ],
         },
         Menu {
             title: "Style",
@@ -259,6 +277,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::Site,
                 Action::Hide,
                 Action::NextAssembly,
+                Action::Superpose,
                 Action::Parts,
                 Action::Sequence,
             ],

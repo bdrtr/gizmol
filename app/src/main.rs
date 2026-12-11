@@ -6,6 +6,8 @@
 //! gizmol FILE                  view a structure or a trajectory (XYZ, PDB, mmCIF); the file is
 //!                              watched and read again when it changes, so a running simulation
 //!                              can be followed
+//! gizmol FILE FILE             several at once, where their files have them;
+//!   [--superpose]              the others laid over the first
 //! gizmol 4hhb                  fetch an entry of the PDB and view it; a UniProt accession
 //!                              (P69905, AF-P69905-F1) is its structure from AlphaFold's database
 //! gizmol                       benzene, built in
@@ -36,6 +38,7 @@ mod fetch;
 mod hud;
 mod marks;
 mod menu;
+mod models;
 mod open;
 mod orbit;
 mod parts;
@@ -58,8 +61,9 @@ use gizmol_core::site;
 use gizmol_core::style::Style;
 
 use crate::background::Background;
+use crate::models::Source;
 
-const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER] [--style STYLE] [--colour COLOURING] \
+const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER]... [--superpose] [--style STYLE] [--colour COLOURING] \
 [--background BACKGROUND] \
 [--assembly NUMBER] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--around SELECTION] [--select SELECTION] [--image OUT.png [--size WIDTHxHEIGHT] [--interface]] | --test | --help
@@ -78,11 +82,11 @@ const IMAGE_SIZE: (u32, u32) = (1600, 1000);
 enum Command {
     Help,
     Test,
-    /// A window on a file, or the built-in molecule.
-    View(Option<PathBuf>, view::Look),
-    /// A file, or the built-in molecule, drawn into an image of this many pixels.
+    /// A window on files, or without one the built-in molecule.
+    View(Vec<PathBuf>, view::Look),
+    /// The same, drawn into an image of this many pixels.
     Image {
-        file: Option<PathBuf>,
+        files: Vec<PathBuf>,
         look: view::Look,
         out: PathBuf,
         sheet: still::Sheet,
@@ -91,7 +95,7 @@ enum Command {
 
 /// Reads the command line, the program's name left out.
 fn parse(args: &[String]) -> Result<Command, String> {
-    let mut file = None;
+    let mut files = Vec::new();
     let mut out = None;
     let mut size = None;
     let (mut transparent, mut interface) = (false, false);
@@ -106,6 +110,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
             "--image" => out = Some(PathBuf::from(value("--image")?)),
             "--size" => size = Some(pixels(value("--size")?)?),
             "--interface" => interface = true,
+            "--superpose" => look.superpose = true,
             "--style" => {
                 let name = value("--style")?;
                 look.style = Some(Style::named(name).ok_or_else(|| format!("no style {name}"))?);
@@ -139,14 +144,16 @@ fn parse(args: &[String]) -> Result<Command, String> {
                 }
             }
             option if option.starts_with('-') => return Err(format!("no option {option}")),
-            path if file.is_none() => file = Some(PathBuf::from(path)),
-            extra => return Err(format!("one file at a time: {extra} is a second")),
+            path => files.push(PathBuf::from(path)),
         }
     }
     for text in drawn {
         look.parts.push(Part::read(text, look.colouring)?);
     }
     look.parts.extend(others);
+    if look.superpose && files.len() < 2 {
+        return Err("--superpose lays files over the first: give two or more".into());
+    }
     match (out, size) {
         (Some(_), _) if transparent && interface => {
             Err("--interface is not for a transparent image".into())
@@ -155,7 +162,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
             Err("--select is for a window, or --interface".into())
         }
         (Some(out), size) => Ok(Command::Image {
-            file,
+            files,
             look,
             out,
             sheet: still::Sheet {
@@ -167,7 +174,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
         (None, Some(_)) => Err("--size is for --image".into()),
         (None, None) if interface => Err("--interface is for --image".into()),
         (None, None) if transparent => Err("--background transparent is for --image".into()),
-        (None, None) => Ok(Command::View(file, look)),
+        (None, None) => Ok(Command::View(files, look)),
     }
 }
 
@@ -183,28 +190,31 @@ fn pixels(text: &str) -> Result<(u32, u32), String> {
     Ok((side(w).ok_or_else(bad)?, side(h).ok_or_else(bad)?))
 }
 
-/// What a file, or an entry of an archive, names; the built-in molecule without one. A file there
-/// is goes before an entry of the same name. One that cannot be read is an error, with its line; so
-/// is an assembly asked for that the file does not state.
-fn source(file: Option<PathBuf>, look: &view::Look) -> Result<view::Source, String> {
-    let Some(mut path) = file else {
-        return Ok(view::Source::Memory(
-            "benzene (built in)".into(),
-            Box::new(gizmol_core::samples::benzene()),
-        ));
-    };
+/// What files, or entries of an archive, name; without one, the built-in molecule.
+fn sources(files: Vec<PathBuf>, look: &view::Look) -> Result<Vec<Source>, String> {
+    if files.is_empty() {
+        let benzene = Box::new(gizmol_core::samples::benzene());
+        return Ok(vec![Source::Memory("benzene (built in)".into(), benzene)]);
+    }
+    files.into_iter().map(|file| source(file, look)).collect()
+}
+
+/// What a file, or an entry of an archive, names. A file there is goes before an entry of the same
+/// name. One that cannot be read is an error, with its line; so is an assembly asked for that the
+/// file does not state.
+fn source(mut path: PathBuf, look: &view::Look) -> Result<Source, String> {
     let entry = path.to_str().and_then(fetch::Entry::parse);
     if let Some(entry) = entry.filter(|_| !path.exists()) {
         eprintln!("gizmol: {}", entry.describe());
         path = fetch::fetch(&entry)?;
     }
-    let read = view::load(&path)?;
+    let read = models::load(&path)?;
     let stated = read.get().assemblies.len();
     if let Some(k) = look.assembly.filter(|&k| k > 0 && k >= stated) {
         let path = path.display();
         return Err(format!("{path}: no assembly {}: it states {stated}", k + 1));
     }
-    Ok(view::Source::Read(path, Box::new(read)))
+    Ok(Source::Read(path, Box::new(read)))
 }
 
 fn give_up(error: String) -> ! {
@@ -218,31 +228,31 @@ fn main() {
         eprintln!("gizmol: {e}\n{USAGE}");
         std::process::exit(2);
     });
-    let (file, look) = match command {
+    let (files, look) = match command {
         Command::Help => {
             println!("{USAGE}");
             return;
         }
         Command::Test => gizmo::simple::run_self_test(selftest::run),
         Command::Image {
-            file,
+            files,
             look,
             out,
             sheet,
         } => {
-            let drawn = source(file, &look).and_then(|s| still::write(s, look, &out, sheet));
+            let drawn = sources(files, &look).and_then(|s| still::write(s, look, &out, sheet));
             return drawn.unwrap_or_else(|e| give_up(e));
         }
-        Command::View(file, look) => (file, look),
+        Command::View(files, look) => (files, look),
     };
     // What cannot be read is told where it was asked for: in the terminal, with no window; or, when
     // the file was dropped on the program, in the window.
     console::let_go_of_own();
-    let (source, refused) = match source(file, &look) {
-        Ok(source) => (source, None),
+    let (sources, refused) = match sources(files, &look) {
+        Ok(sources) => (sources, None),
         Err(e) if console::is_there() => give_up(e),
         Err(e) => (
-            source(None, &look).expect("the molecule built in is read from nothing"),
+            sources(Vec::new(), &look).expect("the molecule built in is read from nothing"),
             Some(e),
         ),
     };
@@ -253,7 +263,7 @@ fn main() {
         .with_simple_scene(move |scene, _state| {
             let font = prepare(scene.renderer);
             let misgiving = misgiving(scene.renderer).map(String::from);
-            if let Err(e) = view::setup(scene.world, font, source) {
+            if let Err(e) = view::setup(scene.world, font, sources) {
                 tracing::error!("{e}");
             }
             sequence::setup(scene.world, font);
@@ -305,15 +315,25 @@ mod tests {
     #[test]
     fn the_command_line_is_read_as_the_usage_says() {
         let plain = view::Look::default();
-        assert_eq!(parsed(""), Ok(Command::View(None, plain.clone())));
+        assert_eq!(parsed(""), Ok(Command::View(Vec::new(), plain.clone())));
         assert_eq!(
             parsed("a.pdb"),
-            Ok(Command::View(Some("a.pdb".into()), plain.clone()))
+            Ok(Command::View(vec!["a.pdb".into()], plain.clone()))
+        );
+        assert_eq!(
+            parsed("4hhb run.pdb --superpose"),
+            Ok(Command::View(
+                vec!["4hhb".into(), "run.pdb".into()],
+                view::Look {
+                    superpose: true,
+                    ..plain.clone()
+                }
+            ))
         );
         assert_eq!(
             parsed("a.pdb --style ball-and-stick --colour rainbow --background white"),
             Ok(Command::View(
-                Some("a.pdb".into()),
+                vec!["a.pdb".into()],
                 view::Look {
                     style: Some(Style::BallAndStick),
                     colouring: Colouring::Rainbow,
@@ -330,7 +350,7 @@ mod tests {
                  --draw 'chain B as surface, rainbow'"
             ),
             Ok(Command::View(
-                None,
+                Vec::new(),
                 view::Look {
                     colouring: Colouring::Chain,
                     parts: vec![
@@ -350,7 +370,7 @@ mod tests {
             };
             assert_eq!(
                 parsed(&format!("--assembly {given}")),
-                Ok(Command::View(None, look))
+                Ok(Command::View(Vec::new(), look))
             );
         }
         // Every style and colouring has its name there, spaces as dashes.
@@ -363,7 +383,7 @@ mod tests {
             };
             assert_eq!(
                 parsed(&format!("--colour {name}")),
-                Ok(Command::View(None, look))
+                Ok(Command::View(Vec::new(), look))
             );
         }
         for style in Style::ALL {
@@ -374,7 +394,7 @@ mod tests {
         assert_eq!(
             parsed("a.pdb --image out.png"),
             Ok(Command::Image {
-                file: Some("a.pdb".into()),
+                files: vec!["a.pdb".into()],
                 look: plain.clone(),
                 out: "out.png".into(),
                 sheet: still::Sheet {
@@ -387,7 +407,7 @@ mod tests {
         assert_eq!(
             parsed("--size 800x600 --image o.png --background transparent"),
             Ok(Command::Image {
-                file: None,
+                files: Vec::new(),
                 look: plain,
                 out: "o.png".into(),
                 sheet: still::Sheet {
@@ -402,7 +422,7 @@ mod tests {
     #[test]
     fn a_wrong_command_line_says_what_is_wrong() {
         for (line, says) in [
-            ("a.pdb b.pdb", "second"),
+            ("a.pdb --superpose", "two or more"),
             ("--image", "needs a value"),
             ("--size 800x600", "for --image"),
             ("--image o.png --size 800", "WIDTHxHEIGHT"),

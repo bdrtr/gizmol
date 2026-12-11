@@ -12,6 +12,7 @@ the window, with its key beside it.
 - [One part another way](#one-part-another-way)
 - [Sites and hidden parts](#sites-and-hidden-parts)
 - [The sequence](#the-sequence)
+- [Several structures](#several-structures)
 - [Biological assemblies](#biological-assemblies)
 - [Trajectories](#trajectories)
 - [Pictures](#pictures)
@@ -21,8 +22,8 @@ the window, with its key beside it.
 
 ## Opening something
 
-**A file** (O): the system's own file dialog, listing what gizmol reads. A file can also be given on
-the command line.
+**A file** (O): the system's own file dialog, listing what gizmol reads; several can be chosen. Files
+can also be given on the command line.
 
 **An entry of an archive** (F): type its identifier into the field beside the menus and press Enter.
 `4HHB` is that entry of the Protein Data Bank; `P69905`, a UniProt accession, is the structure
@@ -79,6 +80,7 @@ The words:
 | `backbone`, `sidechain` | of proteins; of DNA and RNA, the sugars and phosphates, and the bases |
 | `helix`, `strand`, `coil` | of proteins, as drawn in the frame |
 | `chain A`, `chain A, B` | |
+| `structure 1hho`, `structure 2` | one of [several](#several-structures), by its name or its place |
 | `40`, `40-60`, `52A`, `-5--1` | residues by number |
 | `HEM`, `ALA, GLY` | residues by name |
 | `atom CA`, `atom H*` | atoms by name, `*` standing for any ending |
@@ -142,6 +144,8 @@ C steps through them.
 - **Rainbow**: each chain from blue at its first residue to red at its last, to see how it folds.
 - **B factor**: from blue at the lowest, through grey, to red at the highest. The column may hold a
   crystal's B factors or whatever a program wrote there, such as `gmx rmsf -oq`.
+- **Structure**: of [several](#several-structures), each one's carbons and cartoon in a colour of its
+  own.
 - **Confidence**: AlphaFold's pLDDT in the colours of its database, for a file that says it is a
   prediction.
 
@@ -182,12 +186,31 @@ with a gap where the model misses some. Each chain has a tab. A click on a lette
 a double click centres on it, and a drag selects what it passes over; what is selected in the
 molecule is marked here. S hides the panel.
 
+## Several structures
+
+D adds files to what is shown, and an identifier typed after a `+` (`+ 1hho`) adds an entry. Several
+identifiers with spaces between them open together. Each structure is listed at the top of the panel
+on the right: a click on it selects it, and × closes it. Styles, colours, the sequence and
+measurements work across all of them, and no bond or surface joins two. Where two files have the
+same name, the second is called `run-2`.
+
+**M** lays the others over the first, and M again puts them back where their files have them. The
+two chains whose sequences align best are found (Needleman–Wunsch, BLOSUM62), and the alpha carbons
+of aligned residues, or C4′ in DNA and RNA, are fitted in the least squares. Pairs that stay more
+than 2 Å apart are then left out a few at a time and the rest fitted again, as ChimeraX's
+*matchmaker* does, so a part that moved does not pull the rest away from where it agrees. The text in
+the corner gives the RMSD over the pairs kept and over all of them. Structures with no chain alike
+are laid over each other atom on atom, if they have the same atoms in the same order.
+
+The fit is of the first frames, and a trajectory moves as a whole with it. A structure with fewer
+frames than another stays in its last while that plays.
+
 ## Biological assemblies
 
 A crystal's file lists only what is different in it, which can be half of the molecule, or two of
 it. If the file says how the whole is made (`REMARK 350`, `_pdbx_struct_assembly`), the first
 assembly it states is what opens: a virus's shell from one protein, say. A goes to the next one, and
-after the last to the atoms as the file lists them.
+after the last to the atoms as the file lists them. Of several structures it is for the one selected.
 
 Copies of chain `A` are called `A-2`, `A-3` and so on. A picked atom keeps its number in the file.
 
@@ -212,10 +235,12 @@ colours are the ones the palette names: no film curve, glow or vignette shifts t
 ## The command line
 
 ```text
-gizmol [FILE or IDENTIFIER] [options]
+gizmol [FILE or IDENTIFIER]... [options]
+
+--superpose                                         of several files, the others over the first
 
 --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
---colour standard | chain | rainbow | b-factor | confidence
+--colour standard | chain | rainbow | b-factor | confidence | structure
 --background grey | white | black | transparent     transparent with --image
 --assembly 2 | none                                 the second the file states; the atoms as listed
 --draw "SELECTION as STYLE, COLOURING"              some of it another way, as often as you like;
@@ -235,6 +260,12 @@ gizmol [FILE or IDENTIFIER] [options]
 
 ```bash
 for f in *.cif; do gizmol "$f" --image "${f%.cif}.png" --background white; done
+```
+
+What opening and closing looks like in adenylate kinase, without its ligand and with it:
+
+```bash
+gizmol 1ake 4ake --superpose --colour structure --hide "chain B" --image kinase.png
 ```
 
 Nor does it need a graphics card: on a server or a cluster's node Mesa's software driver

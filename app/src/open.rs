@@ -1,5 +1,5 @@
-//! O: a file chosen in the platform's file dialog, to be opened in place of what is shown
-//! ([`crate::view::View::open`]).
+//! O and D: files chosen in the platform's file dialog, to be opened in place of what is shown, or
+//! beside it ([`crate::view::View::open`]).
 //!
 //! The dialog is the platform's own (`rfd`: the desktop portal on Linux, Windows' and macOS's
 //! own), shown from a thread of its own so the window goes on drawing while it is open; on macOS
@@ -13,19 +13,22 @@ use gizmol_core::formats::FORMATS;
 
 /// A file dialog, open on a thread of its own.
 pub struct Choosing {
-    choosing: JoinHandle<Option<PathBuf>>,
+    choosing: JoinHandle<Option<Vec<PathBuf>>>,
 }
 
 impl Choosing {
-    /// Opens the dialog, in `folder`.
-    pub fn start(folder: &Path) -> Choosing {
+    /// Opens the dialog, in `folder`; it says whether what is chosen is shown `beside` the rest.
+    pub fn start(folder: &Path, beside: bool) -> Choosing {
         let folder = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
         let choosing = std::thread::spawn(move || {
             rfd::FileDialog::new()
-                .set_title("Open a structure or a trajectory")
+                .set_title(match beside {
+                    true => "Add structures to what is shown",
+                    false => "Open structures or trajectories",
+                })
                 .set_directory(folder)
                 .add_filter("Structures and trajectories", &extensions())
-                .pick_file()
+                .pick_files()
         });
         Choosing { choosing }
     }
@@ -35,9 +38,9 @@ impl Choosing {
         self.choosing.is_finished()
     }
 
-    /// The file chosen: none if the dialog was cancelled, or could not be shown. Waits for the
+    /// The files chosen: none if the dialog was cancelled, or could not be shown. Waits for the
     /// dialog to close.
-    pub fn finish(self) -> Option<PathBuf> {
+    pub fn finish(self) -> Option<Vec<PathBuf>> {
         self.choosing.join().ok().flatten()
     }
 }

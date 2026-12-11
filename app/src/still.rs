@@ -20,7 +20,8 @@ use std::thread::JoinHandle;
 use gizmo::simple::GpuFrames;
 
 use crate::background::{cut_out, Background};
-use crate::view::{self, Source, View};
+use crate::models::Source;
+use crate::view::{self, View};
 
 /// Frames drawn before the one written: whole rounds of the eight the anti-aliasing smooths edges
 /// over, so that a picture on another background is of the same one of them.
@@ -41,16 +42,21 @@ pub struct Sheet {
     pub interface: bool,
 }
 
-/// Draws `source` as the viewer first shows it, or as `look` asks, on `sheet`, and writes it to
+/// Draws `sources` as the viewer first shows them, or as `look` asks, on `sheet`, and writes it to
 /// `out` as PNG.
-pub fn write(source: Source, look: view::Look, out: &Path, sheet: Sheet) -> Result<(), String> {
-    let picture = draw(source, |view| view.show(look), sheet)?;
+pub fn write(
+    sources: Vec<Source>,
+    look: view::Look,
+    out: &Path,
+    sheet: Sheet,
+) -> Result<(), String> {
+    let picture = draw(sources, |view| view.show(look), sheet)?;
     save(&picture, out)
 }
 
-/// Draws `source` on `sheet`, once `adjust` has set its view up.
+/// Draws `sources` on `sheet`, once `adjust` has set their view up.
 fn draw(
-    source: Source,
+    sources: Vec<Source>,
     adjust: impl FnOnce(&mut View) -> Result<(), String>,
     sheet: Sheet,
 ) -> Result<image::RgbaImage, String> {
@@ -62,7 +68,7 @@ fn draw(
         if let Some(misgiving) = crate::misgiving(scene.renderer) {
             eprintln!("gizmol: {misgiving}");
         }
-        match view::setup(scene.world, font, source) {
+        match view::setup(scene.world, font, sources) {
             Ok(()) => {
                 if let Some(mut view) = scene.world.get_resource_mut::<View>() {
                     failed = adjust(&mut view).err();
@@ -130,13 +136,13 @@ impl Picture {
     /// after what is shown ([`free_path`]).
     pub fn start(view: &View, folder: &Path, sheet: Sheet) -> Picture {
         let (source, pose) = view.snapshot();
-        let out = free_path(folder, &view.name);
+        let out = free_path(folder, &view.models().names());
         let drawing = std::thread::spawn(move || {
             let adjust = |view: &mut View| {
                 view.set_pose(pose);
                 Ok(())
             };
-            let drawn = draw(source, adjust, sheet);
+            let drawn = draw(vec![source], adjust, sheet);
             drawn.and_then(|picture| save(&picture, &out)).map(|()| out)
         });
         Picture { drawing }
@@ -192,13 +198,13 @@ mod tests {
     /// and twice at once not at all.
     fn draw_rightly(
         source: Source,
-        adjust: impl FnOnce(&mut View),
+        adjust: impl FnOnce(&mut View) -> Result<(), String>,
         sheet: Sheet,
     ) -> Result<image::RgbaImage, String> {
         if cfg!(windows) && crate::selftest::draws_by_processor() {
             return Err("there is no graphics driver here".into());
         }
-        draw(source, adjust, sheet)
+        draw(vec![source], adjust, sheet)
     }
 
     /// An oxygen far from the camera, seen from above and from below: the light goes with the

@@ -214,6 +214,16 @@ impl Selection {
         self.expression == Expression::All
     }
 
+    /// What of it is of the structure called `name`, of several.
+    pub fn in_structure(&self, name: &str) -> Selection {
+        let name = language::quoted(name);
+        let text = match self.is_all() {
+            true => format!("structure {name}"),
+            false => format!("structure {name} and ({})", self.text),
+        };
+        Selection::parse(&text).expect("a selection in a selection")
+    }
+
     /// The text it was read from.
     pub fn text(&self) -> &str {
         &self.text

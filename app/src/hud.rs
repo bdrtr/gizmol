@@ -2,13 +2,11 @@
 //! picked and what they measure, the residue under the pointer in the sequence panel, what went
 //! wrong, what the mouse does.
 
-use gizmo::app::hot_data::HotData;
 use gizmo::prelude::*;
 use gizmo::renderer::components::Text;
 use gizmol_core::measure::{self, Measure};
 use gizmol_core::scene::Role;
 use gizmol_core::select::Selection;
-use gizmol_core::Trajectory;
 
 use crate::background;
 use crate::controls;
@@ -29,7 +27,7 @@ pub fn text(world: &World, view: &View) -> String {
     let (style, colouring) = view.scene.look();
     let mut head = format!(
         "{} · {} atoms · {} bonds · {}, {} colours",
-        view.name,
+        view.models().names(),
         t.elements.len(),
         view.bonds.len(),
         style.name(),
@@ -43,9 +41,27 @@ pub fn text(world: &World, view: &View) -> String {
 
     let comment = &t.frames[view.frame].comment;
     if !comment.is_empty() {
-        lines.push(comment.clone());
+        // Of several structures it is each one's, one after another.
+        lines.push(match t.structures.len() {
+            0 | 1 => comment.clone(),
+            _ => shortened(comment, (100, 40)),
+        });
     }
-    lines.extend(view.assembly_shown());
+    let models = view.models().each();
+    let several = models.len() > 1;
+    let first = &models[0].called;
+    lines.extend(models.iter().filter_map(|model| model.laid_out(first)));
+    if view.models().are_superposed() {
+        lines.push("M: the structures where their files have them".into());
+    }
+    let goes_on = view.assembled();
+    for (k, model) in models.iter().enumerate() {
+        let of = |line: String| match several {
+            true => format!("{}: {line}", model.called),
+            false => line,
+        };
+        lines.extend(model.assembly_shown(k == goes_on).map(of));
+    }
     // What the cartoon shows, and where its helices and strands come from.
     let polymer = &view.polymer;
     if view.has_ribbons() && !polymer.is_empty() {
@@ -169,13 +185,17 @@ pub fn text(world: &World, view: &View) -> String {
             missing.join(", ")
         ));
     }
-    let refused = world
-        .get_resource::<HotData<Trajectory>>()
-        .and_then(|d| d.error().map(str::to_owned));
-    if let Some(error) = refused {
-        lines.push(format!(
-            "the file was refused; showing what was last read:\n{error}"
-        ));
+    for model in models {
+        if let Some(error) = model.error() {
+            let what = if several {
+                model.name.as_str()
+            } else {
+                "the file"
+            };
+            lines.push(format!(
+                "{what} was refused; showing what was last read:\n{error}"
+            ));
+        }
     }
     if !view.shows_a_file() {
         lines.push("an example · open a file: O · or type an identifier above: 4HHB".to_string());

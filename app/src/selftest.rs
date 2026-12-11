@@ -2,6 +2,8 @@
 //! directory — loaded, played, stepped, turned, zoomed, its atoms picked and measured, replaced by
 //! another molecule, refused when broken, and recovered — then a protein in a cartoon.
 
+mod several;
+
 use std::path::Path;
 use std::sync::Arc;
 
@@ -22,9 +24,10 @@ use gizmol_core::style::Style;
 use crate::background::{Background, EXPOSURE};
 use crate::controls::{Action, Choice};
 use crate::menu;
+use crate::models::Source;
 use crate::parts::{self, Does};
 use crate::sequence;
-use crate::view::{self, Source, View};
+use crate::view::{self, View};
 
 /// Writes `text` and moves the file's time on by `tick` seconds from a fixed epoch, so a file
 /// system with a coarse clock still shows the change.
@@ -44,6 +47,15 @@ fn seconds(run: &mut HeadlessFrames, s: f32) {
     for _ in 0..(s * 60.0).round() as u32 {
         run.frame(1.0 / 60.0, view::update);
     }
+}
+
+/// Opens `path` as the file dialog does, in place of what is shown or `beside` it.
+fn open(run: &mut HeadlessFrames, path: &Path, beside: bool) -> Result<(), String> {
+    let mut view = run.world.remove_resource::<View>().expect("the view");
+    let opened = view.open(&[path.into()], beside);
+    run.world.insert_resource(view);
+    run.frame(1.0 / 60.0, view::update);
+    opened
 }
 
 /// Whether a picture would be drawn by the processor: there is no graphics card.
@@ -255,7 +267,7 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     if view::setup(
         &mut world,
         HeadlessFrames::font(),
-        Source::File(path.clone()),
+        [Source::File(path.clone())],
     )
     .is_err()
     {
@@ -424,7 +436,7 @@ fn dna(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let path = dir.join("dodecamer.pdb");
     write(&path, include_str!("../../core/tests/data/1bna.pdb"), 0);
     let mut world = World::new();
-    if view::setup(&mut world, HeadlessFrames::font(), Source::File(path)).is_err() {
+    if view::setup(&mut world, HeadlessFrames::font(), [Source::File(path)]).is_err() {
         checks.push(("1BNA is read", false));
         return;
     }
@@ -465,16 +477,9 @@ fn dna(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     // O's opening, without the dialog: crambin in place of the DNA (its file as `protein` left
     // it, without HELIX and SHEET), nothing picked; a broken file refused, the view kept; then
     // crambin's file changed, and followed.
-    let open = |run: &mut HeadlessFrames, path: &Path| {
-        let mut v = run.world.remove_resource::<View>().expect("the view");
-        let opened = v.open(&mut run.world, path);
-        run.world.insert_resource(v);
-        run.frame(1.0 / 60.0, view::update);
-        opened
-    };
     let crambin = dir.join("crambin.pdb");
-    let opened = open(&mut run, &crambin).is_ok()
-        && view(&run).name == "crambin.pdb"
+    let opened = open(&mut run, &crambin, false).is_ok()
+        && view(&run).models().names() == "crambin.pdb"
         && view(&run).picks.atoms().is_empty()
         && view(&run).polymer.nucleic.is_empty()
         && hud(&run).contains(
@@ -482,8 +487,8 @@ fn dna(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         );
     let broken = dir.join("broken.pdb");
     write(&broken, "ATOM      1  N   GLY A   1       0.000\n", 0);
-    let refused = open(&mut run, &broken).is_err_and(|e| e.contains("line 1"))
-        && view(&run).name == "crambin.pdb";
+    let refused = open(&mut run, &broken, false).is_err_and(|e| e.contains("line 1"))
+        && view(&run).models().names() == "crambin.pdb";
     write(&crambin, include_str!("../../core/tests/data/1crn.pdb"), 2);
     seconds(&mut run, 1.5);
     checks.push((
@@ -507,7 +512,7 @@ fn dna(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let pdb_thin = thin_sticks(&run);
     let cif = dir.join("crambin.cif");
     write(&cif, include_str!("../../core/tests/data/1crn.cif"), 0);
-    let opened = open(&mut run, &cif).is_ok();
+    let opened = open(&mut run, &cif, false).is_ok();
     press(&mut run, KeyCode::Digit1);
     let (_, bonds, sticks) = counts(&run);
     checks.push((
@@ -552,7 +557,7 @@ fn sequence_panel(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     write(&path, include_str!("../../core/tests/data/1crn.pdb"), 0);
     let mut world = World::new();
     let font = HeadlessFrames::font();
-    if view::setup(&mut world, font, Source::File(path)).is_err() {
+    if view::setup(&mut world, font, [Source::File(path)]).is_err() {
         checks.push(("crambin is read for the sequence panel", false));
         return;
     }
@@ -674,9 +679,7 @@ fn sequence_panel(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         include_str!("../../core/tests/data/1bna.pdb"),
         0,
     );
-    let mut v = run.world.remove_resource::<View>().expect("the view");
-    let opened = v.open(&mut run.world, &dodecamer).is_ok();
-    run.world.insert_resource(v);
+    let opened = open(&mut run, &dodecamer, false).is_ok();
     seconds(&mut run, 0.1);
     let tabs = panel(&run).tabs;
     let tab = node_centre(&run, tabs[1]);
@@ -725,7 +728,7 @@ REMARK 350   BIOMT3   2  0.000000  0.000000  1.000000        0.00000";
     );
     let mut world = World::new();
     let font = HeadlessFrames::font();
-    if view::setup(&mut world, font, Source::File(path.clone())).is_err() {
+    if view::setup(&mut world, font, [Source::File(path.clone())]).is_err() {
         checks.push(("a file stating an assembly is read", false));
         return;
     }
@@ -735,7 +738,10 @@ REMARK 350   BIOMT3   2  0.000000  0.000000  1.000000        0.00000";
     });
     let mut run = HeadlessFrames::new(world);
     seconds(&mut run, 0.1);
-    let (one, two) = (view(&run).file().clone(), view(&run).trajectory.clone());
+    let (one, two) = (
+        view(&run).models().each()[0].file().clone(),
+        view(&run).trajectory.clone(),
+    );
     let there: Vec<[f64; 3]> = one.frames[0]
         .positions
         .iter()
@@ -802,12 +808,7 @@ REMARK 350   BIOMT3   2  0.000000  0.000000  1.000000        0.00000";
     // Opened in its place, the file that states crambin alone: nothing to choose, and A says so.
     let path = dir.join("alone.pdb");
     write(&path, alone, 0);
-    let opened = {
-        let mut view = run.world.remove_resource::<View>().expect("the view");
-        let opened = view.open(&mut run.world, &path).is_ok();
-        run.world.insert_resource(view);
-        opened
-    };
+    let opened = open(&mut run, &path, false).is_ok();
     seconds(&mut run, 0.1);
     let silent = !hud(&run).contains("assembly");
     press(&mut run, KeyCode::KeyA);
@@ -827,7 +828,7 @@ fn menu_bar(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     write(&path, include_str!("../../core/tests/data/1crn.pdb"), 0);
     let mut world = World::new();
     let font = HeadlessFrames::font();
-    if view::setup(&mut world, font, Source::File(path)).is_err() {
+    if view::setup(&mut world, font, [Source::File(path)]).is_err() {
         checks.push(("crambin is read for the menus", false));
         return;
     }
@@ -1128,7 +1129,7 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let path = dir.join("surface-crambin.pdb");
     write(&path, include_str!("../../core/tests/data/1crn.pdb"), 0);
     let mut world = World::new();
-    if view::setup(&mut world, HeadlessFrames::font(), Source::File(path)).is_err() {
+    if view::setup(&mut world, HeadlessFrames::font(), [Source::File(path)]).is_err() {
         checks.push(("crambin is read for its surface", false));
         return;
     }
@@ -1253,10 +1254,7 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         include_str!("../../core/tests/data/1bna.pdb"),
         0,
     );
-    let mut v = run.world.remove_resource::<View>().expect("the view");
-    let opened = v.open(&mut run.world, &dodecamer).is_ok();
-    run.world.insert_resource(v);
-    run.frame(1.0 / 60.0, view::update);
+    let opened = open(&mut run, &dodecamer, false).is_ok();
 
     // N while the surface is being made: the camera turns to the site at once, in the cartoon still
     // there, and nothing moves when the surface comes.
@@ -1301,9 +1299,7 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     // screen, an atom picked: the view goes to the last there is.
     let moving = dir.join("surface-water.xyz");
     write(&moving, &xyz::write(&samples::water_stretch(600)), 0);
-    let mut v = run.world.remove_resource::<View>().expect("the view");
-    let opened = v.open(&mut run.world, &moving).is_ok();
-    run.world.insert_resource(v);
+    let opened = open(&mut run, &moving, false).is_ok();
     press(&mut run, KeyCode::Digit5);
     settle(&mut run);
     press(&mut run, KeyCode::Space);
@@ -1354,7 +1350,7 @@ pub fn run() -> bool {
     if let Err(e) = view::setup(
         &mut world,
         HeadlessFrames::font(),
-        Source::File(path.clone()),
+        [Source::File(path.clone())],
     ) {
         println!("gizmol --test: the first load failed: {e}");
         return false;
@@ -1423,7 +1419,7 @@ pub fn run() -> bool {
     // the last frame with the first, the camera where the window's is, the bond as long.
     let (source, pose) = view(&run).snapshot();
     let mut world = World::new();
-    let copied = view::setup(&mut world, HeadlessFrames::font(), source).is_ok();
+    let copied = view::setup(&mut world, HeadlessFrames::font(), [source]).is_ok();
     if let Some(mut v) = world.get_resource_mut::<View>() {
         v.set_pose(pose);
     }
@@ -1612,6 +1608,7 @@ pub fn run() -> bool {
     dna(&dir, &mut checks);
     sequence_panel(&dir, &mut checks);
     assemblies(&dir, &mut checks);
+    several::check(&dir, &mut checks);
     menu_bar(&dir, &mut checks);
     molecular_surface(&dir, &mut checks);
     std::fs::remove_dir_all(&dir).ok();

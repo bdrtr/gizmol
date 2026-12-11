@@ -1,10 +1,13 @@
-//! The list of what is drawn (L), on the right: a row for each part of the scene, saying what it is
-//! of and how it is drawn, in the order they lie over one another.
+//! The list of what is drawn (L), on the right: a row for each structure, if there are several, then
+//! one for each part of the scene, saying what it is of and how it is drawn, in the order they lie
+//! over one another.
+//!
+//! A click on a structure's row selects it, and the button after it closes it.
 //!
 //! A click on a row selects what it is of, and the keys and menus of styles and colours are then
 //! for that part, where it is in the list. The mark before it turns it off and on; the buttons
-//! after it move it and take it away. It comes up by itself once there is more than one part to
-//! list, until L has said otherwise.
+//! after it move it and take it away. It comes up by itself once there is more than one structure or
+//! part to list, until L has said otherwise.
 
 use gizmo::core::HierarchyExt;
 use gizmo::prelude::*;
@@ -25,6 +28,8 @@ pub const WIDTH: f32 = 330.0;
 /// A line's height in a row, which has two, and the width of its buttons, pixels.
 const LINE: f32 = 20.0;
 const BUTTON: f32 = 24.0;
+/// Between rows, pixels.
+const GAP: f32 = 2.0;
 /// The most of the window's height the rows take; the rest are scrolled to.
 const TALLEST: f32 = 0.6;
 /// How much there is room for of a line too long, characters of its beginning and its end: what
@@ -42,11 +47,64 @@ pub struct Panel {
     font: FontId,
     root: Entity,
     list: Entity,
+    /// The structures' list in it, and a row for each.
+    above: Entity,
+    structures: Vec<StructureRow>,
+    /// The parts', and a row for each.
+    below: Entity,
     rows: Vec<Row>,
     /// Whether L has it shown; none, as long as it was not asked.
     wanted: Option<bool>,
-    /// What the rows were made for: the parts, and what is wrong with each.
-    made_for: Vec<(Part, Option<String>)>,
+    /// What the rows were made for.
+    made_for: Listed,
+}
+
+/// What the rows say.
+#[derive(Clone, Debug, Default, PartialEq)]
+struct Listed {
+    /// The structures, if there are several: what each is called, and what is to be said of it.
+    structures: Vec<(String, Second)>,
+    /// The parts, and what is wrong with each.
+    parts: Vec<(Part, Option<String>)>,
+}
+
+/// A row's second line, and whether it tells of something wrong.
+type Second = (String, bool);
+
+impl Listed {
+    /// What there is of `view` to list.
+    fn of(view: &View) -> Listed {
+        let models = view.models().each();
+        let structures = models.iter().zip(&view.trajectory.structures);
+        let structures = structures.filter(|_| models.len() > 1).map(|(model, s)| {
+            let second = match (&model.laid, model.error()) {
+                (_, Some(_)) => ("its file was refused".into(), true),
+                (Some(Err(_)), _) => ("nothing to lay it by".into(), true),
+                (Some(Ok(laid)), _) => (format!("RMSD {:.2} Å", laid.rmsd), false),
+                _ => (format!("{} atoms", s.atoms.len()), false),
+            };
+            (model.called.clone(), second)
+        });
+        let parts = view.scene.parts.iter().zip(&view.plan.found);
+        let parts = parts.map(|(part, found)| {
+            let amiss = match found {
+                Ok(atoms) if atoms.contains(&true) => None,
+                Ok(_) => Some("there is none of it here".to_string()),
+                Err(error) => Some(error.to_string()),
+            };
+            (part.clone(), amiss)
+        });
+        Listed {
+            structures: structures.collect(),
+            parts: parts.collect(),
+        }
+    }
+}
+
+/// A structure's nodes.
+struct StructureRow {
+    row: Entity,
+    close: Entity,
 }
 
 /// A part's nodes.
@@ -106,6 +164,43 @@ pub fn setup(world: &mut World, font: FontId) {
         },
         PANEL,
     ));
+    let [list, above, below] = [2.0 * GAP, GAP, GAP].map(|gap| {
+        world.spawn_bundle(plain(
+            Layout {
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(gap),
+                ..Default::default()
+            },
+            CLEAR,
+        ))
+    });
+    world.add_component(list, ClipContent);
+    world.add_component(list, Scroll::default());
+    world.add_child(root, list);
+    let lists = [
+        (above, "Structures"),
+        (below, "What is drawn, later over earlier"),
+    ];
+    for (column, text) in lists {
+        let title = title(world, font, text);
+        world.add_child(column, title);
+        world.add_child(list, column);
+    }
+    world.insert_resource(Panel {
+        font,
+        root,
+        list,
+        above,
+        structures: Vec::new(),
+        below,
+        rows: Vec::new(),
+        wanted: None,
+        made_for: Listed::default(),
+    });
+}
+
+/// A line over rows.
+fn title(world: &mut World, font: FontId, text: &str) -> Entity {
     let title = world.spawn_bundle(plain(
         Layout {
             height: Val::Px(LINE),
@@ -117,28 +212,8 @@ pub fn setup(world: &mut World, font: FontId) {
         },
         CLEAR,
     ));
-    let text = "What is drawn, later over earlier";
     world.add_component(title, label(text, font, TextAnchor::CenterLeft, QUIET));
-    world.add_child(root, title);
-    let list = world.spawn_bundle(plain(
-        Layout {
-            flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(2.0),
-            ..Default::default()
-        },
-        CLEAR,
-    ));
-    world.add_component(list, ClipContent);
-    world.add_component(list, Scroll::default());
-    world.add_child(root, list);
-    world.insert_resource(Panel {
-        font,
-        root,
-        list,
-        rows: Vec::new(),
-        wanted: None,
-        made_for: Vec::new(),
-    });
+    title
 }
 
 /// Shows the panel, or hides it (L).
@@ -166,42 +241,45 @@ pub fn node(world: &World, k: usize, does: Does) -> Option<Entity> {
     buttons.into_iter().find(|b| b.1 == does).map(|b| b.0)
 }
 
+/// The nodes of structure `k`'s row, and of the button on it that closes it, for the self-test.
+pub fn structure(world: &World, k: usize) -> Option<(Entity, Entity)> {
+    let panel = world.get_resource::<Panel>()?;
+    panel.structures.get(k).map(|row| (row.row, row.close))
+}
+
 /// One frame: what was clicked done, and the rows brought up to the scene.
 pub fn update(world: &mut World, view: &mut View) {
     let Some(mut panel) = world.remove_resource::<Panel>() else {
         return;
     };
     panel.take_clicks(world, view);
-    let parts = view.scene.parts.iter().zip(&view.plan.found);
-    let parts: Vec<(Part, Option<String>)> = parts
-        .map(|(part, found)| {
-            let none = || Some("there is none of it here".to_string());
-            let amiss = match found {
-                Ok(atoms) if atoms.contains(&true) => None,
-                Ok(_) => none(),
-                Err(error) => Some(error.to_string()),
-            };
-            (part.clone(), amiss)
-        })
-        .collect();
-    if parts != panel.made_for {
-        panel.made_for = parts;
+    let listed = Listed::of(view);
+    if listed != panel.made_for {
+        panel.made_for = listed;
         panel.make_rows(world);
     }
-    let chosen = view.chosen_part();
-    for (k, row) in panel.rows.iter().enumerate() {
-        let colour = match chosen == Some(k) {
+    let (part, structure) = (view.chosen_part(), view.chosen_structure());
+    let rows = panel.rows.iter().enumerate();
+    let rows = rows.map(|(k, row)| {
+        let buttons = vec![row.on, row.up, row.down, row.remove];
+        (row.row, part == Some(k), buttons)
+    });
+    let structures = panel.structures.iter().enumerate();
+    let structures = structures.map(|(k, row)| (row.row, structure == Some(k), vec![row.close]));
+    for (row, chosen, buttons) in structures.chain(rows) {
+        let colour = match chosen {
             true => CHOSEN,
-            false if widgets::is_over(world, row.row) => [LIT[0], LIT[1], LIT[2], 0.4],
+            false if widgets::is_over(world, row) => [LIT[0], LIT[1], LIT[2], 0.4],
             false => CLEAR,
         };
-        widgets::fill(world, row.row, colour);
-        for node in [row.on, row.up, row.down, row.remove] {
+        widgets::fill(world, row, colour);
+        for node in buttons {
             let lit = widgets::is_over(world, node);
             widgets::fill(world, node, if lit { LIT } else { CLEAR });
         }
     }
     widgets::display(world, panel.root, panel.is_shown());
+    widgets::display(world, panel.above, !panel.structures.is_empty());
     let window = world.get_resource::<gizmo::core::window::WindowInfo>();
     let tallest = window.map_or(Val::Auto, |w| Val::Px((w.height * TALLEST).round()));
     let mut layouts = world.query_mut::<&mut Layout>();
@@ -215,12 +293,22 @@ pub fn update(world: &mut World, view: &mut View) {
 
 impl Panel {
     fn is_shown(&self) -> bool {
-        self.wanted.unwrap_or(self.made_for.len() > 1)
+        let listed = &self.made_for;
+        let several = listed.parts.len() > 1 || listed.structures.len() > 1;
+        self.wanted.unwrap_or(several)
     }
 
     fn take_clicks(&self, world: &World, view: &mut View) {
         let clicks = world.query::<&Clicked>();
         let clicked = |node: Entity| clicks.get(node).is_some_and(|c| c.0);
+        for (k, row) in self.structures.iter().enumerate() {
+            if clicked(row.close) {
+                return view.close(k);
+            }
+            if clicked(row.row) {
+                return view.choose_structure(k);
+            }
+        }
         let buttons = self.rows.iter().enumerate();
         let mut buttons = buttons.flat_map(|(k, row)| row.buttons().map(|(n, does)| (k, n, does)));
         let Some((k, _, does)) = buttons.find(|(_, node, _)| clicked(*node)) else {
@@ -236,20 +324,34 @@ impl Panel {
         }
     }
 
-    /// A row for each part.
+    /// A row for each structure and for each part.
     fn make_rows(&mut self, world: &mut World) {
-        for row in self.rows.drain(..) {
-            world.despawn(row.row);
+        let old = self.structures.drain(..).map(|row| row.row);
+        for row in old.chain(self.rows.drain(..).map(|row| row.row)) {
+            world.despawn(row);
         }
-        for (part, amiss) in &self.made_for {
-            let row = make_row(world, self.font, part, amiss.as_deref());
-            world.add_child(self.list, row.row);
+        for (called, (said, wrong)) in &self.made_for.structures {
+            let second = (said.as_str(), if *wrong { WRONG } else { QUIET });
+            let row = make_row(world, self.font, None, [(called, LABEL), second]);
+            let [close] = add_buttons(world, self.font, row, ["×"]);
+            world.add_child(self.above, row);
+            self.structures.push(StructureRow { row, close });
+        }
+        for (part, amiss) in &self.made_for.parts {
+            let row = make_part_row(world, self.font, part, amiss.as_deref());
+            world.add_child(self.below, row.row);
             self.rows.push(row);
         }
     }
 }
 
-fn make_row(world: &mut World, font: FontId, part: &Part, amiss: Option<&str>) -> Row {
+/// A row of two lines, each a text and its colour, after the button `first` if there is one.
+fn make_row(
+    world: &mut World,
+    font: FontId,
+    first: Option<Entity>,
+    lines: [(&str, [f32; 4]); 2],
+) -> Entity {
     let row = world.spawn_bundle(button(
         Layout {
             height: Val::Px(2.0 * LINE + 4.0),
@@ -263,21 +365,10 @@ fn make_row(world: &mut World, font: FontId, part: &Part, amiss: Option<&str>) -
         },
         CLEAR,
     ));
-    let small = |world: &mut World, text: &str, colour| {
-        let node = world.spawn_bundle(button(
-            Layout {
-                width: Val::Px(BUTTON),
-                height: Val::Px(BUTTON),
-                ..Default::default()
-            },
-            CLEAR,
-        ));
-        world.add_component(node, label(text, font, TextAnchor::Center, colour));
-        world.add_child(row, node);
-        node
-    };
-    let on = small(world, if part.on { "●" } else { "○" }, LABEL);
-    let lines = world.spawn_bundle(plain(
+    if let Some(first) = first {
+        world.add_child(row, first);
+    }
+    let column = world.spawn_bundle(plain(
         Layout {
             flex_direction: FlexDirection::Column,
             flex_grow: 1.0,
@@ -285,22 +376,8 @@ fn make_row(world: &mut World, font: FontId, part: &Part, amiss: Option<&str>) -
         },
         CLEAR,
     ));
-    world.add_child(row, lines);
-    let of = match part.of.is_all() {
-        true => "everything",
-        false => part.of.text(),
-    };
-    let how = match part.role {
-        Role::Drawn(style, colouring) => format!("{}, {}", style.name(), colouring.name()),
-        Role::Hidden => "hidden".into(),
-        Role::Site => "nothing but this, in the cartoon".into(),
-    };
-    let (how, colour) = match amiss {
-        Some(amiss) => (amiss, WRONG),
-        None => (how.as_str(), QUIET),
-    };
-    let name = if part.on { LABEL } else { QUIET };
-    for (text, colour) in [(of, name), (how, colour)] {
+    world.add_child(row, column);
+    for (text, colour) in lines {
         let line = world.spawn_bundle(plain(
             Layout {
                 height: Val::Px(LINE),
@@ -314,9 +391,57 @@ fn make_row(world: &mut World, font: FontId, part: &Part, amiss: Option<&str>) -
         ));
         let text = shortened(text, LONGEST);
         world.add_component(line, label(&text, font, TextAnchor::CenterLeft, colour));
-        world.add_child(lines, line);
+        world.add_child(column, line);
     }
-    let [up, down, remove] = ["↑", "↓", "×"].map(|sign| small(world, sign, QUIET));
+    row
+}
+
+/// A small button with `sign` on it.
+fn make_button(world: &mut World, font: FontId, sign: &str, colour: [f32; 4]) -> Entity {
+    let node = world.spawn_bundle(button(
+        Layout {
+            width: Val::Px(BUTTON),
+            height: Val::Px(BUTTON),
+            ..Default::default()
+        },
+        CLEAR,
+    ));
+    world.add_component(node, label(sign, font, TextAnchor::Center, colour));
+    node
+}
+
+/// A button for each of `signs`, at the end of `row`.
+fn add_buttons<const N: usize>(
+    world: &mut World,
+    font: FontId,
+    row: Entity,
+    signs: [&str; N],
+) -> [Entity; N] {
+    signs.map(|sign| {
+        let node = make_button(world, font, sign, QUIET);
+        world.add_child(row, node);
+        node
+    })
+}
+
+fn make_part_row(world: &mut World, font: FontId, part: &Part, amiss: Option<&str>) -> Row {
+    let of = match part.of.is_all() {
+        true => "everything",
+        false => part.of.text(),
+    };
+    let how = match part.role {
+        Role::Drawn(style, colouring) => format!("{}, {}", style.name(), colouring.name()),
+        Role::Hidden => "hidden".into(),
+        Role::Site => "nothing but this, in the cartoon".into(),
+    };
+    let second = match amiss {
+        Some(amiss) => (amiss, WRONG),
+        None => (how.as_str(), QUIET),
+    };
+    let first = (of, if part.on { LABEL } else { QUIET });
+    let on = make_button(world, font, if part.on { "●" } else { "○" }, LABEL);
+    let row = make_row(world, font, Some(on), [first, second]);
+    let [up, down, remove] = add_buttons(world, font, row, ["↑", "↓", "×"]);
     Row {
         row,
         on,

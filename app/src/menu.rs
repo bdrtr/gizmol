@@ -75,8 +75,8 @@ struct Item {
 pub enum Asked {
     /// An item clicked.
     Do(Action),
-    /// An identifier typed, and Enter.
-    Fetch(Entry),
+    /// Identifiers typed, and Enter; after a `+`, for what is shown to stay beside them.
+    Fetch { entries: Vec<Entry>, beside: bool },
     /// Something typed that is none, and Enter.
     Unknown(String),
     /// A selection typed, and Enter; nothing, for what is selected to be let go.
@@ -145,8 +145,7 @@ pub fn setup(world: &mut World, font: FontId) {
         world.add_child(root, field);
         field
     };
-    // As long as the longest there is: `AF-A0A024R161-F1`.
-    let identifier = field(Val::Px(FIELD), 0.0, IDENTIFIER, 16);
+    let identifier = field(Val::Px(FIELD), 0.0, IDENTIFIER, 0);
     let selection = field(Val::Px(0.0), 1.0, SELECTION, 0);
     world.insert_resource(Bar {
         root,
@@ -258,10 +257,11 @@ pub fn close(world: &mut World) {
     }
 }
 
-/// Goes to the field (F): what is typed next is an identifier.
-pub fn type_identifier(world: &mut World) {
+/// Goes to the field (F): what is typed next is an identifier, of what is to be shown `beside` the
+/// rest or in its place.
+pub fn type_identifier(world: &mut World, beside: bool) {
     let field = world.get_resource::<Bar>().map(|b| b.identifier);
-    type_into(world, field, Some(String::new()));
+    type_into(world, field, Some(if beside { "+ " } else { "" }.into()));
 }
 
 /// Goes to the field for a selection (W): what is selected is there to change; or `text`, which
@@ -338,6 +338,26 @@ pub fn update(
     asked
 }
 
+/// What was typed as identifiers: `4hhb`, `4hhb 1hho`, `+ 1hho`.
+fn read_identifiers(typed: &str) -> Asked {
+    let typed = typed.trim();
+    let (beside, named) = match typed.strip_prefix('+') {
+        Some(named) => (true, named),
+        None => (false, typed),
+    };
+    let mut entries = Vec::new();
+    for word in named.split([' ', ',', '+']).filter(|w| !w.is_empty()) {
+        match Entry::parse(word) {
+            Some(entry) => entries.push(entry),
+            None => return Asked::Unknown(word.into()),
+        }
+    }
+    match entries.is_empty() {
+        true => Asked::Unknown(typed.into()),
+        false => Asked::Fetch { entries, beside },
+    }
+}
+
 impl Bar {
     fn has_keyboard(&self, world: &World) -> bool {
         let fields = world.query::<&TextInput>();
@@ -376,10 +396,7 @@ impl Bar {
             return None;
         }
         let typed = std::mem::take(&mut field.value);
-        Some(match Entry::parse(&typed) {
-            Some(entry) => Asked::Fetch(entry),
-            None => Asked::Unknown(typed),
-        })
+        Some(read_identifiers(&typed))
     }
 
     fn show(&self, world: &mut World, is_on: impl Fn(Action) -> bool) {
@@ -399,6 +416,28 @@ impl Bar {
             let there = self.frames || k + 1 < self.menus.len();
             widgets::display(world, menu.title, there);
             widgets::display(world, menu.list, there && self.open == Some(k));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn several_identifiers_are_read_and_a_plus_keeps_what_is_shown() {
+        let read = |typed: &str| match read_identifiers(typed) {
+            Asked::Fetch { entries, beside } => (entries.len(), beside),
+            Asked::Unknown(word) => panic!("{typed}: {word}"),
+            _ => unreachable!("it is neither"),
+        };
+        assert_eq!(read("4hhb"), (1, false));
+        assert_eq!(read(" 4hhb 1hho,P69905 "), (3, false));
+        assert_eq!(read("+ 1hho"), (1, true));
+        assert_eq!(read("+1hho + 2hhb"), (2, true));
+        for (typed, unknown) in [("4hhb hemoglobin", "hemoglobin"), ("+ ", "+")] {
+            let asked = read_identifiers(typed);
+            assert!(matches!(asked, Asked::Unknown(word) if word == unknown));
         }
     }
 }

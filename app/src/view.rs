@@ -12,35 +12,33 @@
 //! [`View::open`]), and F fetches an entry of an archive ([`Fetching`]). What keys do, the menus
 //! do too ([`menu`]).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
-use gizmo::app::hot_data::{poll_resource, HotData};
 use gizmo::core::input::{mouse, Input};
 use gizmo::prelude::*;
 use gizmo::renderer::components::{Text, TextAnchor};
 use gizmo::renderer::text::FontId;
 use gizmo::simple::{sync_transforms, SimpleSceneState};
-use gizmol_core::assembly::Assembly;
 use gizmol_core::colour::Colouring;
 use gizmol_core::mesh::TriMesh;
 use gizmol_core::pick::{self, Picks};
 use gizmol_core::polymer::Polymer;
 use gizmol_core::scene::{Part, Plan, Role, Scene};
 use gizmol_core::secondary::{self, Secondary};
-use gizmol_core::select::{self, Selection};
+use gizmol_core::select::{self, SelectError, Selection};
 use gizmol_core::site;
 use gizmol_core::style::{Ball, Style};
 use gizmol_core::{bonds, cartoon, surface, Trajectory};
 
 use crate::background::{Background, EXPOSURE};
-use crate::console;
 use crate::controls::{Action, Choice, BINDINGS};
 use crate::draw::{self, Drawing};
-use crate::fetch::{self, Entry, Fetching};
+use crate::fetch::{Entry, Fetching};
 use crate::hud;
 use crate::marks::Marks;
 use crate::menu::{self, Asked};
+use crate::models::{folder_of, Model, Models, Source};
 use crate::open::Choosing;
 use crate::orbit::Orbit;
 use crate::parts;
@@ -68,17 +66,14 @@ const NEAREST: f32 = 0.1;
 /// Room left before and behind what the camera holds, Å: a ball's radius, and some.
 const CLIP_MARGIN: f32 = 2.5;
 
-/// The most atoms an assembly may have to be made: past it, what the file lists is shown. A virus's
-/// shell of 60 copies is a few hundred thousand; the largest there are, tens of millions, would be
-/// more than most machines can hold.
-const MOST_ATOMS: usize = 3_000_000;
-
 /// How a system is first shown, where the command line says: which of its assemblies, a style in
 /// place of the one chosen for it, a colouring and a background.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Look {
     /// The assembly, from 0; none for the atoms as the file lists them.
     pub assembly: Option<usize>,
+    /// Whether the structures are laid over the first.
+    pub superpose: bool,
     /// The style, if not the default for what is shown ([`Style::default_for`]).
     pub style: Option<Style>,
     /// The colouring.
@@ -96,6 +91,7 @@ impl Default for Look {
     fn default() -> Look {
         Look {
             assembly: Some(0),
+            superpose: false,
             style: None,
             colouring: Colouring::default(),
             parts: Vec::new(),
@@ -134,33 +130,12 @@ pub struct Pose {
     pub centre: [f64; 3],
 }
 
-/// What is shown.
-pub enum Source {
-    /// A file, watched: read again when it changes.
-    File(PathBuf),
-    /// The same, read already ([`load`]).
-    Read(PathBuf, Box<HotData<Trajectory>>),
-    /// A trajectory held in memory, under a name: the built-in molecule, or a copy of what a
-    /// window shows, for its picture.
-    Memory(String, Box<Trajectory>),
-}
-
-/// Reads the file at `path`, to be watched.
-pub fn load(path: &Path) -> Result<HotData<Trajectory>, String> {
-    let read = |paths: &[PathBuf]| gizmol_core::read(&paths[0]);
-    HotData::load([path.to_path_buf()], read).map_err(|e| e.to_string())
-}
-
 /// The scene, kept as a resource.
 pub struct View {
-    /// The file's name, or the sample's.
-    pub name: String,
-    /// What is drawn: what the file holds, or one of the assemblies it states.
-    pub trajectory: Trajectory,
-    /// What the file holds, while an assembly made from it is drawn.
-    listed: Option<Trajectory>,
-    /// The assembly asked for, from 0; none for the atoms as the file lists them.
-    pub assembly: Option<usize>,
+    /// The structures shown, and where they are from.
+    models: Models,
+    /// What is drawn: all of them, as one system.
+    pub trajectory: Arc<Trajectory>,
     /// The bonds drawn: [`bonds::of`] the trajectory.
     pub bonds: Vec<(u32, u32)>,
     /// Its proteins.
@@ -224,15 +199,14 @@ pub struct View {
     hud: Entity,
     /// Whether the text is shown: not in an image (`--image`).
     pub text: bool,
-    watching: bool,
-    /// Where pictures are written: the file's folder, else the current one.
+    /// Where pictures are written: the first file's folder, else the current one.
     folder: PathBuf,
     /// The picture being drawn, if one is.
     picture: Option<Picture>,
-    /// The file dialog, if it is open.
-    choosing: Option<Choosing>,
-    /// The entry being fetched, if one is.
-    fetching: Option<Fetching>,
+    /// The file dialog, if it is open, and whether what is chosen is to be shown beside the rest.
+    choosing: Option<(Choosing, bool)>,
+    /// The entries being fetched, if some are, and the same of them.
+    fetching: Option<(Fetching, bool)>,
     /// What the HUD says of the last picture, or of a file refused, and for how many seconds more.
     notice: Option<(String, f32)>,
     /// How far the mouse has moved since the left button went down, pixels.
@@ -265,86 +239,100 @@ struct Placed {
 }
 
 impl View {
-    /// What the file holds, whichever of its assemblies is drawn.
-    pub fn file(&self) -> &Trajectory {
-        self.listed.as_ref().unwrap_or(&self.trajectory)
+    /// The structures shown.
+    pub fn models(&self) -> &Models {
+        &self.models
     }
 
-    /// Takes in what a file holds, and shows the assembly asked for, if the file has it and it is
-    /// not too large ([`MOST_ATOMS`]).
-    fn read(&mut self, file: Trajectory) {
-        let count = file.elements.len();
-        let asked = self.assembly.filter(|&k| {
-            let assembly = file.assemblies.get(k);
-            assembly.is_some_and(|a| !a.is_as_listed(count) && !is_too_large(a))
-        });
-        match asked {
-            Some(k) => {
-                self.load(file.assembled(k));
-                self.listed = Some(file);
-            }
-            None => {
-                self.load(file);
-                self.listed = None;
-            }
+    /// Takes in what the structures shown are now, as one system.
+    fn read(&mut self) {
+        let system = self.models.system();
+        self.load(system);
+    }
+
+    /// The same once a file was read again. The picks stay if the atoms are the same, as a running
+    /// simulation's are, so its measurements are followed; other atoms let them go.
+    fn read_again(&mut self) {
+        let system = self.models.system();
+        if system.elements != self.trajectory.elements {
+            self.let_go();
+        }
+        // At the last frame, stay at the last: a simulation appending frames is followed.
+        let following = self.frame + 1 == self.trajectory.frames.len();
+        self.load(system);
+        if following {
+            self.frame = self.trajectory.frames.len() - 1;
         }
     }
 
-    /// Shows assembly `which`, or with none the atoms as the file lists them, from the same side.
-    fn show_assembly(&mut self, which: Option<usize>) {
-        let shown = std::mem::replace(
-            &mut self.trajectory,
-            Trajectory::single("", Vec::new(), Vec::new()),
-        );
-        let file = self.listed.take().unwrap_or(shown);
-        self.assembly = which;
-        self.let_go();
-        self.read(file);
-        self.orbit.distance = Orbit::framing(self.framed.1).distance;
+    /// Which structure's assemblies A goes through: the one of what is selected, else the first
+    /// that has several.
+    pub fn assembled(&self) -> usize {
+        let found = self.selected.found();
+        let atom = found.and_then(|found| found.set.atoms.iter().position(|&a| a));
+        let selected = atom.map(|atom| self.trajectory.structure_of(atom));
+        let models = self.models.each();
+        let has_several = || models.iter().position(|m| m.next_assembly().is_ok());
+        selected.or_else(has_several).unwrap_or(0)
     }
 
-    /// Shows the next of the file's assemblies, and after the last the atoms as it lists them.
+    /// Shows the next of the assemblies a file states, and after the last the atoms as it lists them,
+    /// from the same side ([`assembled`](Self::assembled) says of which).
     fn next_assembly(&mut self) {
-        let showings = self.file().showings();
-        if showings.len() < 2 {
-            let said = match self.file().assemblies.len() {
-                0 => "the file states no assemblies",
-                _ => "the one assembly the file states is what it lists",
-            };
+        let k = self.assembled();
+        match self.models.each()[k].next_assembly() {
+            Ok(which) => {
+                self.models.get_mut(k).show_assembly(which);
+                self.let_go();
+                self.read();
+                self.hold_all();
+            }
+            Err(said) => self.notice = Some((said.into(), NOTICE_SECONDS)),
+        }
+    }
+
+    /// Lays the structures over the first, or back where their files have them.
+    fn superpose(&mut self) {
+        if self.models.each().len() < 2 {
+            let said = "one structure is shown: add another with D, to lay it over this one";
             self.notice = Some((said.into(), NOTICE_SECONDS));
             return;
         }
-        let at = showings.iter().position(|s| *s == self.assembly);
-        self.show_assembly(showings[at.map_or(0, |k| (k + 1) % showings.len())]);
+        self.models.superpose(!self.models.are_superposed());
+        self.read();
+        self.hold_all();
     }
 
-    /// What the HUD says of the assembly shown, where there is more than one thing to show.
-    pub fn assembly_shown(&self) -> Option<String> {
-        let file = self.file();
-        if file.showings().len() < 2 {
-            return None;
+    /// Shows the structure in place `k` no more, nor the parts of the scene that were of it alone.
+    /// The last one stays.
+    pub fn close(&mut self, k: usize) {
+        if self.models.each().len() < 2 {
+            return;
         }
-        let count = file.assemblies.len();
-        let stated = self
-            .assembly
-            .and_then(|k| Some((k, file.assemblies.get(k)?)));
-        let Some((k, assembly)) = stated else {
-            let assemblies = if count == 1 { "assembly" } else { "assemblies" };
-            return Some(format!(
-                "the atoms as the file lists them · A: the {assemblies} it states"
-            ));
+        let some = |found: &Result<Vec<bool>, SelectError>| {
+            let atoms = found.as_ref();
+            atoms.is_ok_and(|atoms| atoms.contains(&true))
         };
-        let mut line = format!("assembly {} of {count}", k + 1);
-        if !assembly.details.is_empty() {
-            line += &format!(", {}", assembly.details);
+        let had: Vec<bool> = self.plan.found.iter().map(some).collect();
+        self.models.remove(k);
+        self.select_nothing();
+        self.last_click = None;
+        self.surfaces.clear();
+        self.read();
+        let has = self.plan.found.iter().map(some);
+        let mut stays = had.into_iter().zip(has).map(|(had, has)| has || !had);
+        self.scene.parts.retain(|_| stays.next() != Some(false));
+        self.replan();
+        self.hold_all();
+    }
+
+    /// Has the camera hold everything drawn, from the side it is on; on a site, it stays there.
+    fn hold_all(&mut self) {
+        self.frame_drawn();
+        if self.plan.site.is_none() {
+            self.centre = self.framed.0;
+            self.orbit.distance = Orbit::framing(self.framed.1).distance;
         }
-        if is_too_large(assembly) {
-            line += &format!(
-                ": its {} atoms are too many to draw; these are the file's",
-                assembly.atom_count()
-            );
-        }
-        Some(line + " · A: the next")
     }
 
     /// Lets go of all that was of the atoms shown: they are about to be others.
@@ -360,18 +348,15 @@ impl View {
 
     /// Takes `trajectory` in: its bonds and bounds, and the drawing made again. The frame is
     /// kept if the new trajectory has it.
-    fn load(&mut self, trajectory: Trajectory) {
-        // The picks stay through a file read again with the same atoms, as a running simulation's
-        // is, so its measurements are followed; other atoms let them go.
-        if trajectory.elements != self.trajectory.elements {
-            self.let_go();
-        }
+    fn load(&mut self, trajectory: Arc<Trajectory>) {
         self.bonds = bonds::of(&trajectory);
         self.polymer = Polymer::of(&trajectory);
         self.frame = self.frame.min(trajectory.frames.len() - 1);
         let (centre, radius) = trajectory.bounds();
         self.extent = (centre, radius as f32);
         self.trajectory = trajectory;
+        // The helices and strands drawn last were the other atoms'.
+        self.structure.clear();
         self.loaded += 1;
         self.replan();
         self.frame_drawn();
@@ -400,7 +385,7 @@ impl View {
 
     /// Takes in other atoms picked, something else said, or drawn another way: what is selected.
     pub fn follow_selection(&mut self) {
-        let (system, plan) = ((&self.trajectory, &self.polymer), &self.plan);
+        let (system, plan) = ((&*self.trajectory, &self.polymer), &self.plan);
         self.selected
             .update(system, &self.picks, plan, self.frame, &self.scene);
     }
@@ -607,13 +592,16 @@ impl View {
                 self.restyle((style, colouring.next(&self.trajectory)));
             }
             Action::NextAssembly => self.next_assembly(),
+            Action::Superpose => self.superpose(),
             Action::Background(background) => self.background = background,
             Action::NextBackground => self.background = self.background.next(),
             // Done by `perform`, as they need the world.
             Action::Picture
             | Action::CutOut
             | Action::Open
+            | Action::Add
             | Action::Fetch
+            | Action::FetchBeside
             | Action::Words
             | Action::Parts
             | Action::Sequence => {}
@@ -675,8 +663,10 @@ impl View {
         match action {
             Action::Picture => self.start_picture(world, false),
             Action::CutOut => self.start_picture(world, true),
-            Action::Open => self.start_choosing(),
-            Action::Fetch => menu::type_identifier(world),
+            Action::Open => self.start_choosing(false),
+            Action::Add => self.start_choosing(true),
+            Action::Fetch => menu::type_identifier(world, false),
+            Action::FetchBeside => menu::type_identifier(world, true),
             Action::Words => menu::type_selection(world, None),
             Action::Sequence => sequence::toggle(world),
             Action::Parts => parts::toggle(world),
@@ -691,6 +681,7 @@ impl View {
             Action::Colour(colouring) => self.look().1 == colouring,
             Action::Background(background) => self.background == background,
             Action::Site => self.plan.site.is_some(),
+            Action::Superpose => self.models.are_superposed(),
             Action::Sequence => panels.sequence,
             Action::Parts => panels.parts,
             Action::TogglePlay => self.playing,
@@ -701,16 +692,23 @@ impl View {
     /// Shows it as `look` says, from the next frame. An error says which of its parts are of
     /// nothing the file has; the rest is shown.
     pub fn show(&mut self, look: Look) -> Result<(), String> {
-        if look.assembly != self.assembly {
-            self.show_assembly(look.assembly);
+        let others = |m: &Model| m.assembly != look.assembly;
+        if self.models.each().iter().any(others) || look.superpose != self.models.are_superposed() {
+            for k in 0..self.models.each().len() {
+                self.models.get_mut(k).show_assembly(look.assembly);
+            }
+            self.models.superpose(look.superpose);
+            self.let_go();
+            self.read();
         }
         let style = look.style.unwrap_or(self.scene.look().0);
         self.scene = Scene::of_all(style, look.colouring);
         self.scene.parts.extend(look.parts);
         self.background = look.background;
         self.replan();
-        if self.plan.site.is_some() {
-            self.turn_about_site();
+        match self.plan.site.is_some() {
+            true => self.turn_about_site(),
+            false => self.hold_all(),
         }
         let parts = self.scene.parts.iter().zip(&self.plan.found);
         let amiss = parts.filter_map(|(part, found)| {
@@ -764,23 +762,51 @@ impl View {
         }
         pose.frame = place(self.frame);
         let copy = self.trajectory.with_frames(&kept);
-        (Source::Memory(self.name.clone(), Box::new(copy)), pose)
+        (Source::Memory(self.models.names(), Box::new(copy)), pose)
     }
 
-    /// Opens the file at `path` in place of what is shown: its atoms in the style chosen for
-    /// them, framed afresh, nothing picked; the colouring kept. It is watched from then on. A file
-    /// that cannot be read leaves the view as it was, and says why.
-    pub fn open(&mut self, world: &mut World, path: &Path) -> Result<(), String> {
-        let data = load(path)?;
-        let trajectory = data.get().clone();
-        world.insert_resource(data);
-        (self.name, self.folder) = (file_name(path), folder_of(path));
-        (self.watching, self.playing, self.frame) = (true, false, 0);
-        self.assembly = Look::default().assembly;
+    /// Selects the structure in place `k`: a click on its row of the list. A second lets it go.
+    pub fn choose_structure(&mut self, k: usize) {
+        let of = Selection::all().in_structure(&self.models.each()[k].called);
+        if self.chosen_structure() == Some(k) {
+            return self.select_nothing();
+        }
+        self.picks.clear();
+        self.selected.say(Some((of, 0)));
+    }
+
+    /// Which structure, of several, is what is selected.
+    pub fn chosen_structure(&self) -> Option<usize> {
+        let (said, _) = self.selected.said()?;
+        let named = |m: &Model| Selection::all().in_structure(&m.called) == *said;
+        let k = self.models.each().iter().position(named)?;
+        (self.models.each().len() > 1).then_some(k)
+    }
+
+    /// Opens the files at `paths` in place of what is shown: their atoms in the style chosen for
+    /// them, framed afresh, nothing picked; the colouring kept. Or `beside` it, unless that is the
+    /// molecule built in. They are watched from then on. If one cannot be read the view is left as
+    /// it was, and the error says why.
+    pub fn open(&mut self, paths: &[PathBuf], beside: bool) -> Result<(), String> {
+        let read = paths
+            .iter()
+            .map(|path| Model::new(Source::File(path.clone())));
+        let read: Vec<Model> = read.collect::<Result<_, _>>()?;
+        if beside && self.models.are_files() {
+            self.show_beside(read);
+            return Ok(());
+        }
+        let mut read = read.into_iter();
+        let Some(first) = read.next() else {
+            return Ok(());
+        };
+        self.folder = folder_of(first.path());
+        self.models = Models::new(first, read.collect());
+        (self.playing, self.frame) = (false, 0);
         self.let_go();
         let colouring = self.scene.look().1;
         self.scene = Scene::default();
-        self.read(trajectory);
+        self.read();
         self.scene = Scene::of_all(Style::default_for(&self.polymer), colouring);
         self.replan();
         self.frame_drawn();
@@ -788,13 +814,41 @@ impl View {
         Ok(())
     }
 
+    /// Shows `models` beside what is shown, in the style and colours of everything; what was drawn
+    /// another way stays so, and is not said of the new ones.
+    fn show_beside(&mut self, models: Vec<Model>) {
+        if let [alone] = &self.trajectory.structures[..] {
+            let name = alone.name.clone();
+            let parts = self.scene.parts.iter_mut();
+            for part in parts.filter(|part| !part.of.is_all()) {
+                part.of = part.of.in_structure(&name);
+            }
+            let said = self.selected.said();
+            if let Some((of, frame)) = said.map(|(of, frame)| (of.in_structure(&name), *frame)) {
+                self.selected.say(Some((of, frame)));
+            }
+        }
+        let usual = Style::default_for(&self.polymer);
+        models.into_iter().for_each(|model| self.models.add(model));
+        self.read();
+        // A ligand's balls and sticks are not what a protein beside it is seen best in.
+        let now = Style::default_for(&self.polymer);
+        for part in self.scene.parts.iter_mut().filter(|part| part.of.is_all()) {
+            if let Role::Drawn(style, _) = &mut part.role {
+                *style = if *style == usual { now } else { *style };
+            }
+        }
+        self.replan();
+        self.hold_all();
+    }
+
     /// What the HUD says of the file dialog, the entry being fetched or the picture being drawn,
     /// or of the last of them, for a while.
     pub fn notice(&self) -> Option<String> {
         if self.choosing.is_some() {
-            return Some("open: choosing a file…".into());
+            return Some("open: choosing files…".into());
         }
-        if let Some(fetching) = &self.fetching {
+        if let Some((fetching, _)) = &self.fetching {
             return Some(format!("fetching {}…", fetching.describe()));
         }
         if self.picture.is_some() {
@@ -803,19 +857,20 @@ impl View {
         self.notice.as_ref().map(|(text, _)| text.clone())
     }
 
-    /// Starts fetching `entry`, to be opened once it is there, unless one is being fetched.
-    fn start_fetching(&mut self, entry: Entry) {
+    /// Starts fetching `entries`, to be opened once they are there, `beside` what is shown or in its
+    /// place; unless some are being fetched.
+    fn start_fetching(&mut self, entries: Vec<Entry>, beside: bool) {
         if self.fetching.is_none() {
-            self.fetching = Some(Fetching::start(entry));
+            self.fetching = Some((Fetching::start(entries), beside));
         }
     }
 
-    /// Opens the entry once it is fetched; says why, if it is not.
-    fn follow_fetching(&mut self, world: &mut World) {
-        let Some(done) = self.fetching.take_if(|f| f.is_done()) else {
+    /// Opens the entries once they are fetched; says why, if they are not.
+    fn follow_fetching(&mut self) {
+        let Some((done, beside)) = self.fetching.take_if(|(f, _)| f.is_done()) else {
             return;
         };
-        let opened = done.finish().and_then(|path| self.open(world, &path));
+        let opened = done.finish().and_then(|paths| self.open(&paths, beside));
         if let Err(e) = opened {
             self.notice = Some((format!("not fetched: {e}"), NOTICE_SECONDS));
         }
@@ -839,20 +894,20 @@ impl View {
         self.picture = Some(Picture::start(self, &self.folder, sheet));
     }
 
-    /// Opens the file dialog, unless it is open.
-    fn start_choosing(&mut self) {
+    /// Opens the file dialog, unless it is open, for files to be opened `beside` what is shown or in
+    /// its place.
+    fn start_choosing(&mut self, beside: bool) {
         if self.choosing.is_none() {
-            self.choosing = Some(Choosing::start(&self.folder));
+            self.choosing = Some((Choosing::start(&self.folder, beside), beside));
         }
     }
 
-    /// Opens the file chosen once the dialog closes; says why, if it cannot be.
-    fn follow_choosing(&mut self, world: &mut World) {
-        if !self.choosing.as_ref().is_some_and(Choosing::is_done) {
+    /// Opens the files chosen once the dialog closes; says why, if they cannot be.
+    fn follow_choosing(&mut self) {
+        let Some((done, beside)) = self.choosing.take_if(|(c, _)| c.is_done()) else {
             return;
-        }
-        let chosen = self.choosing.take().and_then(Choosing::finish);
-        if let Some(Err(e)) = chosen.map(|path| self.open(world, &path)) {
+        };
+        if let Some(Err(e)) = done.finish().map(|paths| self.open(&paths, beside)) {
             self.notice = Some((format!("open: {e}"), NOTICE_SECONDS));
         }
     }
@@ -957,7 +1012,7 @@ impl View {
 
     /// Whether a file is shown, not the molecule built in.
     pub fn shows_a_file(&self) -> bool {
-        self.watching
+        self.models.are_files()
     }
 
     /// Whether it draws proteins, DNA and RNA as ribbons.
@@ -1010,48 +1065,18 @@ impl View {
     }
 }
 
-fn is_too_large(assembly: &Assembly) -> bool {
-    assembly.atom_count() > MOST_ATOMS
-}
-
-fn file_name(path: &Path) -> String {
-    path.file_name().map_or_else(
-        || path.display().to_string(),
-        |n| n.to_string_lossy().into_owned(),
-    )
-}
-
-/// The folder a file is in, where its pictures go and the file dialog opens: `.` for a bare name,
-/// [`own_folder`] for a fetched one, kept where no one would look for a picture.
-fn folder_of(path: &Path) -> PathBuf {
-    match path.parent() {
-        Some(folder) if folder == fetch::folder() => own_folder(),
-        Some(folder) if !folder.as_os_str().is_empty() => folder.to_path_buf(),
-        _ => PathBuf::from("."),
-    }
-}
-
-/// Where the pictures of what is in no file of the user's go: the folder gizmol was started from in
-/// a terminal, else — by a click, from a folder no one chose — the user's pictures, or their home.
-fn own_folder() -> PathBuf {
-    let users = || dirs::picture_dir().or_else(dirs::home_dir);
-    let users = users().filter(|folder| !console::is_there() && folder.is_dir());
-    users.unwrap_or_else(|| PathBuf::from("."))
-}
-
-/// Builds the scene for `source`. A file that cannot be read is an error; once read, it is
-/// watched, and a later version that cannot be read leaves the last one shown.
-pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), String> {
-    let mut watched = |path: &Path, data: HotData<Trajectory>| {
-        let trajectory = data.get().clone();
-        world.insert_resource(data);
-        (file_name(path), trajectory, true, folder_of(path))
-    };
-    let (name, trajectory, watching, folder) = match source {
-        Source::File(path) => watched(&path, load(&path)?),
-        Source::Read(path, data) => watched(&path, *data),
-        Source::Memory(name, trajectory) => (name, *trajectory, false, own_folder()),
-    };
+/// Builds the scene for what `sources` name, one at least. One that cannot be read is an error; once
+/// read, it is watched, and a later version that cannot be read leaves the last one shown.
+pub fn setup(
+    world: &mut World,
+    font: FontId,
+    sources: impl IntoIterator<Item = Source>,
+) -> Result<(), String> {
+    let models = sources.into_iter().map(Model::new);
+    let mut models = models.collect::<Result<Vec<Model>, String>>()?.into_iter();
+    let first = models.next().ok_or("there is nothing to show")?;
+    let folder = folder_of(first.path());
+    let models = Models::new(first, models.collect());
     let camera = world.spawn_bundle(CameraBundle {
         primary: true,
         ..Default::default()
@@ -1072,10 +1097,8 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         Vec2::new(hud::MARGIN, menu::HEIGHT + 10.0),
     ),));
     let mut view = View {
-        name,
-        trajectory: Trajectory::single("", Vec::new(), Vec::new()),
-        listed: None,
-        assembly: watching.then_some(0),
+        models,
+        trajectory: Arc::new(Trajectory::single("", Vec::new(), Vec::new())),
         bonds: Vec::new(),
         polymer: Polymer::default(),
         structure: Vec::new(),
@@ -1106,7 +1129,6 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         light,
         hud,
         text: true,
-        watching,
         folder,
         picture: None,
         choosing: None,
@@ -1116,7 +1138,7 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         grip: None,
         last_click: None,
     };
-    view.read(trajectory);
+    view.read();
     view.scene = Scene::of_all(Style::default_for(&view.polymer), Colouring::default());
     view.replan();
     view.frame_drawn();
@@ -1132,27 +1154,16 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     let Some(mut view) = world.remove_resource::<View>() else {
         return;
     };
-    if view.watching && poll_resource::<Trajectory>(world, dt).is_some() {
-        let fresh = world
-            .get_resource::<HotData<Trajectory>>()
-            .filter(|d| d.error().is_none())
-            .map(|d| d.get().clone());
-        if let Some(trajectory) = fresh {
-            // At the last frame, stay at the last: a simulation appending frames is followed.
-            let following = view.frame + 1 == view.trajectory.frames.len();
-            view.read(trajectory);
-            if following {
-                view.frame = view.trajectory.frames.len() - 1;
-            }
-        }
+    if view.models.poll(dt) {
+        view.read_again();
     }
 
     let cursor = input.mouse_position();
     let on_menu = menu::covers(world, cursor);
     follow_menu(world, &mut view, input, on_menu);
     view.follow_picture(dt);
-    view.follow_choosing(world);
-    view.follow_fetching(world);
+    view.follow_choosing();
+    view.follow_fetching();
     view.play(dt);
     // A gesture begun on the menus or the sequence panel is theirs: it neither moves the camera nor
     // picks.
@@ -1258,7 +1269,7 @@ fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_menu: bool)
     let selected = view.selected().map_or("", |found| found.of.text());
     match menu::update(world, several, selected, |a| view.is_on(a, panels)) {
         Some(Asked::Do(action)) => view.perform(world, action),
-        Some(Asked::Fetch(entry)) => view.start_fetching(entry),
+        Some(Asked::Fetch { entries, beside }) => view.start_fetching(entries, beside),
         Some(Asked::Select(text)) => {
             if let Err(error) = view.select(&text) {
                 view.notice = Some((error, NOTICE_SECONDS));

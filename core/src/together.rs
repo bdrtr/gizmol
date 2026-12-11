@@ -45,7 +45,9 @@ impl Trajectory {
                 false => t.structures.clone(),
             };
             for structure in own {
-                let name = free_name(&structure.name, &structures);
+                let others = || structures.iter().map(|s| &s.name);
+                let taken = |name: &str| others().any(|other| other.eq_ignore_ascii_case(name));
+                let name = free_name(&structure.name, taken);
                 structures.push(Structure {
                     name,
                     atoms: start + structure.atoms.start..start + structure.atoms.end,
@@ -109,10 +111,10 @@ fn filled<T: Clone>(said: &[T], t: &Trajectory, nothing: T) -> Vec<T> {
     }
 }
 
-/// `name`, or with the first number after it that none of `others` has.
-fn free_name(name: &str, others: &[Structure]) -> String {
+/// `name`, or with the first number after it that is not `taken`: what a structure of several is
+/// called, so a selection tells it from the others.
+pub fn free_name(name: &str, taken: impl Fn(&str) -> bool) -> String {
     let name = if name.is_empty() { "structure" } else { name };
-    let taken = |name: &str| others.iter().any(|s| s.name.eq_ignore_ascii_case(name));
     if !taken(name) {
         return name.to_string();
     }

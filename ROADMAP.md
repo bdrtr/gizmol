@@ -4,7 +4,7 @@ Where gizmol is going, in the order it is meant to get there. A stage is done wh
 holds, not when its list is ticked: the list is the best guess at what that takes. Numbers are
 targets, not measurements.
 
-Today gizmol opens one file (XYZ, PDB, mmCIF) and shows it well: six styles, secondary structure,
+Today gizmol opens files (XYZ, PDB, mmCIF) and shows them well: six styles, secondary structure,
 the molecular surface, sites, measurements, the sequence, pictures without a window, 59,000 atoms
 at 75 frames/s. What it lacks is below. *(first)* marks a good first contribution: one module, with
 something beside it to copy.
@@ -46,7 +46,7 @@ same.
 - [x] A drawing is a list: each entry a selection, a style, a colouring, shown or hidden. What N and
       H do now become entries of it.
 - [x] A panel with that list.
-- [ ] Several structures at once, one laid over another, with the RMSD.
+- [x] Several structures at once, one laid over another, with the RMSD.
 - [ ] Labels on residues and atoms; measurements that stay, more than one at a time.
 - [ ] Undo and redo.
 - [ ] Sessions: a text file, with a version in it, that opens as it was saved.

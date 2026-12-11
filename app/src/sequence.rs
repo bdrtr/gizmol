@@ -26,6 +26,7 @@ use gizmo::ui::{
 use gizmol_core::scene::Plan;
 use gizmol_core::secondary::{self, Secondary};
 use gizmol_core::sequence::{self, Chain};
+use gizmol_core::Trajectory;
 
 use crate::draw::{opaque, translucent};
 use crate::selected::Found;
@@ -215,10 +216,12 @@ pub fn hovered(world: &World, view: &View) -> Option<String> {
     let panel = world.get_resource::<Panel>()?;
     let monomer = &panel.chains.get(panel.chosen)?.monomers[panel.hovered?];
     let label = view.trajectory.labels.get(monomer.trace as usize)?;
-    Some(format!(
-        "{} {}, chain {}",
-        label.residue, label.number, label.chain
-    ))
+    let mut said = format!("{} {}, chain {}", label.residue, label.number, label.chain);
+    if let [_, _, ..] = &view.trajectory.structures[..] {
+        let of = view.trajectory.structure_of(monomer.trace as usize);
+        said += &format!(" of {}", view.trajectory.structures[of].name);
+    }
+    Some(said)
 }
 
 /// What the panel shows, and its nodes: for the self-test to read and click.
@@ -257,7 +260,7 @@ pub fn update(world: &mut World, view: &mut View, pointer: Pointer) {
         panel.chains = sequence::chains(&view.trajectory, &view.polymer);
         panel.chosen = panel.chosen.min(panel.chains.len().saturating_sub(1));
         panel.loaded = Some(view.loaded);
-        panel.make_tabs(world);
+        panel.make_tabs(world, &view.trajectory);
         panel.make_cells(world);
     }
     panel.take_clicks(world, view, pointer);
@@ -279,8 +282,8 @@ pub fn update(world: &mut World, view: &mut View, pointer: Pointer) {
 }
 
 impl Panel {
-    /// A tab for each chain, the one shown lit.
-    fn make_tabs(&mut self, world: &mut World) {
+    /// A tab for each chain, the one shown lit; of several structures, with which it is of.
+    fn make_tabs(&mut self, world: &mut World, trajectory: &Trajectory) {
         for tab in self.tab_buttons.drain(..) {
             world.despawn(tab);
         }
@@ -289,6 +292,11 @@ impl Panel {
                 "–"
             } else {
                 chain.name.as_str()
+            };
+            let structures = &trajectory.structures;
+            let name = match structures.len() {
+                0 | 1 => name.to_string(),
+                _ => format!("{} {name}", structures[chain.structure].name),
             };
             let tab = world.spawn_bundle(ButtonBundle {
                 style: Layout {

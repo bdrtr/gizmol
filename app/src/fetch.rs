@@ -175,34 +175,35 @@ fn save(address: &str, entry: &Entry, to: &Path) -> Result<(), String> {
     .map_err(|e| format!("{}: {e}", entry.describe()))
 }
 
-/// An entry being fetched, on a thread of its own.
+/// Entries being fetched, one after another, on a thread of their own.
 pub struct Fetching {
-    entry: Entry,
-    fetching: JoinHandle<Result<PathBuf, String>>,
+    entries: Vec<Entry>,
+    fetching: JoinHandle<Result<Vec<PathBuf>, String>>,
 }
 
 impl Fetching {
-    /// Starts fetching `entry`.
-    pub fn start(entry: Entry) -> Fetching {
-        let asked = entry.clone();
+    /// Starts fetching `entries`.
+    pub fn start(entries: Vec<Entry>) -> Fetching {
+        let asked = entries.clone();
         Fetching {
-            entry,
-            fetching: std::thread::spawn(move || fetch(&asked)),
+            entries,
+            fetching: std::thread::spawn(move || asked.iter().map(fetch).collect()),
         }
     }
 
     /// What is being fetched, and from where.
     pub fn describe(&self) -> String {
-        self.entry.describe()
+        let entries = self.entries.iter().map(Entry::describe);
+        entries.collect::<Vec<_>>().join(", ")
     }
 
-    /// Whether it is there, or will not be.
+    /// Whether they are there, or will not be.
     pub fn is_done(&self) -> bool {
         self.fetching.is_finished()
     }
 
-    /// Its file, or why there is none; waits for it.
-    pub fn finish(self) -> Result<PathBuf, String> {
+    /// Their files, or why there is none of one; waits for them.
+    pub fn finish(self) -> Result<Vec<PathBuf>, String> {
         self.fetching
             .join()
             .unwrap_or_else(|_| Err("the fetching stopped".into()))
