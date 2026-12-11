@@ -118,7 +118,7 @@ impl Polymer {
         let chain_of = |atom: u32| trajectory.chain_of(atom as usize);
         let mut protein: Vec<Residue> = Vec::new();
         let mut nucleic: Vec<Nucleotide> = Vec::new();
-        for atoms in trajectory.residues() {
+        for atoms in trajectory.sites() {
             if let Some(residue) = amino_acid(trajectory, atoms.clone()) {
                 let joined = protein.last().is_some_and(|last| {
                     chain_of(last.ca) == chain_of(residue.ca)
@@ -234,10 +234,22 @@ pub(crate) fn is_monomer(trajectory: &Trajectory, atoms: &Range<u32>) -> bool {
     !is_water(name) && (is_standard(name) || has_backbone())
 }
 
-/// The residue `atoms` as an amino acid, if it has the backbone of one.
+/// Those of a residue's `atoms` that are of its first conformation, or in all of them.
+fn of_the_first(
+    trajectory: &Trajectory,
+    atoms: Range<u32>,
+) -> impl Iterator<Item = u32> + Clone + '_ {
+    let letter = |i: u32| trajectory.labels[i as usize].alternate;
+    let first = atoms.clone().find_map(letter);
+    atoms.filter(move |&i| letter(i).is_none() || letter(i) == first)
+}
+
+/// The residue `atoms` as an amino acid, if it has the backbone of one: of one in several
+/// conformations, the first.
 fn amino_acid(trajectory: &Trajectory, atoms: Range<u32>) -> Option<Residue> {
+    let of_one = of_the_first(trajectory, atoms.clone());
     let find = |names: &[&str], element: Element| {
-        atoms.clone().find(|&i| {
+        of_one.clone().find(|&i| {
             trajectory.elements[i as usize] == element
                 && names.contains(&trajectory.labels[i as usize].name.as_str())
         })
@@ -253,12 +265,14 @@ fn amino_acid(trajectory: &Trajectory, atoms: Range<u32>) -> Option<Residue> {
     })
 }
 
-/// The residue `atoms` as a nucleotide, if it has the sugar of one and a link to the next.
+/// The residue `atoms` as a nucleotide, if it has the sugar of one and a link to the next: of one in
+/// several conformations, the first.
 fn nucleotide(trajectory: &Trajectory, atoms: Range<u32>) -> Option<Nucleotide> {
+    let of_one = of_the_first(trajectory, atoms.clone());
     let find = |name: &str, element: Element| {
         // C4' as files name it today, C4* as they did before 2007.
         let old = name.replace('\'', "*");
-        atoms.clone().find(|&i| {
+        of_one.clone().find(|&i| {
             let label = &trajectory.labels[i as usize].name;
             trajectory.elements[i as usize] == element && (*label == name || *label == old)
         })
@@ -383,6 +397,7 @@ mod tests {
             residue: "CA".into(),
             number: "1".into(),
             chain: "A".into(),
+            alternate: None,
         };
         let mut t = Trajectory::single(
             "",

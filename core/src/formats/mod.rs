@@ -39,9 +39,13 @@ use std::path::{Path, PathBuf};
 
 pub use stored::Stored;
 
+use crate::conformations::Conformations;
 use crate::frames::{Frames, Joined, Source};
 use crate::map::{Kind, Map, Unit};
 use crate::Trajectory;
+
+/// What reads a whole file's text.
+type Parse = fn(&str) -> Result<Trajectory, ParseError>;
 
 /// A file format gizmol reads.
 #[derive(Clone, Copy, Debug)]
@@ -50,8 +54,10 @@ pub struct Format {
     pub name: &'static str,
     /// The file extensions that mean it, lower case, without the dot.
     pub extensions: &'static [&'static str],
-    /// Reads a whole file's text.
-    pub parse: fn(&str) -> Result<Trajectory, ParseError>,
+    /// Reads a whole file's text: of residues in several conformations, the first.
+    pub parse: Parse,
+    /// The same with all of their conformations, for a format that has several.
+    pub parse_all: Option<Parse>,
 }
 
 /// Every format gizmol reads.
@@ -60,36 +66,43 @@ pub const FORMATS: &[Format] = &[
         name: "XYZ",
         extensions: &["xyz"],
         parse: xyz::parse,
+        parse_all: None,
     },
     Format {
         name: "PDB",
         extensions: &["pdb", "ent"],
         parse: pdb::parse,
+        parse_all: Some(pdb::parse_all),
     },
     Format {
         name: "mmCIF",
         extensions: &["cif", "mmcif"],
         parse: mmcif::parse,
+        parse_all: Some(mmcif::parse_all),
     },
     Format {
         name: "GRO",
         extensions: &["gro"],
         parse: gro::parse,
+        parse_all: None,
     },
     Format {
         name: "SDF",
         extensions: &["sdf", "sd", "mol"],
         parse: sdf::parse,
+        parse_all: None,
     },
     Format {
         name: "MOL2",
         extensions: &["mol2"],
         parse: mol2::parse,
+        parse_all: None,
     },
     Format {
         name: "Gaussian cube",
         extensions: &["cube", "cub"],
         parse: cube::parse,
+        parse_all: None,
     },
 ];
 
@@ -318,11 +331,21 @@ impl std::error::Error for ReadError {
 }
 
 /// Reads a structure or trajectory file, its format chosen by extension, unzipped first if it is
-/// gzipped. It is called what the file is, its extensions left out ([`name_of`]).
+/// gzipped. It is called what the file is, its extensions left out ([`name_of`]). Of a residue in
+/// several conformations the first is read; [`read_all`] reads every one.
 ///
 /// A map's file is a structure of no atoms: what there is to see where nothing else is opened with it
 /// ([`read_maps`]).
 pub fn read(path: &Path) -> Result<Trajectory, ReadError> {
+    read_with(path, Conformations::First)
+}
+
+/// The same with every conformation of its residues ([`crate::conformations`]).
+pub fn read_all(path: &Path) -> Result<Trajectory, ReadError> {
+    read_with(path, Conformations::All)
+}
+
+fn read_with(path: &Path, conformations: Conformations) -> Result<Trajectory, ReadError> {
     let unknown = || match motion_for_path(path) {
         Some(motion) => ReadError::Alone(path.to_path_buf(), motion),
         None => ReadError::UnknownFormat(path.to_path_buf()),
@@ -334,7 +357,11 @@ pub fn read(path: &Path) -> Result<Trajectory, ReadError> {
     }
     let format = for_path(path).ok_or_else(unknown)?;
     let text = text(path).map_err(|e| ReadError::Io(path.to_path_buf(), e))?;
-    let read = (format.parse)(&text);
+    let parse = match conformations {
+        Conformations::First => format.parse,
+        Conformations::All => format.parse_all.unwrap_or(format.parse),
+    };
+    let read = parse(&text);
     let read = read.map_err(|e| ReadError::Parse(path.to_path_buf(), format, e))?;
     Ok(read.named(name_of(path)))
 }

@@ -127,6 +127,10 @@ enum Word {
     Atom,
     /// Elements follow.
     Element,
+    /// Conformations' letters follow.
+    Alternate,
+    /// A comparison and a number follow.
+    Occupancy,
     /// Atoms' numbers in the file follow.
     Serial,
     /// A comparison and a number follow.
@@ -174,6 +178,8 @@ fn word(text: &str) -> Option<Word> {
         "resname" | "resn" => Some(Word::ResidueName),
         "atom" | "atoms" | "name" => Some(Word::Atom),
         "element" | "elem" => Some(Word::Element),
+        "alt" | "altloc" => Some(Word::Alternate),
+        "occupancy" => Some(Word::Occupancy),
         "serial" => Some(Word::Serial),
         "b" | "bfactor" | "beta" | "confidence" | "plddt" => Some(Word::BFactor),
         "charge" => Some(Word::Charge),
@@ -330,6 +336,13 @@ impl<'a> Parser<'a> {
             Word::Residue => self.residues_or_names()?,
             Word::Atom => Expression::Atom(self.names("an atom's name", false)?),
             Word::Element => self.elements()?,
+            Word::Alternate => {
+                Expression::Alternate(self.names("a conformation's letter, or none,", false)?)
+            }
+            Word::Occupancy => {
+                let (comparison, number) = self.compared(token, "occupancy < 1")?;
+                Expression::Occupancy(comparison, number)
+            }
             Word::Serial => self.serials()?,
             Word::BFactor => {
                 let (comparison, number) = self.compared(token, "b > 50")?;

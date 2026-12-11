@@ -141,7 +141,37 @@ impl Contact {
 ///
 /// Of a salt bridge's two groups the two atoms that are nearest, and a carbon has one hydrophobic
 /// contact with a residue, its nearest, much as in PLIP: a ring on a ring is a few lines and no net.
+///
+/// Where residues are in several conformations, all there are in one or another of them.
 pub fn between(
+    chemistry: &Chemistry,
+    positions: &[[f64; 3]],
+    of: &[bool],
+    hidden: &[bool],
+    which: Which,
+) -> Vec<Contact> {
+    if chemistry.alone.is_empty() {
+        return at_one_time(chemistry, positions, of, hidden, which);
+    }
+    let in_one = |(is_there, chemistry): &(Vec<bool>, Chemistry)| {
+        let hidden = hidden.iter().zip(is_there);
+        let hidden: Vec<bool> = hidden
+            .map(|(hidden, is_there)| *hidden || !is_there)
+            .collect();
+        at_one_time(chemistry, positions, of, &hidden, which)
+    };
+    let mut all: Vec<Contact> = chemistry.alone.iter().flat_map(in_one).collect();
+    let who = |c: &Contact| {
+        let [a, b] = c.atoms;
+        (c.kind, a.min(b), a.max(b))
+    };
+    all.sort_by(|x, y| who(x).cmp(&who(y)).then(x.length.total_cmp(&y.length)));
+    all.dedup_by_key(|c| who(c));
+    all
+}
+
+/// The same of a system that has one conformation of each residue.
+fn at_one_time(
     chemistry: &Chemistry,
     positions: &[[f64; 3]],
     of: &[bool],

@@ -24,6 +24,9 @@ pub struct AtomLabel {
     pub number: String,
     /// The chain: `A`.
     pub chain: String,
+    /// The letter of the conformation it is of, where its residue was modelled in several and it is
+    /// not in one place in all of them: `A` ([`crate::conformations`]).
+    pub alternate: Option<char>,
 }
 
 impl AtomLabel {
@@ -35,7 +38,7 @@ impl AtomLabel {
 }
 
 impl fmt::Display for AtomLabel {
-    /// The parts the file gave, atom first: `OG1 THR 12 A`.
+    /// The parts the file gave, atom first: `OG1 THR 12 A`, `OG1 THR 12 A alt B`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let parts = [&self.name, &self.residue, &self.number, &self.chain];
         let mut first = true;
@@ -45,6 +48,9 @@ impl fmt::Display for AtomLabel {
             }
             f.write_str(part)?;
             first = false;
+        }
+        if let Some(letter) = self.alternate {
+            write!(f, "{}alt {letter}", if first { "" } else { " " })?;
         }
         Ok(())
     }
@@ -138,6 +144,12 @@ pub struct Trajectory {
     /// Whether the file says its [`b_factors`](Self::b_factors) are a predicted structure's
     /// confidence in their place: pLDDT, 0 to 100, more being better.
     pub confidence: bool,
+    /// How much of the crystal has each atom where it is, from 0 to 1. Empty where each is there in
+    /// all of it, and for a format that does not say.
+    pub occupancies: Vec<f32>,
+    /// How many of its residues the file has in several conformations, whether the first of each was
+    /// read or all ([`crate::conformations`]).
+    pub alternates: usize,
     /// Each atom's charge, e, as the file gives it: a whole number, or the part of one a force field
     /// puts there. Empty for a file that gives none, or says that every one is 0; not a number for an
     /// atom it leaves out.
@@ -163,8 +175,8 @@ pub struct Trajectory {
     /// The biological assemblies the file states, in its order; [`assembled`](Self::assembled)
     /// makes one of them.
     pub assemblies: Vec<Assembly>,
-    /// Which of the file's atoms each is a copy of, in an assembly made from them; empty where the
-    /// atoms are the file's own.
+    /// Which of the file's atoms each is, or is a copy of in an assembly made from them; empty where
+    /// they are the file's, all of them in its order.
     pub copied: Vec<u32>,
     /// The structures it is of, in the order of their atoms, which are all of the atoms: one for a
     /// file read by its name, several for a system put together of several. Empty where it has no
@@ -184,6 +196,8 @@ impl Trajectory {
             labels: Vec::new(),
             b_factors: Vec::new(),
             confidence: false,
+            occupancies: Vec::new(),
+            alternates: 0,
             charges: Vec::new(),
             frames: Frames::held(vec![Frame {
                 comment: comment.into(),
@@ -317,10 +331,19 @@ impl Trajectory {
     }
 
     /// Which of `residues`, all it has, each belongs to, by its place among them: itself; or of
-    /// hydrogens alone, whose residue came before, that one. Programs that add hydrogens to a protein
-    /// (Open Babel) write them all after its other atoms.
+    /// hydrogens alone, whose residue came before, that one; or of another residue's conformation in
+    /// the same place, that other. Programs that add hydrogens to a protein (Open Babel) write them
+    /// all after its other atoms.
     pub(crate) fn residues_owning(&self, residues: &[Range<u32>]) -> Vec<usize> {
         let mut owners: Vec<usize> = (0..residues.len()).collect();
+        if self.has_letters() {
+            for k in 1..residues.len() {
+                let before = owners[k - 1];
+                if self.is_another(residues[before].start, residues[k].start) {
+                    owners[k] = before;
+                }
+            }
+        }
         let hydrogens = |residue: &Range<u32>| {
             let mut elements = residue.clone().map(|atom| self.elements[atom as usize]);
             elements.all(|element| element == Element::H)
@@ -346,8 +369,8 @@ impl Trajectory {
         let mut stray = strays.iter().copied().peekable();
         for (k, owner) in owners.iter_mut().enumerate() {
             match stray.next_if_eq(&k) {
-                Some(_) => *owner = first.get(&who(k)).copied().unwrap_or(k),
-                None => drop(first.entry(who(k)).or_insert(k)),
+                Some(_) => *owner = first.get(&who(k)).copied().unwrap_or(*owner),
+                None => drop(first.entry(who(k)).or_insert(*owner)),
             }
         }
         owners
@@ -376,6 +399,8 @@ impl Trajectory {
             labels: self.labels.clone(),
             b_factors: self.b_factors.clone(),
             confidence: self.confidence,
+            occupancies: self.occupancies.clone(),
+            alternates: self.alternates,
             charges: self.charges.clone(),
             frames: Frames::held(kept.iter().map(|&k| (*self.frames.at(k)).clone()).collect()),
             bonds: self.bonds.clone(),
@@ -417,8 +442,12 @@ mod tests {
             residue: "THR".into(),
             number: "12".into(),
             chain: "A".into(),
+            alternate: None,
         };
         assert_eq!(full.to_string(), "OG1 THR 12 A");
+        let alternate = Some('B');
+        let second = AtomLabel { alternate, ..full };
+        assert_eq!(second.to_string(), "OG1 THR 12 A alt B");
         let water = AtomLabel {
             name: "O".into(),
             residue: "HOH".into(),

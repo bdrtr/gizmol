@@ -127,6 +127,8 @@ pub enum Action {
     Parts,
     /// Shows the next of the biological assemblies the file states, or what it lists.
     NextAssembly,
+    /// Shows every conformation of the residues that have several, or the first of each.
+    Conformations,
     /// Lays the structures shown over the first of them, or back where their files have them.
     Superpose,
     /// Draws the box of a simulation or of a crystal, or takes it away.
@@ -241,6 +243,7 @@ impl Action {
             Action::Sequence => "sequence",
             Action::Parts => "the list of what is drawn",
             Action::NextAssembly => "the next assembly, or the file's atoms",
+            Action::Conformations => "every conformation of its residues",
             Action::Superpose => "structures laid over the first",
             Action::Box => "the box, or the unit cell",
             Action::Whole => "molecules whole across the box",
@@ -384,6 +387,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(KeyCode::KeyS, Action::Sequence, "S"),
     bind(KeyCode::KeyL, Action::Parts, "L"),
     bind(KeyCode::KeyA, Action::NextAssembly, "A"),
+    bind(KeyCode::Digit0, Action::Conformations, "0"),
     bind(KeyCode::KeyB, Action::NextBackground, "B"),
     bind(KeyCode::KeyP, Action::Picture, "P"),
     bind(KeyCode::KeyT, Action::CutOut, "T"),
@@ -472,6 +476,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::Contacts,
                 Action::Keep,
                 Action::NextAssembly,
+                Action::Conformations,
                 Action::Superpose,
                 Action::Box,
                 Action::Whole,

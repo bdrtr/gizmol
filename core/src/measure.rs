@@ -97,6 +97,9 @@ pub fn describe(trajectory: &Trajectory, frame: usize, atom: u32) -> String {
         true => format!("({x:.3}, {y:.3}, {z:.3})"),
         false => "not in this frame".to_string(),
     };
+    if let Some(part) = trajectory.occupancies.get(i).filter(|part| **part != 1.0) {
+        line += &format!("  occupancy {part:.2}");
+    }
     if let Some(b) = trajectory.b_factors.get(i).filter(|b| b.is_finite()) {
         let what = match trajectory.is_confidence(i) {
             true => "pLDDT",
@@ -210,6 +213,7 @@ mod tests {
                 residue: "HOH".into(),
                 number: "301".into(),
                 chain: "A".into(),
+                alternate: None,
             };
             3
         ];

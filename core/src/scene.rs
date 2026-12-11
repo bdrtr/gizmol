@@ -426,8 +426,14 @@ impl Plan {
             *ball = drawn.then_some(k);
         }
         if style.has_ribbons(self.site.is_some()) {
-            for (ribbon, (_, trace)) in self.ribbons.iter_mut().zip(polymer.monomers()) {
-                if shown[trace as usize] {
+            // (a residue's whose first conformation is hidden, and not all, is drawn still)
+            let has_letters = trajectory.has_letters();
+            let name = |i: u32| trajectory.labels.get(i as usize).map(|l| l.name.as_str());
+            for (ribbon, (atoms, trace)) in self.ribbons.iter_mut().zip(polymer.monomers()) {
+                let is_there = |i: u32| shown[i as usize] && name(i) == name(trace);
+                let is_shown =
+                    shown[trace as usize] || (has_letters && atoms.clone().any(is_there));
+                if is_shown {
                     *ribbon = Some(k);
                 }
             }
@@ -445,13 +451,18 @@ impl Plan {
         }
     }
 
-    /// Has part `k` draw the surface of `enclosed`, atoms of one structure.
+    /// Has part `k` draw the surface of `enclosed`, atoms of one structure: of a residue in several
+    /// conformations, one, the first that is enclosed.
     fn cover(&mut self, k: usize, enclosed: Vec<bool>, trajectory: &Trajectory, polymer: &Polymer) {
+        let enclosed = trajectory.one_of_each(enclosed, &[]);
         // A patch of a surface there already is cut from that one, and fits it.
         let holds = |skin: &&Skin| enclosed.iter().zip(&skin.round).all(|(e, r)| !e || *r);
         let round = match self.surfaces.iter().find(holds) {
             Some(skin) => skin.round.clone(),
-            None => around(trajectory, polymer, &enclosed, &self.hidden),
+            None => {
+                let round = around(trajectory, polymer, &enclosed, &self.hidden);
+                trajectory.one_of_each(round, &enclosed)
+            }
         };
         let in_site = |i: usize| self.site.as_ref().is_none_or(|s| s.atoms[i]);
         let shown = enclosed.iter().enumerate().map(|(i, &e)| e && in_site(i));

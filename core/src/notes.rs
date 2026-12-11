@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::ops::Range;
 
+use crate::conformations::Together;
 use crate::measure::Measure;
 use crate::model::ChainOf;
 use crate::polymer::Polymer;
@@ -104,9 +105,15 @@ pub(crate) fn labels(
             on: middle(trajectory, polymer, residue, balls),
         }
     });
+    let together = Together::of(trajectory);
     let of_atoms = atoms.into_iter().map(|atom| Label {
         text: match trajectory.labels.get(atom).filter(|l| !l.name.is_empty()) {
-            Some(label) => label.name.clone(),
+            Some(label) => match label.alternate {
+                Some(letter) if together.is_one_of_several(atom) => {
+                    format!("{} {letter}", label.name)
+                }
+                _ => label.name.clone(),
+            },
             None => symbol_and_number(trajectory, atom),
         },
         on: vec![atom as u32],

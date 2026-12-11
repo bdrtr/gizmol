@@ -97,10 +97,11 @@ impl Trajectory {
                 .collect(),
             false => Vec::new(),
         };
-        let values = |of: fn(&Trajectory) -> &[f32]| match some_have(&|t| !of(t).is_empty()) {
-            true => each().flat_map(|t| filled(of(t), t, f32::NAN)).collect(),
-            false => Vec::new(),
-        };
+        let values =
+            |of: fn(&Trajectory) -> &[f32], nothing: f32| match some_have(&|t| !of(t).is_empty()) {
+                true => each().flat_map(|t| filled(of(t), t, nothing)).collect(),
+                false => Vec::new(),
+            };
         let numbers = |t: &Trajectory| match t.copied.is_empty() {
             true => (0..t.elements.len() as u32).collect(),
             false => t.copied.clone(),
@@ -108,9 +109,11 @@ impl Trajectory {
         Trajectory {
             elements: each().flat_map(|t| t.elements.iter().copied()).collect(),
             labels,
-            b_factors: values(|t| &t.b_factors),
+            b_factors: values(|t| &t.b_factors, f32::NAN),
             confidence: each().all(|t| t.confidence),
-            charges: values(|t| &t.charges),
+            occupancies: values(|t| &t.occupancies, 1.0),
+            alternates: each().map(|t| t.alternates).sum(),
+            charges: values(|t| &t.charges, f32::NAN),
             frames,
             bonds,
             states_bonds: each().all(|t| t.states_bonds),

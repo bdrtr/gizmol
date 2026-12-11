@@ -376,6 +376,7 @@ mod tests {
                 residue: "ALA".into(),
                 number: (i / 4 + 1).to_string(),
                 chain: "A".into(),
+                alternate: None,
             })
             .collect();
         t

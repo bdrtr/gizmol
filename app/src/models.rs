@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use gizmo::app::hot_data::{HotData, Reload};
 use gizmol_core::assembly::{Assembly, Operation};
+use gizmol_core::conformations::Conformations;
 use gizmol_core::formats;
 use gizmol_core::motion::{representatives, Fit, Representatives};
 use gizmol_core::polymer::Polymer;
@@ -35,6 +36,9 @@ pub struct Files {
     pub structure: PathBuf,
     /// The files of the run, one after another; none where the structure's own has its frames.
     pub run: Vec<PathBuf>,
+    /// Which of its residues' conformations are read: with a run, whose frames are of one, the
+    /// first.
+    pub conformations: Conformations,
 }
 
 impl From<PathBuf> for Files {
@@ -42,6 +46,7 @@ impl From<PathBuf> for Files {
         Files {
             structure,
             run: Vec::new(),
+            conformations: Conformations::First,
         }
     }
 }
@@ -99,7 +104,14 @@ pub enum Source {
 
 /// Reads `files`, to be watched.
 pub fn load(files: &Files) -> Result<Watched, String> {
-    let read = |paths: &[PathBuf]| formats::read_over(&paths[0], &paths[1..]).map(Arc::new);
+    let conformations = files.conformations;
+    let read = move |paths: &[PathBuf]| {
+        let read = match (conformations, paths) {
+            (Conformations::All, [alone]) => formats::read_all(alone),
+            _ => formats::read_over(&paths[0], &paths[1..]),
+        };
+        read.map(Arc::new)
+    };
     let paths = std::iter::once(&files.structure).chain(&files.run);
     HotData::load(paths.cloned(), read).map_err(|e| e.to_string())
 }
@@ -363,6 +375,7 @@ impl Model {
             files.run.clear();
         }
         files.run.extend_from_slice(run);
+        files.conformations = Conformations::First;
         let data = Box::new(load(&files)?);
         self.name = files.name();
         self.from = Held::File(files, data);
@@ -371,6 +384,46 @@ impl Model {
         }
         self.make();
         Ok(())
+    }
+
+    /// Which of its residues' conformations are shown, where its file has several of some and no run
+    /// is open over it.
+    fn conformations(&self) -> Option<Conformations> {
+        let files = self.files()?;
+        let has_several = self.file().alternates > 0 && files.run.is_empty();
+        has_several.then_some(files.conformations)
+    }
+
+    /// Reads its file again for `conformations`, or says why it cannot be, and changes nothing.
+    fn show_conformations(&mut self, conformations: Conformations) -> Result<(), String> {
+        let Some(own) = self.files() else {
+            return Ok(());
+        };
+        let files = Files {
+            conformations,
+            ..own.clone()
+        };
+        let data = Box::new(load(&files)?);
+        self.from = Held::File(files, data);
+        self.make();
+        Ok(())
+    }
+
+    /// What the HUD says of them.
+    pub fn conformations_shown(&self) -> Option<String> {
+        let shown = self.conformations()?;
+        let residues = match self.file().alternates {
+            1 => "1 residue".to_string(),
+            several => format!("{several} residues"),
+        };
+        Some(match shown {
+            Conformations::First => {
+                format!("{residues} in several conformations, the first of each · 0: all of them")
+            }
+            Conformations::All => {
+                format!("{residues} in all their conformations · 0: the first of each")
+            }
+        })
     }
 
     /// Why the file, since it changed, was not read again, if it was not.
@@ -661,6 +714,29 @@ impl Models {
             self.each.push(model);
         }
         self.superposed = arranged.superposed;
+        Ok(())
+    }
+
+    /// Whether every conformation is shown of the residues that have several; none where none has.
+    pub fn has_every_conformation(&self) -> Option<bool> {
+        let shown = self.each.iter().filter_map(Model::conformations);
+        shown
+            .map(|shown| shown == Conformations::All)
+            .reduce(|a, b| a && b)
+    }
+
+    /// Shows every conformation of the residues that have several, or the first of each; or says
+    /// why a file cannot be read so.
+    pub fn show_every_conformation(&mut self, every: bool) -> Result<(), String> {
+        let wanted = match every {
+            true => Conformations::All,
+            false => Conformations::First,
+        };
+        for model in &mut self.each {
+            if model.conformations().is_some_and(|shown| shown != wanted) {
+                model.show_conformations(wanted)?;
+            }
+        }
         Ok(())
     }
 

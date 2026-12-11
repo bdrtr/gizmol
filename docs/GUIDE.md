@@ -93,6 +93,8 @@ The words:
 | `atom CA`, `atom H*` | atoms by name, `*` standing for any ending |
 | `element Fe` | |
 | `#120`, `#1-100` | atoms by their number in the file |
+| `alt B`, `alt none` | atoms of one [conformation](#residues-in-several-conformations), by its letter; those in one place alone |
+| `occupancy < 1` | by how much of the crystal has the atom there |
 | `b > 50`, `confidence < 70` | by B factor, or what the file has in its place |
 | `charge < 0` | by the charge the file gives, e |
 | `within 5 of X` | atoms within 5 Å of one of `X`, and `X` itself |
@@ -101,7 +103,7 @@ The words:
 
 Words are read in any case, names of chains as they are written. What is in double quotes is a name
 and not a word. Other programs' words for these are read too: `resi`, `resid`, `resn`, `resname`,
-`name`, `elem`, `byres`, `same residue as`, `sheet`, `solvent`.
+`name`, `elem`, `altloc`, `byres`, `same residue as`, `sheet`, `solvent`.
 
 Distances are measured in the frame shown when the words were typed, and what they found stays
 selected while a trajectory plays.
@@ -357,6 +359,26 @@ after the last to the atoms as the file lists them. Of several structures it is 
 
 Copies of chain `A` are called `A-2`, `A-3` and so on. A picked atom keeps its number in the file.
 
+## Residues in several conformations
+
+A crystal holds a molecule many times over, and where its copies are not all alike, the file has a
+residue's atoms once for each way it is found, with how much of the crystal is so. The first it lists
+is what opens, and the corner says how many residues have more. **0**, or `--all-conformations`, shows
+them all, and 0 again the first.
+
+An atom picked then says which conformation it is of and its occupancy, `alt B` and `occupancy 0.35`,
+and one conformation is seen alone by hiding the others: `--hide "alt B, C"`. To judge whether a second
+one is there, look at the [density](#densities-orbitals-and-potentials) near it:
+
+```bash
+gizmol 2vb1 2vb1.ccp4 --all-conformations --style licorice --around 21 --level '1 around 21'
+```
+
+Two atoms under different letters are never there together, so neither a bond nor a contact joins them,
+and a contact is found in each conformation as if it were alone. The cartoon, a surface and what is
+found from a chain's shape are of the first. So is a run's structure: its frames have one place for
+each atom.
+
 ## Trajectories
 
 A run has a timeline along the bottom of the window: click on it to go to a frame, or drag through
@@ -499,6 +521,7 @@ centre = [12.8, 22.6, 5.6]
 entry = "1HSG" # or file = "run/protein.pdb"
 called = "1hsg"
 assembly = 1 # left out, the atoms as the file lists them
+# conformations = "all" # not the first alone of the residues that have several
 # run = ["run/md.xtc"] # the files of a simulation's run over it
 # whole = false # its molecules as the file has them
 # fit = 1 # every frame laid over this one...
@@ -565,6 +588,7 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--image OUT.png ...]
 --colour standard | chain | rainbow | b-factor | confidence | charge | potential | structure
 --background grey | white | black | transparent     transparent with --image
 --assembly 2 | none                                 the second the file states; the atoms as listed
+--all-conformations                                 of the residues that have several, not the first alone
 --draw "SELECTION as STYLE, COLOURING"              some of it another way, as often as you like;
                                                     the colouring may be left out
 --hide "SELECTION"                                  some of it not at all
@@ -650,11 +674,13 @@ In a PDB file without elements whose names all begin in column 13, as some progr
 element is worked out from the name in the same way, and ions are known by the force fields' names
 (`SOD`, `CLA`, `POT`).
 
-A disordered residue is listed in several conformations; the first is read and the others are left
-out. Bonds are the ones the file states and the ones distances show: atoms closer than the sum of
-their covalent radii and 0.45 Å, as in Jmol and Open Babel. They are found in the first frame and
-kept. SDF and MOL2 state every bond, and there distances add none. In a simulation's box, water and ions are bonded by distance to nothing but themselves: they
-come closer to one another there than in a crystal.
+Of a disordered residue the first conformation is read, or [all of
+them](#residues-in-several-conformations).
+
+Bonds are the ones the file states and the ones distances show: atoms closer than the sum of their
+covalent radii and 0.45 Å, as in Jmol and Open Babel. They are found in the first frame and kept. SDF
+and MOL2 state every bond, and there distances add none. In a simulation's box, water and ions are
+bonded by distance to nothing but themselves: they come closer to one another there than in a crystal.
 
 Covalent radii are from Cordero et al. (2008). Van der Waals radii are Bondi's (1964), then
 Mantina's (2009), then Alvarez's (2013) for elements the former lack. An element with no value is

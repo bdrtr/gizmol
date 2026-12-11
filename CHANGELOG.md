@@ -15,6 +15,13 @@ any of them may change how something works.
 - X draws the hydrogen bonds, salt bridges and hydrophobic contacts of what is selected, or of the
   ligands, by published criteria that the corner names, with hydrogens placed where the file has none;
   `--contacts` and `--polar-contacts` on the command line.
+- Residues in several conformations: 0 shows all of them, and not the first of each alone; an atom
+  picked says which it is of and how much of the crystal is so. `alt B` and `occupancy < 1` as
+  selections, `--all-conformations` on the command line.
+- Atoms of different conformations are no longer bonded, such as a water that is there only with a side
+  chain's second one to the first.
+- An atom's number, `#120`, is its place among all the atoms the file lists, also where some are not
+  read.
 - A ring that a file calls aromatic is drawn as such.
 - The double bonds of proteins, DNA and RNA in GRO files, and of residues under the names that force
   fields give them, such as `HIE` and `DA5`.

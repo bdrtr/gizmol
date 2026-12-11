@@ -23,6 +23,8 @@
 //! | `atom CA`, `atom H*` | atoms by name, `*` standing for any ending |
 //! | `element Fe` | |
 //! | `#120`, `#1-100` | atoms by their number in the file |
+//! | `alt B`, `alt none` | atoms of a residue's conformation `B`; those in one place alone |
+//! | `occupancy < 1` | atoms that are there in part of the crystal only |
 //! | `b > 50`, `confidence < 70` | by B factor, or what the file has in its place |
 //! | `charge < 0` | by the charge the file gives, e |
 //! | `within 5 of X` | atoms within 5 Å of one of `X`, and `X` itself |
@@ -104,6 +106,9 @@ enum Expression {
     Number(Vec<RangeInclusive<Number>>),
     Atom(Vec<Pattern>),
     Element(Element),
+    /// Atoms by the letter of their conformation; `none`, those that have none.
+    Alternate(Vec<Pattern>),
+    Occupancy(Comparison, f32),
     /// Atoms by their number in the file, from 1.
     Serial(Vec<RangeInclusive<usize>>),
     BFactor(Comparison, f32),
@@ -137,6 +142,9 @@ enum Comparison {
     GreaterOrEqual,
     Equal,
 }
+
+/// What is said for a conformation's letter of atoms that are in one place alone: `alt none`.
+const NO_LETTER: &str = "none";
 
 impl Comparison {
     fn holds(self, a: f32, b: f32) -> bool {
@@ -362,6 +370,25 @@ impl System<'_> {
                 t.labels.iter().map(is_one).collect()
             }
             Expression::Element(element) => t.elements.iter().map(|e| e == element).collect(),
+            Expression::Alternate(letters) => {
+                self.needs_names()?;
+                let is_one = |label: &AtomLabel| {
+                    let mut own = [0; 4];
+                    let own = label.alternate.map(|letter| &*letter.encode_utf8(&mut own));
+                    letters.iter().any(|l| l.matches(own.unwrap_or(NO_LETTER)))
+                };
+                t.labels.iter().map(is_one).collect()
+            }
+            Expression::Occupancy(comparison, value) => {
+                self.needs_names()?;
+                // (a file leaves them out where every atom is there in all of the crystal)
+                let all = vec![1.0; count];
+                let own = match t.occupancies.is_empty() {
+                    true => &all,
+                    false => &t.occupancies,
+                };
+                self.compared(own, "occupancies", *comparison, *value)?
+            }
             Expression::Serial(ranges) => (0..count)
                 .map(|i| ranges.iter().any(|r| r.contains(&t.number_of(i))))
                 .collect(),
@@ -463,7 +490,7 @@ impl System<'_> {
             let kind = |r: &Range<u32>| {
                 of_atom[r.start as usize].unwrap_or(match &labels[r.start as usize].residue {
                     name if is_water(name) => Kind::Water,
-                    name if r.len() == 1 && !name.is_empty() => Kind::Ion,
+                    name if !name.is_empty() && self.trajectory.is_one_atom(r) => Kind::Ion,
                     _ => Kind::Ligand,
                 })
             };
@@ -592,8 +619,7 @@ pub fn changed(
     let count = trajectory.elements.len();
     // The atoms that come and go together: a residue's, or each alone where a file names none.
     let groups: Vec<Range<usize>> = match trajectory.labels.len() == count {
-        true => trajectory
-            .residues()
+        true => (trajectory.sites().into_iter())
             .map(|r| r.start as usize..r.end as usize)
             .collect(),
         false => (0..count).map(|i| i..i + 1).collect(),
@@ -655,7 +681,12 @@ pub fn of_atom(trajectory: &Trajectory, polymer: &Polymer, atom: u32) -> Selecti
     let chain = trajectory.labels.get(i).filter(|l| !l.chain.is_empty());
     let chain = chain.map(|l| format!("chain {} and ", language::quoted(&l.chain)));
     let name = trajectory.labels.get(i).filter(|l| !l.name.is_empty());
-    let name = name.map(|l| format!("{residue} and atom {}", language::quoted(&l.name)));
+    let name = name.map(|l| {
+        // (its conformation's letter too, so that it is this one with every one of them read)
+        let letter = l.alternate.map(|letter| format!(" and alt {letter}"));
+        let letter = letter.unwrap_or_default();
+        format!("{residue} and atom {}{letter}", language::quoted(&l.name))
+    });
     let ways = name.into_iter().chain([
         number.clone(),
         format!("{}{number}", chain.unwrap_or_default()),
@@ -691,8 +722,9 @@ fn residues_of_one(trajectory: &Trajectory, atoms: &[u32]) -> Vec<String> {
     };
     // Each chain in the order it is met, with its residues in theirs: a run of residues one after
     // another in the file is written as its ends if the numbers between say no other.
+    // (two residues in one place, of two conformations, are one to its number)
     let mut chains: Vec<(&str, Vec<(usize, &str)>)> = Vec::new();
-    for (place, range) in trajectory.residues().enumerate() {
+    for (place, range) in trajectory.sites().into_iter().enumerate() {
         if wanted(&range) {
             let label = &trajectory.labels[range.start as usize];
             let of_chain = match chains.iter_mut().find(|(c, _)| *c == label.chain) {

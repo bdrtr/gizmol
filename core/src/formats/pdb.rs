@@ -10,8 +10,9 @@
 //!   Its B factor is columns 61–66, 0 where they hold no number; in a file whose title says it is
 //!   AlphaFold's prediction, they are its confidence.
 //! - Alternate locations (column 17): a disordered atom is listed once per place it was modelled.
-//!   Of each residue the first letter listed is kept, the others are left out, so each atom is drawn
-//!   once.
+//!   Of each residue the first letter listed is kept and the others are left out, so each atom is
+//!   drawn once; or all are read, each atom with its letter. How much of the crystal has it there is
+//!   in columns 55–60, all of it where they hold no number.
 //! - `MODEL` … `ENDMDL`: one frame each — an NMR ensemble or a trajectory. Every model must hold
 //!   the same atoms as the first; one that differs is an error, with its line.
 //! - `CONECT`: bonds the file states, drawn with the ones found from distances. A serial number
@@ -37,15 +38,16 @@
 
 use std::collections::HashMap;
 
-use super::common::{assemble, guessed, ion, stated_cell, symbol, Alternates, Model};
+use super::common::{assemble, gather, guessed, ion, stated_cell, symbol, Alternates, Model};
 use super::{error, ParseError};
 use crate::assembly::{Assembly, Operation};
+use crate::conformations::Conformations;
 use crate::dictionary;
 use crate::secondary::{Secondary, Span};
 use crate::{AtomLabel, Element, Filling, Trajectory};
 
-/// Who an `ATOM` or `HETATM` record's atom is: its name (columns 13–16), its residue's name
-/// (18–20), chain (22), number (23–26) and insertion code (27).
+/// Who an `ATOM` or `HETATM` record's atom is: its name (columns 13–16), its conformation's letter
+/// (17), its residue's name (18–20), chain (22), number (23–26) and insertion code (27).
 fn label(line: &str) -> AtomLabel {
     let part = |from, to| columns(line, from, to).trim().to_string();
     AtomLabel {
@@ -53,6 +55,7 @@ fn label(line: &str) -> AtomLabel {
         residue: part(18, 20),
         number: part(23, 26) + columns(line, 27, 27).trim(),
         chain: part(22, 22),
+        alternate: part(17, 17).chars().next(),
     }
 }
 
@@ -216,12 +219,23 @@ fn assemblies(lines: &[&str], chains: &[&str]) -> Vec<Assembly> {
 }
 
 /// Reads a PDB file: its atoms, one frame per model, its CONECT bonds, its helices and strands,
-/// and its assemblies.
+/// and its assemblies. Of a residue in several conformations, the first.
 pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
+    read(text, Conformations::First)
+}
+
+/// The same with every conformation of its residues.
+pub fn parse_all(text: &str) -> Result<Trajectory, ParseError> {
+    read(text, Conformations::All)
+}
+
+fn read(text: &str, conformations: Conformations) -> Result<Trajectory, ParseError> {
     let mut title = String::new();
     let mut models: Vec<Model> = Vec::new();
     let mut open: Option<Model> = None;
-    let mut alternates = Alternates::default();
+    let mut alternates = Alternates::new(conformations);
+    // How many atoms the first model lists, those that are left out too.
+    let mut listed = 0;
     // Serial → index in the first model; `None` once a serial is seen twice (some programs
     // wrap the numbers past 99999), so that a CONECT naming it is not given to the wrong atom.
     let mut serials: HashMap<u32, Option<u32>> = HashMap::new();
@@ -273,10 +287,12 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
                 None => return Err(error(n, "ENDMDL without a MODEL")),
             },
             "ATOM" | "HETATM" => {
+                let place = listed;
+                listed += u32::from(models.is_empty());
                 let letter = columns(line, 17, 17);
                 let residue = [(22, 22), (23, 26), (27, 27)];
                 let residue = residue.map(|(from, to)| columns(line, from, to));
-                if !letter.trim().is_empty() && !alternates.keeps(residue, letter) {
+                if !letter.trim().is_empty() && !alternates.reads(residue, letter) {
                     continue;
                 }
                 let element = element(line, n, is_left_justified)?;
@@ -288,6 +304,9 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
                     model
                         .b_factors
                         .push(b.ok().filter(|b| b.is_finite()).unwrap_or(0.0));
+                    let occupancy = columns(line, 55, 60).trim().parse::<f32>().ok();
+                    model.occupancies.push(occupancy.unwrap_or(1.0));
+                    model.places.push(place);
                     let index = model.elements.len() as u32;
                     if let Ok(serial) = columns(line, 7, 11).trim().parse::<u32>() {
                         serials
@@ -330,6 +349,12 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
         }
     }
 
+    if let Some(order) = gather(&mut models) {
+        let mut now = vec![0; order.len()];
+        (0..).zip(&order).for_each(|(k, &i)| now[i as usize] = k);
+        let found = serials.values_mut().flatten();
+        found.for_each(|index| *index = now[*index as usize]);
+    }
     let index = |field: &str| {
         let serial = field.trim().parse::<u32>().ok()?;
         serials.get(&serial).copied().flatten()
@@ -341,6 +366,7 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
             .filter_map(move |from| Some((a?, index(columns(line, from, from + 4))?)))
     });
     let mut trajectory = assemble(models, &title, stated, secondary, "ATOM or HETATM records")?;
+    trajectory.alternates = alternates.count();
     trajectory.orders = dictionary::orders(&trajectory.labels);
     let chains: Vec<&str> = trajectory.labels.iter().map(|l| l.chain.as_str()).collect();
     trajectory.assemblies = assemblies(&remark_350, &chains);
@@ -624,6 +650,49 @@ REMARK 350   BIOMT3   1  0.000000  0.000000  ********        0.00000";
             [[0.0; 3], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0]]
         );
         assert_eq!(t.bonds, [(1, 2)], "B's CONECT names atoms left out");
+    }
+
+    #[test]
+    fn every_alternate_location_is_read_where_all_are_asked_for() {
+        // A serine under A and a glycine under B by turns, the glycine's last atom after the next
+        // residue, and bonds that name them.
+        let next = atom("ATOM", 5, " N  ", ' ', "ALA", [9.0, 0.0, 0.0], "N");
+        let text = [
+            atom("ATOM", 1, " N  ", ' ', "SER", [0.0; 3], "N"),
+            atom("ATOM", 2, " CA ", 'A', "SER", [1.0, 0.0, 0.0], "C"),
+            atom("ATOM", 3, " CA ", 'B', "GLY", [2.0, 0.0, 0.0], "C"),
+            atom("ATOM", 4, " CB ", 'A', "SER", [3.0, 0.0, 0.0], "C"),
+            next.replacen("ALA A   1", "ALA A   2", 1),
+            atom("ATOM", 6, " C  ", 'B', "GLY", [4.0, 0.0, 0.0], "C"),
+            "CONECT    3    6".to_string(),
+            "CONECT    5    2".to_string(),
+        ]
+        .join("\n");
+        let t = parse_all(&text).expect("it reads");
+        let xs: Vec<f64> = t.frames.at(0).positions.iter().map(|p| p[0]).collect();
+        assert_eq!(
+            xs,
+            [0.0, 1.0, 3.0, 2.0, 4.0, 9.0],
+            "each residue's together"
+        );
+        let numbers: Vec<usize> = (0..6).map(|i| t.number_of(i)).collect();
+        assert_eq!(numbers, [1, 2, 4, 3, 6, 5]);
+        assert_eq!(t.bonds, [(1, 5), (3, 4)]);
+        assert_eq!((t.alternates, t.residues().count()), (1, 3));
+        // The first alone, under the same numbers.
+        let t = parse(&text).expect("it reads");
+        let numbers: Vec<usize> = (0..4).map(|i| t.number_of(i)).collect();
+        assert_eq!((numbers, t.alternates), (vec![1, 2, 4, 5], 1));
+        assert_eq!(t.bonds, [(1, 3)]);
+        // One ion in two places is an ion still.
+        let ions = [
+            atom("HETATM", 1, "ZN  ", 'A', " ZN", [0.0; 3], "ZN"),
+            atom("HETATM", 2, "ZN  ", 'B', " ZN", [1.0, 0.0, 0.0], "ZN"),
+        ];
+        let t = parse_all(&ions.join("\n")).expect("it reads");
+        let ion = crate::select::Selection::parse("ion").expect("a word");
+        let ion = ion.atoms(&t, &crate::polymer::Polymer::of(&t), 0);
+        assert_eq!(ion, Ok(vec![true, true]));
     }
 
     #[test]

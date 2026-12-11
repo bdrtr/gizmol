@@ -9,6 +9,7 @@
 //! not quadratic.
 
 use crate::cells::Cells;
+use crate::conformations::Together;
 use crate::polymer::is_water;
 use crate::unit_cell::Lattice;
 use crate::vector::{length, sub};
@@ -80,11 +81,25 @@ pub(crate) fn across(trajectory: &Trajectory, cell: &UnitCell) -> Vec<(u32, u32)
     let (points, of) = Lattice::of(cell).with_images(&first.positions, reach);
     let mut bonds = among(elements, &points, &|k| of[k as usize]);
     bonds.retain(|&(i, _)| !trajectory.states_bonds_of(i as usize));
+    keep_apart(trajectory, &mut bonds);
     leave_alone(trajectory, &mut bonds);
     bonds.extend_from_slice(&trajectory.bonds);
     bonds.sort_unstable();
     bonds.dedup();
     bonds
+}
+
+/// Takes out of `bonds`, found by distances, those of two atoms that are never there together, of two
+/// conformations ([`crate::conformations`]). A chain is not cut where a residue has no conformation
+/// under the letter of the next one's: it is in its first then.
+fn keep_apart(trajectory: &Trajectory, bonds: &mut Vec<(u32, u32)>) {
+    let together = Together::of(trajectory);
+    let name = |i: u32| trajectory.labels[i as usize].name.as_str();
+    let is_link = |i: u32, j: u32| {
+        matches!((name(i), name(j)), ("C", "N") | ("O3'", "P"))
+            && (together.stands_in(i, j) || together.stands_in(j, i))
+    };
+    bonds.retain(|&(i, j)| together.are(i, j) || is_link(i, j) || is_link(j, i));
 }
 
 /// Takes out of `bonds`, found by distances in a simulation's first frame, those of a water or of an
@@ -98,7 +113,7 @@ fn leave_alone(trajectory: &Trajectory, bonds: &mut Vec<(u32, u32)>) {
         .enumerate()
     {
         let name = &trajectory.labels[residues[owner].start as usize].residue;
-        let is_alone = residues[owner].len() == 1 || is_water(name);
+        let is_alone = trajectory.is_one_atom(&residues[owner]) || is_water(name);
         let atoms = residues[k].clone();
         atoms.for_each(|atom| residue_of[atom as usize] = Some((owner, is_alone)));
     }
@@ -116,7 +131,8 @@ fn leave_alone(trajectory: &Trajectory, bonds: &mut Vec<(u32, u32)>) {
 /// ([`Trajectory::states_bonds`]), those alone. Taken from the first frame and kept for the others: a
 /// trajectory's topology does not change when an atom strays, and a bond that flickered in and
 /// out from frame to frame would hide what the atoms are doing. Atoms of two structures, one laid
-/// over the other, are never bonded; nor, in a simulation's box, is a water or an ion to anything
+/// over the other, are never bonded, nor are two that are never there together, of a residue in
+/// several conformations ([`crate::conformations`]); nor, in a simulation's box, is a water or an ion to anything
 /// else, nor are two atoms a whole box apart that are beside each other across its faces.
 pub fn of(trajectory: &Trajectory) -> Vec<(u32, u32)> {
     let first = trajectory.frames.first();
@@ -126,6 +142,7 @@ pub fn of(trajectory: &Trajectory) -> Vec<(u32, u32)> {
             .iter()
             .all(|&k| !trajectory.states_bonds_of(k as usize))
     });
+    keep_apart(trajectory, &mut bonds);
     let cell = first.cell.filter(|cell| cell.filling != Filling::Crystal);
     if cell.is_some() {
         leave_alone(trajectory, &mut bonds);

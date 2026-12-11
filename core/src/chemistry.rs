@@ -12,6 +12,7 @@
 use std::ops::Range;
 
 use crate::bonds::Order;
+use crate::conformations::Together;
 use crate::polymer::{is_water, Polymer};
 use crate::vector::{add, dot, length, normalised, sub};
 use crate::{Element, Trajectory};
@@ -67,6 +68,11 @@ pub struct Chemistry {
     /// Which structure each is of, and for each pair of them whether there are contacts between.
     structure: Vec<u32>,
     meet: Vec<Vec<bool>>,
+    /// Which are there at the same time.
+    together: Together,
+    /// Where residues are in several conformations, the same of the system in each alone, and whether
+    /// each atom is there then: an atom beside several has the neighbours of one at a time.
+    pub(crate) alone: Vec<(Vec<bool>, Chemistry)>,
 }
 
 /// A charged group's atom.
@@ -139,6 +145,27 @@ impl Chemistry {
     /// What the atoms of `trajectory` can do, whose chains are `polymer` and whose bonds are `bonds`
     /// ([`bonds::of`](crate::bonds::of)).
     pub fn of(trajectory: &Trajectory, polymer: &Polymer, bonds: &[(u32, u32)]) -> Chemistry {
+        let together = Together::of(trajectory);
+        let alone = together.each().into_iter().map(|is_there| {
+            let is_bond = |(i, j): &&(u32, u32)| is_there[*i as usize] && is_there[*j as usize];
+            let bonds: Vec<(u32, u32)> = bonds.iter().filter(is_bond).copied().collect();
+            let chemistry = Chemistry::of_one(trajectory, polymer, &bonds, together.clone());
+            (is_there, chemistry)
+        });
+        let alone = alone.collect();
+        Chemistry {
+            alone,
+            ..Chemistry::of_one(trajectory, polymer, bonds, together)
+        }
+    }
+
+    /// The same of a system that has one conformation of each residue.
+    fn of_one(
+        trajectory: &Trajectory,
+        polymer: &Polymer,
+        bonds: &[(u32, u32)],
+        together: Together,
+    ) -> Chemistry {
         let count = trajectory.elements.len();
         let near = Neighbours::of(count, bonds);
         let first = trajectory.frames.first();
@@ -178,16 +205,18 @@ impl Chemistry {
             meet: reading.meet(),
             unit,
             near,
+            together,
+            alone: Vec::new(),
         }
     }
 
     /// Whether atoms `a` and `b` are ones there can be a contact between: not both of one molecule
     /// with three bonds or fewer between them, and of two structures, not of two that are laid over
-    /// one another.
+    /// one another; nor two that are never there together, of a residue in several conformations.
     pub(crate) fn can_meet(&self, a: u32, b: u32) -> bool {
         let (of_a, of_b) = (self.structure[a as usize], self.structure[b as usize]);
         match of_a == of_b {
-            true => !self.is_within(a, b, 3),
+            true => self.together.are(a, b) && !self.is_within(a, b, 3),
             false => self.meet[of_a as usize][of_b as usize],
         }
     }

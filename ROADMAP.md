@@ -73,7 +73,7 @@ program.
 - [x] Hydrogen bonds, salt bridges and contacts, dashed, by published criteria that the HUD names.
 - [x] Density maps (MRC/CCP4) and orbitals (Gaussian cube) as surfaces at a level one drags.
 - [x] The electrostatic potential on the surface, from a map APBS wrote.
-- [ ] Alternate locations: today the first of each residue is read and the others are left out.
+- [x] Alternate locations: the first of each residue, or all of them, each with its bonds and contacts.
 
 ## 0.5 — Figures and films
 

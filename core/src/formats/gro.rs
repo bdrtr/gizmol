@@ -121,7 +121,7 @@ fn label(line: &str) -> AtomLabel {
         number: columns(0),
         residue: columns(5),
         name: columns(10),
-        chain: String::new(),
+        ..AtomLabel::default()
     }
 }
 

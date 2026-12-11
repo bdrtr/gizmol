@@ -98,7 +98,7 @@ pub fn representatives(
     if trajectory.labels.len() == trajectory.elements.len() {
         for residue in trajectory.residues() {
             let label = &trajectory.labels[residue.start as usize];
-            if is_water(&label.residue) || residue.len() == 1 && !label.is_blank() {
+            if is_water(&label.residue) || trajectory.is_one_atom(&residue) && !label.is_blank() {
                 residue.for_each(|atom| stays[atom as usize] = false);
             }
         }

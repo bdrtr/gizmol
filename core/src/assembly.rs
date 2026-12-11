@@ -200,6 +200,8 @@ impl Trajectory {
             labels,
             b_factors: values(&self.b_factors),
             confidence: self.confidence,
+            occupancies: values(&self.occupancies),
+            alternates: self.alternates,
             charges: values(&self.charges),
             frames,
             bonds,
@@ -207,7 +209,10 @@ impl Trajectory {
             orders: orders.into_iter().collect(),
             secondary,
             assemblies: Vec::new(),
-            copied,
+            copied: match self.copied.is_empty() {
+                true => copied,
+                false => copied.iter().map(|&a| self.copied[a as usize]).collect(),
+            },
             structures: Vec::new(),
         };
         match self.structures.first() {

@@ -54,7 +54,9 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   (Baker–Hubbard), tuz köprüsü, hidrofobik temas; ekrandaki karede her seferinde yeniden bulunur. `chemistry.rs` hangi atomun verip
   aldığını bağ derecelerinden çıkarır, dosyada yoksa hidrojeni yerleştirir. Bağımsız ölçüt: hidrojenli adk_oplsaa.gro'da düz
   hesapla 186/186, hidrojenleri silinince 177'si. `map.rs`: ızgaradaki sayılar (yoğunluk, orbital, potansiyel) ve bir seviyedeki yüzeyi ya da çizgileri; ağı `net.rs` kurar
-  (moleküler yüzeyle ortak). `Kind` sayıların ne olduğunu söyler; fark haritası olması gösterim işidir (`contour.rs`, `Contour::both`, dosya adından tahmin). Kristalin haritası birim
+  (moleküler yüzeyle ortak). `conformations.rs`: birkaç konformasyonlu kalıntılar; ilki ya da (0, `--all-conformations`) hepsi okunur. Farklı harfli iki atom hiç
+  birlikte değildir (`Together::are`): bağ, temas yok. Zincir, yüzey ve şerit ilkinden. Bağımsız ölçüt: 24 gerçek girdide hepsi birden okununca bağlar, dereceler ve temaslar
+  her konformasyonun tek başına okunmuşlarının birleşimiyle aynı. `Kind` sayıların ne olduğunu söyler; fark haritası olması gösterim işidir (`contour.rs`, `Contour::both`, dosya adından tahmin). Kristalin haritası birim
   hücreyle yinelenir, dosyadaki simetriyle bütün hücreye doldurulur; seviyesi σ, ötekilerin dosyanın kendi birimi. Bağımsız ölçüt (1IEP): yoğunluk atomlarda ort. 2,06 σ, aynı yerler
   kaydırılınca 0,00. Yüzey potansiyele göre (`Colouring::Potential`, `colour::by_potential`): atomun değil yerin rengi, yüzeyin 1,4 Å dışında; bağımsız ölçüt
   (krambin, APBS): PQR yüklerinin Coulomb toplamıyla r = 0,97, eksenler yer değiştirince 0,05. `notes.rs`: adlar (`Role::Named`, listede bir parça; yalnız çizilen adlandırılır, en çok 500) ve kalan ölçümler
@@ -86,7 +88,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   `still.rs`'teki `a_session_is_drawn_as_it_was`; yeni bir anahtar ya da başka anlam `VERSION`'ı artırır), `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
   üstteki çubuk (menüler + kimlik ve seçim alanları; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold), `hud.rs`, `orbit.rs` (kamera; alttaki paneller pencerenin
   ne kadarını örtüyorsa `eye_over` molekülü kalanın ortasına alır: `View::covered`),
-  `selftest.rs` (`--test`, 99 denetim; yeni konular `selftest/` altında kendi dosyasında, `several.rs` gibi; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
+  `selftest.rs` (`--test`, 102 denetim; yeni konular `selftest/` altında kendi dosyasında, `several.rs` gibi; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
   `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son altısı yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Renk doğruluğu (`app/src/background.rs`): ton eğrisi kapalı (`TonemapCurve::None`), parıltı, kenar karartması, gren ve

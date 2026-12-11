@@ -92,6 +92,7 @@ pub fn text(world: &World, view: &View) -> String {
             false => line,
         };
         lines.extend(model.assembly_shown(k == goes_on).map(of));
+        lines.extend(model.conformations_shown().map(of));
     }
     let said = models.iter().map(|model| model.whole_shown());
     let mut said: Vec<String> = said.flatten().collect();

@@ -9,6 +9,7 @@
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
 
+use gizmol_core::conformations::Conformations;
 use gizmol_core::contour::{Contour, Shape};
 use gizmol_core::notes::Measured;
 use gizmol_core::scene::{Part, Role, Scene};
@@ -159,6 +160,9 @@ impl Session {
             line(format_args!("called = {}", quoted(&shown.called)));
             if let Some(k) = shown.assembly {
                 line(format_args!("assembly = {}", k + 1));
+            }
+            if files.conformations == Conformations::All {
+                line(format_args!("conformations = \"all\""));
             }
             if !shown.whole {
                 line(format_args!("whole = false"));
@@ -360,6 +364,7 @@ struct Structure {
     run: Vec<String>,
     called: String,
     assembly: Option<usize>,
+    conformations: Option<String>,
     #[serde(default = "yes")]
     whole: bool,
     fit: Option<usize>,
@@ -384,6 +389,17 @@ impl Structure {
         let files = Files {
             structure: path,
             run: self.run.iter().map(|file| find(file, folder)).collect(),
+            conformations: match self.conformations.as_deref() {
+                None | Some("first") => Conformations::First,
+                Some("all") if self.run.is_empty() => Conformations::All,
+                said => {
+                    let called = &self.called;
+                    return Err(match said {
+                        Some("all") => format!("{called}: a run is of one conformation"),
+                        _ => format!("{called}: `conformations` is \"first\" or \"all\""),
+                    });
+                }
+            },
         };
         let by = self.fit_by.as_deref().map(selection).transpose()?;
         let onto = match (self.fit, by) {
@@ -717,6 +733,9 @@ mod tests {
             Some(Onto { frame, by })
         };
         session.state.arranged.each[0].onto = onto(0, "all");
+        if let Origin::File(files) = &mut session.state.arranged.each[0].from {
+            files.conformations = Conformations::All;
+        }
         session.state.arranged.each[1].onto = onto(4, "chain A and 1-30");
         session.state.arranged.each[1].beside = 3;
         let path = folder.join("figure.gizmol");
@@ -733,6 +752,7 @@ mod tests {
         let text = std::fs::read_to_string(&path).expect("it is there");
         for line in [
             "entry = \"4HHB\"",
+            "conformations = \"all\"",
             "file = \"md/run.pdb\"",
             "run = [\"md/run.xtc\", \"run.part0002.xtc\"]",
             "as = \"see-through surface, B factor\"",
@@ -789,6 +809,16 @@ mod tests {
             ("frame = 7", "frames = 7", "line 5: unknown field `frames`"),
             ("\"white\"", "\"pink\"", "no background pink"),
             ("as = \"hidden\"", "as = \"gone\"", "no style `gone`"),
+            (
+                "called = \"4hhb\"",
+                "called = \"4hhb\"\nconformations = \"B\"",
+                "`conformations` is \"first\" or \"all\"",
+            ),
+            (
+                "called = \"4hhb\"",
+                "called = \"4hhb\"\nconformations = \"all\"\nrun = [\"a.xtc\"]",
+                "a run is of one conformation",
+            ),
             ("of = \"ligand\"", "of = \"chain\"", "chain: "),
             ("entry = \"4HHB\"", "entry = \"haemoglobin\"", "no entry"),
             ("entry = \"4HHB\"", "", "its `file`, or its `entry`"),

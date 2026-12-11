@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use super::{error, ParseError};
+use crate::conformations::Conformations;
 use crate::frames::Frames;
 use crate::secondary::Span;
 use crate::{AtomLabel, Element, Frame, Trajectory, UnitCell};
@@ -73,23 +74,36 @@ fn letters(name: &str) -> impl Iterator<Item = char> + '_ {
     letters.map(|c| c.to_ascii_uppercase())
 }
 
-/// Which alternate locations are read. A disordered atom is listed once for each place it was
-/// modelled in, under a letter; of each residue the first letter listed is kept, so that every atom
-/// is drawn once and a residue's are of one conformation.
-///
-/// Not the first letter of the file: a ligand or a water there part of the time is often modelled
-/// under `B` alone, beside the protein's second conformation, and would be lost (in one entry of
-/// the PDB in twenty something was).
-#[derive(Default)]
+/// Which alternate locations are read: the atoms of a residue that was modelled in several places
+/// are listed once for each, under a letter.
 pub(crate) struct Alternates<'a> {
-    /// The letter kept of each residue that has one: its chain, its number, its insertion code.
-    kept: HashMap<[&'a str; 3], &'a str>,
+    read: Conformations,
+    /// The first letter of each residue that has one — its chain, its number, its insertion code —
+    /// and whether it has others.
+    of: HashMap<[&'a str; 3], (&'a str, bool)>,
 }
 
 impl<'a> Alternates<'a> {
+    pub fn new(read: Conformations) -> Alternates<'a> {
+        Alternates {
+            read,
+            of: HashMap::new(),
+        }
+    }
+
     /// Whether an atom of `residue` listed under `letter` is read.
-    pub fn keeps(&mut self, residue: [&'a str; 3], letter: &'a str) -> bool {
-        *self.kept.entry(residue).or_insert(letter) == letter
+    pub fn reads(&mut self, residue: [&'a str; 3], letter: &'a str) -> bool {
+        let (first, has_others) = self.of.entry(residue).or_insert((letter, false));
+        *has_others |= *first != letter;
+        self.read == Conformations::All || *first == letter
+    }
+
+    /// How many residues are in several conformations.
+    pub fn count(&self) -> usize {
+        self.of
+            .values()
+            .filter(|(_, has_others)| *has_others)
+            .count()
     }
 }
 
@@ -105,6 +119,10 @@ pub(crate) struct Model {
     pub labels: Vec<AtomLabel>,
     /// The atoms' B factors, for a format that has them: one per atom, 0 where the file gives none.
     pub b_factors: Vec<f32>,
+    /// How much of the crystal has each atom there, for a format that says it: one per atom.
+    pub occupancies: Vec<f32>,
+    /// Each atom's place among all that the file lists, from 0, where some may be left out.
+    pub places: Vec<u32>,
     /// The box they are in, if the file has one.
     pub cell: Option<UnitCell>,
 }
@@ -118,9 +136,68 @@ impl Model {
             positions: Vec::new(),
             labels: Vec::new(),
             b_factors: Vec::new(),
+            occupancies: Vec::new(),
+            places: Vec::new(),
             cell: None,
         }
     }
+
+    /// Has the atoms in `order`: each one's index now.
+    fn arrange(&mut self, order: &[u32]) {
+        fn arrange<T: Clone>(values: &mut Vec<T>, order: &[u32]) {
+            if values.len() == order.len() {
+                *values = order.iter().map(|&i| values[i as usize].clone()).collect();
+            }
+        }
+        arrange(&mut self.elements, order);
+        arrange(&mut self.positions, order);
+        arrange(&mut self.labels, order);
+        arrange(&mut self.b_factors, order);
+        arrange(&mut self.occupancies, order);
+        arrange(&mut self.places, order);
+    }
+}
+
+/// Has the conformations of each residue together, one residue's atoms after another's, where a file
+/// lists them apart or, of two residues in one place, by turns. Says the order the atoms are in then,
+/// by their indices before; none where nothing is moved.
+pub(crate) fn gather(models: &mut [Model]) -> Option<Vec<u32>> {
+    let labels = &models.first()?.labels;
+    fn who(label: &AtomLabel) -> (&str, &str) {
+        (&label.chain, &label.number)
+    }
+    // Of each residue that has letters: its first atom, and its names in their order.
+    let mut several: HashMap<(&str, &str), (u32, Vec<&str>)> = HashMap::new();
+    for label in labels.iter().filter(|label| label.alternate.is_some()) {
+        several.entry(who(label)).or_default();
+    }
+    if several.is_empty() {
+        return None;
+    }
+    let mut keys = Vec::with_capacity(labels.len());
+    for (i, label) in labels.iter().enumerate() {
+        let i = i as u32;
+        let Some((first, names)) = several.get_mut(&who(label)) else {
+            keys.push((i, 0, i));
+            continue;
+        };
+        let rank = names.iter().position(|name| *name == label.residue);
+        let rank = rank.unwrap_or_else(|| {
+            if names.is_empty() {
+                *first = i;
+            }
+            names.push(&label.residue);
+            names.len() - 1
+        });
+        keys.push((*first, rank, i));
+    }
+    if keys.is_sorted() || models.iter().any(|m| m.elements.len() != keys.len()) {
+        return None;
+    }
+    keys.sort_unstable();
+    let order: Vec<u32> = keys.into_iter().map(|(_, _, i)| i).collect();
+    models.iter_mut().for_each(|model| model.arrange(&order));
+    Some(order)
 }
 
 /// The box a structure's file states by its `sides` and `angles`; none of one ångström each way,
@@ -152,6 +229,14 @@ pub(crate) fn assemble(
     let mut b_factors = first.b_factors.clone();
     if b_factors.len() != elements.len() || b_factors.iter().all(|&b| b == 0.0) {
         b_factors = Vec::new();
+    }
+    let mut occupancies = first.occupancies.clone();
+    if occupancies.len() != elements.len() || occupancies.iter().all(|&o| o == 1.0) {
+        occupancies = Vec::new();
+    }
+    let mut copied = first.places.clone();
+    if copied.len() != elements.len() || (0..).zip(&copied).all(|(i, &place)| i == place) {
+        copied = Vec::new();
     }
     let several = models.len() > 1;
     let mut frames = Vec::with_capacity(models.len());
@@ -200,6 +285,8 @@ pub(crate) fn assemble(
     Ok(Trajectory {
         labels,
         b_factors,
+        occupancies,
+        copied,
         frames: Frames::held(frames),
         bonds,
         secondary,

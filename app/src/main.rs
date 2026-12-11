@@ -20,6 +20,8 @@
 //!
 //! --assembly 2 | none          which of the assemblies FILE states is shown, the first unless given;
 //!                              none, the atoms as FILE lists them
+//! --all-conformations          every conformation of the residues FILE has in several, and not the
+//!                              first of each alone
 //! --box                        the box of a simulation, or a crystal's unit cell, drawn
 //! --as-filed                   a simulation's molecules as FILE has them, broken across its box,
 //!                              and not made whole
@@ -86,6 +88,7 @@ use std::path::PathBuf;
 use gizmo::prelude::*;
 use gizmo::simple::{SimpleAppExt, SimpleSceneState};
 use gizmol_core::colour::Colouring;
+use gizmol_core::conformations::Conformations;
 use gizmol_core::contacts::Which;
 use gizmol_core::contour::Asked;
 use gizmol_core::notes::{Measured, Naming};
@@ -101,7 +104,7 @@ use crate::view::First;
 
 const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose] [--style STYLE] [--colour COLOURING] \
 [--background BACKGROUND] \
-[--assembly NUMBER] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--plot SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
+[--assembly NUMBER] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--plot SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--level 'LEVEL as SHAPE around SELECTION'] [--scale NUMBER] \
 [--label SELECTION] [--label-atoms SELECTION] [--contacts SELECTION] [--polar-contacts SELECTION] [--measure 'ATOM to ATOM...'] \
 [--around SELECTION] [--select SELECTION] [--image OUT.png [--size WIDTHxHEIGHT] [--interface]] | --test | --version | --help
@@ -163,6 +166,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
             "--superpose" => look.superpose = true,
             "--box" => look.boxed = true,
             "--as-filed" => look.whole = false,
+            "--all-conformations" => look.conformations = Conformations::All,
             "--fit" => look.fit = Some(selection(value("--fit")?)?),
             "--smooth" => {
                 let count = value("--smooth")?;
@@ -312,6 +316,13 @@ fn source(mut files: Files, look: &view::Look) -> Result<Source, String> {
         eprintln!("gizmol: {}", entry.describe());
         files.structure = fetch::fetch(&entry)?;
     }
+    if look.conformations == Conformations::All && !files.run.is_empty() {
+        let name = files.name();
+        return Err(format!(
+            "{name}: a run is of one conformation of each residue: leave out --all-conformations"
+        ));
+    }
+    files.conformations = look.conformations;
     let read = models::load(&files)?;
     let stated = read.get().assemblies.len();
     if let Some(k) = look.assembly.filter(|&k| k > 0 && k >= stated) {
@@ -463,6 +474,16 @@ mod tests {
                 vec!["4hhb".into(), "run.pdb".into()],
                 view::Look {
                     superpose: true,
+                    ..plain.clone()
+                }
+            ))
+        );
+        assert_eq!(
+            parsed("1ejg.cif --all-conformations"),
+            Ok(Command::View(
+                vec!["1ejg.cif".into()],
+                view::Look {
+                    conformations: Conformations::All,
                     ..plain.clone()
                 }
             ))

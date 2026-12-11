@@ -132,22 +132,37 @@ pub fn is_standard(residue: &str) -> bool {
     DOUBLE.iter().any(|(name, _)| *name == residue)
 }
 
-/// The double bonds of the standard residues among atoms `labels` names, `(i, j)` with `i < j`, as [`crate::Trajectory::orders`] holds them. A residue missing an atom of a bond (a
-/// strand's first nucleotide, without its phosphate) has that bond left out.
+/// The double bonds of the standard residues among atoms `labels` names, `(i, j)` with `i < j`, as
+/// [`crate::Trajectory::orders`] holds them: of a residue in several conformations, each one's. A
+/// residue missing an atom of a bond (a strand's first nucleotide, without its phosphate) has that
+/// bond left out.
 pub fn orders(labels: &[AtomLabel]) -> BTreeMap<(u32, u32), Order> {
     let mut orders = BTreeMap::new();
     for residue in residues(labels) {
         let Some(doubles) = doubles(&labels[residue.start as usize].residue) else {
             continue;
         };
-        let find = |name: &str| {
-            residue
-                .clone()
-                .find(|&i| dictionary_name(&labels[i as usize].name) == name)
-        };
-        for &(a, b) in doubles {
-            if let (Some(i), Some(j)) = (find(a), find(b)) {
-                orders.insert((i.min(j), i.max(j)), Order::Double);
+        let mut letters: Vec<Option<char>> = Vec::new();
+        for letter in residue.clone().map(|i| labels[i as usize].alternate) {
+            if letter.is_some() && !letters.contains(&letter) {
+                letters.push(letter);
+            }
+        }
+        if letters.is_empty() {
+            letters.push(None);
+        }
+        for letter in letters {
+            let find = |name: &str| {
+                residue.clone().find(|&i| {
+                    let label = &labels[i as usize];
+                    (label.alternate.is_none() || label.alternate == letter)
+                        && dictionary_name(&label.name) == name
+                })
+            };
+            for &(a, b) in doubles {
+                if let (Some(i), Some(j)) = (find(a), find(b)) {
+                    orders.insert((i.min(j), i.max(j)), Order::Double);
+                }
             }
         }
     }

@@ -24,6 +24,7 @@ use gizmo::renderer::components::{Text, TextAnchor};
 use gizmo::renderer::text::FontId;
 use gizmo::simple::{sync_transforms, SimpleSceneState};
 use gizmol_core::colour::Colouring;
+use gizmol_core::conformations::Conformations;
 use gizmol_core::contacts::{Chemistry, Contact, Which};
 use gizmol_core::contour::Asked as AskedOfMap;
 use gizmol_core::mesh::TriMesh;
@@ -95,6 +96,8 @@ const CLIP_MARGIN: f32 = 2.5;
 pub struct Look {
     /// The assembly, from 0; none for the atoms as the file lists them.
     pub assembly: Option<usize>,
+    /// Which conformations are read of the residues that have several.
+    pub conformations: Conformations,
     /// Whether the structures are laid over the first.
     pub superpose: bool,
     /// Whether the box is drawn.
@@ -140,6 +143,7 @@ impl Default for Look {
     fn default() -> Look {
         Look {
             assembly: Some(0),
+            conformations: Conformations::First,
             superpose: false,
             boxed: false,
             whole: true,
@@ -534,6 +538,28 @@ impl View {
             }
             Err(said) => self.notice = Some((said.into(), NOTICE_SECONDS)),
         }
+    }
+
+    /// Shows every conformation of the residues that have several, or the first of each: what is
+    /// drawn another way stays so, and the camera where it is.
+    fn toggle_conformations(&mut self) {
+        let Some(has_every) = self.models.has_every_conformation() else {
+            let has_run = |m: &Model| m.files().is_some_and(|files| !files.run.is_empty());
+            let said = match self.models.each().iter().any(has_run) {
+                true => "a run is of one conformation of each residue",
+                false => "the file has one conformation of each residue",
+            };
+            self.notice = Some((said.into(), NOTICE_SECONDS));
+            return;
+        };
+        if let Err(why) = self.models.show_every_conformation(!has_every) {
+            self.notice = Some((why, NOTICE_SECONDS));
+        }
+        // (an atom has another place among them now)
+        self.picks.clear();
+        self.last_click = None;
+        self.surfaces.clear();
+        self.read();
     }
 
     /// Lays the structures over the first, or back where their files have them.
@@ -1025,6 +1051,7 @@ impl View {
                 self.restyle((style, colouring.next(|c| self.suits(c))));
             }
             Action::NextAssembly => self.next_assembly(),
+            Action::Conformations => self.toggle_conformations(),
             Action::Superpose => self.superpose(),
             Action::Box => self.toggle_box(),
             Action::Whole => self.toggle_whole(),
@@ -1145,6 +1172,7 @@ impl View {
             Action::Colour(colouring) => self.look().1 == colouring,
             Action::Background(background) => self.background == background,
             Action::Site => self.plan.site.is_some(),
+            Action::Conformations => self.models.has_every_conformation() == Some(true),
             Action::Superpose => self.models.are_superposed(),
             Action::Box => self.boxed,
             Action::Whole => self.models.are_whole() == Some(true),

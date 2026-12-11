@@ -413,7 +413,7 @@ mod tests {
                     name: name.into(),
                     residue: "SOL".into(),
                     number: serial.to_string(),
-                    chain: String::new(),
+                    ..AtomLabel::default()
                 });
             }
         }
@@ -567,7 +567,7 @@ mod tests {
             name: "NA".into(),
             residue: "NA".into(),
             number: "1".into(),
-            chain: String::new(),
+            ..AtomLabel::default()
         });
         t.frames.edit(0).positions.push(add(near, [0.0, -2.3, 0.0]));
         let ion = t.elements.len() as u32 - 1;
