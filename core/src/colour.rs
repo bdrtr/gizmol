@@ -3,8 +3,8 @@
 //!
 //! - **standard**: atoms by element (CPK, Jmol's palette), the cartoon by structure (Jmol's
 //!   scheme: [`Secondary::colour`] for a protein, violet for DNA, magenta for RNA);
-//! - **chain**: each chain a colour, in the order the file first names them (Tableau 10, its
-//!   ten colours again from the eleventh chain): the cartoon and the chain's carbon atoms, other
+//! - **chain**: each chain a colour, in the order the file first names them (ten, and
+//!   the same again from the eleventh chain): the cartoon and the chain's carbon atoms, other
 //!   elements by element so a ligand's oxygens and nitrogens still read as such (PyMOL's
 //!   `util.cbc`);
 //! - **rainbow**: each chain from blue at its first amino acid or nucleotide to red at its last,
@@ -58,128 +58,65 @@ pub enum Colouring {
     Structure,
 }
 
-/// The B factors' scale, sRGB 0–1: lowest, middle and highest (Moreland's cool to warm, 2009), and
-/// the charges' the other way round. Told apart without telling red from green, and its grey middle seen on white paper.
-const B_SCALE: [[f32; 3]; 3] = [
+/// A colour as it is written everywhere, `0xRRGGBB`, sRGB 0–1.
+const fn written(colour: u32) -> [f32; 3] {
     [
-        0x3B as f32 / 255.0,
-        0x4C as f32 / 255.0,
-        0xC0 as f32 / 255.0,
-    ],
-    [
-        0xDD as f32 / 255.0,
-        0xDD as f32 / 255.0,
-        0xDD as f32 / 255.0,
-    ],
-    [
-        0xB4 as f32 / 255.0,
-        0x04 as f32 / 255.0,
-        0x26 as f32 / 255.0,
-    ],
-];
+        (colour >> 16 & 0xFF) as f32 / 255.0,
+        (colour >> 8 & 0xFF) as f32 / 255.0,
+        (colour & 0xFF) as f32 / 255.0,
+    ]
+}
+
+/// The B factors' scale: lowest, middle and highest (Moreland's cool to warm, 2009), and the charges'
+/// the other way round. Told apart without telling red from green, and its grey middle seen on white
+/// paper.
+const B_SCALE: [[f32; 3]; 3] = [written(0x3B4CC0), written(0xDDDDDD), written(0xB40426)];
 
 /// Confidence's steps, as AlphaFold's database colours them: the pLDDT each is for above, and its
-/// colour, sRGB 0–1.
+/// colour.
 pub(crate) const CONFIDENCES: [(f32, [f32; 3]); 4] = [
-    (
-        90.0,
-        [
-            0x00 as f32 / 255.0,
-            0x53 as f32 / 255.0,
-            0xD6 as f32 / 255.0,
-        ],
-    ),
-    (
-        70.0,
-        [
-            0x65 as f32 / 255.0,
-            0xCB as f32 / 255.0,
-            0xF3 as f32 / 255.0,
-        ],
-    ),
-    (
-        50.0,
-        [
-            0xFF as f32 / 255.0,
-            0xDB as f32 / 255.0,
-            0x13 as f32 / 255.0,
-        ],
-    ),
-    (
-        f32::NEG_INFINITY,
-        [
-            0xFF as f32 / 255.0,
-            0x7D as f32 / 255.0,
-            0x45 as f32 / 255.0,
-        ],
-    ),
+    (90.0, written(0x0053D6)),
+    (70.0, written(0x65CBF3)),
+    (50.0, written(0xFFDB13)),
+    (f32::NEG_INFINITY, written(0xFF7D45)),
 ];
 
-/// DNA's colour in Jmol's structure scheme, sRGB 0–1.
-pub(crate) const DNA: [f32; 3] = [
-    0xAE as f32 / 255.0,
-    0x00 as f32 / 255.0,
-    0xFE as f32 / 255.0,
-];
+/// DNA's colour in Jmol's structure scheme.
+pub(crate) const DNA: [f32; 3] = written(0xAE00FE);
 /// RNA's.
-pub(crate) const RNA: [f32; 3] = [
-    0xFD as f32 / 255.0,
-    0x00 as f32 / 255.0,
-    0x81 as f32 / 255.0,
+pub(crate) const RNA: [f32; 3] = written(0xFD0081);
+
+/// For chains, ten colours of which any two are told apart, by those who do not see red from green
+/// too (the module `sight` holds them to it): the nearest to Tableau 10 that are. Its own third and
+/// fifth, a red and a green, are one colour to such eyes. The first four differ most, since most
+/// structures have no more chains.
+pub(crate) const CHAINS: [[f32; 3]; 10] = [
+    written(0x3F6EAB),
+    written(0xEE7F07),
+    written(0x6CBDDB),
+    written(0xECC942),
+    written(0xC14772),
+    written(0x53B06C),
+    written(0xDBCCC1),
+    written(0xAB7FAF),
+    written(0xAA6F27),
+    written(0xF190A7),
 ];
 
-/// Tableau 10, sRGB 0–1: ten colours told apart at a glance, for chains.
-pub(crate) const CHAINS: [[f32; 3]; 10] = [
-    [
-        0x4E as f32 / 255.0,
-        0x79 as f32 / 255.0,
-        0xA7 as f32 / 255.0,
-    ],
-    [
-        0xF2 as f32 / 255.0,
-        0x8E as f32 / 255.0,
-        0x2B as f32 / 255.0,
-    ],
-    [
-        0xE1 as f32 / 255.0,
-        0x57 as f32 / 255.0,
-        0x59 as f32 / 255.0,
-    ],
-    [
-        0x76 as f32 / 255.0,
-        0xB7 as f32 / 255.0,
-        0xB2 as f32 / 255.0,
-    ],
-    [
-        0x59 as f32 / 255.0,
-        0xA1 as f32 / 255.0,
-        0x4F as f32 / 255.0,
-    ],
-    [
-        0xED as f32 / 255.0,
-        0xC9 as f32 / 255.0,
-        0x48 as f32 / 255.0,
-    ],
-    [
-        0xB0 as f32 / 255.0,
-        0x7A as f32 / 255.0,
-        0xA1 as f32 / 255.0,
-    ],
-    [
-        0xFF as f32 / 255.0,
-        0x9D as f32 / 255.0,
-        0xA7 as f32 / 255.0,
-    ],
-    [
-        0x9C as f32 / 255.0,
-        0x75 as f32 / 255.0,
-        0x5F as f32 / 255.0,
-    ],
-    [
-        0xBA as f32 / 255.0,
-        0xB0 as f32 / 255.0,
-        0xAC as f32 / 255.0,
-    ],
+/// Along a chain, at even steps from its first residue to its last: from blue to red as a rainbow
+/// goes, through lighter colours to a yellow. What lies a quarter of the chain apart is told apart by
+/// those who do not see red from green too; in a rainbow of one brightness, they see one colour from
+/// its green to its orange.
+const RAINBOW: [[f32; 3]; 9] = [
+    written(0x2A2FC8),
+    written(0x2A7AE6),
+    written(0x35B5E0),
+    written(0x7FD3B8),
+    written(0xD8E070),
+    written(0xFBCB3A),
+    written(0xF58A20),
+    written(0xDC3A1A),
+    written(0xA80C12),
 ];
 
 impl Colouring {
@@ -410,12 +347,14 @@ impl Colouring {
 
 /// The colour `along` [`B_SCALE`]: 0 its lowest, 1 its middle, 2 its highest.
 pub(crate) fn on_scale(along: f32) -> [f32; 3] {
-    let (from, to, by) = if along < 1.0 {
-        (B_SCALE[0], B_SCALE[1], along)
-    } else {
-        (B_SCALE[1], B_SCALE[2], along - 1.0)
-    };
-    [0, 1, 2].map(|k| from[k] * (1.0 - by) + to[k] * by)
+    between(&B_SCALE, along)
+}
+
+/// The colour `along` `steps`, from 0 at the first, 1 a step.
+fn between(steps: &[[f32; 3]], along: f32) -> [f32; 3] {
+    let from = (along.max(0.0) as usize).min(steps.len() - 2);
+    let by = along - from as f32;
+    [0, 1, 2].map(|k| steps[from][k] * (1.0 - by) + steps[from + 1][k] * by)
 }
 
 /// How far off a surface a potential is taken, along its normal, Å: where the middle of an atom that
@@ -518,26 +457,9 @@ fn rainbow(trajectory: &Trajectory, polymer: &Polymer) -> Vec<[f32; 3]> {
         .collect()
 }
 
-/// The rainbow's colour `along` a chain, from 0 to 1: hues from 240° (blue) to 0° (red).
+/// The [`RAINBOW`]'s colour `along` a chain, from 0 to 1.
 pub(crate) fn along_chain(along: f32) -> [f32; 3] {
-    hsv((1.0 - along) * 240.0, 0.85, 0.95)
-}
-
-/// A colour from hue (degrees), saturation and value, sRGB 0–1.
-fn hsv(hue: f32, saturation: f32, value: f32) -> [f32; 3] {
-    let c = value * saturation;
-    let h = (hue / 60.0).rem_euclid(6.0);
-    let x = c * (1.0 - (h % 2.0 - 1.0).abs());
-    let [r, g, b] = match h as u32 {
-        0 => [c, x, 0.0],
-        1 => [x, c, 0.0],
-        2 => [0.0, c, x],
-        3 => [0.0, x, c],
-        4 => [x, 0.0, c],
-        _ => [c, 0.0, x],
-    };
-    let m = value - c;
-    [r + m, g + m, b + m]
+    between(&RAINBOW, along * (RAINBOW.len() - 1) as f32)
 }
 
 #[cfg(test)]
@@ -667,8 +589,7 @@ mod tests {
         let polymer = Polymer::of(&t);
         let structure = secondary::assign(&t, &polymer, 0);
         let residues = Colouring::Rainbow.residues(&t, &polymer, &structure);
-        let blue = hsv(240.0, 0.85, 0.95);
-        let red = hsv(0.0, 0.85, 0.95);
+        let (blue, red) = (RAINBOW[0], RAINBOW[8]);
         assert_eq!((residues[0], residues[45]), (blue, red));
         // Red rises and blue falls, end to end.
         assert!(residues
@@ -755,7 +676,7 @@ mod tests {
         let chain = Colouring::Chain.residues(&t, &polymer, &[]);
         assert_eq!((chain[0], chain[12]), (CHAINS[0], CHAINS[1]));
         let rainbow = Colouring::Rainbow.residues(&t, &polymer, &[]);
-        let (blue, red) = (hsv(240.0, 0.85, 0.95), hsv(0.0, 0.85, 0.95));
+        let (blue, red) = (RAINBOW[0], RAINBOW[8]);
         assert_eq!(
             [rainbow[0], rainbow[11], rainbow[12], rainbow[23]],
             [blue, red, blue, red]
@@ -801,6 +722,5 @@ mod tests {
             Colouring::BFactor.next(|c| c.suits(&samples::benzene())),
             Colouring::Standard
         );
-        assert_eq!(hsv(120.0, 1.0, 1.0), [0.0, 1.0, 0.0]);
     }
 }

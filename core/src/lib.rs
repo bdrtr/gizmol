@@ -77,6 +77,8 @@ pub mod scene;
 pub mod secondary;
 pub mod select;
 pub mod sequence;
+#[cfg(test)]
+mod sight;
 pub mod site;
 pub mod sky;
 pub mod smooth;

@@ -177,8 +177,9 @@ impl Contour {
     /// Its colours, sRGB: where the map is over the level, and where under its negative.
     pub fn colours(&self, kind: Kind) -> [[f32; 3]; 2] {
         match kind {
-            // As every crystallographer's program has a density and the differences to it.
-            Kind::Crystal if self.both => [[0.25, 0.80, 0.35], [0.93, 0.27, 0.27]],
+            // As every crystallographer's program has a density and the differences to it: green and
+            // red, the one light and the other dark, for those who do not see red from green.
+            Kind::Crystal if self.both => [[0.20, 0.85, 0.50], [0.86, 0.16, 0.16]],
             Kind::Crystal | Kind::Volume => [[0.36, 0.60, 0.95], [0.95, 0.45, 0.30]],
             Kind::Orbital | Kind::Electrons => [[0.30, 0.55, 0.95], [0.95, 0.55, 0.15]],
             // Positive blue and negative red, as everyone's potentials.
