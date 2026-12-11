@@ -23,6 +23,10 @@ any of them may change how something works.
   frame shows what will be in it, letters are 7 points, and the PNG states its resolution.
 - Ctrl+K, or `--key`, adds a key to the colours of what is drawn, in the window and in pictures.
 - A menu for pictures, where P and T have moved from the File menu.
+- Views that are kept: Ctrl+D keeps what is shown and from where, Tab goes from one to the next, and the
+  list has a line for each. Sessions keep them.
+- Films, as MP4 (H.264): of a full turn, of a run, or from view to view, from the menus while the window
+  goes on being used, or with `--film`, `--film-of` and `--seconds` without one.
 - Residues in several conformations: 0 shows all of them, and not the first of each alone; an atom
   picked says which it is of and how much of the crystal is so. `alt B` and `occupancy < 1` as
   selections, `--all-conformations` on the command line.

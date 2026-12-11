@@ -1,10 +1,11 @@
 //! The list of what is drawn (L), on the right: a row for each structure, if there are several, then
 //! one for each part of the scene, saying what it is of and how it is drawn, in the order they lie
-//! over one another, one for each map, with its level to be dragged ([`maps`]), and one for each
-//! measurement kept, with its value in the frame shown.
+//! over one another, one for each map, with its level to be dragged ([`maps`]), one for each
+//! measurement kept, with its value in the frame shown, and one for each view kept ([`views`]).
 //!
 //! A click on a structure's row selects it, and the button after it closes it. A click on a
-//! measurement's selects its atoms; one on a map's has the menu and the keys of maps be for it.
+//! measurement's selects its atoms; one on a map's has the menu and the keys of maps be for it; and
+//! one on a view's goes there.
 //!
 //! A click on a row selects what it is of, and the keys and menus of styles and colours are then
 //! for that part, where it is in the list. The mark before it turns it off and on; the buttons
@@ -12,6 +13,7 @@
 //! part to list, until L has said otherwise.
 
 mod maps;
+mod views;
 
 use gizmo::core::HierarchyExt;
 use gizmo::prelude::*;
@@ -31,6 +33,7 @@ use crate::view::View;
 use crate::widgets::{self, button, label, plain, shortened, Pointer, CLEAR, LABEL, LIT, QUIET};
 
 pub use maps::MapRow;
+pub use views::{DoesToView, ViewRow};
 
 /// The panel's width, pixels.
 pub const WIDTH: f32 = 330.0;
@@ -68,6 +71,9 @@ pub struct Panel {
     /// The measurements', and a row for each.
     last: Entity,
     measures: Vec<MeasureRow>,
+    /// The views', and a row for each.
+    kept: Entity,
+    views: Vec<ViewRow>,
     /// Whether L has it shown; none, as long as it was not asked.
     wanted: Option<bool>,
     /// What the rows were made for.
@@ -85,6 +91,8 @@ struct Listed {
     maps: Vec<(String, bool, Vec<Dial>)>,
     /// The measurements: what each is between, or what is wrong with it, and whether it is on.
     measures: Vec<(Result<String, String>, bool)>,
+    /// The views kept: the two lines of each.
+    views: Vec<[String; 2]>,
 }
 
 /// A row's second line, and whether it tells of something wrong.
@@ -133,6 +141,10 @@ impl Listed {
             parts: parts.collect(),
             maps: maps.collect(),
             measures: measures.collect(),
+            views: {
+                let stops = view.stops().iter().enumerate();
+                stops.map(|(k, stop)| views::said(stop, k == 0)).collect()
+            },
         }
     }
 }
@@ -209,16 +221,17 @@ pub fn setup(world: &mut World, font: FontId) {
         },
         PANEL,
     ));
-    let [list, above, below, middle, last] = [2.0 * GAP, GAP, GAP, GAP, GAP].map(|gap| {
-        world.spawn_bundle(plain(
-            Layout {
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(gap),
-                ..Default::default()
-            },
-            CLEAR,
-        ))
-    });
+    let [list, above, below, middle, last, kept] =
+        [2.0 * GAP, GAP, GAP, GAP, GAP, GAP].map(|gap| {
+            world.spawn_bundle(plain(
+                Layout {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(gap),
+                    ..Default::default()
+                },
+                CLEAR,
+            ))
+        });
     world.add_component(list, ClipContent);
     world.add_component(list, Scroll::default());
     world.add_child(root, list);
@@ -227,6 +240,7 @@ pub fn setup(world: &mut World, font: FontId) {
         (below, "What is drawn, later over earlier"),
         (middle, "Maps"),
         (last, "Measurements"),
+        (kept, "Views"),
     ];
     for (column, text) in lists {
         let title = title(world, font, text);
@@ -245,6 +259,8 @@ pub fn setup(world: &mut World, font: FontId) {
         maps: Vec::new(),
         last,
         measures: Vec::new(),
+        kept,
+        views: Vec::new(),
         wanted: None,
         made_for: Listed::default(),
     });
@@ -306,6 +322,17 @@ pub fn measure(world: &World, k: usize) -> Option<[Entity; 4]> {
     Some([row.row, row.on, row.value, row.remove])
 }
 
+/// The node of view `k`'s row, or that of its button that `does` something, for the self-test.
+pub fn view_node(world: &World, k: usize, does: Option<DoesToView>) -> Option<Entity> {
+    let panel = world.get_resource::<Panel>()?;
+    let row = panel.views.get(k)?;
+    let Some(does) = does else {
+        return Some(row.row);
+    };
+    let button = row.buttons.iter().find(|(_, d)| *d == does);
+    button.map(|(node, _)| *node)
+}
+
 /// What map `k`'s row is made of, for the self-test: the row, the mark that turns it off and on, the
 /// text that says how it is drawn, the button that takes it away, and where its first line is.
 pub fn map(world: &World, k: usize) -> Option<([Entity; 4], (Vec2, f32))> {
@@ -346,7 +373,14 @@ pub fn update(world: &mut World, view: &mut View, pointer: Pointer) {
     let map = view.chosen_map();
     let maps = panel.maps.iter().enumerate();
     let maps = maps.map(|(k, m)| (m.row, map == Some(k), vec![m.on, m.remove]));
-    for (row, chosen, buttons) in structures.chain(rows).chain(maps).chain(measures) {
+    let stop = view.chosen_stop();
+    let views = panel.views.iter().enumerate();
+    let views = views.map(|(k, v)| {
+        let buttons = v.buttons.iter().map(|(node, _)| *node);
+        (v.row, stop == Some(k), buttons.collect())
+    });
+    let rows = structures.chain(rows).chain(maps);
+    for (row, chosen, buttons) in rows.chain(measures).chain(views) {
         let colour = match chosen {
             true => CHOSEN,
             false if widgets::is_over(world, row) => [LIT[0], LIT[1], LIT[2], 0.4],
@@ -363,6 +397,7 @@ pub fn update(world: &mut World, view: &mut View, pointer: Pointer) {
     widgets::display(world, panel.below, !panel.rows.is_empty());
     widgets::display(world, panel.middle, !panel.maps.is_empty());
     widgets::display(world, panel.last, !panel.measures.is_empty());
+    widgets::display(world, panel.kept, !panel.views.is_empty());
     for (row, shown) in panel.maps.iter().zip(view.maps().shown()) {
         if let Some(map) = view.maps().map(shown) {
             row.show(world, map, &shown.contour);
@@ -398,6 +433,7 @@ impl Panel {
         let listed = &self.made_for;
         let several = listed.parts.len() > 1 || listed.structures.len() > 1;
         let several = several || !listed.measures.is_empty() || !listed.maps.is_empty();
+        let several = several || !listed.views.is_empty();
         self.wanted.unwrap_or(several)
     }
 
@@ -434,6 +470,17 @@ impl Panel {
                 return view.choose_measure(k);
             }
         }
+        for (k, row) in self.views.iter().enumerate() {
+            let button = row.buttons.iter().find(|(node, _)| clicked(*node));
+            match button.map(|(_, does)| does) {
+                Some(DoesToView::Sooner) => return view.change_way(k, false),
+                Some(DoesToView::Later) => return view.change_way(k, true),
+                Some(DoesToView::Up) => return view.raise_stop(k),
+                Some(DoesToView::Remove) => return view.remove_stop(k),
+                None if clicked(row.row) => return view.go_to_stop(k),
+                None => {}
+            }
+        }
         let buttons = self.rows.iter().enumerate();
         let mut buttons = buttons.flat_map(|(k, row)| row.buttons().map(|(n, does)| (k, n, does)));
         let Some((k, _, does)) = buttons.find(|(_, node, _)| clicked(*node)) else {
@@ -449,11 +496,12 @@ impl Panel {
         }
     }
 
-    /// A row for each structure, each part, each map and each measurement.
+    /// A row for each structure, each part, each map, each measurement and each view kept.
     fn make_rows(&mut self, world: &mut World) {
         let old = self.structures.drain(..).map(|row| row.row);
         let old = old.chain(self.rows.drain(..).map(|row| row.row));
         let old = old.chain(self.maps.drain(..).map(|row| row.whole));
+        let old = old.chain(self.views.drain(..).map(|row| row.row));
         for row in old.chain(self.measures.drain(..).map(|row| row.row)) {
             world.despawn_recursive(row);
         }
@@ -490,6 +538,11 @@ impl Panel {
                 value,
                 remove,
             });
+        }
+        for lines in &self.made_for.views {
+            let row = ViewRow::new(world, self.font, lines);
+            world.add_child(self.kept, row.row);
+            self.views.push(row);
         }
     }
 }

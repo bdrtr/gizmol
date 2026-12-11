@@ -21,6 +21,7 @@ the window, with its key beside it.
 - [Trajectories](#trajectories): [whole molecules](#whole-molecules-and-the-box)
 - [Sessions](#sessions)
 - [Pictures](#pictures)
+- [Views and films](#views-and-films)
 - [The command line](#the-command-line)
 - [What is read from a file](#what-is-read-from-a-file)
 - [Large structures](#large-structures)
@@ -317,8 +318,8 @@ brings everything back.
 ## Undo
 
 **Ctrl+Z** (Cmd+Z on a Mac) undoes the last change to what is drawn: a style or a colour, a part
-hidden, moved or taken away, names, measurements, the background, the light, a structure added, closed or
-opened in place of another. What was selected then is selected again. **Ctrl+Shift+Z** or Ctrl+Y does
+hidden, moved or taken away, names, measurements, the background, the light, a view kept, a structure
+added, closed or opened in place of another. What was selected then is selected again. **Ctrl+Shift+Z** or Ctrl+Y does
 it again. The last 200 changes are kept.
 
 Turning, moving and selecting are not changes to undo. The camera goes back only where undoing a
@@ -496,7 +497,7 @@ measured is not smoothed. Distances and angles, helices and strands, selections 
 
 **Ctrl+S** (Cmd+S on a Mac) saves what is shown as a session: the structures, every part and how it
 is drawn, names, measurements, maps, what is selected, the background and the light, a picture's size in
-print and its key, the frame and the camera.
+print and its key, the frame, the camera and the views kept.
 **Ctrl+Shift+S** saves it under another name. O, or `gizmol pocket.gizmol`, opens it as it was, and
 `gizmol pocket.gizmol --image pocket.png` draws the same figure again without a window, so a figure
 can be kept as the few lines that make it.
@@ -558,7 +559,25 @@ both = true # under the level's negative too
 as = "lines" # or surface, or see-through surface
 near = "ligand" # left out, all that is usual for it
 # scale = 5.0 # how far a surface's colours by a potential go
+
+[[kept]] # a view kept, as often as there are any, in their order
+called = "the pocket"
+way = 2.0 # seconds, to it from the one before
+stay = 1.0 # seconds, at it
+# frame = 120 # and any of background, light, outlines, depth-cue, key and box
+
+[kept.view]
+turned = [0.1, 0.2]
+distance = 25.0
+centre = [13.0, 22.5, 5.5]
+
+[[kept.part]] # and [[kept.map]] and [[kept.measurement]]
+of = "ligand"
+as = "ball and stick, standard"
 ```
+
+A view kept has all it says like the session itself, and needs to say only what is not so there. With
+parts of its own it has those and none of the session's; `part = []` before its tables is none at all.
 
 Later parts lie over earlier ones. At the top, `superpose = true` lays the structures over the first,
 `box = true` draws the box, and `frame` is the one shown, counted from 1. A session of a later version of gizmol's format is refused
@@ -623,6 +642,37 @@ the same.
 gizmol 4hhb --colour chain --background white --size 85x60mm --key --image figure-1.png
 ```
 
+## Views and films
+
+**Ctrl+D** keeps the view: where it is seen from, the frame, what is drawn and how. **Tab** goes to the
+next of those kept, turning and zooming there from wherever it is; and the list on the right has a line
+for each, which goes there with a click. Its **−** and **+** are how long the way to it takes, **↑** moves
+it before the one before, **×** takes it away. **Ctrl+Shift+D** keeps what is shown in place of the one last
+gone to. The Views menu has all of it, and *from view to view* goes through them as their film will. A drag,
+the wheel or Space ends that. Sessions keep the views, and there they can be given names.
+
+A **film** is an MP4, at 30 pictures a second, 1080 high in the window's shape, or of the size Ctrl+P gives.
+It goes where pictures go, and is drawn while the window is used for something else; the text in the corner
+says how far it is.
+
+- *film of a full turn*, in the Picture menu: once round in 12 seconds. Its end meets its beginning.
+- *film from view to view*, there too: along the views kept. What is drawn changes as the way to a view
+  begins, and a run goes on from the frame of the one to that of the other.
+- *film of every frame*, in the Frames menu: a run at the pace it is played at (↑ and ↓). At 30 a second or
+  fewer that is every frame; faster, some are passed over.
+
+Every picture is drawn whole, surfaces and soft light too, however long that takes. `--film` makes one
+without a window, of the views of a session, else of a run, else of a turn:
+
+```bash
+gizmol 4hhb --colour chain --light soft --background white --film 4hhb.mp4
+gizmol md.gro md.xtc --fit "chain A" --hide water --film run.mp4 --seconds 20
+gizmol pocket.gizmol --film pocket.mp4 --size 1280x720
+```
+
+The films are H.264, which players, browsers and presentations show. A second at 1920 × 1080 takes 0.2 to
+2 MB; where a journal sets a limit, a smaller `--size` is what helps most.
+
 ## The command line
 
 ```text
@@ -630,7 +680,7 @@ gizmol [FILE or IDENTIFIER [RUN]...]... [MAP]... [options]
                                                     RUN: the XTC, TRR or DCD of the one before it
                                                     MAP: a CCP4, MRC, Gaussian cube or OpenDX
 gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--depth-cue]
-                      [--key] [--size SIZE] [--image OUT.png ...]
+                      [--key] [--size SIZE] [--image OUT.png ... | --film OUT.mp4 ...]
 
 --superpose                                         of several files, the others over the first
 --box                                               the box of a simulation, or a unit cell
@@ -669,6 +719,12 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 --size 85x60mm | "3.5x2.5in 600dpi"                 its size in print, at 300 dots per inch unless
                                                     given; without --image, of the window's pictures
 --interface                                         with the window's text, menus and panels
+
+--film OUT.mp4                                      no window: draw a film and exit, 1920x1080 unless
+                                                    --size says otherwise
+--film-of turn | run | views                        once round, every frame, the views kept; left out,
+                                                    the last of these there is
+--seconds 20                                        how long it is
 
 --test                                              gizmol's own checks
 --version                                           which gizmol it is

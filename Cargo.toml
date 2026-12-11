@@ -23,6 +23,9 @@ flate2 = { version = "1", default-features = false, features = ["rust_backend"] 
 image = { version = "0.25", default-features = false, features = ["png"] }
 # What writes a picture's dots per inch, which `image` does not; `image` is built on it.
 png = "0.18"
+# Films: H.264, in pure Rust. Young, so by its exact version; without its `asm`, which is not safe Rust.
+rusty_h264-encoder = { version = "=0.17.4", default-features = false, features = ["std"] }
+rusty_h264-common = { version = "=0.17.4", default-features = false, features = ["std"] }
 # The platform's file dialog, for O: Gizmo's window depends on it already (its crash dialog), with
 # the same features, so it adds nothing to build.
 rfd = "0.17.2"

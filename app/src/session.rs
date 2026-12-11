@@ -8,6 +8,7 @@
 
 use std::fmt::Write;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use gizmol_core::conformations::Conformations;
 use gizmol_core::contour::{Contour, Shape};
@@ -26,6 +27,7 @@ use crate::models::{self, Arranged, Files, Onto, Origin};
 use crate::orbit::Orbit;
 use crate::page::Page;
 use crate::selected::Chosen;
+use crate::tour::{self, Stop};
 use crate::view::Pose;
 
 /// The format's version, written in every file and the only one read.
@@ -111,7 +113,12 @@ impl Session {
 
     /// Its file's text, where that is in `folder`; or why there can be none.
     fn text(&self, folder: &Path) -> Result<String, String> {
-        let State { arranged, pose, .. } = &self.state;
+        let State {
+            arranged,
+            pose,
+            stops,
+            ..
+        } = &self.state;
         let mut text = format!(
             "# What gizmol showed, to be opened with it again.\n\
              gizmol = {VERSION} # this format's version\n\n\
@@ -120,37 +127,18 @@ impl Session {
             quoted(pose.background.name()),
             pose.frame + 1,
         );
+        if arranged.superposed {
+            text += "superpose = true\n";
+        }
+        // (what is as usual is left out)
+        text += &keys(pose, &Pose::default());
+        if let Some(paper) = pose.page.paper {
+            text += &format!("picture = {}\n", quoted(&paper.to_string()));
+        }
         let mut line = |args: std::fmt::Arguments| {
             text.write_fmt(args).expect("in memory");
             text.push('\n');
         };
-        if arranged.superposed {
-            line(format_args!("superpose = true"));
-        }
-        if pose.boxed {
-            line(format_args!("box = true"));
-        }
-        let Finish {
-            light,
-            outlined,
-            faded,
-        } = pose.finish;
-        if light != Light::default() {
-            line(format_args!("light = {}", quoted(light.name())));
-        }
-        if outlined {
-            line(format_args!("outlines = true"));
-        }
-        if faded {
-            line(format_args!("depth-cue = true"));
-        }
-        let Page { paper, keyed } = pose.page;
-        if let Some(paper) = paper {
-            line(format_args!("picture = {}", quoted(&paper.to_string())));
-        }
-        if keyed {
-            line(format_args!("key = true # to the colours"));
-        }
         if !self.picked.is_empty() {
             line(format_args!("picked = {}", list(&self.picked)));
         }
@@ -160,18 +148,7 @@ impl Session {
                 line(format_args!("frame = {}", frame + 1));
             }
         }
-        let Orbit {
-            yaw,
-            pitch,
-            distance,
-        } = pose.orbit;
-        line(format_args!(
-            "\n[view]\n\
-             turned = [{yaw:?}, {pitch:?}] # about the vertical and over the horizon, radians\n\
-             distance = {distance:?} # Å, to the point looked at\n\
-             centre = {:?}",
-            pose.centre
-        ));
+        line(format_args!("\n[view]\n{}", seen(pose)));
         for shown in &arranged.each {
             line(format_args!("\n[[structure]]"));
             let files = files(shown)?;
@@ -204,48 +181,11 @@ impl Session {
         if pose.scene.parts.is_empty() {
             line(format_args!("\n# Nothing is drawn."));
         }
-        for part in &pose.scene.parts {
-            line(format_args!("\n[[part]]\nof = {}", quoted(part.of.text())));
-            line(format_args!("as = {}", quoted(&part.role.text())));
-            if part.frame > 0 {
-                line(format_args!("frame = {}", part.frame + 1));
-            }
-            if !part.on {
-                line(format_args!("on = false"));
-            }
-        }
-        for Shown { which, contour } in &pose.maps {
-            line(format_args!("\n[[map]]"));
-            line(format_args!("file = {}", file_in(&which.file, folder)?));
-            if which.number > 0 {
-                line(format_args!("number = {}", which.number + 1));
-            }
-            line(format_args!("level = {:?}", contour.level));
-            if contour.both {
-                line(format_args!("both = true # under the level's negative too"));
-            }
-            line(format_args!("as = {}", quoted(contour.shape.name())));
-            if let Some((of, frame)) = &contour.near {
-                line(format_args!("near = {}", quoted(of.text())));
-                if *frame > 0 {
-                    line(format_args!("frame = {}", frame + 1));
-                }
-            }
-            if let Some(scale) = contour.scale {
-                line(format_args!(
-                    "scale = {scale:?} # as far as a surface's colours by it go"
-                ));
-            }
-            if !contour.on {
-                line(format_args!("on = false"));
-            }
-        }
-        for measured in &pose.scene.measures {
-            line(format_args!("\n[[measurement]]"));
-            line(format_args!("between = {}", list(&measured.between)));
-            if !measured.on {
-                line(format_args!("on = false"));
-            }
+        text += &parts("part", &pose.scene.parts);
+        text += &maps("map", &pose.maps, folder)?;
+        text += &measurements("measurement", &pose.scene.measures);
+        for stop in stops.iter() {
+            text += &kept(stop, pose, folder)?;
         }
         Ok(text)
     }
@@ -275,29 +215,14 @@ impl Session {
         if each.is_empty() {
             return Err("it has no [[structure]]".into());
         }
-        let parts = file.part.into_iter().map(PartOf::part);
-        let measures = file.measurement.into_iter().map(|m| {
-            let between = m.between.iter().map(|of| selection(of));
-            let between: Vec<Selection> = between.collect::<Result<_, _>>()?;
-            match between.len() {
-                2..=4 => Ok(Measured { between, on: m.on }),
-                n => Err(format!(
-                    "a measurement is between two to four atoms, not {n}"
-                )),
-            }
-        });
         let scene = Scene {
-            parts: parts.collect::<Result<_, _>>()?,
-            measures: measures.collect::<Result<_, String>>()?,
+            parts: parts_of(file.part)?,
+            measures: measurements_of(file.measurement)?,
         };
-        let maps = file.map.into_iter().map(|map| map.shown(folder));
-        let background = Background::ALL
-            .into_iter()
-            .find(|b| b.name() == file.background);
         let [yaw, pitch] = file.view.turned;
         let pose = Pose {
             scene,
-            background: background.ok_or_else(|| format!("no background {}", file.background))?,
+            background: background_of(&file.background)?,
             finish: Finish {
                 light: file
                     .light
@@ -311,7 +236,7 @@ impl Session {
                 keyed: file.key,
             },
             boxed: file.boxed,
-            maps: maps.collect::<Result<_, _>>()?,
+            maps: maps_of(file.map, folder)?,
             frame: from_one(file.frame)?,
             orbit: Orbit {
                 yaw,
@@ -325,6 +250,12 @@ impl Session {
             Ok::<_, String>((selection(&said.of)?, frame))
         });
         let picked = file.picked.iter().map(|of| selection(of));
+        let stops = file.kept.into_iter().map(|kept| {
+            let called = kept.called.clone();
+            let stop = kept.stop(&pose, folder);
+            stop.map_err(|e| format!("{called}: {e}"))
+        });
+        let stops: Vec<Stop> = stops.collect::<Result<_, _>>()?;
         Ok(Session {
             state: State {
                 arranged: Arranged {
@@ -336,6 +267,7 @@ impl Session {
                     said: said.transpose()?,
                     ..Chosen::default()
                 },
+                stops: Arc::new(stops),
                 document: 0,
             },
             picked: picked.collect::<Result<_, _>>()?,
@@ -381,6 +313,8 @@ struct File {
     map: Vec<MapOf>,
     #[serde(default)]
     measurement: Vec<Measurement>,
+    #[serde(default)]
+    kept: Vec<Kept>,
 }
 
 #[derive(Deserialize)]
@@ -397,6 +331,76 @@ struct Seen {
     turned: [f32; 2],
     distance: f32,
     centre: [f64; 3],
+}
+
+/// A view kept. What it leaves out is as the session shows it.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Kept {
+    called: String,
+    way: Option<f32>,
+    stay: Option<f32>,
+    frame: Option<usize>,
+    background: Option<String>,
+    #[serde(rename = "box")]
+    boxed: Option<bool>,
+    light: Option<String>,
+    outlines: Option<bool>,
+    #[serde(rename = "depth-cue")]
+    depth_cue: Option<bool>,
+    key: Option<bool>,
+    view: Seen,
+    part: Option<Vec<PartOf>>,
+    map: Option<Vec<MapOf>>,
+    measurement: Option<Vec<Measurement>>,
+}
+
+impl Kept {
+    /// The view it is of, in a session that shows `shown`, its files looked for from `folder`.
+    fn stop(self, shown: &Pose, folder: &Path) -> Result<Stop, String> {
+        let seconds = |given: Option<f32>, usual| match given.unwrap_or(usual) {
+            seconds if (0.0..=3600.0).contains(&seconds) => Ok(seconds),
+            seconds => Err(format!("{seconds} is no number of seconds, 0 to 3600")),
+        };
+        let shown = shown.clone();
+        let background = self.background.as_deref().map(background_of);
+        let light = self.light.as_deref().map(Light::named);
+        let parts = self.part.map(parts_of).transpose()?;
+        let measures = self.measurement.map(measurements_of).transpose()?;
+        let maps = self.map.map(|maps| maps_of(maps, folder)).transpose()?;
+        let [yaw, pitch] = self.view.turned;
+        let pose = Pose {
+            scene: Scene {
+                parts: parts.unwrap_or(shown.scene.parts),
+                measures: measures.unwrap_or(shown.scene.measures),
+            },
+            background: background.unwrap_or(Ok(shown.background))?,
+            finish: Finish {
+                light: light.unwrap_or(Ok(shown.finish.light))?,
+                outlined: self.outlines.unwrap_or(shown.finish.outlined),
+                faded: self.depth_cue.unwrap_or(shown.finish.faded),
+            },
+            page: Page {
+                paper: None,
+                keyed: self.key.unwrap_or(shown.page.keyed),
+            },
+            boxed: self.boxed.unwrap_or(shown.boxed),
+            maps: maps.unwrap_or(shown.maps),
+            frame: self.frame.map_or(Ok(shown.frame), from_one)?,
+            orbit: Orbit {
+                yaw,
+                pitch,
+                distance: self.view.distance,
+            },
+            centre: self.view.centre,
+        };
+        Ok(Stop {
+            called: self.called,
+            pose,
+            way: seconds(self.way, tour::WAY)?,
+            stay: seconds(self.stay, tour::STAY)?,
+        })
+    }
 }
 
 #[derive(Deserialize)]
@@ -555,6 +559,180 @@ struct Measurement {
     between: Vec<String>,
     #[serde(default = "yes")]
     on: bool,
+}
+
+fn parts_of(parts: Vec<PartOf>) -> Result<Vec<Part>, String> {
+    parts.into_iter().map(PartOf::part).collect()
+}
+
+fn maps_of(maps: Vec<MapOf>, folder: &Path) -> Result<Vec<Shown>, String> {
+    maps.into_iter().map(|map| map.shown(folder)).collect()
+}
+
+fn measurements_of(measurements: Vec<Measurement>) -> Result<Vec<Measured>, String> {
+    let measured = measurements.into_iter().map(|m| {
+        let between = m.between.iter().map(|of| selection(of));
+        let between: Vec<Selection> = between.collect::<Result<_, _>>()?;
+        match between.len() {
+            2..=4 => Ok(Measured { between, on: m.on }),
+            n => Err(format!(
+                "a measurement is between two to four atoms, not {n}"
+            )),
+        }
+    });
+    measured.collect()
+}
+
+fn background_of(name: &str) -> Result<Background, String> {
+    let background = Background::ALL.into_iter().find(|b| b.name() == name);
+    background.ok_or_else(|| format!("no background {name}"))
+}
+
+/// The lines of `pose` that are not those of `than`: how what it has is drawn.
+fn keys(pose: &Pose, than: &Pose) -> String {
+    let mut text = String::new();
+    let mut key = |name: &str, value: String, is_same: bool| {
+        if !is_same {
+            text += &format!("{name} = {value}\n");
+        }
+    };
+    let (finish, usual) = (pose.finish, than.finish);
+    key("box", pose.boxed.to_string(), pose.boxed == than.boxed);
+    let light = quoted(finish.light.name());
+    key("light", light, finish.light == usual.light);
+    let switches = [
+        ("outlines", finish.outlined, usual.outlined),
+        ("depth-cue", finish.faded, usual.faded),
+        ("key", pose.page.keyed, than.page.keyed),
+    ];
+    for (name, on, usual) in switches {
+        key(name, on.to_string(), on == usual);
+    }
+    text
+}
+
+/// The lines of where `pose` is seen from.
+fn seen(pose: &Pose) -> String {
+    let Orbit {
+        yaw,
+        pitch,
+        distance,
+    } = pose.orbit;
+    format!(
+        "turned = [{yaw:?}, {pitch:?}] # about the vertical and over the horizon, radians\n\
+         distance = {distance:?} # Å, to the point looked at\n\
+         centre = {:?}\n",
+        pose.centre
+    )
+}
+
+/// A table called `table` for each of `parts`.
+fn parts(table: &str, parts: &[Part]) -> String {
+    let mut text = String::new();
+    for part in parts {
+        let (of, role) = (quoted(part.of.text()), quoted(&part.role.text()));
+        text += &format!("\n[[{table}]]\nof = {of}\nas = {role}\n");
+        if part.frame > 0 {
+            text += &format!("frame = {}\n", part.frame + 1);
+        }
+        if !part.on {
+            text += "on = false\n";
+        }
+    }
+    text
+}
+
+/// The same for maps, their files named from `folder`.
+fn maps(table: &str, maps: &[Shown], folder: &Path) -> Result<String, String> {
+    let mut text = String::new();
+    for Shown { which, contour } in maps {
+        let file = file_in(&which.file, folder)?;
+        text += &format!("\n[[{table}]]\nfile = {file}\n");
+        if which.number > 0 {
+            text += &format!("number = {}\n", which.number + 1);
+        }
+        text += &format!("level = {:?}\n", contour.level);
+        if contour.both {
+            text += "both = true # under the level's negative too\n";
+        }
+        text += &format!("as = {}\n", quoted(contour.shape.name()));
+        if let Some((of, frame)) = &contour.near {
+            text += &format!("near = {}\n", quoted(of.text()));
+            if *frame > 0 {
+                text += &format!("frame = {}\n", frame + 1);
+            }
+        }
+        if let Some(scale) = contour.scale {
+            text += &format!("scale = {scale:?} # as far as a surface's colours by it go\n");
+        }
+        if !contour.on {
+            text += "on = false\n";
+        }
+    }
+    Ok(text)
+}
+
+/// The same for measurements.
+fn measurements(table: &str, measures: &[Measured]) -> String {
+    let mut text = String::new();
+    for measured in measures {
+        let between = list(&measured.between);
+        text += &format!("\n[[{table}]]\nbetween = {between}\n");
+        if !measured.on {
+            text += "on = false\n";
+        }
+    }
+    text
+}
+
+/// The tables of a view kept, without what is as `shown` by the session itself.
+fn kept(stop: &Stop, shown: &Pose, folder: &Path) -> Result<String, String> {
+    let Stop {
+        called,
+        pose,
+        way,
+        stay,
+    } = stop;
+    let mut text = format!(
+        "\n[[kept]]\n\
+         called = {}\n\
+         way = {way:?} # seconds, to it from the one before\n\
+         stay = {stay:?}\n",
+        quoted(called)
+    );
+    if pose.frame != shown.frame {
+        text += &format!("frame = {}\n", pose.frame + 1);
+    }
+    if pose.background != shown.background {
+        text += &format!("background = {}\n", quoted(pose.background.name()));
+    }
+    text += &keys(pose, shown);
+    let (scene, usual) = (&pose.scene, &shown.scene);
+    // (a list of nothing is one too, and before any table)
+    let lists = [
+        (
+            "part",
+            scene.parts == usual.parts,
+            parts("kept.part", &scene.parts),
+        ),
+        (
+            "map",
+            pose.maps == shown.maps,
+            maps("kept.map", &pose.maps, folder)?,
+        ),
+        (
+            "measurement",
+            scene.measures == usual.measures,
+            measurements("kept.measurement", &scene.measures),
+        ),
+    ];
+    let others = lists.into_iter().filter(|(_, is_same, _)| !is_same);
+    let (none, some): (Vec<_>, Vec<_>) = others.partition(|(_, _, tables)| tables.is_empty());
+    none.iter()
+        .for_each(|(name, ..)| text += &format!("{name} = []\n"));
+    text += &format!("\n[kept.view]\n{}", seen(pose));
+    some.iter().for_each(|(_, _, tables)| text += tables);
+    Ok(text)
 }
 
 fn one() -> usize {
@@ -760,6 +938,7 @@ mod tests {
                     said: Some((parsed("ligand"), 3)),
                     ..Chosen::default()
                 },
+                stops: Arc::default(),
                 document: 0,
             },
             picked: vec![parsed("#7"), parsed("chain A and 4 and atom N")],
@@ -791,9 +970,29 @@ mod tests {
         }
         session.state.arranged.each[1].onto = onto(4, "chain A and 1-30");
         session.state.arranged.each[1].beside = 3;
+        // Views kept: as it is shown but from elsewhere, and with everything else.
+        let mut near = session.state.pose.clone();
+        near.page.paper = None;
+        near.orbit.distance = 12.5;
+        let other = Pose {
+            orbit: near.orbit,
+            ..Pose::default()
+        };
+        let mut drawn = near.clone();
+        drawn.scene.parts.truncate(2);
+        drawn.maps.remove(0);
+        let views = [near, other, drawn].into_iter().enumerate();
+        let views = views.map(|(k, pose)| Stop {
+            called: format!("the \"{k}\""),
+            pose,
+            way: k as f32 / 2.0,
+            stay: 0.1 + k as f32,
+        });
+        session.state.stops = Arc::new(views.collect());
         let path = folder.join("figure.gizmol");
         session.save(&path).expect("it is written");
         let read = Session::open(&path).expect("it is read");
+        assert_eq!(read.state.stops, session.state.stops);
         assert_eq!(read.state.arranged.each[1].name, "run.pdb + 2 files");
         session.state.arranged.each[1].name = "run.pdb + 2 files".into();
         assert_eq!(read.state.pose, session.state.pose);
@@ -814,6 +1013,9 @@ mod tests {
             "fit_by = \"chain A and 1-30\"",
             "smooth = 7",
             "frame = 12",
+            "called = \"the \\\"0\\\"\"",
+            "outlines = false",
+            "map = []",
         ] {
             assert!(text.lines().any(|l| l == line), "{line}:\n{text}");
         }
@@ -851,7 +1053,9 @@ mod tests {
     fn what_is_wrong_with_a_session_is_said() {
         let folder = std::env::temp_dir();
         let session = session(&folder);
-        let text = session.text(&folder).expect("it is written");
+        let text = session.text(&folder).expect("it is written")
+            + "\n[[kept]]\ncalled = \"all\"\nway = 2.0\n[kept.view]\n\
+               turned = [0.0, 0.0]\ndistance = 9.0\ncentre = [0.0, 0.0, 0.0]\n";
         let read = |text: &str| Session::read(text, &folder).map(|_| ());
         assert_eq!(read(&text), Ok(()));
         for (from, to, says) in [
@@ -876,6 +1080,9 @@ mod tests {
             ("entry = \"4HHB\"", "entry = \"haemoglobin\"", "no entry"),
             ("entry = \"4HHB\"", "", "its `file`, or its `entry`"),
             ("\"#1\", \"87 and atom NE2\"", "\"#1\"", "not 1"),
+            ("way = 2.0", "way = -2.0", "all: -2 is no number of seconds"),
+            ("way = 2.0", "light = \"pink\"", "all: no light"),
+            ("way = 2.0", "wey = 2.0", "unknown field `wey`"),
         ] {
             assert!(text.contains(from), "{from}");
             let error = read(&text.replacen(from, to, 1)).expect_err(to);

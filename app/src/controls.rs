@@ -10,6 +10,7 @@ use gizmol_core::select::Selection;
 use gizmol_core::site;
 
 use crate::background::Background;
+use crate::film::Of;
 use crate::finish::Light;
 
 /// What the menu selects: what most files have, or what is selected changed.
@@ -98,6 +99,18 @@ pub enum Action {
     Picture,
     /// The same with nothing behind the molecule: the picture is transparent there.
     CutOut,
+    /// Draws a film into a file.
+    Film(Of),
+    /// Stops drawing it.
+    StopFilm,
+    /// Keeps the view: what is shown, and from where.
+    KeepView,
+    /// Keeps it in place of the one last gone to.
+    KeepInPlace,
+    /// Goes to the next of the views kept.
+    NextView,
+    /// Goes from one of them to the next, as their film does.
+    PlayViews,
     /// Goes to the field a picture's size on paper is typed into.
     Paper,
     /// Shows the key to the colours, or takes it away.
@@ -186,6 +199,7 @@ impl Action {
                 | Action::Slower
                 | Action::Smoother
                 | Action::LessSmooth
+                | Action::Film(Of::Run)
         );
         of_the_run || self.goes_to_a_frame()
     }
@@ -209,6 +223,11 @@ impl Action {
             self,
             Action::Next | Action::Previous | Action::First | Action::Last
         )
+    }
+
+    /// Whether it puts the camera somewhere else.
+    pub fn moves_the_view(self) -> bool {
+        matches!(self, Action::ResetView | Action::Centre | Action::Site)
     }
 
     /// What it does, as its menu's item says it.
@@ -242,6 +261,14 @@ impl Action {
             Action::SaveAs => "save the session as…",
             Action::Picture => "picture",
             Action::CutOut => "picture, transparent",
+            Action::Film(Of::Turn) => "film of a full turn",
+            Action::Film(Of::Run) => "film of every frame",
+            Action::Film(Of::Views) => "film from view to view",
+            Action::StopFilm => "stop drawing the film",
+            Action::KeepView => "keep this view",
+            Action::KeepInPlace => "keep it in place of the last",
+            Action::NextView => "the next view kept",
+            Action::PlayViews => "from view to view",
             Action::Paper => "its size on paper…",
             Action::Key => "the key to its colours",
             Action::Background(background) => background.name(),
@@ -402,6 +429,19 @@ pub const BINDINGS: &[Binding] = &[
         Action::Key,
         ["Cmd+K", "Ctrl+K"],
     ),
+    bind_with(
+        Held::Command,
+        KeyCode::KeyD,
+        Action::KeepView,
+        ["Cmd+D", "Ctrl+D"],
+    ),
+    bind_with(
+        Held::CommandShift,
+        KeyCode::KeyD,
+        Action::KeepInPlace,
+        ["Cmd+Shift+D", "Ctrl+Shift+D"],
+    ),
+    bind(KeyCode::Tab, Action::NextView, "Tab"),
     bind(KeyCode::Digit1, Action::Style(Style::ALL[0]), "1"),
     bind(KeyCode::Digit2, Action::Style(Style::ALL[1]), "2"),
     bind(KeyCode::Digit3, Action::Style(Style::ALL[2]), "3"),
@@ -529,7 +569,24 @@ pub fn menus() -> Vec<Menu> {
         },
         Menu {
             title: "Picture",
-            actions: vec![Action::Picture, Action::CutOut, Action::Paper, Action::Key],
+            actions: vec![
+                Action::Picture,
+                Action::CutOut,
+                Action::Paper,
+                Action::Key,
+                Action::Film(Of::Turn),
+                Action::Film(Of::Views),
+                Action::StopFilm,
+            ],
+        },
+        Menu {
+            title: "Views",
+            actions: vec![
+                Action::KeepView,
+                Action::KeepInPlace,
+                Action::NextView,
+                Action::PlayViews,
+            ],
         },
         Menu {
             title: "Map",
@@ -553,6 +610,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::Smoother,
                 Action::LessSmooth,
                 Action::Plots,
+                Action::Film(Of::Run),
             ],
         },
     ]

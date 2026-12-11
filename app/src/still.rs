@@ -79,8 +79,7 @@ pub fn write(models: Models, first: First, out: &Path, sheet: Sheet) -> Result<(
     let adjust = |view: &mut View| {
         let begun = view.begin(first);
         if !sheet.interface {
-            view.letters = sheet.size.1 as f32 / page::USUAL;
-            view.page.paper = sheet.paper;
+            fit(view, &sheet);
         }
         begun
     };
@@ -88,16 +87,22 @@ pub fn write(models: Models, first: First, out: &Path, sheet: Sheet) -> Result<(
     save(&picture, sheet.paper, out)
 }
 
-/// Draws `models` on `sheet`, once `adjust` has set their view up.
-fn draw(
+/// Has what is written in `view` as large on `sheet` as in a window, or as its size in print has it.
+pub fn fit(view: &mut View, sheet: &Sheet) {
+    view.letters = sheet.size.1 as f32 / page::USUAL;
+    view.page.paper = sheet.paper;
+}
+
+/// Readies what draws `models` on sheets like `sheet`, once `adjust` has set their view up.
+pub fn stage(
     models: Models,
     adjust: impl FnOnce(&mut View) -> Result<(), String>,
     sheet: Sheet,
-) -> Result<image::RgbaImage, String> {
+) -> Result<GpuFrames, String> {
     let size = sheet.size;
     let mut failed = None;
     // By the processor where there is no graphics card: slower, on a server or a cluster's node.
-    let mut run = GpuFrames::on_any_adapter(size.0, size.1, |scene, _state| {
+    let run = GpuFrames::on_any_adapter(size.0, size.1, |scene, _state| {
         let font = crate::prepare(scene.renderer);
         if let Some(misgiving) = crate::misgiving(scene.renderer) {
             eprintln!("gizmol: {misgiving}");
@@ -124,8 +129,18 @@ fn draw(
     if let Some(e) = failed {
         return Err(e);
     }
-    run = run.with_settings(crate::finish::set);
-    run = run.add_plugin(gizmo::ui::UiPlugin);
+    let run = run.with_settings(crate::finish::set);
+    Ok(run.add_plugin(gizmo::ui::UiPlugin))
+}
+
+/// Draws `models` on `sheet`, once `adjust` has set their view up.
+fn draw(
+    models: Models,
+    adjust: impl FnOnce(&mut View) -> Result<(), String>,
+    sheet: Sheet,
+) -> Result<image::RgbaImage, String> {
+    let mut run = stage(models, adjust, sheet)?;
+    let size = sheet.size;
     if sheet.interface {
         // The plots of a run are drawn once it is measured.
         run.frame(1.0 / 60.0, view::update);
@@ -183,7 +198,7 @@ impl Picture {
     pub fn start(view: &View, folder: &Path, sheet: Sheet, scale: f32) -> Picture {
         let (source, pose) = view.snapshot();
         let maps = view.maps().still();
-        let out = free_path(folder, &view.models().names());
+        let out = free_path(folder, &view.models().names(), "png");
         let drawing = std::thread::spawn(move || {
             let adjust = |view: &mut View| {
                 view.take_maps(maps);
@@ -220,14 +235,14 @@ pub fn picture_size(window: (f32, f32)) -> (u32, u32) {
     ((w * scale).round() as u32, (h * scale).round() as u32)
 }
 
-/// The first `NAME-1.png`, `NAME-2.png`… in `folder` not yet there, `NAME` what is shown without
-/// its extensions or what follows a space (`1aon.cif.gz` → `1aon`, `benzene (built in)` →
-/// `benzene`).
-pub fn free_path(folder: &Path, shown: &str) -> PathBuf {
+/// The first `NAME-1.png`, `NAME-2.png`… in `folder` not yet there, or of another `kind` of file;
+/// `NAME` what is shown without its extensions or what follows a space (`1aon.cif.gz` → `1aon`,
+/// `benzene (built in)` → `benzene`).
+pub fn free_path(folder: &Path, shown: &str, kind: &str) -> PathBuf {
     let stem = shown.split(['.', ' ']).next().filter(|s| !s.is_empty());
     let stem = stem.unwrap_or("gizmol");
     (1..)
-        .map(|k| folder.join(format!("{stem}-{k}.png")))
+        .map(|k| folder.join(format!("{stem}-{k}.{kind}")))
         .find(|path| !path.exists())
         .expect("a free name, short of every number")
 }
@@ -507,14 +522,23 @@ mod tests {
     fn a_picture_takes_the_first_free_name() {
         let folder = std::env::temp_dir().join(format!("gizmol-names-{}", std::process::id()));
         std::fs::create_dir_all(&folder).expect("a temporary folder");
-        assert_eq!(free_path(&folder, "1aon.cif.gz"), folder.join("1aon-1.png"));
-        std::fs::write(folder.join("1aon-1.png"), "").expect("written");
-        assert_eq!(free_path(&folder, "1aon.cif.gz"), folder.join("1aon-2.png"));
         assert_eq!(
-            free_path(&folder, "benzene (built in)"),
-            folder.join("benzene-1.png")
+            free_path(&folder, "1aon.cif.gz", "png"),
+            folder.join("1aon-1.png")
         );
-        assert_eq!(free_path(&folder, ".hidden"), folder.join("gizmol-1.png"));
+        std::fs::write(folder.join("1aon-1.png"), "").expect("written");
+        assert_eq!(
+            free_path(&folder, "1aon.cif.gz", "png"),
+            folder.join("1aon-2.png")
+        );
+        assert_eq!(
+            free_path(&folder, "benzene (built in)", "mp4"),
+            folder.join("benzene-1.mp4")
+        );
+        assert_eq!(
+            free_path(&folder, ".hidden", "png"),
+            folder.join("gizmol-1.png")
+        );
         std::fs::remove_dir_all(&folder).ok();
     }
 

@@ -46,6 +46,13 @@ pub struct Orbit {
     pub distance: f32,
 }
 
+impl Default for Orbit {
+    /// That of a single point.
+    fn default() -> Orbit {
+        Orbit::framing(0.0)
+    }
+}
+
 impl Orbit {
     /// A view from up and to the side that holds a sphere of `radius` Å — the atoms' centres —
     /// plus their balls and a margin, for the default 60° field of view.

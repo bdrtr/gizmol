@@ -13,6 +13,7 @@
 //! do too ([`menu`]). What it has of maps is in [`maps`].
 
 mod maps;
+mod tour;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -47,6 +48,7 @@ use crate::background::{Background, EXPOSURE};
 use crate::controls::{Action, Choice, Held, BINDINGS};
 use crate::draw::{self, Drawing};
 use crate::fetch::{Entry, Fetching};
+use crate::film::Film;
 use crate::finish::{Finish, Light};
 use crate::history::{History, State, Way};
 use crate::hud;
@@ -68,6 +70,7 @@ use crate::session::{self, Session};
 use crate::skin::{Of, Paint, Skin, Skins, Wanted};
 use crate::still::{self, Picture, Sheet};
 use crate::timeline;
+use crate::tour::{Stop, Trip};
 use crate::widgets;
 
 pub use maps::Mapped;
@@ -218,7 +221,7 @@ pub fn tell(world: &mut World, what: String) {
 
 /// How the view shows what it shows, as a picture keeps it: what is drawn and how, the frame, where
 /// the camera is and what it turns about.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Pose {
     /// What is drawn, and how.
     pub scene: Scene,
@@ -378,8 +381,14 @@ pub struct View {
     pub text: bool,
     /// Where pictures are written: the first file's folder, else the current one.
     folder: PathBuf,
-    /// The picture being drawn, if one is.
+    /// The picture being drawn, if one is, and the film.
     picture: Option<Picture>,
+    film: Option<Film>,
+    /// The views kept, and which was last gone to or kept.
+    stops: Arc<Vec<Stop>>,
+    stop: Option<usize>,
+    /// The way being gone from one to another.
+    trip: Option<Trip>,
     /// The file dialog, if it is open, and what is to be done with what is chosen.
     choosing: Option<(Choosing, Then)>,
     /// The entries being fetched, if some are, and the same of them.
@@ -387,7 +396,7 @@ pub struct View {
     /// What the HUD says of the last picture, or of a file refused, and for how many seconds more.
     notice: Option<(String, f32)>,
     /// How far the mouse has moved since the left button went down, pixels.
-    travel: f32,
+    moved: f32,
     /// Where the cursor was in the last frame of a drag that moves the view, window pixels.
     grip: Option<(f32, f32)>,
     /// The last click, while another can make it a double click.
@@ -433,6 +442,7 @@ impl View {
                 said: self.selected.said().cloned(),
                 part: self.selected.part(),
             },
+            stops: self.stops.clone(),
             document: self.document,
         }
     }
@@ -515,6 +525,8 @@ impl View {
             self.read();
         }
         self.document = state.document;
+        self.stops = state.stops.clone();
+        self.trip = None;
         self.scene = state.pose.scene.clone();
         self.background = state.pose.background;
         self.finish = state.pose.finish;
@@ -695,7 +707,7 @@ impl View {
     /// Goes to frame `k`, and stays there.
     pub fn go_to(&mut self, k: usize) {
         self.frame = k.min(self.trajectory.frames.count() - 1);
-        self.playing = false;
+        (self.playing, self.trip) = (false, None);
     }
 
     /// The folder pictures and tables are written to.
@@ -1029,7 +1041,9 @@ impl View {
         }
         match action {
             Action::TogglePlay => {
-                self.playing = !self.playing;
+                // (from view to view, it is that which stops)
+                self.playing = !self.playing && self.trip.is_none();
+                self.trip = None;
                 self.pace.begin();
                 return;
             }
@@ -1096,7 +1110,10 @@ impl View {
                 }
             }
             Action::Style(style) => self.restyle((style, self.look().1)),
-            Action::ClearPicks => self.select_nothing(),
+            Action::ClearPicks => {
+                self.trip = None;
+                self.select_nothing();
+            }
             Action::Select(choice) => self.choose(choice),
             Action::Centre => {
                 let (centre, radius) = match self.selected.found() {
@@ -1151,11 +1168,17 @@ impl View {
             }),
             Action::Background(background) => self.background = background,
             Action::NextBackground => self.background = self.background.next(),
+            Action::KeepView => self.keep(false),
+            Action::KeepInPlace => self.keep(true),
+            Action::NextView => self.go_to_next_stop(),
+            Action::PlayViews => self.play_stops(),
+            Action::StopFilm => self.stop_film(),
             // Done by `perform`, as they need the world.
             Action::Save
             | Action::SaveAs
             | Action::Picture
             | Action::CutOut
+            | Action::Film(_)
             | Action::Paper
             | Action::Open
             | Action::Add
@@ -1167,6 +1190,9 @@ impl View {
         }
         if action.goes_to_a_frame() {
             self.playing = false;
+        }
+        if action.goes_to_a_frame() || action.moves_the_view() {
+            self.trip = None;
         }
     }
 
@@ -1224,6 +1250,7 @@ impl View {
             Action::SaveAs => self.save(true),
             Action::Picture => self.start_picture(world, false),
             Action::CutOut => self.start_picture(world, true),
+            Action::Film(what) => self.start_film(world, what),
             Action::Open => self.start_choosing(Then::Open),
             Action::Add => self.start_choosing(Then::Beside),
             Action::Fetch => menu::type_identifier(world, false),
@@ -1460,6 +1487,12 @@ impl View {
         (Source::Memory(self.models.names(), Box::new(copy)), pose)
     }
 
+    /// The same for a film: with every frame.
+    pub fn whole(&self) -> (Source, Pose) {
+        let copy = Box::new((*self.trajectory).clone());
+        (Source::Memory(self.models.names(), copy), self.pose())
+    }
+
     /// Selects the structure in place `k`: a click on its row of the list. A second lets it go.
     pub fn choose_structure(&mut self, k: usize) {
         let of = Selection::all().in_structure(&self.models.each()[k].called);
@@ -1527,6 +1560,7 @@ impl View {
         (self.playing, self.frame) = (false, 0);
         self.plotted = self.plotted.take().map(|_| (Selection::all(), 0));
         self.let_go();
+        (self.stops, self.stop, self.trip) = (Arc::default(), None, None);
         let colouring = self.scene.look().1;
         self.scene = Scene::default();
         self.read();
@@ -1607,6 +1641,9 @@ impl View {
         }
         if self.picture.is_some() {
             return Some("picture: drawing…".into());
+        }
+        if let (Some(film), None) = (&self.film, &self.notice) {
+            return Some(film.said());
         }
         self.notice.as_ref().map(|(text, _)| text.clone())
     }
@@ -1989,10 +2026,14 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         text: true,
         folder,
         picture: None,
+        film: None,
+        stops: Arc::default(),
+        stop: None,
+        trip: None,
         choosing: None,
         fetching: None,
         notice: None,
-        travel: 0.0,
+        moved: 0.0,
         grip: None,
         last_click: None,
     };
@@ -2038,9 +2079,11 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     let on_menu = menu::covers(world, cursor);
     follow_menu(world, &mut view, input, on_menu);
     view.follow_picture(dt);
+    view.follow_film();
     view.follow_choosing();
     view.follow_fetching();
     view.play(dt);
+    view.travel(dt);
     // A gesture begun on the menus or the sequence panel is theirs: it neither moves the camera nor
     // picks.
     let over_panel = on_menu
@@ -2050,7 +2093,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
         || sequence::covers(world, cursor);
     let buttons = [mouse::LEFT, mouse::RIGHT, mouse::MIDDLE];
     if buttons.map(|b| input.is_mouse_button_just_pressed(b)) != [false; 3] {
-        view.travel = 0.0;
+        view.moved = 0.0;
         view.on_panel = over_panel;
     }
     // The right or the middle button moves the view, and so does the left with Shift, for a
@@ -2059,7 +2102,9 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     let shift = shifting(input);
     if left || right || middle {
         let (dx, dy) = input.mouse_delta();
-        view.travel += dx.abs() + dy.abs();
+        view.moved += dx.abs() + dy.abs();
+        // Whoever takes hold of it has it.
+        view.trip = None;
         if right || middle || shift {
             let from = view.grip.replace(cursor).unwrap_or(cursor);
             view.slide(world, from, cursor);
@@ -2076,7 +2121,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
         last.ago += dt;
     }
     let released = input.is_mouse_button_just_released(mouse::LEFT);
-    if released && !view.on_panel && view.travel < CLICK_TRAVEL {
+    if released && !view.on_panel && view.moved < CLICK_TRAVEL {
         match pointed(world, &view) {
             Some(atom) if commanding(input) => view.gather(atom),
             atom => view.click(atom),
@@ -2085,6 +2130,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     let notches = input.mouse_scroll();
     if notches != 0.0 && !over_panel && !(commanding(input) && view.turn_level(notches)) {
         view.orbit.zoom(notches);
+        view.trip = None;
     }
     view.follow_selection();
     let pointer = sequence::Pointer {

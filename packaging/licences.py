@@ -20,6 +20,9 @@ ACCEPTED = {
     "ISC", "MIT", "MIT-0", "MPL-2.0", "OFL-1.1", "OpenSSL", "Unicode-3.0", "Unlicense", "Zlib",
 }
 FILES = re.compile(r"(un)?licen[cs]e|copying|notice|ofl", re.IGNORECASE)
+# Libraries whose packages leave their licence out: it is here as their repository has it.
+KEPT = pathlib.Path(__file__).parent / "licences"
+KEPT_FOR = {"rusty_h264-common": "rusty_h264.txt", "rusty_h264-encoder": "rusty_h264.txt"}
 NOT_TEXT = {".rs", ".py", ".html", ".json", ".toml", ".c", ".h", ".go", ".sh", ".pl"}
 
 
@@ -62,6 +65,8 @@ def texts(package):
     for above in folder.parents[:3] if not named or (package["source"] or "").startswith("git") else []:
         named += [p for p in above.glob("*") if FILES.match(p.name)]
     files = sorted(p for p in named if p.is_file())
+    if not files and package["name"] in KEPT_FOR:
+        files = [KEPT / KEPT_FOR[package["name"]]]
     return [p.read_text(encoding="utf-8", errors="replace").strip() for p in files]
 
 

@@ -2,10 +2,13 @@
 //! is no longer what it was, that was a step, whatever made it, so nothing that changes the drawing
 //! has to say so here.
 
+use std::sync::Arc;
+
 use gizmol_core::scene::{Role, Scene};
 
 use crate::models::Arranged;
 use crate::selected::Chosen;
+use crate::tour::Stop;
 use crate::view::Pose;
 
 /// The most steps kept.
@@ -20,15 +23,19 @@ pub struct State {
     pub pose: Pose,
     /// What is selected.
     pub chosen: Chosen,
+    /// The views kept.
+    pub stops: Arc<Vec<Stop>>,
     /// Which of the things opened one in place of another it is ([`crate::view::View::session`]).
     pub document: u64,
 }
 
 impl State {
-    /// Whether the same is drawn. Another place to see it from or something else selected is no
-    /// step: going through those would be in the way of what someone wants undone.
+    /// Whether the same is drawn, and the same views are kept. Another place to see it from or
+    /// something else selected is no step: going through those would be in the way of what someone
+    /// wants undone.
     fn draws_as(&self, other: &State) -> bool {
         self.arranged == other.arranged
+            && self.stops == other.stops
             && self.pose.scene == other.pose.scene
             && self.pose.background == other.pose.background
             && self.pose.finish == other.pose.finish
@@ -150,6 +157,7 @@ mod tests {
             arranged: Arranged::default(),
             pose,
             chosen: Chosen::default(),
+            stops: Arc::default(),
             document: 0,
         }
     }

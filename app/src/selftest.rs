@@ -13,6 +13,7 @@ mod session;
 mod several;
 mod simulation;
 mod timeline;
+mod tour;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -1660,6 +1661,7 @@ pub fn run() -> bool {
     conformations::check(&dir, &mut checks);
     finish::check(&dir, &mut checks);
     page::check(&dir, &mut checks);
+    tour::check(&dir, &mut checks);
     maps::check(&dir, &mut checks);
     menu_bar(&dir, &mut checks);
     molecular_surface(&dir, &mut checks);

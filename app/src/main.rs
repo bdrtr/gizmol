@@ -16,6 +16,9 @@
 //! gizmol FILE --image OUT.png  draw FILE without a window into OUT.png, as the viewer first shows
 //!   [--size WIDTHxHEIGHT]      it but with no text, then exit (1600x1000 unless given);
 //!   [--interface]              with the window's text, menus and panels
+//! gizmol FILE --film OUT.mp4   the same, drawn into a film: from view to view where FILE is a session
+//!   [--film-of turn|run|views] that keeps some, else of every frame, else of a full turn
+//!   [--seconds 20]
 //! --size "85x60mm 600dpi"      a picture's size in print, at 300 dots an inch unless given; in a
 //!                              window, for the pictures drawn from it
 //! --key                        the key to the colours
@@ -61,6 +64,7 @@ mod contours;
 mod controls;
 mod draw;
 mod fetch;
+mod film;
 mod finish;
 mod history;
 mod hud;
@@ -70,6 +74,7 @@ mod marks;
 mod measuring;
 mod menu;
 mod models;
+mod mp4;
 mod notes;
 mod open;
 mod orbit;
@@ -86,9 +91,12 @@ mod skin;
 mod slider;
 mod still;
 mod timeline;
+mod tour;
+mod video;
 mod view;
 mod widgets;
 
+use std::io::IsTerminal;
 use std::path::PathBuf;
 
 use gizmo::prelude::*;
@@ -115,7 +123,7 @@ const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose
 [--assembly NUMBER] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--plot SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--level 'LEVEL as SHAPE around SELECTION'] [--scale NUMBER] \
 [--label SELECTION] [--label-atoms SELECTION] [--contacts SELECTION] [--polar-contacts SELECTION] [--measure 'ATOM to ATOM...'] \
-[--around SELECTION] [--select SELECTION] [--image OUT.png [--interface]] | --test | --version | --help
+[--around SELECTION] [--select SELECTION] [--image OUT.png [--interface] | --film OUT.mp4 [--film-of turn|run|views] [--seconds SECONDS]] | --test | --version | --help
   FILE: a structure, a trajectory, or a session saved by gizmol (.gizmol), opened by itself
   MAP: given as a FILE is, CCP4, MRC, Gaussian cube or OpenDX: a density, an orbital or a potential
   LEVEL: of a map, each --level for the next: 1.5 (σ of a crystal's, else its own unit); ±3, under -3 too
@@ -127,7 +135,7 @@ const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose
   BACKGROUND: grey, white, black, transparent (with --image)
   LIGHT: standard (a lamp's), soft (from all around: dark where it is deep), flat (none: plain colours)
   SIZE: a picture's in print, as 85x60mm, '3.5x2.5in 600dpi' (300 unless given); or its pixels, as
-    1600x1000 (with --image)
+    1600x1000 (with --image and --film)
   SELECTION: which atoms, as in chain A and 40-60, ligand, HEM, within 5 of ligand
   ATOM: a selection of one, as in chain A and 87 and atom NE2, or #657
   FRAMES: how many each frame of a run is drawn the mean of, 3, 5, 7…: it, and as many before as after
@@ -153,12 +161,22 @@ enum Command {
         transparent: bool,
         interface: bool,
     },
+    /// The same, drawn into a film: of what was asked for, and as long.
+    Film {
+        files: Vec<PathBuf>,
+        look: view::Look,
+        out: PathBuf,
+        size: Option<(u32, u32)>,
+        of: Option<film::Of>,
+        seconds: Option<f32>,
+    },
 }
 
 /// Reads the command line, the program's name left out.
 fn parse(args: &[String]) -> Result<Command, String> {
     let mut files = Vec::new();
-    let mut out = None;
+    let (mut out, mut film) = (None, None);
+    let (mut film_of, mut seconds) = (None, None);
     let mut size = None;
     let (mut transparent, mut interface) = (false, false);
     let mut look = view::Look::default();
@@ -171,6 +189,29 @@ fn parse(args: &[String]) -> Result<Command, String> {
             "--help" | "-h" => return Ok(Command::Help),
             "--version" | "-V" => return Ok(Command::Version),
             "--image" => out = Some(PathBuf::from(value("--image")?)),
+            "--film" => {
+                let path = PathBuf::from(value("--film")?);
+                let is_mp4 = |e: &std::ffi::OsStr| e.eq_ignore_ascii_case("mp4");
+                if !path.extension().is_some_and(is_mp4) {
+                    let path = path.display();
+                    return Err(format!("--film {path}: it is an MP4: name it so, film.mp4"));
+                }
+                film = Some(path);
+            }
+            "--film-of" => {
+                let name = value("--film-of")?;
+                let of = film::Of::ALL.into_iter().find(|of| of.name() == name);
+                film_of = Some(of.ok_or_else(|| {
+                    format!("--film-of {name}: a film is of a turn, the run, or the views")
+                })?);
+            }
+            "--seconds" => {
+                let given = value("--seconds")?;
+                let length = given.parse().ok().filter(|s| (0.1..=3600.0).contains(s));
+                seconds = Some(length.ok_or_else(|| {
+                    format!("--seconds {given}: give how long the film is, 0.1 to 3600")
+                })?);
+            }
             "--size" => match asked_size(value("--size")?)? {
                 Size::Pixels(w, h) => size = Some((w, h)),
                 Size::Print(paper) => look.paper = Some(paper),
@@ -264,6 +305,32 @@ fn parse(args: &[String]) -> Result<Command, String> {
         if opened.maps.is_empty() && !session {
             return Err(format!("{option} is for a map: give its file too"));
         }
+    }
+    if let Some(film) = film {
+        let not_for_one = [
+            ("--image", out.is_some()),
+            ("--interface", interface),
+            ("--select", look.selected.is_some()),
+            ("--plot", look.plot.is_some()),
+            ("--background transparent", transparent),
+        ];
+        if let Some((option, _)) = not_for_one.iter().find(|(_, is_given)| *is_given) {
+            return Err(format!("{option} does not go with --film"));
+        }
+        if size.is_some() && look.paper.is_some() {
+            return Err("--size: give it in pixels or in print, not both".into());
+        }
+        return Ok(Command::Film {
+            files,
+            look,
+            out: film,
+            size,
+            of: film_of,
+            seconds,
+        });
+    }
+    if film_of.is_some() || seconds.is_some() {
+        return Err("--film-of and --seconds are for --film".into());
     }
     match (out, size) {
         (Some(_), _) if transparent && interface => {
@@ -405,6 +472,19 @@ fn opened(files: Vec<PathBuf>, look: view::Look) -> Result<(Models, First), Stri
     Ok((models, First::Session(Box::new(session), path.into())))
 }
 
+/// Says at a terminal how far a film is, on one line.
+fn told() -> impl FnMut(usize, usize) {
+    let is_watched = std::io::stderr().is_terminal();
+    let mut last = None;
+    move |drawn, count| {
+        let part = 100 * drawn / count;
+        if is_watched && last.replace(part) != Some(part) {
+            let end = if drawn == count { "\n" } else { "" };
+            eprint!("\rgizmol: {part} % of {count} pictures{end}");
+        }
+    }
+}
+
 fn give_up(error: String) -> ! {
     eprintln!("gizmol: {error}");
     std::process::exit(1);
@@ -440,6 +520,20 @@ fn main() {
                     false => Sheet::of(size, first.paper(), transparent),
                 };
                 still::write(models, first, &out, sheet)
+            });
+            return drawn.unwrap_or_else(|e| give_up(e));
+        }
+        Command::Film {
+            files,
+            look,
+            out,
+            size,
+            of,
+            seconds,
+        } => {
+            let drawn = opened(files, look).and_then(|(models, first)| {
+                let sheet = film::sheet(size, first.paper());
+                film::write(models, first, &out, sheet, (of, seconds), told())
             });
             return drawn.unwrap_or_else(|e| give_up(e));
         }
