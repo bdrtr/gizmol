@@ -1,0 +1,23 @@
+# How to cite gizmol; GitHub shows it as "Cite this repository". The version and its date are the last release's.
+cff-version: 1.2.0
+message: If gizmol was of use in your research, please cite the version you used.
+title: "gizmol: a molecular viewer for researchers"
+type: software
+authors:
+  - given-names: Bedir
+    alias: bdrtr
+    website: https://github.com/bdrtr
+version: 0.1.0
+date-released: 2026-12-11
+license:
+  - MIT
+  - Apache-2.0
+repository-code: https://github.com/bdrtr/gizmol
+abstract: >-
+  A viewer for proteins, nucleic acids, small molecules, densities and simulations, for Linux, Windows and
+  macOS: figures and films for papers, measurements and tables from the window, from scripts or from Python.
+keywords:
+  - molecular graphics
+  - structural biology
+  - molecular dynamics
+  - visualization

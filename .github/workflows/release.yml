@@ -87,6 +87,8 @@ jobs:
         run: |
           version=${GITHUB_REF_NAME#v}
           grep -q "^version = \"$version\"" Cargo.toml
+          grep -q "^version: $version$" CITATION.cff
+          grep -q "^__version__ = \"$version\"" python/src/gizmol/__init__.py
           awk -v v="$version" '/^## /{on = index($0, "[" v "]")} on && !/^## /' CHANGELOG.md > notes.md
           test -s notes.md
           gh release create "$GITHUB_REF_NAME" --draft --title "gizmol $version" --notes-file notes.md dist/*

@@ -59,7 +59,8 @@ gizmol P69905                                  # AlphaFold's model of a protein
 gizmol 4hhb --colour chain --image figure.png  # a picture, without a window
 ```
 
-Drag to turn, wheel to zoom, click to pick. The menus list everything else with its key, and
+Drag to turn, wheel to zoom, click to pick. [First steps](docs/FIRST-STEPS.md) goes from an empty window to a
+figure, two structures compared and a run measured. The menus list everything else with its key, and
 [the guide](docs/GUIDE.md) explains it: what each style shows, how helices, surfaces and bonds are
 worked out, and what is read from a file.
 
@@ -71,6 +72,11 @@ key: usually one module and one line in a list. The roadmap marks good first one
 
 gizmol is two crates: `core/` (`gizmol-core`), the molecular model, with no graphics in it, and
 `app/`, the viewer, on the [Gizmo](https://github.com/bdrtr/Gizmo) engine.
+
+## Cite
+
+If gizmol was of use in your research, please cite it: *Cite this repository* on
+[its page](https://github.com/bdrtr/gizmol), or [CITATION.cff](CITATION.cff), has how.
 
 ## Licence
 

@@ -96,9 +96,12 @@ program.
 - [x] Sessions and scripts of 1.0 open in every 1.x: `app/formats` has the files that say so.
 - [x] Held against others on a hundred entries: secondary structure against DSSP, surface areas and
       RMSDs against a reference program, and the differences explained.
-- [ ] A virus capsid (2.4 million atoms) turns at 30 frames/s on a laptop.
-- [ ] A user's guide, and a paper and a DOI to cite.
-- [ ] Usable without a mouse, at any text size, and by someone who cannot tell red from green.
+- [x] A virus capsid (2.4 million atoms) turns at 30 frames/s on a laptop.
+- [x] A user's guide: [first steps](docs/FIRST-STEPS.md), and [all of it](docs/GUIDE.md).
+- [ ] A DOI to cite: an archive such as Zenodo gives one to each release. `CITATION.cff` is there.
+- [ ] A paper. The Journal of Open Source Software asks for six months of open development and for research
+      done with the program, so not before June 2027.
+- [x] Usable without a mouse, at any text size, and by someone who cannot tell red from green.
 - [ ] No known fault that draws a molecule wrong or loses work.
 
 ## Not before 1.0
