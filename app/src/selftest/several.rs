@@ -31,12 +31,12 @@ fn apart(run: &HeadlessFrames) -> f64 {
 pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let files = ["one.pdb", "two.pdb", "strands.pdb"].map(|name| dir.join(name));
     write(&files[0], CRAMBIN, 0);
-    write(&files[1], &turned(CRAMBIN, 40.0), 0);
+    write(&files[1], turned(CRAMBIN, 40.0), 0);
     let dna = include_str!("../../../core/tests/data/1bna.pdb");
     write(&files[2], dna, 0);
     let mut world = World::new();
     let font = HeadlessFrames::font();
-    if view::setup(&mut world, font, [Source::File(files[0].clone())]).is_err() {
+    if view::setup(&mut world, font, [Source::File(files[0].clone().into())]).is_err() {
         checks.push(("the first of several is read", false));
         return;
     }
@@ -114,7 +114,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     press(&mut run, KeyCode::KeyM);
     let laid = apart(&run);
     let said = hud(&run).contains("two over one: RMSD 0.00 Å over 46 residues (chain A on A)\n");
-    write(&files[1], &turned(CRAMBIN, -25.0), 2);
+    write(&files[1], turned(CRAMBIN, -25.0), 2);
     seconds(&mut run, 1.5);
     let again = apart(&run);
     press(&mut run, KeyCode::KeyM);

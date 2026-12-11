@@ -75,6 +75,12 @@ impl Trajectory {
             Ok(Frame {
                 comment: comments.join(" | "),
                 positions: positions.collect(),
+                time: own.iter().find_map(|frame| frame.time),
+                // (one that was laid over another took its box's place with it)
+                cell: own
+                    .iter()
+                    .zip(&placed)
+                    .find_map(|(f, (_, o))| f.cell.filter(|_| *o == Operation::IDENTITY)),
             })
         });
         let some_have = |has: &dyn Fn(&Trajectory) -> bool| each().any(has);

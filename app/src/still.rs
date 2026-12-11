@@ -300,7 +300,7 @@ mod tests {
             view.orbit.distance *= 0.83;
             view.session().save(&path)
         };
-        let first = draw_rightly(Source::File(file), first, small(false));
+        let first = draw_rightly(Source::File(file.into()), first, small(false));
         let again = |view: &mut View| view.open(std::slice::from_ref(&path), false);
         let other = gizmol_core::samples::benzene();
         let other = Source::Memory("benzene".into(), Box::new(other));

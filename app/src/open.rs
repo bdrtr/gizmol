@@ -9,7 +9,7 @@
 use std::path::{Path, PathBuf};
 use std::thread::JoinHandle;
 
-use gizmol_core::formats::FORMATS;
+use gizmol_core::formats::{FORMATS, MOTIONS};
 
 use crate::session;
 
@@ -69,6 +69,7 @@ fn extensions(more: &[&'static str]) -> Vec<String> {
         .iter()
         .flat_map(|f| f.extensions.iter().copied())
         .chain(["gz"])
+        .chain(MOTIONS.iter().flat_map(|m| m.extensions.iter().copied()))
         .chain(more.iter().copied());
     names
         .flat_map(|e| [e.to_string(), e.to_ascii_uppercase()])
@@ -88,6 +89,9 @@ mod tests {
             "run.xyz",
             "pdb1crn.ent.gz",
             "4hhb.cif.GZ",
+            "md.gro",
+            "md.xtc",
+            "MD.DCD",
             "figure.gizmol",
         ] {
             let extension = Path::new(name).extension().and_then(|e| e.to_str());

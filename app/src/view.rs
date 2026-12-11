@@ -41,7 +41,7 @@ use crate::history::{History, State, Way};
 use crate::hud;
 use crate::marks::Marks;
 use crate::menu::{self, Asked};
-use crate::models::{folder_of, Model, Models, Source};
+use crate::models::{folder_of, Files, Model, Models, Source};
 use crate::notes::Notes;
 use crate::open::Choosing;
 use crate::orbit::Orbit;
@@ -1076,9 +1076,11 @@ impl View {
             self.start_fetching(missing, Then::Session(path.into()));
             return Ok(());
         }
-        let read = paths
-            .iter()
-            .map(|path| Model::new(Source::File(path.clone())));
+        let files = match Files::among(paths) {
+            Ok(files) => files,
+            Err(run) => return self.follow_run(&run, beside),
+        };
+        let read = files.into_iter().map(|f| Model::new(Source::File(f)));
         let read: Vec<Model> = read.collect::<Result<_, _>>()?;
         if beside && self.models.are_files() {
             self.show_beside(read);
@@ -1100,6 +1102,22 @@ impl View {
         self.replan();
         self.frame_drawn();
         self.orbit = Orbit::framing(self.framed.1);
+        Ok(())
+    }
+
+    /// Opens the files of a `run` over the structure that is selected or, with none, the last whose
+    /// atoms they are of: in place of its frames, or `after` the run it has. All that is drawn stays
+    /// drawn so.
+    fn follow_run(&mut self, run: &[PathBuf], after: bool) -> Result<(), String> {
+        let k = self.models.follow(run, self.chosen_structure(), after)?;
+        let name = self.models.each()[k].name.clone();
+        self.surfaces.clear();
+        if !after {
+            (self.playing, self.frame) = (false, 0);
+        }
+        self.read();
+        self.hold_all();
+        self.notice = Some((name, NOTICE_SECONDS));
         Ok(())
     }
 

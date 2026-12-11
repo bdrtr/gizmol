@@ -158,8 +158,8 @@ const TABLE: [(Option<f64>, Option<f64>, Option<u32>); 118] = [
     /* 118 Og */ (None, None, None), // vdW -
 ];
 
-/// Covalent radius, Å, of an atom of no known element (ASE's for `X`): so small that distances show
-/// it bonded to nothing.
+/// Covalent radius, Å, of an atom of no known element (ASE's for `X`). Distances show it bonded to
+/// nothing ([`crate::bonds`]).
 const UNKNOWN_COVALENT: f64 = 0.2;
 
 fn data(z: u8) -> (Option<f64>, Option<f64>, Option<u32>) {

@@ -5,6 +5,12 @@ any of them may change how something works.
 
 ## Unreleased
 
+- Simulations: an XTC, TRR or DCD trajectory over the structure of its atoms, in one part or several
+  (`gizmol md.gro md.xtc`). Frames are read as they are shown, so a run may be larger than memory, and
+  one that is still being written is followed. The text in the corner says when each frame is.
+- GRO files.
+- In PDB files without elements, ions are known by the force fields' names, and names that all begin
+  in column 13 are read as names: no more calcium for alpha carbons.
 - Selections: by a click, by a drag along the sequence, from a menu, or in words, such as
   `chain A and 40-60` or `residues within 5 of ligand`.
 - A part of a structure can be drawn its own way: styles and colours are for what is selected. A

@@ -6,6 +6,7 @@ mod history;
 mod notes;
 mod session;
 mod several;
+mod simulation;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -32,10 +33,10 @@ use crate::parts::{self, Does};
 use crate::sequence;
 use crate::view::{self, View};
 
-/// Writes `text` and moves the file's time on by `tick` seconds from a fixed epoch, so a file
+/// Writes `contents` and moves the file's time on by `tick` seconds from a fixed epoch, so a file
 /// system with a coarse clock still shows the change.
-fn write(path: &Path, text: &str, tick: u64) {
-    std::fs::write(path, text).expect("the temporary file is written");
+fn write(path: &Path, contents: impl AsRef<[u8]>, tick: u64) {
+    std::fs::write(path, contents).expect("the temporary file is written");
     let file = std::fs::File::options()
         .write(true)
         .open(path)
@@ -273,7 +274,7 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     if view::setup(
         &mut world,
         HeadlessFrames::font(),
-        [Source::File(path.clone())],
+        [Source::File(path.clone().into())],
     )
     .is_err()
     {
@@ -442,7 +443,13 @@ fn dna(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let path = dir.join("dodecamer.pdb");
     write(&path, include_str!("../../core/tests/data/1bna.pdb"), 0);
     let mut world = World::new();
-    if view::setup(&mut world, HeadlessFrames::font(), [Source::File(path)]).is_err() {
+    if view::setup(
+        &mut world,
+        HeadlessFrames::font(),
+        [Source::File(path.into())],
+    )
+    .is_err()
+    {
         checks.push(("1BNA is read", false));
         return;
     }
@@ -563,7 +570,7 @@ fn sequence_panel(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     write(&path, include_str!("../../core/tests/data/1crn.pdb"), 0);
     let mut world = World::new();
     let font = HeadlessFrames::font();
-    if view::setup(&mut world, font, [Source::File(path)]).is_err() {
+    if view::setup(&mut world, font, [Source::File(path.into())]).is_err() {
         checks.push(("crambin is read for the sequence panel", false));
         return;
     }
@@ -729,12 +736,12 @@ REMARK 350   BIOMT3   2  0.000000  0.000000  1.000000        0.00000";
     let path = dir.join("assembly.pdb");
     write(
         &path,
-        &alone.replacen(last, &format!("{last}{second}"), 1),
+        alone.replacen(last, &format!("{last}{second}"), 1),
         0,
     );
     let mut world = World::new();
     let font = HeadlessFrames::font();
-    if view::setup(&mut world, font, [Source::File(path.clone())]).is_err() {
+    if view::setup(&mut world, font, [Source::File(path.clone().into())]).is_err() {
         checks.push(("a file stating an assembly is read", false));
         return;
     }
@@ -782,7 +789,7 @@ REMARK 350   BIOMT3   2  0.000000  0.000000  1.000000        0.00000";
     let said = hud(&run);
     write(
         &path,
-        &alone.replacen(last, &format!("{last}{second}"), 1),
+        alone.replacen(last, &format!("{last}{second}"), 1),
         1,
     );
     seconds(&mut run, 1.0);
@@ -836,7 +843,7 @@ fn menu_bar(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     write(&path, include_str!("../../core/tests/data/1crn.pdb"), 0);
     let mut world = World::new();
     let font = HeadlessFrames::font();
-    if view::setup(&mut world, font, [Source::File(path)]).is_err() {
+    if view::setup(&mut world, font, [Source::File(path.into())]).is_err() {
         checks.push(("crambin is read for the menus", false));
         return;
     }
@@ -1137,7 +1144,13 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let path = dir.join("surface-crambin.pdb");
     write(&path, include_str!("../../core/tests/data/1crn.pdb"), 0);
     let mut world = World::new();
-    if view::setup(&mut world, HeadlessFrames::font(), [Source::File(path)]).is_err() {
+    if view::setup(
+        &mut world,
+        HeadlessFrames::font(),
+        [Source::File(path.into())],
+    )
+    .is_err()
+    {
         checks.push(("crambin is read for its surface", false));
         return;
     }
@@ -1306,7 +1319,7 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     // frames there was time for. Then its file written again with fewer frames than the one on the
     // screen, an atom picked: the view goes to the last there is.
     let moving = dir.join("surface-water.xyz");
-    write(&moving, &xyz::write(&samples::water_stretch(600)), 0);
+    write(&moving, xyz::write(&samples::water_stretch(600)), 0);
     let opened = open(&mut run, &moving, false).is_ok();
     press(&mut run, KeyCode::Digit5);
     settle(&mut run);
@@ -1328,7 +1341,7 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     if let Some(mut v) = run.world.get_resource_mut::<View>() {
         v.picks.click(Some(1));
     }
-    write(&moving, &xyz::write(&samples::water_stretch(4)), 1);
+    write(&moving, xyz::write(&samples::water_stretch(4)), 1);
     let mut shorter = false;
     for _ in 0..240 {
         run.frame(1.0 / 60.0, view::update);
@@ -1352,13 +1365,13 @@ pub fn run() -> bool {
     std::fs::create_dir_all(&dir).expect("a temporary directory");
     let path = dir.join("stretch.xyz");
     let stretch = samples::water_stretch(24);
-    write(&path, &xyz::write(&stretch), 0);
+    write(&path, xyz::write(&stretch), 0);
 
     let mut world = World::new();
     if let Err(e) = view::setup(
         &mut world,
         HeadlessFrames::font(),
-        [Source::File(path.clone())],
+        [Source::File(path.clone().into())],
     ) {
         println!("gizmol --test: the first load failed: {e}");
         return false;
@@ -1470,7 +1483,7 @@ pub fn run() -> bool {
         under.is_some_and(|at| at.distance(to) < 0.1) && view(&run).orbit == framed,
     ));
     // The file read again with the same atoms, as while a simulation writes it: the view stays.
-    write(&path, &xyz::write(&stretch), 1);
+    write(&path, xyz::write(&stretch), 1);
     let (moved, loaded) = (seen_at(&run, 0), view(&run).loaded);
     seconds(&mut run, 1.5);
     checks.push((
@@ -1588,7 +1601,7 @@ pub fn run() -> bool {
     // The file becomes benzene: drawn again, by the same sets.
     let set_count = |run: &HeadlessFrames| run.world.query::<&MeshInstances>().iter().count();
     let before = (sets(&run), set_count(&run));
-    write(&path, &xyz::write(&samples::benzene()), 2);
+    write(&path, xyz::write(&samples::benzene()), 2);
     seconds(&mut run, 1.5);
     checks.push((
         "the file changed: benzene, 12 atoms, 12 bonds",
@@ -1606,7 +1619,7 @@ pub fn run() -> bool {
         "a broken file is refused, the last one kept",
         counts(&run).0 == 12 && hud(&run).contains("refused"),
     ));
-    write(&path, &xyz::write(&samples::water()), 4);
+    write(&path, xyz::write(&samples::water()), 4);
     seconds(&mut run, 1.5);
     checks.push((
         "mended, it is read again",
@@ -1620,6 +1633,7 @@ pub fn run() -> bool {
     notes::check(&dir, &mut checks);
     history::check(&dir, &mut checks);
     session::check(&dir, &mut checks);
+    simulation::check(&dir, &mut checks);
     menu_bar(&dir, &mut checks);
     molecular_surface(&dir, &mut checks);
     std::fs::remove_dir_all(&dir).ok();

@@ -4,7 +4,8 @@
 //!   (older than 2007, or from a program that skips them) has it taken from the atom's name,
 //!   columns 13–16, as the format intends: a one-letter element in column 14 (` CA ` is an alpha
 //!   carbon), a two-letter one from column 13 when the name is that symbol alone (`CA  ` is
-//!   calcium, `FE  ` iron). Deuterium and tritium (`D`, `T`) are drawn as hydrogen. Who the atom
+//!   calcium, `FE  ` iron). A program that writes every name from column 13, its alpha carbons too,
+//!   tells nothing by where they are: then it is the element atoms of that name are of. Deuterium and tritium (`D`, `T`) are drawn as hydrogen. Who the atom
 //!   is: its name (13–16), residue (18–20), chain (22), residue number and insertion code (23–27).
 //!   Its B factor is columns 61–66, 0 where they hold no number; in a file whose title says it is
 //!   AlphaFold's prediction, they are its confidence.
@@ -33,7 +34,7 @@
 
 use std::collections::HashMap;
 
-use super::common::{assemble, symbol, Alternates, Model};
+use super::common::{assemble, guessed, ion, symbol, Alternates, Model};
 use super::{error, ParseError};
 use crate::assembly::{Assembly, Operation};
 use crate::dictionary;
@@ -76,7 +77,17 @@ fn columns(line: &str, from: usize, to: usize) -> &str {
     line.get(from - 1..end).unwrap_or("")
 }
 
-fn element(line: &str, n: usize) -> Result<Element, ParseError> {
+/// Whether a file writes every atom's name from column 13, whatever the element: it writes an alpha
+/// carbon where calcium is written.
+fn is_left_justified(text: &str) -> bool {
+    let atoms = text.lines().filter(|line| line.starts_with("ATOM"));
+    let names = atoms.map(|line| (columns(line, 13, 16), columns(line, 18, 21).trim()));
+    let mut alphas = names.filter(|(name, residue)| name.trim() == "CA" && *residue != "CA");
+    alphas.next().is_some_and(|(name, _)| name.starts_with('C'))
+}
+
+/// An atom's element; its name is of no help in columns where a file `is_left_justified`.
+fn element(line: &str, n: usize, is_left_justified: bool) -> Result<Element, ParseError> {
     let stated = columns(line, 77, 78).trim();
     if !stated.is_empty() {
         return symbol(stated).ok_or_else(|| {
@@ -88,6 +99,13 @@ fn element(line: &str, n: usize) -> Result<Element, ParseError> {
     }
     let name = columns(line, 13, 16);
     let trimmed = name.trim();
+    let residue = columns(line, 18, 21).trim();
+    if let Some(e) = ion(trimmed, residue) {
+        return Ok(e);
+    }
+    if is_left_justified && trimmed.contains(|c: char| c.is_ascii_alphabetic()) {
+        return Ok(guessed(trimmed, residue));
+    }
     let two_letter = name.starts_with(|c: char| c.is_ascii_alphabetic()) && trimmed.len() == 2;
     if two_letter {
         if let Some(e) = symbol(trimmed) {
@@ -97,7 +115,8 @@ fn element(line: &str, n: usize) -> Result<Element, ParseError> {
     trimmed
         .chars()
         .find(|c| c.is_ascii_alphabetic())
-        .and_then(|c| symbol(&c.to_string()))
+        // (a site of none, such as the fourth of a water model, `MW`)
+        .map(|c| symbol(&c.to_string()).unwrap_or(Element::UNKNOWN))
         .ok_or_else(|| {
             error(
                 n,
@@ -206,6 +225,7 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     let mut conect: Vec<&str> = Vec::new();
     let mut secondary = Vec::new();
     let mut remark_350: Vec<&str> = Vec::new();
+    let is_left_justified = is_left_justified(text);
 
     for (i, line) in text.lines().enumerate() {
         let n = i + 1;
@@ -241,7 +261,7 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
                 if !letter.trim().is_empty() && !alternates.keeps(residue, letter) {
                     continue;
                 }
-                let element = element(line, n)?;
+                let element = element(line, n, is_left_justified)?;
                 let xyz = coordinates(line, n)?;
                 let model = open.get_or_insert_with(|| Model::new(None, n));
                 if models.is_empty() {
@@ -503,19 +523,63 @@ REMARK 350   BIOMT3   1  0.000000  0.000000  ********        0.00000";
             ("HETATM", "HO1 ", 1),
             ("ATOM", " D  ", 1),
             ("ATOM", " SD ", 16),
+            ("ATOM", " MW ", 0),
         ];
         for (record, name, z) in cases {
             let line = atom(record, 1, name, ' ', "UNK", [0.0; 3], "");
             let line = line.trim_end();
-            assert_eq!(element(line, 1).unwrap().number(), z, "{record} `{name}`");
+            assert_eq!(
+                element(line, 1, false).unwrap().number(),
+                z,
+                "{record} `{name}`"
+            );
         }
         let blank = atom("ATOM", 1, " 12 ", ' ', "UNK", [0.0; 3], "");
-        assert!(element(&blank, 4).unwrap_err().message.contains("` 12 `"));
+        assert!(element(&blank, 4, false)
+            .unwrap_err()
+            .message
+            .contains("` 12 `"));
         let wrong = atom("ATOM", 1, " C  ", ' ', "UNK", [0.0; 3], "X1");
         assert_eq!(
-            element(&wrong, 4).unwrap_err().message,
+            element(&wrong, 4, false).unwrap_err().message,
             "columns 77–78 hold `X1`, not an element symbol"
         );
+    }
+
+    #[test]
+    fn names_that_all_begin_in_column_13_are_read_as_names() {
+        let file = |alpha: &str| {
+            let names = [
+                (alpha, "ALA"),
+                ("HG21", "VAL"),
+                ("CD1 ", "LEU"),
+                ("NE2 ", "HIS"),
+            ];
+            let ions = [
+                ("SOD ", "SOD"),
+                ("CLA ", "CLA"),
+                ("ZN  ", "ZN2"),
+                ("OH2 ", "TIP3"),
+            ];
+            let lines = names
+                .iter()
+                .chain(&ions)
+                .enumerate()
+                .map(|(k, (name, residue))| {
+                    let mut line = atom("ATOM", 1, name, ' ', "", [3.0 * k as f64, 0.0, 0.0], "");
+                    line.replace_range(17..21, &format!("{residue:<4}"));
+                    line
+                });
+            lines.collect::<Vec<_>>().join("\n")
+        };
+        let t = parse(&file("CA  ")).expect("it reads");
+        let symbols: Vec<&str> = t.elements.iter().map(|e| e.symbol()).collect();
+        assert_eq!(symbols, ["C", "H", "C", "N", "Na", "Cl", "Zn", "O"]);
+        assert!(is_left_justified(&file("CA  ")));
+        assert!(!is_left_justified(&file(" CA ")));
+        assert!(!is_left_justified(&atom(
+            "ATOM", 1, "CA  ", ' ', "CA", [0.0; 3], ""
+        )));
     }
 
     #[test]

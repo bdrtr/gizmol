@@ -6,6 +6,7 @@
 //! - [`element`]: the elements and their radii and colours, with sources.
 //! - [`formats`]: the readers and writers, chosen by extension; [`read`] opens a file.
 //! - [`frames`]: a trajectory's frames, held or read as they are asked for.
+//! - [`unit_cell`]: the box a simulation or a crystal repeats.
 //! - [`assembly`]: the biological assemblies a file states, and their making.
 //! - [`together`]: several structures as one system, and none of them joined to another.
 //! - [`superpose`]: one structure laid over another, and how near they come.
@@ -59,8 +60,10 @@ pub mod style;
 pub mod superpose;
 pub mod surface;
 pub mod together;
+pub mod unit_cell;
 mod vector;
 
 pub use element::Element;
 pub use formats::{read, ParseError, ReadError};
 pub use model::{AtomLabel, Frame, Trajectory};
+pub use unit_cell::UnitCell;

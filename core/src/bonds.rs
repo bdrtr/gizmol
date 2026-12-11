@@ -1,7 +1,8 @@
 //! Bonds from distances: two atoms are bonded when they are closer than the sum of their covalent
 //! radii plus [`TOLERANCE`], and farther apart than [`MIN_DISTANCE`] — the criterion Jmol and
 //! Open Babel use. A file that states its bonds (PDB's CONECT, a topology) knows better; an XYZ
-//! file states none, and this is how every viewer draws one.
+//! file states none, and this is how every viewer draws one. An atom of no known element, such as
+//! the massless site of a water model, is bonded to nothing that way.
 //!
 //! The search hashes atoms into cubic cells as wide as the longest bond the elements present
 //! could make, so each atom is compared only with the 27 cells around it: linear in the atoms,
@@ -22,7 +23,8 @@ fn cutoff(a: Element, b: Element) -> f64 {
 fn bonded(a: Element, b: Element, pa: [f64; 3], pb: [f64; 3]) -> bool {
     let d2 = (0..3).map(|i| (pa[i] - pb[i]).powi(2)).sum::<f64>();
     let max = cutoff(a, b);
-    d2 > MIN_DISTANCE * MIN_DISTANCE && d2 < max * max
+    let known = a != Element::UNKNOWN && b != Element::UNKNOWN;
+    known && d2 > MIN_DISTANCE * MIN_DISTANCE && d2 < max * max
 }
 
 /// Every bond, as index pairs `(i, j)` with `i < j`, sorted. Atoms with a non-finite coordinate

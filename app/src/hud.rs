@@ -18,6 +18,17 @@ use crate::widgets::shortened;
 /// The room left beside the text, pixels.
 pub const MARGIN: f32 = 16.0;
 
+/// A time in a simulation, ps, in the unit it is read best in: `250 ps`, `1.25 ns`.
+pub fn when(ps: f64) -> String {
+    let units = [(1e6, "µs"), (1e3, "ns"), (1.0, "ps"), (1e-3, "fs")];
+    // To as many digits as the 32 bits files have it in are good for.
+    let rounded = |v: f64| format!("{v:.5e}").parse::<f64>().unwrap_or(v);
+    let ps = rounded(ps);
+    let fits = |&&(size, _): &&(f64, &str)| ps.abs() >= size;
+    let (size, unit) = *units.iter().find(fits).unwrap_or(&units[2]);
+    format!("{} {unit}", rounded(ps / size))
+}
+
 /// The text for `view`.
 pub fn text(world: &World, view: &View) -> String {
     let t = &view.trajectory;
@@ -40,13 +51,18 @@ pub fn text(world: &World, view: &View) -> String {
     lines.push(head);
 
     let now = t.frames.at(view.frame);
-    let comment = &now.comment;
-    if !comment.is_empty() {
-        // Of several structures it is each one's, one after another.
-        lines.push(match t.structures.len() {
-            0 | 1 => comment.clone(),
-            _ => shortened(comment, (100, 40)),
-        });
+    // Of several structures the comment is each one's, one after another.
+    let comment = match t.structures.len() {
+        0 | 1 => now.comment.clone(),
+        _ => shortened(&now.comment, (100, 40)),
+    };
+    let said = [now.time.map(when), Some(comment)].into_iter().flatten();
+    let said: Vec<String> = said.filter(|part| !part.is_empty()).collect();
+    if !said.is_empty() {
+        lines.push(said.join(" · "));
+    }
+    if let Some(why) = t.frames.fault() {
+        lines.push(format!("not read, the first is shown instead: {why}"));
     }
     let models = view.models().each();
     let several = models.len() > 1;
@@ -175,9 +191,9 @@ pub fn text(world: &World, view: &View) -> String {
     if let Some(residue) = sequence::hovered(world, view) {
         lines.push(format!("sequence: {residue} · click: pick · drag: select"));
     }
-    let mut missing: Vec<&str> = t
-        .elements
-        .iter()
+    let drawn = (0..t.elements.len()).filter(|&i| !t.is_massless(i));
+    let drawn = drawn.map(|i| t.elements[i]);
+    let mut missing: Vec<&str> = drawn
         .filter(|e| !e.has_data())
         .map(|e| e.symbol())
         .collect();
@@ -232,6 +248,26 @@ pub fn show(world: &mut World, hud: Entity, text: String, ink: Vec4) {
         if t.color != ink || t.shadows.is_empty() {
             t.color = ink;
             t.shadows = background::halo(ink);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::when;
+
+    #[test]
+    fn a_time_is_said_in_the_unit_it_is_read_best_in() {
+        for (ps, said) in [
+            (0.0, "0 ps"),
+            (0.02, "20 fs"),
+            (f64::from(0.001_f32) * 1000.0, "1 ps"),
+            (f64::from(100.00001_f32), "100 ps"),
+            (12_345.678, "12.3457 ns"),
+            (2_500_000.0, "2.5 µs"),
+            (-5.0, "-5 ps"),
+        ] {
+            assert_eq!(when(ps), said);
         }
     }
 }

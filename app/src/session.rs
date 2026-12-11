@@ -17,7 +17,7 @@ use serde::Deserialize;
 use crate::background::Background;
 use crate::fetch::{self, Entry};
 use crate::history::State;
-use crate::models::{Arranged, Origin, Shown};
+use crate::models::{Arranged, Files, Origin, Shown};
 use crate::orbit::Orbit;
 use crate::selected::Chosen;
 use crate::view::Pose;
@@ -97,7 +97,7 @@ impl Session {
     pub fn missing(&self) -> Vec<Entry> {
         let files = self.state.arranged.each.iter();
         let files = files.filter_map(|shown| match &shown.from {
-            Origin::File(path) if !path.exists() => fetch::entry_at(path),
+            Origin::File(files) if !files.structure.exists() => fetch::entry_at(&files.structure),
             _ => None,
         });
         files.collect()
@@ -144,7 +144,13 @@ impl Session {
         ));
         for shown in &arranged.each {
             line(format_args!("\n[[structure]]"));
-            line(format_args!("{}", place(shown, folder)?));
+            let files = files(shown)?;
+            line(format_args!("{}", place(&files.structure, folder)?));
+            if !files.run.is_empty() {
+                let run = files.run.iter().map(|path| file_in(path, folder));
+                let run: Vec<String> = run.collect::<Result<_, _>>()?;
+                line(format_args!("run = [{}]", run.join(", ")));
+            }
             line(format_args!("called = {}", quoted(&shown.called)));
             if let Some(k) = shown.assembly {
                 line(format_args!("assembly = {}", k + 1));
@@ -300,6 +306,8 @@ struct Seen {
 struct Structure {
     file: Option<String>,
     entry: Option<String>,
+    #[serde(default)]
+    run: Vec<String>,
     called: String,
     assembly: Option<usize>,
 }
@@ -317,10 +325,14 @@ impl Structure {
                 return Err(format!("{called}: give its `file`, or its `entry`"));
             }
         };
+        let files = Files {
+            structure: path,
+            run: self.run.iter().map(|file| find(file, folder)).collect(),
+        };
         Ok(Shown {
-            name: crate::models::file_name(&path),
+            name: files.name(),
             called: self.called,
-            from: Origin::File(path),
+            from: Origin::File(files),
             assembly: self.assembly.map(from_one).transpose()?,
         })
     }
@@ -375,18 +387,29 @@ fn selection(text: &str) -> Result<Selection, String> {
     Selection::parse(text).map_err(|e| format!("{text}: {e}"))
 }
 
-/// Where `shown` is from, as a line: an archive's entry by its name; a file in `folder`, or in one
-/// in it, from there, so that they can be moved together; and another by its whole path.
-fn place(shown: &Shown, folder: &Path) -> Result<String, String> {
-    let Origin::File(path) = &shown.from else {
-        return Err(format!(
+/// The files `shown` is from.
+fn files(shown: &Shown) -> Result<&Files, String> {
+    match &shown.from {
+        Origin::File(files) => Ok(files),
+        Origin::Memory(_) => Err(format!(
             "{} is in no file, and a session only names files: open one first",
             shown.name
-        ));
-    };
+        )),
+    }
+}
+
+/// Where a structure's file is, as a line: an archive's entry by its name, another as
+/// [`file_in`] says.
+fn place(path: &Path, folder: &Path) -> Result<String, String> {
     if let Some(entry) = fetch::entry_at(path) {
         return Ok(format!("entry = {}", quoted(entry.id())));
     }
+    Ok(format!("file = {}", file_in(path, folder)?))
+}
+
+/// A file as a session in `folder` names it: one there, or in a folder in it, from there, so that
+/// they can be moved together; and another by its whole path.
+fn file_in(path: &Path, folder: &Path) -> Result<String, String> {
     let whole = std::path::absolute(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let odd = || format!("{}: its name is not text", path.display());
     let file = match whole.strip_prefix(folder) {
@@ -397,7 +420,7 @@ fn place(shown: &Shown, folder: &Path) -> Result<String, String> {
         }
         Err(_) => whole.to_str().ok_or_else(odd)?.into(),
     };
-    Ok(format!("file = {}", quoted(&file)))
+    Ok(quoted(&file))
 }
 
 /// The file a session in `folder` calls `file`: there, or, if it is not where it was, beside the
@@ -454,7 +477,7 @@ mod tests {
         let shown = |called: &str, path: PathBuf, assembly| Shown {
             name: crate::models::file_name(&path),
             called: called.into(),
-            from: Origin::File(path),
+            from: Origin::File(path.into()),
             assembly,
         };
         let fetched = fetch::path_of(&Entry::parse("4hhb").expect("an entry"));
@@ -521,10 +544,17 @@ mod tests {
     #[test]
     fn what_is_written_is_read_the_same() {
         let folder = folder("session");
-        let session = session(&folder);
+        let mut session = session(&folder);
+        if let Origin::File(files) = &mut session.state.arranged.each[1].from {
+            files.run = ["md/run.xtc", "run.part0002.xtc"]
+                .map(|f| folder.join(f))
+                .to_vec();
+        }
         let path = folder.join("figure.gizmol");
         session.save(&path).expect("it is written");
         let read = Session::open(&path).expect("it is read");
+        assert_eq!(read.state.arranged.each[1].name, "run.pdb + 2 files");
+        session.state.arranged.each[1].name = "run.pdb + 2 files".into();
         assert_eq!(read.state.pose, session.state.pose);
         assert!(read.state.arranged == session.state.arranged);
         assert_eq!(read.state.chosen.said, session.state.chosen.said);
@@ -535,6 +565,7 @@ mod tests {
         for line in [
             "entry = \"4HHB\"",
             "file = \"md/run.pdb\"",
+            "run = [\"md/run.xtc\", \"run.part0002.xtc\"]",
             "as = \"see-through surface, B factor\"",
             "as = \"atom names\"",
             "frame = 12",
@@ -553,7 +584,7 @@ mod tests {
         let file = |path: &Path| {
             let read = Session::open(path).expect("it is read");
             match &read.state.arranged.each[0].from {
-                Origin::File(file) => file.clone(),
+                Origin::File(files) => files.structure.clone(),
                 Origin::Memory(_) => panic!("it is of a file"),
             }
         };

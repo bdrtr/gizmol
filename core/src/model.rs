@@ -6,9 +6,9 @@ use std::ops::Range;
 
 use crate::assembly::Assembly;
 use crate::frames::Frames;
-use crate::polymer::residues;
+use crate::polymer::{is_water, residues};
 use crate::secondary::Span;
-use crate::Element;
+use crate::{Element, UnitCell};
 
 /// Who an atom is in a biomolecule, as PDB and mmCIF name it: which atom of which residue of
 /// which chain. A part the file leaves out is empty.
@@ -50,12 +50,16 @@ impl fmt::Display for AtomLabel {
 }
 
 /// One snapshot of a system: where each atom is.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Frame {
     /// The frame's caption: an XYZ comment line (a step, an energy), a PDB model and title.
     pub comment: String,
     /// One position per atom, Å, in the order of [`Trajectory::elements`].
     pub positions: Vec<[f64; 3]>,
+    /// When in the simulation it is, ps, if the file says.
+    pub time: Option<f64>,
+    /// The periodic box the atoms are in, if the file has one.
+    pub cell: Option<UnitCell>,
 }
 
 /// One of the structures a system is put together of ([`Trajectory::together`]).
@@ -134,6 +138,7 @@ impl Trajectory {
             frames: Frames::held(vec![Frame {
                 comment: comment.into(),
                 positions,
+                ..Frame::default()
             }]),
             bonds: Vec::new(),
             orders: BTreeMap::new(),
@@ -173,6 +178,22 @@ impl Trajectory {
         (centre, radius)
     }
 
+    /// The same atoms where a run's `frames` have them, and not where its file does; or why that
+    /// cannot be: `frames` are of another number of atoms. What the file says of the place it has
+    /// them in is left out: its helices and strands, which may not last, and its assemblies.
+    pub fn over(mut self, frames: Frames) -> Result<Trajectory, String> {
+        let (own, theirs) = (self.elements.len(), frames.first().positions.len());
+        if own != theirs {
+            return Err(format!(
+                "it is of {theirs} atoms and the structure of {own}"
+            ));
+        }
+        self.frames = frames;
+        self.secondary.clear();
+        self.assemblies.clear();
+        Ok(self)
+    }
+
     /// What there is to show of it: each of its assemblies, then what the file lists, `None`,
     /// unless one of them is just that.
     pub fn showings(&self) -> Vec<Option<usize>> {
@@ -197,6 +218,13 @@ impl Trajectory {
     /// The chain atom `i` is of, in a file that names its atoms.
     pub fn chain_of(&self, i: usize) -> ChainOf<'_> {
         (self.structure_of(i), self.labels[i].chain.as_str())
+    }
+
+    /// Whether atom `i` is no atom but a place in a water where its model puts a charge: the fourth
+    /// site of TIP4P, GROMACS' `MW`. Nothing is drawn there.
+    pub fn is_massless(&self, i: usize) -> bool {
+        let label = self.labels.get(i);
+        self.elements[i] == Element::UNKNOWN && label.is_some_and(|l| is_water(&l.residue))
     }
 
     /// Whether atom `i`'s B factor is a prediction's confidence.

@@ -183,6 +183,9 @@ impl Trajectory {
             Frame {
                 comment: frame.comment.clone(),
                 positions: parts.iter().flat_map(of_part).collect(),
+                time: frame.time,
+                // (its box is the crystal's, or the run's, and not a molecule's put together)
+                cell: None,
             }
         });
         let b_factors = match self.b_factors.is_empty() {

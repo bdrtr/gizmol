@@ -3,9 +3,11 @@
 //! ```text
 //! cargo run --release -p gizmol-core --example inspect -- FILE...
 //! ```
+//!
+//! A file of frames alone (XTC, TRR, DCD) is read over the structure named before it.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::PathBuf;
 
 use gizmol_core::{bonds, formats};
 
@@ -16,9 +18,16 @@ fn main() {
         std::process::exit(2);
     }
     let mut failed = false;
-    for path in &paths {
-        let path = Path::new(path);
-        let t = match gizmol_core::read(path) {
+    let mut each: Vec<Vec<PathBuf>> = Vec::new();
+    for path in paths.into_iter().map(PathBuf::from) {
+        match (formats::motion_for_path(&path), each.last_mut()) {
+            (Some(_), Some(files)) => files.push(path),
+            _ => each.push(vec![path]),
+        }
+    }
+    for files in &each {
+        let path = files[0].as_path();
+        let t = match formats::read_over(path, &files[1..]) {
             Ok(t) => t,
             Err(e) => {
                 eprintln!("{e}");
@@ -46,7 +55,18 @@ fn main() {
         );
         let (centre, radius) = t.bounds();
         println!("  bounds    centre {centre:.3?} Å, radius {radius:.3} Å");
-        println!("  comment   {}", t.frames.at(0).comment);
+        println!("  comment   {}", t.frames.first().comment);
+        if let Some(cell) = t.frames.first().cell {
+            println!("  box       {:.3?} Å", cell.edges);
+        }
+        match t.frames.get(t.frames.count() - 1).map(|last| last.time) {
+            Ok(Some(time)) => println!("  last      {time} ps"),
+            Ok(None) => {}
+            Err(e) => {
+                eprintln!("{}: {e}", path.display());
+                failed = true;
+            }
+        }
     }
     if failed {
         std::process::exit(1);

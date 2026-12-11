@@ -250,7 +250,8 @@ impl Scene {
             all.iter_mut().zip(atoms).for_each(|(a, b)| *a |= b);
             all
         };
-        let hidden = of_role(Role::Hidden).fold(vec![false; count], union);
+        let nothing = (0..count).map(|i| trajectory.is_massless(i)).collect();
+        let hidden = of_role(Role::Hidden).fold(nothing, union);
         let site = of_role(Role::Site).fold(None, |all: Option<Vec<bool>>, atoms| {
             Some(union(all.unwrap_or_else(|| vec![false; count]), atoms))
         });
@@ -298,7 +299,7 @@ impl Scene {
 pub struct Plan {
     /// The atoms of each part, on or not, or why it has none.
     pub found: Vec<Result<Vec<bool>, SelectError>>,
-    /// Whether each atom is hidden.
+    /// Whether each atom is hidden, or there is nothing to draw of it.
     pub hidden: Vec<bool>,
     /// The site the drawing is narrowed to, if it is.
     pub site: Option<Site>,

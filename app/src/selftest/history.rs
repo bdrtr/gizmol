@@ -51,7 +51,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     write(&other, include_str!("../../../core/tests/data/1bna.pdb"), 0);
     let mut world = World::new();
     let font = HeadlessFrames::font();
-    if view::setup(&mut world, font, [Source::File(one.clone())]).is_err() {
+    if view::setup(&mut world, font, [Source::File(one.clone().into())]).is_err() {
         checks.push(("crambin is read to be drawn and undone", false));
         return;
     }

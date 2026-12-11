@@ -3,9 +3,11 @@
 //! A molecular viewer for researchers, on the Gizmo engine.
 //!
 //! ```text
-//! gizmol FILE                  view a structure or a trajectory (XYZ, PDB, mmCIF); the file is
+//! gizmol FILE                  view a structure or a trajectory (XYZ, PDB, mmCIF, GRO); the file is
 //!                              watched and read again when it changes, so a running simulation
 //!                              can be followed
+//! gizmol FILE RUN...           a simulation's trajectory (XTC, TRR, DCD) over the structure of its
+//!                              atoms, its parts one after another
 //! gizmol FILE FILE             several at once, where their files have them;
 //!   [--superpose]              the others laid over the first
 //! gizmol 4hhb                  fetch an entry of the PDB and view it; a UniProt accession
@@ -69,16 +71,17 @@ use gizmol_core::site;
 use gizmol_core::style::Style;
 
 use crate::background::Background;
-use crate::models::{Models, Source};
+use crate::models::{Files, Models, Source};
 use crate::session::Session;
 use crate::view::First;
 
-const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER]... [--superpose] [--style STYLE] [--colour COLOURING] \
+const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose] [--style STYLE] [--colour COLOURING] \
 [--background BACKGROUND] \
 [--assembly NUMBER] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--label SELECTION] [--label-atoms SELECTION] [--measure 'ATOM to ATOM...'] \
 [--around SELECTION] [--select SELECTION] [--image OUT.png [--size WIDTHxHEIGHT] [--interface]] | --test | --version | --help
   FILE: a structure, a trajectory, or a session saved by gizmol (.gizmol), opened by itself
+  RUN: a trajectory of the structure before it, XTC, TRR or DCD; several are one after another
   IDENTIFIER: an entry of the PDB (4hhb), or a UniProt accession (P69905) for AlphaFold's model
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
   COLOURING: standard, chain, rainbow, b-factor, confidence, structure (each of several a colour)
@@ -175,8 +178,9 @@ fn parse(args: &[String]) -> Result<Command, String> {
         look.parts.push(Part::read(text, look.colouring)?);
     }
     look.parts.extend(others);
-    if look.superpose && files.len() < 2 {
-        return Err("--superpose lays files over the first: give two or more".into());
+    let structures = files.iter().filter(|path| !models::is_of_run(path));
+    if look.superpose && structures.count() < 2 {
+        return Err("--superpose lays structures over the first: give two or more".into());
     }
     match (out, size) {
         (Some(_), _) if transparent && interface => {
@@ -220,25 +224,29 @@ fn sources(files: Vec<PathBuf>, look: &view::Look) -> Result<Vec<Source>, String
         let benzene = Box::new(gizmol_core::samples::benzene());
         return Ok(vec![Source::Memory("benzene (built in)".into(), benzene)]);
     }
-    files.into_iter().map(|file| source(file, look)).collect()
+    // A run by itself is refused as any file is that cannot be read, which says what it wants.
+    let alone = |run: Vec<PathBuf>| run.into_iter().map(Files::from).collect();
+    let structures = Files::among(&files).unwrap_or_else(alone);
+    let sources = structures.into_iter().map(|files| source(files, look));
+    sources.collect()
 }
 
-/// What a file, or an entry of an archive, names. A file there is goes before an entry of the same
+/// What a structure's file, or an entry of an archive, names, with its run. A file there is goes before an entry of the same
 /// name. One that cannot be read is an error, with its line; so is an assembly asked for that the
 /// file does not state.
-fn source(mut path: PathBuf, look: &view::Look) -> Result<Source, String> {
-    let entry = path.to_str().and_then(fetch::Entry::parse);
-    if let Some(entry) = entry.filter(|_| !path.exists()) {
+fn source(mut files: Files, look: &view::Look) -> Result<Source, String> {
+    let entry = files.structure.to_str().and_then(fetch::Entry::parse);
+    if let Some(entry) = entry.filter(|_| !files.structure.exists()) {
         eprintln!("gizmol: {}", entry.describe());
-        path = fetch::fetch(&entry)?;
+        files.structure = fetch::fetch(&entry)?;
     }
-    let read = models::load(&path)?;
+    let read = models::load(&files)?;
     let stated = read.get().assemblies.len();
     if let Some(k) = look.assembly.filter(|&k| k > 0 && k >= stated) {
-        let path = path.display();
+        let path = files.structure.display();
         return Err(format!("{path}: no assembly {}: it states {stated}", k + 1));
     }
-    Ok(Source::Read(path, Box::new(read)))
+    Ok(Source::Read(files, Box::new(read)))
 }
 
 /// What the command line asks to be shown: the structures, and how they are.

@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use gizmo::app::hot_data::{HotData, Reload};
 use gizmol_core::assembly::{Assembly, Operation};
+use gizmol_core::formats;
 use gizmol_core::polymer::Polymer;
 use gizmol_core::superpose::{self, Laid, Posed};
 use gizmol_core::together::free_name;
@@ -22,31 +23,91 @@ const MOST_ATOMS: usize = 3_000_000;
 /// A file read, and read again when it changes.
 pub type Watched = HotData<Arc<Trajectory>>;
 
+/// What a structure is read from: the file that says who its atoms are and, if a simulation's
+/// trajectory is open over it, those that say where they are.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Files {
+    /// The structure's file.
+    pub structure: PathBuf,
+    /// The files of the run, one after another; none where the structure's own has its frames.
+    pub run: Vec<PathBuf>,
+}
+
+impl From<PathBuf> for Files {
+    fn from(structure: PathBuf) -> Files {
+        Files {
+            structure,
+            run: Vec::new(),
+        }
+    }
+}
+
+impl Files {
+    /// The structures among `paths`, in their order, each with the run that is named after it; one
+    /// named before any is the first's, as files dropped together come in any order. An error is a
+    /// run with no structure among them.
+    pub fn among(paths: &[PathBuf]) -> Result<Vec<Files>, Vec<PathBuf>> {
+        let mut each: Vec<Files> = Vec::new();
+        let mut before = Vec::new();
+        for path in paths {
+            match (is_of_run(path), each.last_mut()) {
+                (false, _) => each.push(path.clone().into()),
+                (true, Some(files)) => files.run.push(path.clone()),
+                (true, None) => before.push(path.clone()),
+            }
+        }
+        match each.first_mut() {
+            Some(first) => {
+                first.run.splice(..0, before);
+                Ok(each)
+            }
+            None if before.is_empty() => Ok(each),
+            None => Err(before),
+        }
+    }
+
+    /// What they are called: `md.gro`, `md.gro + md.xtc`, `md.gro + 3 files`.
+    pub fn name(&self) -> String {
+        let name = file_name(&self.structure);
+        match &self.run[..] {
+            [] => name,
+            [one] => format!("{name} + {}", file_name(one)),
+            several => format!("{name} + {} files", several.len()),
+        }
+    }
+}
+
+/// Whether the file at `path` is of frames alone, by its name.
+pub fn is_of_run(path: &Path) -> bool {
+    formats::motion_for_path(path).is_some()
+}
+
 /// Where a structure is from.
 pub enum Source {
-    /// A file, watched: read again when it changes.
-    File(PathBuf),
+    /// Files, watched: read again when one changes.
+    File(Files),
     /// The same, read already ([`load`]).
-    Read(PathBuf, Box<Watched>),
+    Read(Files, Box<Watched>),
     /// A trajectory held in memory, under a name: the built-in molecule, or a copy of what a
     /// window shows, for its picture.
     Memory(String, Box<Trajectory>),
 }
 
-/// Reads the file at `path`, to be watched.
-pub fn load(path: &Path) -> Result<Watched, String> {
-    let read = |paths: &[PathBuf]| gizmol_core::read(&paths[0]).map(Arc::new);
-    HotData::load([path.to_path_buf()], read).map_err(|e| e.to_string())
+/// Reads `files`, to be watched.
+pub fn load(files: &Files) -> Result<Watched, String> {
+    let read = |paths: &[PathBuf]| formats::read_over(&paths[0], &paths[1..]).map(Arc::new);
+    let paths = std::iter::once(&files.structure).chain(&files.run);
+    HotData::load(paths.cloned(), read).map_err(|e| e.to_string())
 }
 
 /// A structure shown.
 pub struct Model {
-    /// The file's name, or the sample's.
+    /// Its files' name ([`Files::name`]), or the sample's.
     pub name: String,
     /// What it is called among the others, in selections too: the file's name without its ending,
     /// and with a number where another has that.
     pub called: String,
-    from: From,
+    from: Held,
     /// The assembly asked for, from 0; none for the atoms as the file lists them.
     pub assembly: Option<usize>,
     /// What is shown of it, where its file has it.
@@ -55,27 +116,27 @@ pub struct Model {
     pub laid: Option<Result<Laid, String>>,
 }
 
-enum From {
-    File(PathBuf, Box<Watched>),
+enum Held {
+    File(Files, Box<Watched>),
     Memory(Arc<Trajectory>),
 }
 
-impl From {
+impl Held {
     /// What it holds.
     fn trajectory(&self) -> &Arc<Trajectory> {
         match self {
-            From::File(_, data) => data.get(),
-            From::Memory(trajectory) => trajectory,
+            Held::File(_, data) => data.get(),
+            Held::Memory(trajectory) => trajectory,
         }
     }
 }
 
-/// Where a structure is from, kept to show it again: of a file its path alone, so that the atoms of
+/// Where a structure is from, kept to show it again: of files their paths alone, so that the atoms of
 /// one closed are not.
 #[derive(Clone)]
 pub enum Origin {
-    /// A file.
-    File(PathBuf),
+    /// Files.
+    File(Files),
     /// A trajectory held in memory.
     Memory(Arc<Trajectory>),
 }
@@ -118,14 +179,14 @@ impl Model {
     /// the authors say the molecule is, where they say it.
     pub fn new(source: Source) -> Result<Model, String> {
         let (name, from) = match source {
-            Source::File(path) => {
-                let data = Box::new(load(&path)?);
-                (file_name(&path), From::File(path, data))
+            Source::File(files) => {
+                let data = Box::new(load(&files)?);
+                (files.name(), Held::File(files, data))
             }
-            Source::Read(path, data) => (file_name(&path), From::File(path, data)),
-            Source::Memory(name, trajectory) => (name, From::Memory(Arc::from(trajectory))),
+            Source::Read(files, data) => (files.name(), Held::File(files, data)),
+            Source::Memory(name, trajectory) => (name, Held::Memory(Arc::from(trajectory))),
         };
-        let assembly = matches!(from, From::File(..)).then_some(0);
+        let assembly = matches!(from, Held::File(..)).then_some(0);
         let mut model = Model {
             called: String::new(),
             name,
@@ -143,8 +204,8 @@ impl Model {
     /// The structure as `shown` says, read from its file; or why it cannot be.
     fn again(shown: &Shown) -> Result<Model, String> {
         let from = match &shown.from {
-            Origin::File(path) => From::File(path.clone(), Box::new(load(path)?)),
-            Origin::Memory(trajectory) => From::Memory(trajectory.clone()),
+            Origin::File(files) => Held::File(files.clone(), Box::new(load(files)?)),
+            Origin::Memory(trajectory) => Held::Memory(trajectory.clone()),
         };
         let mut model = Model {
             name: shown.name.clone(),
@@ -164,8 +225,8 @@ impl Model {
             name: self.name.clone(),
             called: self.called.clone(),
             from: match &self.from {
-                From::File(path, _) => Origin::File(path.clone()),
-                From::Memory(trajectory) => Origin::Memory(trajectory.clone()),
+                Held::File(files, _) => Origin::File(files.clone()),
+                Held::Memory(trajectory) => Origin::Memory(trajectory.clone()),
             },
             assembly: self.assembly,
         }
@@ -176,19 +237,42 @@ impl Model {
         self.from.trajectory()
     }
 
-    /// Its file, if it is from one.
-    pub fn path(&self) -> Option<&Path> {
+    /// Its files, if it is from some.
+    pub fn files(&self) -> Option<&Files> {
         match &self.from {
-            From::File(path, _) => Some(path),
-            From::Memory(_) => None,
+            Held::File(files, _) => Some(files),
+            Held::Memory(_) => None,
         }
+    }
+
+    /// Its own file, if it is from one.
+    pub fn path(&self) -> Option<&Path> {
+        self.files().map(|files| files.structure.as_path())
+    }
+
+    /// Opens `run` over it, `after` the run that is open or in its place; or says why it cannot be,
+    /// and changes nothing.
+    fn follow(&mut self, run: &[PathBuf], after: bool) -> Result<(), String> {
+        let Some(own) = self.files() else {
+            return Err(no_structure(run));
+        };
+        let mut files = own.clone();
+        if !after {
+            files.run.clear();
+        }
+        files.run.extend_from_slice(run);
+        let data = Box::new(load(&files)?);
+        self.name = files.name();
+        self.from = Held::File(files, data);
+        self.make();
+        Ok(())
     }
 
     /// Why the file, since it changed, was not read again, if it was not.
     pub fn error(&self) -> Option<&str> {
         match &self.from {
-            From::File(_, data) => data.error(),
-            From::Memory(_) => None,
+            Held::File(_, data) => data.error(),
+            Held::Memory(_) => None,
         }
     }
 
@@ -336,6 +420,29 @@ impl Models {
         names.collect::<Vec<_>>().join(", ")
     }
 
+    /// Opens the files of `run` over the structure in place `on` or, with none asked for, over the
+    /// last whose atoms they are of; `after` the run that is open there, or in its place. Says which
+    /// it is, or why there is none.
+    pub fn follow(
+        &mut self,
+        run: &[PathBuf],
+        on: Option<usize>,
+        after: bool,
+    ) -> Result<usize, String> {
+        let candidates = match on {
+            Some(k) => k..k + 1,
+            None => 0..self.each.len(),
+        };
+        let mut refused = None;
+        for k in candidates.rev() {
+            match self.each[k].follow(run, after) {
+                Ok(()) => return Ok(k),
+                Err(e) => refused = refused.or(Some(e)),
+            }
+        }
+        Err(refused.unwrap_or_else(|| no_structure(run)))
+    }
+
     /// Shows `model` beside the others.
     pub fn add(&mut self, mut model: Model) {
         let others = || self.each.iter().map(|m| &m.called);
@@ -400,7 +507,7 @@ impl Models {
     pub fn poll(&mut self, dt: f32) -> bool {
         let mut changed = false;
         for model in &mut self.each {
-            if let From::File(_, data) = &mut model.from {
+            if let Held::File(_, data) = &mut model.from {
                 if matches!(data.poll(dt), Some(Reload::Reloaded)) {
                     model.make();
                     changed = true;
@@ -448,6 +555,16 @@ impl Models {
             model.laid = Some(superpose::lay(posed(&model.drawn, &polymer), onto));
         }
     }
+}
+
+/// What is said of a run with no structure from a file to open it over.
+fn no_structure(run: &[PathBuf]) -> String {
+    let names: Vec<String> = run.iter().map(|path| file_name(path)).collect();
+    format!(
+        "{}: it says where atoms are and not who they are: open the structure they are of first, or \
+         with it, such as a GRO or PDB file",
+        names.join(", ")
+    )
 }
 
 fn is_too_large(assembly: &Assembly) -> bool {

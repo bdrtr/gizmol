@@ -8,7 +8,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
 
 - `core/` (`gizmol-core`): motordan bağımsız model; pencere olmadan karar verilebilen her şey burada ve burada
   test edilir. `model.rs` (Trajectory/Frame; PDB/mmCIF'te atomların kimliği `AtomLabel`, yazarların numarası), `element.rs` (118 element; tablo ASE 3.30 veri dosyalarından
-  üretildi, kaynaklar dosyada), `formats/` (`FORMATS` listesi: XYZ, PDB, mmCIF; `cif.rs` akış hâlinde CIF sözdizimi, `common.rs` okuyucuların ortağı; hata satır numaralı), `bonds.rs`
+  üretildi, kaynaklar dosyada), `formats/` (`FORMATS` listesi: XYZ, PDB, mmCIF, GRO; `cif.rs` akış hâlinde CIF sözdizimi, `common.rs` okuyucuların ortağı, adından element bulma `guessed`; hata satır numaralı. `MOTIONS` listesi: XTC, TRR, DCD — atomların kimliği olmayan kareler, `read_over` ile bir yapının üstüne açılır; `stored.rs` dosyayı parça parça okur ve karelerin yerini bulur), `frames.rs` (`Frames`: bellekte ya da istendiğinde okunan kareler; `at(k)` ile sorulur, döngü içinde atom başına değil bir kez), `unit_cell.rs`, `bonds.rs`
   (uzaklık + dosyanın CONECT'i), `style.rs` (gösterim biçimleri → Ball/Stick şekilleri; `SeeThrough` = şeridin çizdiği
   her şey + üstünde içi görünen yüzey, N'de şeritsiz, yalnız sitenin atomları), `pick.rs` (ışının ilk
   çarptığı top, tıklamanın seçime etkisi; en çok 4), `measure.rs` (uzaklık, açı, IUPAC işaretli dihedral; atomun

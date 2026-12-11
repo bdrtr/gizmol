@@ -248,7 +248,25 @@ Copies of chain `A` are called `A-2`, `A-3` and so on. A picked atom keeps its n
 Space plays the frames at 30 a second and pauses them, ← and → step, Home and End go to the first
 and the last.
 
-Every frame is held in memory for now, so a trajectory has to fit there.
+**A simulation's run** is in two files: one says who the atoms are, such as GROMACS' `md.gro` or a
+PDB file, and the trajectory says where they are: XTC, TRR or DCD. Open them together, in the dialog
+(O) or on the command line:
+
+```bash
+gizmol md.gro md.xtc
+gizmol md.gro md.xtc md.part0002.xtc     # the parts of one run, one after another
+```
+
+Or open the trajectory alone, with O, over a structure that is there already: the last one whose
+number of atoms it has, or the one selected. What is drawn stays drawn so. D puts it after the run
+that is open instead of in its place. The atoms are where the run has them; the structure's own frame
+is not among its frames. The text in the corner says when each frame is, as the file has it.
+
+Frames are read from the file as they are shown, so a run may be larger than memory. A run that is
+still being written is followed, and a last frame that is not whole is left out until it is.
+
+A trajectory in one file with its atoms, such as XYZ or a PDB or GRO file of several models, is held
+in memory whole.
 
 ## Sessions
 
@@ -279,6 +297,7 @@ centre = [12.8, 22.6, 5.6]
 entry = "1HSG" # or file = "run/protein.pdb"
 called = "1hsg"
 assembly = 1 # left out, the atoms as the file lists them
+# run = ["run/md.xtc"] # the files of a simulation's run over it
 
 [[part]]
 of = "all"
@@ -315,7 +334,7 @@ colours are the ones the palette names: no film curve, glow or vignette shifts t
 ## The command line
 
 ```text
-gizmol [FILE or IDENTIFIER]... [options]
+gizmol [FILE or IDENTIFIER [RUN]...]... [options]   RUN: the XTC, TRR or DCD of the one before it
 gizmol SESSION.gizmol [--background BACKGROUND] [--image OUT.png ...]
 
 --superpose                                         of several files, the others over the first
@@ -379,6 +398,15 @@ A file gzipped as the archives serve them (`1aon.cif.gz`, `pdb1crn.ent.gz`) is r
   models as frames; `CONECT` bonds; helices and strands; assemblies.
 - **mmCIF** (PDBx): the same, with the bonds of each kind of residue and their orders, which the
   wwPDB's files carry, and links between residues.
+- **GRO**, GROMACS' structures, of one frame or many: atoms, the box and the time. It names no
+  elements, so they are worked out from the atoms' names: `CA` is a carbon in an amino acid, and
+  calcium in a residue `CA`. The massless site of a water model, such as TIP4P's `MW`, is not drawn.
+- **XTC**, **TRR** and **DCD**, over any of these: the positions of a [run](#trajectories), its box
+  and its times. Velocities and forces are passed over.
+
+In a PDB file without elements whose names all begin in column 13, as some programs write them, an
+element is worked out from the name in the same way, and ions are known by the force fields' names
+(`SOD`, `CLA`, `POT`).
 
 A disordered residue is listed in several conformations; the first is read and the others are left
 out. Bonds are the ones the file states and the ones distances show: atoms closer than the sum of

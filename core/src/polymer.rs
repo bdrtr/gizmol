@@ -281,6 +281,12 @@ pub fn is_water(residue: &str) -> bool {
             | "T3P"
             | "T4P"
             | "SPC"
+            | "TP3"
+            | "TP4"
+            | "TIP3P"
+            | "TIP4P"
+            | "TIP5P"
+            | "OPC"
     )
 }
 

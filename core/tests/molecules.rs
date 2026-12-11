@@ -1,6 +1,8 @@
-//! The bond search against molecules whose bonds can be counted by hand.
+//! The bond search against molecules whose bonds can be counted by hand, and files read by name.
 
-use gizmol_core::formats::xyz;
+use std::path::{Path, PathBuf};
+
+use gizmol_core::formats::{read_over, xyz};
 use gizmol_core::model::distance;
 use gizmol_core::{bonds, samples, Element, Trajectory};
 
@@ -98,7 +100,8 @@ fn a_file_is_read_by_its_extension() {
     assert!(
         unknown.contains(
             "not a format gizmol reads yet (XYZ: .xyz; PDB: .pdb, .ent; mmCIF: .cif, .mmcif; \
-             any of them gzipped, .gz)"
+             GRO: .gro; any of them gzipped, .gz; and over one of them XTC: .xtc; TRR: .trr; DCD: \
+             .dcd)"
         ),
         "{unknown}"
     );
@@ -106,5 +109,69 @@ fn a_file_is_read_by_its_extension() {
         .unwrap_err()
         .to_string();
     assert!(missing.contains("missing.xyz"), "{missing}");
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// A frame of three atoms as XTC has it, which packs no fewer than ten: every x at `x`, nm.
+fn xtc_of_water(step: i32, x: f32) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    for number in [1995, 3, step] {
+        bytes.extend(number.to_be_bytes());
+    }
+    let mut numbers = vec![step as f32 * 0.5];
+    numbers.extend([2.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 2.0]);
+    bytes.extend(numbers.iter().flat_map(|v| v.to_be_bytes()));
+    bytes.extend(3_i32.to_be_bytes());
+    let positions = [x, 0.0, 0.0, x, 0.1, 0.0, x, 0.0, 0.1];
+    bytes.extend(positions.iter().flat_map(|v| v.to_be_bytes()));
+    bytes
+}
+
+#[test]
+fn a_run_is_opened_over_its_structure_its_parts_one_after_another() {
+    let dir = std::env::temp_dir().join(format!("gizmol-run-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let put = |name: &str, bytes: Vec<u8>| {
+        let path = dir.join(name);
+        std::fs::write(&path, bytes).unwrap();
+        path
+    };
+    let water = put("water.xyz", xyz::write(&samples::water()).into_bytes());
+    let benzene = put("benzene.xyz", xyz::write(&samples::benzene()).into_bytes());
+    let first = put(
+        "run.xtc",
+        [xtc_of_water(0, 0.5), xtc_of_water(2, 0.75)].concat(),
+    );
+    let then = put("run.part0002.XTC", xtc_of_water(4, 1.0));
+
+    let t = read_over(&water, &[first.clone(), then.clone()]).expect("it reads");
+    assert_eq!(
+        (t.structures[0].name.as_str(), t.frames.count()),
+        ("water", 3)
+    );
+    let of = |k: usize| {
+        let frame = t.frames.get(k).expect("it reads");
+        (frame.positions[2][0], frame.time)
+    };
+    let frames = [(5.0, Some(0.0)), (7.5, Some(1.0)), (10.0, Some(2.0))];
+    assert_eq!([of(0), of(1), of(2)], frames);
+
+    let refused = |over: &Path, runs: &[PathBuf]| read_over(over, runs).unwrap_err().to_string();
+    let other = refused(&benzene, std::slice::from_ref(&first));
+    assert!(other.ends_with("benzene.xyz of 12"), "{other}");
+    assert!(
+        other.contains("run.xtc (XTC): it is of 3 atoms, and "),
+        "{other}"
+    );
+    let alone = gizmol_core::read(&first).unwrap_err().to_string();
+    assert!(
+        alone.contains("name the structure they are of before it"),
+        "{alone}"
+    );
+    let no_run = refused(&water, std::slice::from_ref(&benzene));
+    assert!(
+        no_run.contains("benzene.xyz: not frames alone (XTC"),
+        "{no_run}"
+    );
     std::fs::remove_dir_all(&dir).ok();
 }

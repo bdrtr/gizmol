@@ -18,6 +18,61 @@ pub(crate) fn symbol(letters: &str) -> Option<Element> {
     }
 }
 
+/// The element of an atom in a file that names none, worked out from the atom's `name` and its
+/// `residue`'s, as simulation programs give them; [`Element::UNKNOWN`] where they tell nothing, as
+/// of a water model's site without mass.
+pub(crate) fn guessed(name: &str, residue: &str) -> Element {
+    ion(name, residue).unwrap_or_else(|| {
+        let letters: String = letters(name).take(2).collect();
+        // What no protein, nucleic acid, lipid or sugar has an atom named like: `CA`, `CD`, `HG`,
+        // `NA` and `PB` are a carbon, a hydrogen, a nitrogen and a phosphorus there.
+        const ELEMENTS: [&str; 18] = [
+            "CL", "BR", "ZN", "MG", "MN", "FE", "CU", "NI", "SE", "SI", "AL", "LI", "AU", "AG",
+            "PT", "AS", "TI", "RU",
+        ];
+        let first = letters.get(..1).unwrap_or("");
+        match () {
+            () if ELEMENTS.contains(&letters.as_str()) => symbol(&letters),
+            () if "HDCNOPSFIK".contains(first) => symbol(first),
+            () if letters.len() == 1 => symbol(first),
+            () => None,
+        }
+        .unwrap_or(Element::UNKNOWN)
+    })
+}
+
+/// The element of an atom that is an ion: one alone in a residue of its own name, or one that a
+/// force field names otherwise.
+pub(crate) fn ion(name: &str, residue: &str) -> Option<Element> {
+    let name: String = letters(name).collect();
+    if name != letters(residue).collect::<String>() {
+        return None;
+    }
+    symbol(match name.as_str() {
+        "SOD" => "Na",
+        "CLA" => "Cl",
+        "POT" => "K",
+        "CAL" => "Ca",
+        "CES" => "Cs",
+        "LIT" => "Li",
+        "RUB" => "Rb",
+        "BAR" => "Ba",
+        "CAD" => "Cd",
+        "LI" | "NA" | "K" | "RB" | "CS" | "MG" | "CA" | "SR" | "BA" | "ZN" | "FE" | "CU" | "MN"
+        | "CO" | "NI" | "CD" | "HG" | "AG" | "AU" | "PT" | "PB" | "F" | "CL" | "BR" | "I" => &name,
+        _ => return None,
+    })
+}
+
+/// The letters a name begins with, after any digits, as capitals.
+fn letters(name: &str) -> impl Iterator<Item = char> + '_ {
+    let from = name
+        .trim_start_matches(|c: char| !c.is_ascii_alphabetic())
+        .chars();
+    let letters = from.take_while(char::is_ascii_alphabetic);
+    letters.map(|c| c.to_ascii_uppercase())
+}
+
 /// Which alternate locations are read. A disordered atom is listed once for each place it was
 /// modelled in, under a letter; of each residue the first letter listed is kept, so that every atom
 /// is drawn once and a residue's are of one conformation.
@@ -122,6 +177,7 @@ pub(crate) fn assemble(
         frames.push(Frame {
             comment,
             positions: model.positions,
+            ..Frame::default()
         });
     }
     let mut bonds: Vec<(u32, u32)> = stated

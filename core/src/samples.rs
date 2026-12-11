@@ -63,6 +63,7 @@ pub fn water_stretch(frames: usize) -> Trajectory {
                 .into_iter()
                 .map(|(_, p)| p)
                 .collect(),
+            ..Frame::default()
         }
     });
     t.frames = Frames::held(stretched.collect());

@@ -25,10 +25,10 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let crambin = include_str!("../../../core/tests/data/1crn.pdb");
     write(&protein, crambin, 0);
     let stretch = samples::water_stretch(24);
-    write(&moving, &xyz::write(&stretch), 0);
+    write(&moving, xyz::write(&stretch), 0);
     let mut world = World::new();
     let font = HeadlessFrames::font();
-    if view::setup(&mut world, font, [Source::File(protein)]).is_err() {
+    if view::setup(&mut world, font, [Source::File(protein.into())]).is_err() {
         checks.push(("crambin is read to be named", false));
         return;
     }

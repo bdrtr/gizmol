@@ -65,10 +65,10 @@ impl Frames {
     }
 
     /// Frames read from `source` when they are asked for; or why its first cannot be.
-    pub fn read(source: impl Source + 'static) -> Result<Frames, String> {
+    pub fn read(source: Box<dyn Source>) -> Result<Frames, String> {
         let first = Arc::new(source.read(0)?);
         Ok(Frames(Kind::Read(Arc::new(Reading {
-            source: Box::new(source),
+            source,
             first,
             kept: Mutex::default(),
         }))))
@@ -188,7 +188,7 @@ impl Frames {
     ) -> Frames {
         let made = Made { count, make };
         if !from.iter().all(Frames::are_held) {
-            if let Ok(frames) = Frames::read(made) {
+            if let Ok(frames) = Frames::read(Box::new(made)) {
                 return frames;
             }
             unreachable!("the first frame of each is at hand");
@@ -220,6 +220,32 @@ impl Reading {
     fn kept(&self) -> MutexGuard<'_, Kept> {
         // A thread that died reading left no frame half kept.
         self.kept.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// The frames of several sources, one after another: a run written in parts.
+pub struct Joined(Vec<Box<dyn Source>>);
+
+impl Joined {
+    /// Those of `parts`, in their order.
+    pub fn of(parts: Vec<Box<dyn Source>>) -> Joined {
+        Joined(parts)
+    }
+}
+
+impl Source for Joined {
+    fn count(&self) -> usize {
+        self.0.iter().map(|part| part.count()).sum()
+    }
+
+    fn read(&self, mut k: usize) -> Result<Frame, String> {
+        for part in &self.0 {
+            match k.checked_sub(part.count()) {
+                Some(after) => k = after,
+                None => return part.read(k),
+            }
+        }
+        Err("there is no such frame".into())
     }
 }
 
@@ -288,6 +314,7 @@ mod tests {
         Frame {
             comment: format!("{k}"),
             positions: vec![[k as f64, 0.0, 0.0]; atoms],
+            ..Frame::default()
         }
     }
 
@@ -297,7 +324,7 @@ mod tests {
             atoms,
             read: read.clone(),
         };
-        let frames = Frames::read(source).expect("the first can be read");
+        let frames = Frames::read(Box::new(source)).expect("the first can be read");
         (frames, move || read.load(Ordering::Relaxed))
     }
 

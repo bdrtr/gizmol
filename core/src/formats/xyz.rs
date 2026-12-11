@@ -105,6 +105,7 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
         frames.push(Frame {
             comment: comment.trim().to_string(),
             positions,
+            ..Frame::default()
         });
     }
 

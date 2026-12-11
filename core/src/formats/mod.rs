@@ -7,17 +7,30 @@
 //!
 //! A file compressed with gzip, `.gz` after its own extension (`1aon.cif.gz`, as the PDB serves
 //! its entries), is read as the file inside.
+//!
+//! A simulation's trajectory says where the atoms are and not who they are: its formats are in
+//! [`MOTIONS`], and [`read_over`] opens one over the structure of its atoms. Its frames are read as
+//! they are asked for; **adding such a format** is a module here that opens a file as a
+//! [`Source`], and a line in [`MOTIONS`].
 
 pub mod cif;
 mod common;
+mod dcd;
+pub mod gro;
 pub mod mmcif;
 pub mod pdb;
+mod stored;
+mod trr;
+mod xtc;
 pub mod xyz;
 
 use std::fmt;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+pub use stored::Stored;
+
+use crate::frames::{Frames, Joined, Source};
 use crate::Trajectory;
 
 /// A file format gizmol reads.
@@ -48,7 +61,58 @@ pub const FORMATS: &[Format] = &[
         extensions: &["cif", "mmcif"],
         parse: mmcif::parse,
     },
+    Format {
+        name: "GRO",
+        extensions: &["gro"],
+        parse: gro::parse,
+    },
 ];
+
+/// A format of frames alone: where atoms are as time goes on, and not who they are.
+#[derive(Clone, Copy, Debug)]
+pub struct Motion {
+    /// Its name, as messages give it.
+    pub name: &'static str,
+    /// The file extensions that mean it, lower case, without the dot.
+    pub extensions: &'static [&'static str],
+    /// The frames of a file, found and not yet read; or why there are none.
+    pub open: fn(Stored) -> Result<Run, String>,
+}
+
+/// A file of frames alone, open.
+pub struct Run {
+    /// How many atoms each frame is of.
+    pub atoms: usize,
+    /// The frames.
+    pub frames: Box<dyn Source>,
+}
+
+/// Every such format gizmol reads.
+pub const MOTIONS: &[Motion] = &[
+    Motion {
+        name: "XTC",
+        extensions: &["xtc"],
+        open: xtc::open,
+    },
+    Motion {
+        name: "TRR",
+        extensions: &["trr"],
+        open: trr::open,
+    },
+    Motion {
+        name: "DCD",
+        extensions: &["dcd"],
+        open: dcd::open,
+    },
+];
+
+/// The format of frames alone that a path's extension names, in any case. Such a file is read from
+/// where its frames are, so none is gzipped.
+pub fn motion_for_path(path: &Path) -> Option<&'static Motion> {
+    let extension = path.extension()?.to_str()?.to_ascii_lowercase();
+    let is_it = |m: &&Motion| m.extensions.contains(&extension.as_str());
+    MOTIONS.iter().find(is_it)
+}
 
 /// The format a path's extension names, in any case; for a gzipped file, the extension before
 /// `.gz`.
@@ -104,26 +168,54 @@ pub enum ReadError {
     Io(PathBuf, std::io::Error),
     /// The file was read and refused.
     Parse(PathBuf, &'static Format, ParseError),
+    /// No format in [`MOTIONS`] has the file's extension, and frames alone were asked for.
+    NotFrames(PathBuf),
+    /// The file is of frames alone, and no structure was named that they are of.
+    Alone(PathBuf, &'static Motion),
+    /// The file of frames was refused, or cannot be laid over the structure.
+    Motion(PathBuf, &'static Motion, String),
+}
+
+/// Formats with their extensions, as a message lists them.
+fn listed(formats: impl Iterator<Item = (&'static str, &'static [&'static str])>) -> String {
+    let one = |(name, extensions): (&str, &[&str])| format!("{name}: .{}", extensions.join(", ."));
+    formats.map(one).collect::<Vec<_>>().join("; ")
+}
+
+fn motions() -> String {
+    listed(MOTIONS.iter().map(|m| (m.name, m.extensions)))
 }
 
 impl fmt::Display for ReadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             ReadError::UnknownFormat(path) => {
-                let known: Vec<String> = FORMATS
-                    .iter()
-                    .map(|f| format!("{}: .{}", f.name, f.extensions.join(", .")))
-                    .collect();
+                let known = FORMATS.iter().map(|f| (f.name, f.extensions));
                 write!(
                     f,
-                    "{}: not a format gizmol reads yet ({}; any of them gzipped, .gz)",
+                    "{}: not a format gizmol reads yet ({}; any of them gzipped, .gz; and over one \
+                     of them {})",
                     path.display(),
-                    known.join("; ")
+                    listed(known),
+                    motions()
                 )
             }
             ReadError::Io(path, e) => write!(f, "{}: {e}", path.display()),
             ReadError::Parse(path, format, e) => {
                 write!(f, "{} ({}): {e}", path.display(), format.name)
+            }
+            ReadError::NotFrames(path) => {
+                write!(f, "{}: not frames alone ({})", path.display(), motions())
+            }
+            ReadError::Alone(path, motion) => write!(
+                f,
+                "{} ({}): it says where atoms are and not who they are: name the structure they \
+                 are of before it, such as a GRO or PDB file",
+                path.display(),
+                motion.name
+            ),
+            ReadError::Motion(path, motion, why) => {
+                write!(f, "{} ({}): {why}", path.display(), motion.name)
             }
         }
     }
@@ -132,7 +224,10 @@ impl fmt::Display for ReadError {
 impl std::error::Error for ReadError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
-            ReadError::UnknownFormat(_) => None,
+            ReadError::UnknownFormat(_)
+            | ReadError::NotFrames(_)
+            | ReadError::Alone(..)
+            | ReadError::Motion(..) => None,
             ReadError::Io(_, e) => Some(e),
             ReadError::Parse(_, _, e) => Some(e),
         }
@@ -142,11 +237,45 @@ impl std::error::Error for ReadError {
 /// Reads a structure or trajectory file, its format chosen by extension, unzipped first if it is
 /// gzipped. It is called what the file is, its extensions left out ([`name_of`]).
 pub fn read(path: &Path) -> Result<Trajectory, ReadError> {
-    let format = for_path(path).ok_or_else(|| ReadError::UnknownFormat(path.to_path_buf()))?;
+    let unknown = || match motion_for_path(path) {
+        Some(motion) => ReadError::Alone(path.to_path_buf(), motion),
+        None => ReadError::UnknownFormat(path.to_path_buf()),
+    };
+    let format = for_path(path).ok_or_else(unknown)?;
     let text = text(path).map_err(|e| ReadError::Io(path.to_path_buf(), e))?;
     let read = (format.parse)(&text);
     let read = read.map_err(|e| ReadError::Parse(path.to_path_buf(), format, e))?;
     Ok(read.named(name_of(path)))
+}
+
+/// Reads the structure at `path` and opens `runs` over it, the parts of one simulation in their
+/// order: its atoms where they have them and not where its own file does. The frames are read as
+/// they are asked for. With no `runs` it is [`read`].
+pub fn read_over(path: &Path, runs: &[PathBuf]) -> Result<Trajectory, ReadError> {
+    let structure = read(path)?;
+    let Some(last) = runs.last() else {
+        return Ok(structure);
+    };
+    let mut parts = Vec::with_capacity(runs.len());
+    for run in runs {
+        let unknown = || ReadError::NotFrames(run.clone());
+        let motion = motion_for_path(run).ok_or_else(unknown)?;
+        let stored = Stored::open(run).map_err(|e| ReadError::Io(run.clone(), e))?;
+        let refused = |why| ReadError::Motion(run.clone(), motion, why);
+        let part = (motion.open)(stored).map_err(refused)?;
+        // (each part, and not the first alone)
+        let theirs = part.atoms;
+        let own = structure.elements.len();
+        if theirs != own {
+            let why = format!("it is of {theirs} atoms, and {} of {own}", path.display());
+            return Err(refused(why));
+        }
+        parts.push(part.frames);
+    }
+    let motion = motion_for_path(last).expect("it was opened");
+    let refused = |why| ReadError::Motion(last.clone(), motion, why);
+    let frames = Frames::read(Box::new(Joined::of(parts))).map_err(refused)?;
+    structure.over(frames).map_err(refused)
 }
 
 /// What the structure in the file at `path` is called: `4hhb` for `4hhb.cif.gz`.
