@@ -1,6 +1,7 @@
-//! A folder of structure files read one after another: which are refused, and where an entry is
-//! there in both formats, what one says and the other does not. For checking the readers against
-//! many real entries (a random thousand of the PDB were the first).
+//! A folder of structure files read one after another: which are refused, where an entry is there in
+//! both formats, what one says and the other does not, and whether each can be drawn — its cartoon
+//! and its balls and sticks made, with no number in them that is none. For checking against many
+//! real entries (a random thousand of the PDB were the first).
 //!
 //! ```text
 //! cargo run --release -p gizmol-core --example archive -- FOLDER...
@@ -13,8 +14,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::time::Instant;
 
+use gizmol_core::cartoon::{self, Resolution};
 use gizmol_core::polymer::Polymer;
-use gizmol_core::{bonds, formats, Trajectory};
+use gizmol_core::style::{Scope, Style};
+use gizmol_core::{bonds, formats, secondary, Trajectory};
 
 fn main() {
     let folders: Vec<String> = std::env::args().skip(1).collect();
@@ -36,7 +39,7 @@ fn main() {
             }
         }
     }
-    let (mut files, mut refused, mut differing) = (0, 0, 0);
+    let (mut files, mut refused, mut differing, mut broken) = (0, 0, 0, 0);
     let mut slowest = (0.0, PathBuf::new());
     for (entry, mut paths) in entries {
         paths.sort();
@@ -63,24 +66,60 @@ fn main() {
                 println!("{entry}: {}", said.join("; "));
             }
         }
-        for t in &read {
-            for which in 0..t.assemblies.len() {
-                if t.assemblies[which].atom_count() < 1_000_000 {
-                    let made = t.assembled(which);
-                    assert_eq!(made.labels.len(), made.elements.len(), "{entry}");
+        if let Some(t) = read.first() {
+            let small = |which: &usize| t.assemblies[*which].atom_count() < 1_000_000;
+            let made = (0..t.assemblies.len())
+                .filter(small)
+                .map(|k| t.assembled(k));
+            for (k, t) in std::iter::once(t.clone()).chain(made).enumerate() {
+                if let Err(what) = draw(&t) {
+                    broken += 1;
+                    println!("BROKEN {entry}, assembly {k} (0 is the file): {what}");
                 }
             }
         }
     }
     println!(
-        "{files} files, {refused} refused, {differing} entries differ between formats; \
-         the slowest {} in {:.1} s",
+        "{files} files, {refused} refused, {differing} entries differ between formats, \
+         {broken} drawings broken; the slowest {} in {:.1} s",
         slowest.1.display(),
         slowest.0
     );
-    if refused > 0 {
+    if refused + broken > 0 {
         std::process::exit(1);
     }
+}
+
+/// Makes what the viewer draws of `t`: what of it is not a number, if anything.
+fn draw(t: &Trajectory) -> Result<(), String> {
+    let last = t.frames.len() - 1;
+    let polymer = Polymer::of(t);
+    let (origin, radius) = t.bounds();
+    if !radius.is_finite() {
+        return Err(format!("its radius is {radius}"));
+    }
+    let structure = secondary::assign(t, &polymer, last);
+    let coarse = Resolution {
+        sections: 3,
+        sides: 6,
+    };
+    let ribbons = cartoon::ribbons(t, &polymer, &structure, &[], last, origin, coarse);
+    let vertices = ribbons.positions.iter().zip(&ribbons.normals);
+    let odd = |v: &[f32; 3]| v.iter().any(|x| !x.is_finite());
+    let bad = vertices.filter(|(p, n)| odd(p) || odd(n)).count();
+    if bad > 0 {
+        return Err(format!("{bad} of its cartoon's vertices"));
+    }
+    let bonds = bonds::of(t);
+    for style in [Style::BallAndStick, Style::Cartoon] {
+        let shapes = style.shapes(t, &bonds, &polymer, Scope::default(), last, origin);
+        let bad = shapes.sticks.iter().filter(|s| odd(&s.from) || odd(&s.to));
+        let bad = bad.count() + shapes.balls.iter().filter(|b| odd(&b.centre)).count();
+        if bad > 0 {
+            return Err(format!("{bad} balls and sticks in {}", style.name()));
+        }
+    }
+    Ok(())
 }
 
 /// What two readings of one entry do not agree on: `a` from one format, `b` from the other.
