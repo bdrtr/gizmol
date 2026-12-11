@@ -17,6 +17,7 @@ use gizmol_core::together::free_name;
 use gizmol_core::whole::Unmade;
 use gizmol_core::{Filling, Trajectory};
 
+use crate::record::Own;
 use crate::widgets::shortened;
 use crate::{console, fetch};
 
@@ -283,10 +284,25 @@ impl Model {
             laid: None,
             from,
         };
-        let own = model.file().structures.first();
-        model.called = own.map_or_else(|| model.name.clone(), |s| s.name.clone());
+        model.called = model.own_name();
         model.make();
         Ok(model)
+    }
+
+    /// What it is called where no other is called so: what its file says, or that file's name.
+    fn own_name(&self) -> String {
+        let own = self.file().structures.first();
+        own.map_or_else(|| self.name.clone(), |s| s.name.clone())
+    }
+
+    /// What a script has to know of it.
+    pub fn own(&self) -> Own {
+        Own {
+            name: self.own_name(),
+            has_box: self.has_box(),
+            has_run: self.has_run(),
+            has_several: self.conformations().is_some(),
+        }
     }
 
     /// The structure as `shown` says, read from its file; or why it cannot be.
@@ -478,7 +494,7 @@ impl Model {
     }
 
     /// Calls it `name` from now on.
-    fn call(&mut self, name: String) {
+    pub fn call(&mut self, name: String) {
         self.called = name;
         self.finish();
     }
@@ -779,6 +795,12 @@ impl Models {
             model.beside = beside;
             model.finish();
         }
+    }
+
+    /// How many are to be laid over a frame by what they do not have.
+    pub fn unfitted(&self) -> usize {
+        let fitted = self.each.iter().filter_map(|model| model.fitted.as_ref());
+        fitted.filter(|fitted| fitted.is_err()).count()
     }
 
     /// Whether the frames of a run are laid over one another.

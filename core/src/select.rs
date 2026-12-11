@@ -240,7 +240,8 @@ impl Selection {
     }
 
     /// Whether each atom of `trajectory`, whose proteins, DNA and RNA are `polymer`, is in it in
-    /// frame `frame`: helices and what is within reach can change from one to the next.
+    /// frame `frame`, or the last where it has not as many: helices and what is within reach can change
+    /// from one to the next.
     ///
     /// Words for what the file does not have are an error — residues in an XYZ file, a residue's
     /// name misspelt — and not a selection of nothing, which is what `chain Z` is where there is
@@ -262,7 +263,7 @@ impl Selection {
         let system = System {
             trajectory,
             polymer,
-            frame,
+            frame: frame.min(trajectory.frames.count() - 1),
             named,
             owners: match named {
                 true => trajectory.residues_owning(&residues),
@@ -953,6 +954,9 @@ mod tests {
         assert_eq!(atoms(&m, "same residue as #9"), [8, 9]);
         assert_eq!(count(&m, "chains element Fe"), 11);
         assert_eq!(count(&m, "same chain as HEM"), 11);
+        // Found in a frame there is no more, as of a run that is closed, it is what is near in the last.
+        let of = Selection::parse("within 9.8 of protein").expect("it reads");
+        assert_eq!(of.atoms(&m.0, &m.1, 9), of.atoms(&m.0, &m.1, 0));
         // Against every pair measured, in a real protein.
         let c = crambin();
         let now = c.0.frames.at(0);

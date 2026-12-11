@@ -46,6 +46,7 @@ use gizmol_core::whole::Unmade;
 use gizmol_core::{bonds, cartoon, surface, Trajectory};
 
 use crate::background::{Background, EXPOSURE};
+use crate::command::Command;
 use crate::controls::{Action, Choice, Held, BINDINGS};
 use crate::draw::{self, Drawing};
 use crate::fetch::{Entry, Fetching};
@@ -65,7 +66,9 @@ use crate::pace::Pace;
 use crate::page::{self, Page, Room};
 use crate::parts;
 use crate::plots;
-use crate::script::{Outcome, Said, Script};
+use crate::prompt::{self, Log};
+use crate::record::{self, Record};
+use crate::script::{self, Outcome, Said, Script};
 use crate::selected::{self, Chosen, Found, Selected};
 use crate::sequence;
 use crate::session::{self, Session};
@@ -272,6 +275,8 @@ enum Then {
     These(Vec<PathBuf>, bool),
     /// What is shown is saved in the one.
     Save,
+    /// The script that makes it is.
+    SaveScript,
 }
 
 /// The scene, kept as a resource.
@@ -401,6 +406,12 @@ pub struct View {
     stop: Option<usize>,
     /// The way being gone from one to another.
     trip: Option<Trip>,
+    /// What was drawn into files and saved, for a script to do it again; and where the camera was when
+    /// the files of each document were opened.
+    record: Record,
+    opened: BTreeMap<u64, (Vec<PathBuf>, record::Camera)>,
+    /// What was typed into the command line, and what came of that.
+    pub log: Log,
     /// The commands to be done, and how what one of them began ended.
     pub script: Script,
     ended: Option<Outcome>,
@@ -513,6 +524,15 @@ impl View {
         Ok(())
     }
 
+    /// Saves the script that does what was done and shows what is shown, in a file to be chosen.
+    fn save_as_script(&mut self) {
+        if self.choosing.is_none() {
+            let name = &self.models.each()[0].called;
+            let choosing = Choosing::to_save_script(&self.folder, name);
+            self.choosing = Some((choosing, Then::SaveScript));
+        }
+    }
+
     /// The file its session is in, if it was saved in one or opened from it.
     pub fn saved_in(&self) -> Option<&Path> {
         self.saved.get(&self.document).map(PathBuf::as_path)
@@ -523,6 +543,7 @@ impl View {
         let saved = self.session().save(&path);
         saved.map_err(|e| format!("not saved: {e}"))?;
         self.say(format!("saved: {}", path.display()));
+        self.note_done(Command::Save(path.clone()));
         self.saved.insert(self.document, path);
         Ok(())
     }
@@ -661,7 +682,7 @@ impl View {
 
     /// Draws the box, with the camera far enough to hold it, or takes it away.
     fn toggle_box(&mut self) -> Result<(), String> {
-        if self.trajectory.frames.at(self.frame).cell.is_none() {
+        if !self.boxed && self.trajectory.frames.at(self.frame).cell.is_none() {
             return Err("the file states no box, nor a unit cell".into());
         }
         self.boxed = !self.boxed;
@@ -781,6 +802,12 @@ impl View {
     /// Takes `trajectory` in: its bonds and bounds, and the drawing made again. The frame is
     /// kept if the new trajectory has it.
     fn load(&mut self, trajectory: Arc<Trajectory>) {
+        // Atoms picked are numbers, which are of others where not the same ones come first: a run opened
+        // over an assembly is of the atoms the file lists.
+        if !trajectory.elements.starts_with(&self.trajectory.elements) {
+            self.picks.clear();
+            self.last_click = None;
+        }
         self.bonds = bonds::of(&trajectory);
         self.is_of_several = trajectory.is_of_several();
         self.polymer = Polymer::of(&trajectory);
@@ -797,6 +824,15 @@ impl View {
     /// Has the whole view frame what is drawn now. A view centred elsewhere, on a site or by hand,
     /// stays there.
     fn frame_drawn(&mut self) {
+        let [framed, extent] = self.bounds();
+        if self.plan.site.is_none() && self.centre == self.framed.0 {
+            self.centre = framed.0;
+        }
+        (self.framed, self.extent) = (framed, extent);
+    }
+
+    /// The middle and the radius of what is drawn now, and of everything there is.
+    fn bounds(&self) -> [([f64; 3], f32); 2] {
         let drawn = self.plan.drawn(&self.polymer);
         let no_atoms = self.trajectory.elements.is_empty();
         let maps = self.mapped.corners(no_atoms);
@@ -811,11 +847,7 @@ impl View {
         let corners: Vec<[f64; 3]> = cell.map_or(Vec::new(), |c| c.outline().concat());
         let (centre, radius) = with_points((centre, radius), &corners);
         let (middle, reach) = with_points(whole, &[corners, maps].concat());
-        self.extent = (middle, reach as f32);
-        if self.plan.site.is_none() && self.centre == self.framed.0 {
-            self.centre = centre;
-        }
-        self.framed = (centre, radius as f32);
+        [(centre, radius as f32), (middle, reach as f32)]
     }
 
     /// Takes in a scene changed, or other atoms: which of its parts draws what of them, and the
@@ -945,7 +977,7 @@ impl View {
     /// Draws what is selected as `look`, or, with nothing, everything.
     fn restyle(&mut self, look: (Style, Colouring)) {
         let before = self.scene.clone();
-        if look.1 == Colouring::Potential && self.look().1 != Colouring::Potential {
+        if look.1 == Colouring::Potential && !self.is_coloured_by_potential() {
             self.mapped.give_way();
         }
         let part = self.selected.part().map(|k| &mut self.scene.parts[k]);
@@ -1180,6 +1212,7 @@ impl View {
             // Done by `perform`, as they need the world.
             Action::Save
             | Action::SaveAs
+            | Action::SaveScript
             | Action::Picture
             | Action::CutOut
             | Action::Film(_)
@@ -1188,6 +1221,7 @@ impl View {
             | Action::Add
             | Action::Fetch
             | Action::FetchBeside
+            | Action::Command
             | Action::Words
             | Action::Parts
             | Action::Sequence => {}
@@ -1265,6 +1299,7 @@ impl View {
         match action {
             Action::Save => self.save(false)?,
             Action::SaveAs => self.save(true)?,
+            Action::SaveScript => self.save_as_script(),
             Action::Picture => self.start_picture(world, false)?,
             Action::CutOut => self.start_picture(world, true)?,
             Action::Film(what) => self.start_film(world, what)?,
@@ -1272,6 +1307,7 @@ impl View {
             Action::Add => self.start_choosing(Then::Beside),
             Action::Fetch => menu::type_identifier(world, false),
             Action::FetchBeside => menu::type_identifier(world, true),
+            Action::Command => prompt::open(world),
             Action::Words => menu::type_selection(world, None),
             Action::Paper => {
                 let now = self.page.paper.map(|paper| paper.to_string());
@@ -1408,7 +1444,12 @@ impl View {
     /// Finds where in the window the picture is, and in that the drawing: over the panels along the
     /// foot, and clear of the key.
     fn arrange(&mut self, world: &World) {
-        let panels = [timeline::height, sequence::height, plots::height];
+        let panels = [
+            timeline::height,
+            sequence::height,
+            plots::height,
+            prompt::height,
+        ];
         let under: f32 = panels.iter().map(|height| height(world)).sum();
         self.room = Room::of(
             window_size(world),
@@ -1537,6 +1578,10 @@ impl View {
     /// it was, and the error says why. A session is shown as it was saved, once entries of archives
     /// it names are fetched.
     pub fn open(&mut self, paths: &[PathBuf], beside: bool) -> Result<(), String> {
+        if paths.iter().any(|path| script::is_one(path)) {
+            self.add_scripts(script::among(paths)?);
+            return Ok(());
+        }
         if let Some(path) = session::among(paths)? {
             if beside {
                 return Err("a session is opened in place of what is shown: with O".into());
@@ -1589,6 +1634,7 @@ impl View {
         self.replan();
         self.frame_drawn();
         self.orbit = Orbit::framing(self.framed.1);
+        self.note_opened();
         Ok(())
     }
 
@@ -1652,7 +1698,7 @@ impl View {
     pub fn notice(&self) -> Option<String> {
         if let Some((_, then)) = &self.choosing {
             return Some(match then {
-                Then::Save => "save: choosing a file…".into(),
+                Then::Save | Then::SaveScript => "save: choosing a file…".into(),
                 _ => "open: choosing files…".into(),
             });
         }
@@ -1683,9 +1729,12 @@ impl View {
             Then::Beside => self.open(paths, true),
             Then::Session(path) => self.open(&[path], false),
             Then::These(paths, beside) => self.open(&paths, beside),
-            Then::Save => {
+            Then::Save | Then::SaveScript => {
                 let path = paths.first().cloned().ok_or("no file was chosen")?;
-                self.save_in(session::named(path)?)
+                match then {
+                    Then::Save => self.save_in(session::named(path)?),
+                    _ => self.save_script(&session::named_as(path, script::EXTENSION)?),
+                }
             }
         }
     }
@@ -1705,12 +1754,9 @@ impl View {
     /// `cut_out`, with nothing behind it.
     fn start_picture(&mut self, world: &World, cut_out: bool) -> Result<(), String> {
         let [wide, high] = window_size(world);
-        let (size, scale) = match self.page.paper {
-            Some(paper) => (paper.pixels(), 1.0),
-            None => {
-                let size = still::picture_size((wide, high));
-                (size, size.1 as f32 / high.max(1.0))
-            }
+        let size = match self.page.paper {
+            Some(paper) => paper.pixels(),
+            None => still::picture_size((wide, high)),
         };
         let sheet = Sheet {
             size,
@@ -1719,7 +1765,7 @@ impl View {
             interface: false,
         };
         let out = still::free_path(&self.folder, &self.models.names(), "png");
-        self.draw_picture(out, sheet, scale)
+        self.draw_picture(out, sheet, page::USUAL / high.max(1.0))
     }
 
     /// Opens the file dialog, unless it is open, for `then` to be done with the files chosen.
@@ -1755,6 +1801,9 @@ impl View {
             return;
         };
         let drawn = picture.finish();
+        if drawn.is_err() {
+            (self.record).let_go(|done| matches!(done, Command::Picture { .. }));
+        }
         let drawn = drawn.map(|path| Said::Note(format!("picture: {}", path.display())));
         self.end(drawn.map_err(|e| format!("picture: not drawn: {e}")));
     }
@@ -2045,6 +2094,9 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         stops: Arc::default(),
         stop: None,
         trip: None,
+        record: Record::default(),
+        opened: BTreeMap::new(),
+        log: Log::default(),
         script: Script::default(),
         ended: None,
         table: None,
@@ -2060,6 +2112,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
     view.replan();
     view.frame_drawn();
     view.orbit = Orbit::framing(view.framed.1);
+    view.note_opened();
     refresh(world, &mut view);
     world.insert_resource(view);
     sync_transforms(world);
@@ -2070,6 +2123,7 @@ pub fn setup_panels(world: &mut World, font: FontId) {
     sequence::setup(world, font);
     plots::setup(world, font);
     timeline::setup(world, font);
+    prompt::setup(world, font);
     parts::setup(world, font);
     menu::setup(world, font);
     page::setup(world);
@@ -2096,6 +2150,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     let cursor = input.mouse_position();
     let on_menu = menu::covers(world, cursor);
     follow_menu(world, &mut view, input, on_menu);
+    prompt::update(world, &mut view, input);
     view.follow_picture(dt);
     view.follow_film();
     view.follow_choosing();
@@ -2108,6 +2163,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     // picks.
     let over_panel = on_menu
         || parts::covers(world, cursor)
+        || prompt::covers(world, cursor)
         || plots::covers(world, cursor)
         || timeline::covers(world, cursor)
         || sequence::covers(world, cursor);
@@ -2233,7 +2289,7 @@ impl Panels {
 /// The keys and the menus: what they ask for done.
 fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_menu: bool) {
     // While an identifier or a selection is typed, its letters are not keys.
-    let typing = menu::is_typing(world);
+    let typing = menu::is_typing(world) || prompt::is_typing(world);
     let open = menu::is_open(world);
     if open && !on_menu && input.is_mouse_button_just_pressed(mouse::LEFT) {
         menu::close(world);

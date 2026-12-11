@@ -22,7 +22,8 @@ the window, with its key beside it.
 - [Sessions](#sessions)
 - [Pictures](#pictures)
 - [Views and films](#views-and-films)
-- [Scripts](#scripts): [for another program](#for-another-program)
+- [Scripts](#scripts): [typed in the window](#typed-in-the-window),
+  [made of what was done](#made-of-what-was-done), [for another program](#for-another-program)
 - [The command line](#the-command-line)
 - [What is read from a file](#what-is-read-from-a-file)
 - [Large structures](#large-structures)
@@ -704,9 +705,12 @@ gizmol 1a3n --run look.gzs --image 1a3n.png         # of one entry after another
 Each command waits until the one before it is done, a picture drawn or an entry fetched. The first that
 cannot be done ends the script and is named with its file and its line; without a window gizmol then
 exits with an error, as a script of the shell or a Makefile expects. What was asked for, such as the
-distance `measure` finds, goes to standard output, and what was done to standard error. Files are named as
-seen from the folder gizmol was started in, and a name with blanks in it is in quotation marks. `--run -`
-reads standard input.
+distance `measure` finds, goes to standard output, and what was done to standard error.
+
+Files are named as seen from the script's own folder, those it writes too, so a figure's folder can be
+moved or sent with all that makes it; a name with blanks in it is in quotation marks. `--run -` reads
+standard input, whose files are as seen from the folder gizmol was started in. O opens a script too, as
+does `gizmol haem.gzs`.
 
 **The words** are those of [the command line](#the-command-line)'s options, with the same after them.
 `help` lists all, `help draw` says one. Every menu's item has its command too: a word with nothing after
@@ -715,7 +719,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 
 | | |
 |---|---|
-| Files | `open FILE or IDENTIFIER...`, `add` the same beside what is shown, `close NAME`, `save FILE.gizmol`, `run FILE`; `fetch` asks in the window |
+| Files | `open FILE or IDENTIFIER...`, `add` the same beside what is shown, `close NAME`, `call NAME NEW`, `save FILE.gizmol` or `.gzs`, `run FILE`; `fetch` asks in the window |
 | Structures | `assembly 2` or `none`, `conformations all` or `first`, `superpose on` or `off` |
 | A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` in the window |
 | All of it | `style cartoon`, `colour chain`, `clear` |
@@ -724,12 +728,12 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | Selected | `select SELECTION` or `nothing`, `extend around` or `chains`, `invert`; `style` and `colour` are then for that |
 | Measured | `measure ATOM to ATOM`, of three an angle, of four a dihedral; `measurement 1 off`, `on` or `remove` |
 | Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
-| Maps | `level ±3 as lines`, `both-sides on`, `near SELECTION` or `nothing`, `scale 5`, `map 1 off`; with `of 2:` before the rest, the second map |
+| Maps | `level ±3 as lines`, `both-sides on`, `near SELECTION` or `nothing`, `scale 5` or `usual`, `map 1 off`; with `of 2:` before the rest, the second map |
 | The look | `background white`, `light soft`, `outlines on`, `depth-cue on`, `key on`, `size 85x60mm` |
 | The camera | `reset`, `turn 90 10` in degrees about the vertical and up, `zoom 2`, `centre SELECTION`, `camera` as a session has it |
 | Views | `keep NAME`, `view NAME`, `view NAME way 3`, `stay 2`, `called NAME`, `up`, `down` or `remove` |
-| Drawn | `picture OUT.png`, then a size and `transparent`; `film OUT.mp4`, then `turn`, `run` or `views`, `20 s` and a size |
-| The window | `panel list`, `panel sequence`, `undo`, `redo`, `help` |
+| Drawn | `picture OUT.png`, then a size, `letters 1.5` for larger ones and `transparent`; `film OUT.mp4`, then `turn`, `run` or `views`, `20 s`, a size and `letters` |
+| The window | `panel list`, `panel sequence`, `command`, `undo`, `redo`, `help`; `save script` asks where |
 
 A turn is from where the camera is: `reset` first has it the same each time. The distance of a ligand's
 atom from a residue's through a run, with nothing drawn at all:
@@ -738,6 +742,36 @@ atom from a residue's through a run, with nothing drawn at all:
 echo 'follow ASP and 25 and chain A and atom CG to ligand and atom O2' |
   gizmol md.gro md.xtc --no-window --run - > distance.csv
 ```
+
+A script that stands for itself begins with `defaults`: every option as gizmol starts with it, and
+nothing kept of what was shown before.
+
+### Typed in the window
+
+**Enter** opens a line along the foot of the window for any of these commands. What it answers stands over
+it, and so does why one was not done; ↑ and ↓ go through what was typed before, and Escape closes it.
+Files are named there as seen from the folder gizmol was started in.
+
+### Made of what was done
+
+**Save as a script…** in the File menu, or `save haem.gzs`, writes the script that makes what the window
+shows, and the pictures, films, tables and sessions saved on the way to it, each from what was shown then:
+
+```text
+# Made by gizmol 0.1.0.
+defaults
+
+open 4hhb
+draw ligand as licorice
+light soft
+camera turned 1.1235988 0.5245329 distance 53.05194 centre 9.2525 13.309 39.838499999999996
+picture haem.png
+```
+
+It is not a list of the keys that were pressed. What was tried and undone is not in it, the camera is
+where it came to rest, and everything is said outright, so the script draws the same picture whatever was
+done before it. What no command says is named in a remark at its top. It is there to be changed: another
+identifier after `open`, and the same figure is of another entry.
 
 ### For another program
 

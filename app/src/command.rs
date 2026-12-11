@@ -21,12 +21,16 @@ use gizmol_core::notes::{Measured, Naming};
 use gizmol_core::paper::{Paper, SIDES};
 use gizmol_core::scene::{Part, Role};
 use gizmol_core::select::Selection;
+use gizmol_core::site;
 use gizmol_core::style::Style;
 
 use crate::controls::Action;
+use crate::fetch::Entry;
 use crate::film::Of;
 use crate::models::beside_of;
 use crate::orbit::Orbit;
+use crate::script;
+use crate::session::seen_from;
 use crate::tabling::Table;
 
 /// Something gizmol is told to do.
@@ -41,7 +45,9 @@ pub enum Command {
     Open { names: Vec<String>, beside: bool },
     /// Shows a structure no more, by its name among the others.
     Close(String),
-    /// Writes what is shown into a session's file.
+    /// Calls a structure something else.
+    Call(String, String),
+    /// Writes what is shown into a session's file, or what makes it into a script's.
     Save(PathBuf),
     /// Does what the lines of a file say.
     Run(PathBuf),
@@ -64,6 +70,8 @@ pub enum Command {
     HaveNone(Kind),
     /// Draws everything in its usual style, and nothing else.
     Clear,
+    /// Has all that is not of a molecule as it is when gizmol starts, and draws that as `Clear` does.
+    Defaults,
     /// Changes a part of the scene, from 0 in the list's order.
     Part(usize, Change),
     /// Measures between atoms.
@@ -76,8 +84,8 @@ pub enum Command {
     BothSides(Option<usize>, bool),
     /// Has a map drawn near this alone, or wherever it is.
     Near(Option<usize>, Option<Selection>),
-    /// Has a potential's colours go so far.
-    Scale(Option<usize>, f64),
+    /// Has a potential's colours go so far, or as far as is usual.
+    Scale(Option<usize>, Option<f64>),
     /// Changes a map, from 0: only on, off and gone.
     Map(usize, Change),
     /// Gives pictures a size in print, or the window's.
@@ -100,10 +108,12 @@ pub enum Command {
     Kept(Name, Change),
     /// Shows the plots of how a run moves, of this.
     Plot(Selection),
-    /// Draws what is shown into a picture's file.
+    /// Draws what is shown into a picture's file, what is written on it so many times as large as is
+    /// usual.
     Picture {
         out: PathBuf,
         size: Option<Size>,
+        letters: Option<f32>,
         transparent: bool,
     },
     /// Draws a film into a file.
@@ -112,6 +122,7 @@ pub enum Command {
         of: Option<Of>,
         seconds: Option<f32>,
         size: Option<Size>,
+        letters: Option<f32>,
     },
     /// Makes a table, into a file or as the answer.
     Table(Table, Option<PathBuf>),
@@ -208,10 +219,14 @@ const WORDS: &[Word] = &[
         "FILE or IDENTIFIER...",
         "opens them in place of what is shown",
         |rest| {
-            Ok(Command::Open {
-                names: some_words(rest)?,
-                beside: false,
-            })
+            let names = some_words(rest)?;
+            match script::among(&names.iter().map(PathBuf::from).collect::<Vec<_>>())? {
+                [script] => Ok(Command::Run(script.clone())),
+                _ => Ok(Command::Open {
+                    names,
+                    beside: false,
+                }),
+            }
         },
     ),
     word(
@@ -229,9 +244,18 @@ const WORDS: &[Word] = &[
         Ok(Command::Close(one_word(rest)?))
     }),
     word(
+        "call",
+        "NAME NEW",
+        "calls a structure something else",
+        |rest| match &split(rest)?[..] {
+            [name, new] => Ok(Command::Call(name.clone(), new.clone())),
+            _ => Err("give what it is called, and what it is to be".into()),
+        },
+    ),
+    word(
         "save",
-        "FILE.gizmol",
-        "writes what is shown into a session",
+        "FILE.gizmol or .gzs",
+        "writes what is shown into a session, or what makes it into a script",
         |rest| Ok(Command::Save(one_word(rest)?.into())),
     ),
     word("run", "FILE", "does what a script says", |rest| {
@@ -322,7 +346,7 @@ const WORDS: &[Word] = &[
         "SELECTION or nothing",
         "draws only the residues within 5 Å of it",
         |rest| match have(rest, Role::Site, Kind::Around)? {
-            Command::Have(of, role) => Ok(Command::Have(gizmol_core::site::around(&of), role)),
+            Command::Have(of, role) => Ok(Command::Have(site::around(&of), role)),
             none => Ok(none),
         },
     ),
@@ -373,6 +397,12 @@ const WORDS: &[Word] = &[
         "",
         "draws everything in its usual style, and nothing else",
         |rest| alone(rest, Command::Clear),
+    ),
+    word(
+        "defaults",
+        "",
+        "background, light, size and all else as gizmol starts with, and clear",
+        |rest| alone(rest, Command::Defaults),
     ),
     word(
         "measure",
@@ -429,11 +459,15 @@ const WORDS: &[Word] = &[
     ),
     word(
         "scale",
-        "[of NUMBER:] NUMBER",
+        "[of NUMBER:] NUMBER or usual",
         "how far on either side of zero a potential's colours go",
         |rest| {
             let (map, rest) = of_map(rest)?;
-            Ok(Command::Scale(map, over_zero(rest)?))
+            let scale = match rest {
+                "usual" => None,
+                rest => Some(over_zero(rest)?),
+            };
+            Ok(Command::Scale(map, scale))
         },
     ),
     word(
@@ -515,13 +549,13 @@ const WORDS: &[Word] = &[
     }),
     word(
         "picture",
-        "FILE.png [SIZE] [transparent]",
+        "FILE.png [SIZE] [letters TIMES] [transparent]",
         "draws a picture, of 1600x1000 pixels or the SIZE in pixels or print",
         read_picture,
     ),
     word(
         "film",
-        "FILE.mp4 [turn, run or views] [SECONDS s] [SIZE]",
+        "FILE.mp4 [turn, run or views] [SECONDS s] [SIZE] [letters TIMES]",
         "draws a film",
         read_film,
     ),
@@ -593,6 +627,64 @@ impl Command {
                 rest => format!("{first} {rest}: {e}"),
             }),
             None => Err(unknown(first, rest)),
+        }
+    }
+}
+
+impl Command {
+    /// It with its files named as seen from `folder`, the script's that has it: an entry of an archive by
+    /// its identifier, unless there is a file of that name.
+    pub fn in_folder(mut self, folder: &std::path::Path) -> Command {
+        if let Command::Open { names, .. } = &mut self {
+            for name in names {
+                let path = folder.join(&name);
+                if path.exists() || Entry::parse(name).is_none() {
+                    *name = path.to_string_lossy().into();
+                }
+            }
+        }
+        // (`-` is standard input, and in no folder)
+        if let Some(path) = self.path().filter(|path| path.as_os_str() != "-") {
+            *path = folder.join(&path);
+        }
+        self
+    }
+
+    /// Whether it makes a file.
+    pub fn writes_a_file(&self) -> bool {
+        matches!(
+            self,
+            Command::Save(_)
+                | Command::Picture { .. }
+                | Command::Film { .. }
+                | Command::Table(_, Some(_))
+        )
+    }
+
+    /// The other way round: it as a script in `folder` has it, its files named by whole paths now.
+    pub fn named_from(mut self, folder: &std::path::Path) -> Result<Command, String> {
+        if let Command::Open { names, .. } = &mut self {
+            for name in names {
+                let path = std::path::Path::new(&name);
+                *name = match crate::fetch::entry_at(path) {
+                    Some(entry) => entry.id().to_ascii_lowercase(),
+                    None => seen_from(path, folder)?,
+                };
+            }
+        }
+        if let Some(path) = self.path() {
+            *path = seen_from(path, folder)?.into();
+        }
+        Ok(self)
+    }
+
+    /// The file it is for, if that is one of its own.
+    fn path(&mut self) -> Option<&mut PathBuf> {
+        match self {
+            Command::Save(path) | Command::Run(path) => Some(path),
+            Command::Picture { out, .. } | Command::Film { out, .. } => Some(out),
+            Command::Table(_, out) => out.as_mut(),
+            _ => None,
         }
     }
 }
@@ -936,12 +1028,23 @@ fn read_picture(rest: &str) -> Result<Command, String> {
     let (out, mut words) = drawn_into(rest, "png")?;
     let transparent = words.last().is_some_and(|word| word == "transparent");
     words.truncate(words.len() - usize::from(transparent));
-    let size = (!words.is_empty()).then(|| read_size(&words.join(" ")));
+    let (size, letters) = read_sized(&words)?;
     Ok(Command::Picture {
         out,
-        size: size.transpose()?,
+        size,
+        letters,
         transparent,
     })
+}
+
+/// A size, and after it how large the letters are: either may be left out.
+fn read_sized(words: &[String]) -> Result<(Option<Size>, Option<f32>), String> {
+    let (size, letters) = match words {
+        [size @ .., word, times] if word == "letters" => (size, Some(number(times, 0.1..=10.0)?)),
+        size => (size, None),
+    };
+    let size = (!size.is_empty()).then(|| read_size(&size.join(" ")));
+    Ok((size.transpose()?, letters))
 }
 
 fn read_film(rest: &str) -> Result<Command, String> {
@@ -957,12 +1060,13 @@ fn read_film(rest: &str) -> Result<Command, String> {
             words = rest;
         }
     }
-    let size = (!words.is_empty()).then(|| read_size(&words.join(" ")));
+    let (size, letters) = read_sized(words)?;
     Ok(Command::Film {
         out,
         of,
         seconds,
-        size: size.transpose()?,
+        size,
+        letters,
     })
 }
 
@@ -983,6 +1087,7 @@ impl Display for Command {
                     .try_for_each(|name| write!(f, " {}", written(name)))
             }
             Command::Close(name) => write!(f, "close {}", written(name)),
+            Command::Call(name, new) => write!(f, "call {} {}", written(name), written(new)),
             Command::Save(path) => write!(f, "save {}", Path(path)),
             Command::Run(path) => write!(f, "run {}", Path(path)),
             Command::Assembly(which, of) => {
@@ -1005,6 +1110,10 @@ impl Display for Command {
                     .iter()
                     .try_for_each(|c| write!(f, ", {}", c.name()))
             }
+            Command::Have(of, Role::Site) => match reached_from(of) {
+                Some(from) => write!(f, "around {from}"),
+                None => write!(f, "site {}", of.text()),
+            },
             Command::Have(of, role) => write!(f, "{} {}", word_of(*role), of.text()),
             Command::HaveNone(kind) => {
                 let word = match kind {
@@ -1016,6 +1125,7 @@ impl Display for Command {
                 };
                 write!(f, "{word} nothing")
             }
+            Command::Defaults => write!(f, "defaults"),
             Command::Clear => f.write_str("clear"),
             Command::Part(k, change) => write!(f, "part {} {change}", k + 1),
             Command::Measure(measured) => write!(f, "measure {}", Between(measured)),
@@ -1024,7 +1134,8 @@ impl Display for Command {
             Command::BothSides(map, both) => write!(f, "both-sides {}{}", OfMap(map), on(both)),
             Command::Near(map, Some(of)) => write!(f, "near {}{}", OfMap(map), of.text()),
             Command::Near(map, None) => write!(f, "near {}nothing", OfMap(map)),
-            Command::Scale(map, scale) => write!(f, "scale {}{scale}", OfMap(map)),
+            Command::Scale(map, Some(scale)) => write!(f, "scale {}{scale}", OfMap(map)),
+            Command::Scale(map, None) => write!(f, "scale {}usual", OfMap(map)),
             Command::Map(k, change) => write!(f, "map {} {change}", k + 1),
             Command::Size(None) => f.write_str("size off"),
             Command::Size(Some(paper)) => write!(f, "size {paper}"),
@@ -1051,10 +1162,12 @@ impl Display for Command {
             Command::Picture {
                 out,
                 size,
+                letters,
                 transparent,
             } => {
                 write!(f, "picture {}", Path(out))?;
                 size.iter().try_for_each(|size| write!(f, " {size}"))?;
+                letters.iter().try_for_each(|t| write!(f, " letters {t}"))?;
                 f.write_str(if *transparent { " transparent" } else { "" })
             }
             Command::Film {
@@ -1062,11 +1175,13 @@ impl Display for Command {
                 of,
                 seconds,
                 size,
+                letters,
             } => {
                 write!(f, "film {}", Path(out))?;
                 of.iter().try_for_each(|of| write!(f, " {}", of.name()))?;
                 seconds.iter().try_for_each(|s| write!(f, " {s} s"))?;
-                size.iter().try_for_each(|size| write!(f, " {size}"))
+                size.iter().try_for_each(|size| write!(f, " {size}"))?;
+                letters.iter().try_for_each(|t| write!(f, " letters {t}"))
             }
             Command::Table(table, out) => {
                 match table {
@@ -1083,6 +1198,14 @@ impl Display for Command {
             Command::Help(Some(word)) => write!(f, "help {word}"),
         }
     }
+}
+
+/// What `of` is the residues around, if it is that as `around` finds it.
+fn reached_from(of: &Selection) -> Option<&str> {
+    let (_, from) = of.text().split_once('(')?;
+    let from = from.strip_suffix(')')?;
+    let is_it = |from: Selection| site::around(&from) == *of;
+    Selection::parse(from).is_ok_and(is_it).then_some(from)
 }
 
 /// The word that has a part for `role`.
@@ -1193,6 +1316,7 @@ mod tests {
             "open 4hhb \"my run.gro\" C:\\runs\\md.xtc",
             "add 1abc",
             "close 4hhb-2",
+            "call 4hhb \"the old one\"",
             "save \"two words.gizmol\"",
             "run \"a \\\"b\\\" \\\\ c.gzs\"",
             "assembly 2",
@@ -1214,6 +1338,7 @@ mod tests {
             "hide nothing",
             "around nothing",
             "site ligand",
+            "around ligand and chain A",
             "label chain A and 87",
             "label nothing",
             "label-atoms ligand",
@@ -1260,6 +1385,9 @@ mod tests {
             "plot protein and name CA",
             "picture out.png",
             "picture \"my figure.png\" 800x600 transparent",
+            "picture out.png 800x600 letters 1.5 transparent",
+            "picture out.png letters 0.75",
+            "film out.mp4 turn 8 s 1280x720 letters 2",
             "picture out.png 85 x 60 mm, 300 dpi",
             "film out.mp4",
             "film out.mp4 turn 8 s 1280x720",
@@ -1280,6 +1408,38 @@ mod tests {
                 assert_eq!(command.to_string(), line);
             }
         }
+    }
+
+    #[test]
+    fn files_are_named_from_the_folder_of_their_script() {
+        let folder = std::env::temp_dir().join("figures");
+        let whole = folder.join("run").join("a b.gro");
+        let names = |command: &Command| match command {
+            Command::Open { names, .. } => names.iter().map(PathBuf::from).collect(),
+            Command::Picture { out, .. } => vec![out.clone()],
+            _ => Vec::new(),
+        };
+        // (an identifier is no file there, and stays one)
+        let opened = read("open \"run/a b.gro\" 4hhb").in_folder(&folder);
+        assert_eq!(names(&opened), [whole.clone(), "4hhb".into()]);
+        let picture = read("picture \"run/a b.png\"").in_folder(&folder);
+        assert_eq!(names(&picture), [whole.with_extension("png")]);
+        assert_eq!(read("run -").in_folder(&folder), read("run -"));
+        // The other way round, what was opened being whole paths; one elsewhere stays as it is.
+        let back = |command: Command, folder: &std::path::Path| {
+            let named = command.named_from(folder);
+            named.expect("names of letters").to_string()
+        };
+        assert_eq!(back(picture, &folder), "picture \"run/a b.png\"");
+        let entry = crate::fetch::path_of(&Entry::parse("4hhb").expect("an identifier"));
+        let paths = [whole.clone(), entry].map(|path| path.to_string_lossy().into());
+        let opened = Command::Open {
+            names: paths.into(),
+            beside: false,
+        };
+        assert_eq!(back(opened, &folder), "open \"run/a b.gro\" 4hhb");
+        let far = back(Command::Save(whole.clone()), &folder.join("another"));
+        assert_eq!(read(&far), Command::Save(whole));
     }
 
     #[test]

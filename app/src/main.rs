@@ -88,6 +88,8 @@ mod pace;
 mod page;
 mod parts;
 mod plots;
+mod prompt;
+mod record;
 mod script;
 mod selected;
 mod selftest;
@@ -305,6 +307,10 @@ fn parse(args: &[String]) -> Result<Job, String> {
             option if option.starts_with('-') => return Err(format!("no option {option}")),
             path => files.push(PathBuf::from(path)),
         }
+    }
+    if let [script] = script::among(&files)? {
+        look.run.insert(0, script.clone());
+        files.clear();
     }
     for text in drawn {
         look.parts.push(Part::read(text, look.colouring)?);
@@ -555,6 +561,7 @@ fn main() {
                 let picture = command::Command::Picture {
                     out,
                     size: size.map(|(wide, high)| Size::Pixels(wide, high)),
+                    letters: None,
                     transparent,
                 };
                 let done = opened(files, look).and_then(|shown| run(shown, Some(picture)));
@@ -583,6 +590,7 @@ fn main() {
                     of,
                     seconds,
                     size: size.map(|(wide, high)| Size::Pixels(wide, high)),
+                    letters: None,
                 };
                 let done = opened(files, look).and_then(|shown| run(shown, Some(film)));
                 return done.unwrap_or_else(|e| give_up(e));

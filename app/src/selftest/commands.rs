@@ -8,7 +8,7 @@ use crate::script::{self, Said};
 const CRAMBIN: &str = include_str!("../../../core/tests/data/1crn.pdb");
 
 /// A world with no window that shows benzene, as `gizmol --run` has it.
-fn world() -> World {
+pub fn world() -> World {
     let mut world = World::new();
     let nothing = gizmo::renderer::text::FontId::UNRESOLVED;
     let built_in = Source::Memory("benzene".into(), Box::new(samples::benzene()));

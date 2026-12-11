@@ -10,6 +10,8 @@ mod history;
 mod maps;
 mod notes;
 mod page;
+mod prompt;
+mod record;
 mod session;
 mod several;
 mod simulation;
@@ -1664,6 +1666,8 @@ pub fn run() -> bool {
     page::check(&dir, &mut checks);
     tour::check(&dir, &mut checks);
     commands::check(&dir, &mut checks);
+    record::check(&dir, &mut checks);
+    prompt::check(&dir, &mut checks);
     maps::check(&dir, &mut checks);
     menu_bar(&dir, &mut checks);
     molecular_surface(&dir, &mut checks);

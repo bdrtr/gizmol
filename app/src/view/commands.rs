@@ -11,6 +11,9 @@ use crate::measuring::Of;
 use crate::models::file_name;
 use crate::orbit;
 use crate::page;
+use crate::prompt;
+use crate::record::{self, Moment, Own};
+use crate::script;
 use crate::tabling::{Source, Table};
 
 use super::*;
@@ -90,10 +93,16 @@ impl View {
             let Some(outcome) = script.go_on(self, world) else {
                 break;
             };
+            self.log.take_in(&outcome);
+            if prompt::is_shown(world) {
+                continue;
+            }
             if let Ok(Said::Note(said) | Said::Answer(said)) | Err(said) = outcome {
                 self.say(said);
             }
         }
+        // (what it did may have had others added)
+        script.append(std::mem::take(&mut self.script));
         self.script = script;
     }
 
@@ -121,6 +130,8 @@ impl View {
             }
             Command::Open { names, beside } => self.open_named(names, *beside)?,
             Command::Close(name) => self.close(self.structure_called(name)?)?,
+            Command::Call(name, new) => self.call(self.structure_called(name)?, new)?,
+            Command::Save(path) if script::is_one(path) => self.save_script(path)?,
             Command::Save(path) => self.save_in(session::named(path.clone())?)?,
             Command::Run(path) => {
                 return Err(format!("{}: a script is run by another", path.display()))
@@ -192,6 +203,13 @@ impl View {
                     self.turn_about_site();
                 }
             }
+            Command::Defaults => {
+                self.select_nothing();
+                (self.background, self.finish) = (Background::default(), Finish::default());
+                (self.page, self.boxed) = (Page::default(), false);
+                (self.playing, self.pace) = (false, Pace::default());
+                self.run_it(world, &Command::Clear)?;
+            }
             Command::Part(k, change) => self.change_part(*k, change)?,
             Command::Measure(measured) => {
                 let atoms = measured.atoms(&self.trajectory, &self.polymer)?;
@@ -222,7 +240,7 @@ impl View {
             }
             Command::Scale(map, scale) => {
                 let map = map.or(self.mapped.potential());
-                self.change_map(map, |_, contour| contour.scale = Some(*scale))?;
+                self.change_map(map, |_, contour| contour.scale = *scale)?;
             }
             Command::Map(k, change) => {
                 in_list(*k, self.mapped.shown().len(), "map")?;
@@ -275,25 +293,35 @@ impl View {
             Command::Picture {
                 out,
                 size,
+                letters,
                 transparent,
             } => {
                 let sheet = self.sheet(*size, *transparent);
-                self.draw_picture(out.clone(), sheet, sheet.size.1 as f32 / page::USUAL)?;
+                self.draw_picture(out.clone(), sheet, letters.unwrap_or(1.0))?;
             }
             Command::Film {
                 out,
                 of,
                 seconds,
                 size,
+                letters,
             } => {
-                let Sheet { size, paper, .. } = self.sheet(*size, false);
-                let sheet = film::sheet(paper.is_none().then_some(size), paper);
-                let tour = self.tour(of.unwrap_or(self.usual_film()), *seconds)?;
-                self.draw_film(out.clone(), tour, sheet, sheet.size.1 as f32 / page::USUAL)?;
+                let paper = self.page.paper;
+                let sheet = match size {
+                    Some(Size::Pixels(wide, high)) => film::sheet(Some((*wide, *high)), None),
+                    Some(Size::Print(paper)) => film::sheet(None, Some(*paper)),
+                    None => film::sheet(None, paper),
+                };
+                let of = of.unwrap_or(self.usual_film());
+                let letters = letters.unwrap_or(1.0);
+                self.draw_film(out.clone(), (of, *seconds), sheet, letters)?;
             }
             Command::Table(table, out) => {
                 let source = self.source_of(table)?;
                 self.table = Some(Tabling::start(source, out.clone()));
+                if out.is_some() {
+                    self.note_done(command.clone());
+                }
             }
             Command::List => return Ok(self.listed()),
             Command::Help(word) => return command::help(word.as_deref()),
@@ -400,32 +428,229 @@ impl View {
         }
     }
 
-    /// Starts a picture on `sheet` into `out`, what is written on it `scale` times as large.
+    /// Starts a picture on `sheet` into `out`, its `letters` so many times as large as they are on one of
+    /// its height ([`page::USUAL`]).
     pub(super) fn draw_picture(
         &mut self,
         out: PathBuf,
         sheet: Sheet,
-        scale: f32,
+        letters: f32,
     ) -> Result<(), String> {
         if self.picture.is_some() {
             return Err("a picture is being drawn: one at a time".into());
         }
-        self.picture = Some(Picture::start(self, out, sheet, scale));
+        let scale = sheet.size.1 as f32 / page::USUAL * letters;
+        self.picture = Some(Picture::start(self, out.clone(), sheet, scale));
+        self.note_done(Command::Picture {
+            out,
+            size: self.size_said(&sheet, &self.sheet(None, sheet.transparent)),
+            letters: self.letters_said(&sheet, letters),
+            transparent: sheet.transparent,
+        });
         Ok(())
     }
 
-    /// The same for a film along `tour`.
+    /// The same for a film of `what`, as long as it says or as it is.
     pub(super) fn draw_film(
         &mut self,
         out: PathBuf,
-        tour: crate::tour::Tour,
+        (of, seconds): (film::Of, Option<f32>),
         sheet: Sheet,
-        scale: f32,
+        letters: f32,
     ) -> Result<(), String> {
         if self.film.is_some() {
             return Err("a film is being drawn: one at a time".into());
         }
-        self.film = Some(Film::start(self, out, tour, sheet, scale));
+        let tour = self.tour(of, seconds)?;
+        // (how long one of a run is hangs on the pace)
+        let seconds = match of {
+            film::Of::Run => Some(tour.seconds()),
+            film::Of::Turn | film::Of::Views => seconds,
+        };
+        let scale = sheet.size.1 as f32 / page::USUAL * letters;
+        self.film = Some(Film::start(self, out.clone(), tour, sheet, scale));
+        self.note_done(Command::Film {
+            out,
+            of: Some(of),
+            seconds,
+            size: self.size_said(&sheet, &film::sheet(None, self.page.paper)),
+            letters: self.letters_said(&sheet, letters),
+        });
+        Ok(())
+    }
+
+    /// `sheet`'s size, where it is not the `usual` one's.
+    fn size_said(&self, sheet: &Sheet, usual: &Sheet) -> Option<Size> {
+        if (sheet.size, sheet.paper) == (usual.size, usual.paper) {
+            return None;
+        }
+        Some(match sheet.paper {
+            Some(paper) => Size::Print(paper),
+            None => Size::Pixels(sheet.size.0, sheet.size.1),
+        })
+    }
+
+    /// Takes in that `command` was done, for a script to do it again. What is in no file cannot be shown
+    /// again.
+    pub(super) fn note_done(&mut self, command: Command) {
+        if self.models.are_files() {
+            let moment = self.moment();
+            self.record.add(moment, command);
+        }
+    }
+
+    /// Takes in where the camera is as the files shown are opened.
+    pub(super) fn note_opened(&mut self) {
+        let files = record::files_of(&self.state());
+        let camera = (self.orbit, self.centre);
+        // (with a box drawn it is as far as holds that)
+        if !self.boxed {
+            self.opened.insert(self.document, (files, camera));
+        }
+    }
+
+    /// What is shown, and what a script has to know of it.
+    pub fn moment(&mut self) -> Moment {
+        let mut state = self.state();
+        self.keep_seen(&mut state.pose);
+        state.arranged.superposed &= state.arranged.each.len() > 1;
+        let own: Vec<Own> = self.models.each().iter().map(Model::own).collect();
+        for (shown, own) in state.arranged.each.iter_mut().zip(&own) {
+            shown.whole |= !own.has_box;
+            if !own.has_run {
+                (shown.onto, shown.beside) = (None, 0);
+            }
+        }
+        for stop in Arc::make_mut(&mut state.stops) {
+            self.keep_seen(&mut stop.pose);
+            // (a film of them has one size)
+            stop.pose.page.paper = None;
+        }
+        let files = record::files_of(&state);
+        let of_views = state.stops.iter().flat_map(|stop| &stop.pose.maps);
+        let mut all = files.clone();
+        for map in of_views {
+            if !all.contains(&map.which.file) {
+                all.push(map.which.file.clone());
+            }
+        }
+        let maps = self.mapped.as_opened(&crate::maps::among(&all, true));
+        let opened = self.opened.get(&self.document);
+        let opened = opened.filter(|(of, _)| *of == files);
+        let [(centre, radius), _] = self.bounds();
+        Moment {
+            own,
+            usual: Style::default_for(&self.polymer),
+            maps,
+            opened: opened.map(|(_, camera)| *camera),
+            // (which map is chosen in the window says how far one by itself reaches)
+            framed: (self.chosen_map().is_none()).then(|| (Orbit::framing(radius), centre)),
+            state,
+        }
+    }
+
+    /// Takes out of `pose` what is of nothing there is here, and so not seen: no command can say it.
+    fn keep_seen(&self, pose: &mut Pose) {
+        let plan = match pose.scene == self.scene {
+            true => self.plan.clone(),
+            false => Arc::new(pose.scene.plan(&self.trajectory, &self.polymer)),
+        };
+        let some = |found: &Result<Vec<bool>, SelectError>| {
+            let atoms = found.as_ref();
+            atoms.is_ok_and(|atoms| atoms.contains(&true))
+        };
+        let mut found = plan.found.iter().map(some);
+        pose.scene.parts.retain(|_| found.next() == Some(true));
+        let mut found = plan.measures.iter().map(Result::is_ok);
+        pose.scene.measures.retain(|_| found.next() == Some(true));
+        let last = self.trajectory.frames.count() - 1;
+        pose.frame = pose.frame.min(last);
+        let near = pose.maps.iter_mut().map(|map| &mut map.contour);
+        for contour in near {
+            let Some((of, frame)) = &mut contour.near else {
+                continue;
+            };
+            *frame = (*frame).min(last);
+            if !some(&of.atoms(&self.trajectory, &self.polymer, *frame)) {
+                // (near nothing there is nothing of it)
+                (contour.near, contour.on) = (None, false);
+            }
+        }
+        (pose.scene.parts.iter_mut()).for_each(|part| part.frame = part.frame.min(last));
+        pose.boxed &= self.trajectory.frames.at(pose.frame).cell.is_some();
+        *pose = record::plain(pose.clone());
+    }
+
+    /// Writes the script that does what was done into the file at `path`.
+    pub(super) fn save_script(&mut self, path: &Path) -> Result<(), String> {
+        if !self.models.are_files() {
+            return Err(
+                "a script names files, and this molecule is in none: open one first".into(),
+            );
+        }
+        let moment = self.moment();
+        let (commands, missing) = self.record.script(&moment);
+        let saved = script::save(path, &commands, &missing);
+        saved.map_err(|e| format!("not saved: {e}"))?;
+        let mut said = format!("saved: {}", path.display());
+        if !missing.is_empty() {
+            said += &format!(" · it cannot say {}", missing.join(", nor "));
+        }
+        self.say(said);
+        Ok(())
+    }
+
+    /// How large its letters are, where something is written on it and they are not as is usual.
+    fn letters_said(&self, sheet: &Sheet, letters: f32) -> Option<f32> {
+        let is_named = |part: &Part| matches!(part.role, Role::Named(_));
+        let is_written = self.page.keyed
+            || !self.scene.measures.is_empty()
+            || self.scene.parts.iter().any(is_named);
+        let is_usual = sheet.paper.is_some() || (letters - 1.0).abs() < 1e-3;
+        (is_written && !is_usual).then_some(letters)
+    }
+
+    /// How much of what is drawn or kept is said by words that mean nothing here.
+    fn unfound(&self) -> usize {
+        let kept = self.stops.iter().map(|stop| &stop.pose);
+        let of_kept = kept.clone().map(|pose| {
+            let plan = pose.scene.plan(&self.trajectory, &self.polymer);
+            let parts = plan.found.iter().filter(|found| found.is_err()).count();
+            parts + plan.measures.iter().filter(|m| m.is_err()).count()
+        });
+        let parts = self.plan.found.iter().filter(|found| found.is_err());
+        let measures = self.plan.measures.iter().filter(|m| m.is_err());
+        let maps = kept.flat_map(|pose| &pose.maps).chain(self.mapped.shown());
+        let near = maps.filter_map(|map| map.contour.near.as_ref());
+        let near = near.filter(|(of, frame)| {
+            let found = of.atoms(&self.trajectory, &self.polymer, *frame);
+            found.is_err()
+        });
+        let drawn = parts.count() + measures.count() + near.count();
+        of_kept.sum::<usize>() + drawn + self.models.unfitted()
+    }
+
+    /// Calls structure `k` something else, if nothing that is drawn or kept names it.
+    fn call(&mut self, k: usize, new: &str) -> Result<(), String> {
+        let each = self.models.each();
+        if each.iter().any(|m| m.called.eq_ignore_ascii_case(new)) {
+            return Err(format!("{new}: one is called so"));
+        }
+        let old = each[k].called.clone();
+        let before = self.unfound();
+        let named = |view: &mut View, name: &str| {
+            view.models.get_mut(k).call(name.into());
+            let seen = (view.centre, view.framed);
+            view.read();
+            (view.centre, view.framed) = seen;
+        };
+        named(self, new);
+        if self.unfound() > before {
+            named(self, &old);
+            return Err(format!(
+                "{old}: something drawn or kept is said by that name"
+            ));
+        }
         Ok(())
     }
 

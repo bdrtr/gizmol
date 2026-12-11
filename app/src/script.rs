@@ -14,7 +14,49 @@ use std::time::Duration;
 use gizmo::prelude::World;
 
 use crate::command::Command;
+use crate::session::folder_of;
 use crate::view::View;
+
+/// The ending of a script's name.
+pub const EXTENSION: &str = "gzs";
+
+/// Whether the file at `path` is a script, by its name.
+pub fn is_one(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION))
+}
+
+/// The script among `paths`, if there is one: it says itself what is opened, so it is by itself.
+pub fn among(paths: &[PathBuf]) -> Result<&[PathBuf], String> {
+    match paths.iter().position(|path| is_one(path)) {
+        Some(k) if paths.len() > 1 => Err(format!(
+            "{}: a script is run by itself, not opened with other files",
+            paths[k].display()
+        )),
+        Some(k) => Ok(&paths[k..=k]),
+        None => Ok(&[]),
+    }
+}
+
+/// Writes `commands` into a script at `path`, their files named as seen from its folder; and, as a
+/// remark, what of all that is `missing`.
+pub fn save(path: &Path, commands: &[Command], missing: &[String]) -> Result<(), String> {
+    let folder = folder_of(path)?;
+    let mut lines = vec![format!("# Made by gizmol {}.", env!("CARGO_PKG_VERSION"))];
+    let missing = missing.iter();
+    lines.extend(missing.map(|what| format!("# Not in it, as no command says so: {what}.")));
+    // What opens files begins a paragraph, and what writes one ends it.
+    let mut is_over = false;
+    for command in commands {
+        if is_over || matches!(command, Command::Open { .. }) {
+            lines.push(String::new());
+        }
+        lines.push(command.clone().named_from(&folder)?.to_string());
+        is_over = command.writes_a_file();
+    }
+    let text = lines.join("\n") + "\n";
+    std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))
+}
 
 /// How deep scripts may run others: one that runs itself would not end.
 const DEEPEST: usize = 16;
@@ -61,6 +103,11 @@ impl Script {
         });
     }
 
+    /// Has the lines of `later` done after those waiting.
+    pub fn append(&mut self, later: Script) {
+        self.waiting.extend(later.waiting);
+    }
+
     /// Whether there is nothing left to do.
     pub fn is_done(&self) -> bool {
         self.waiting.is_empty() && self.under_way.is_none()
@@ -77,7 +124,14 @@ impl Script {
         }
         loop {
             let line = self.waiting.pop_front()?;
-            let done = match Command::read(&line.text) {
+            let read = Command::read(&line.text).map(|read| {
+                let folder = line.from.as_ref().and_then(|(file, _)| file.parent());
+                read.map(|command| match folder {
+                    Some(folder) => command.in_folder(folder),
+                    None => command,
+                })
+            });
+            let done = match read {
                 Ok(None) => continue,
                 Ok(Some(Command::Run(path))) => self.put_before(&path, line.deep + 1),
                 Ok(Some(command)) => view.run(world, &command),
@@ -102,6 +156,7 @@ impl Script {
             _ => std::fs::read_to_string(path),
         };
         let text = text.map_err(|e| format!("{}: {e}", path.display()))?;
+        // (standard input is in no folder: its names are as seen from the one there is)
         let file = Arc::new(path.to_path_buf());
         for (k, text) in text
             .lines()

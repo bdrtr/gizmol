@@ -12,6 +12,7 @@ use std::thread::JoinHandle;
 
 use gizmol_core::formats::{FORMATS, MAPS, MOTIONS};
 
+use crate::script;
 use crate::session;
 
 /// A file dialog, open on a thread of its own.
@@ -25,9 +26,13 @@ impl Choosing {
         let dialog = match beside {
             true => dialog(folder, "Add structures or maps to what is shown")
                 .add_filter("Structures, trajectories and maps", &extensions(&[])),
-            false => dialog(folder, "Open structures, trajectories, maps or a session").add_filter(
-                "Structures, trajectories, maps and sessions",
-                &extensions(&[session::EXTENSION]),
+            false => dialog(
+                folder,
+                "Open structures, trajectories, maps, a session or a script",
+            )
+            .add_filter(
+                "Structures, trajectories, maps, sessions and scripts",
+                &extensions(&[session::EXTENSION, script::EXTENSION]),
             ),
         };
         let choosing = std::thread::spawn(move || dialog.pick_files());
@@ -40,6 +45,15 @@ impl Choosing {
         let dialog = dialog(folder, "Save what is shown as a session")
             .set_file_name(format!("{name}.{}", session::EXTENSION))
             .add_filter("gizmol's sessions", &[session::EXTENSION]);
+        let choosing = std::thread::spawn(move || Some(vec![dialog.save_file()?]));
+        Choosing { choosing }
+    }
+
+    /// The same for a script.
+    pub fn to_save_script(folder: &Path, name: &str) -> Choosing {
+        let dialog = dialog(folder, "Save what was done as a script")
+            .set_file_name(format!("{name}.{}", script::EXTENSION))
+            .add_filter("gizmol's scripts", &[script::EXTENSION]);
         let choosing = std::thread::spawn(move || Some(vec![dialog.save_file()?]));
         Choosing { choosing }
     }

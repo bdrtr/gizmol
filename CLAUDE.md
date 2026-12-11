@@ -88,7 +88,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   `still.rs`'teki `a_session_is_drawn_as_it_was`; yeni bir anahtar ya da başka anlam `VERSION`'ı artırır), `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
   üstteki çubuk (menüler + kimlik ve seçim alanları; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold), `hud.rs`, `orbit.rs` (kamera; `eye_for` molekülü pencerenin
   panellerden, çerçeveden ve anahtardan kalan yerinin ortasına alır),
-  `selftest.rs` (`--test`, 119 denetim; yeni konular `selftest/` altında kendi dosyasında, `several.rs` gibi; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
+  `selftest.rs` (`--test`, 124 denetim; yeni konular `selftest/` altında kendi dosyasında, `several.rs` gibi; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
   `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son altısı yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Renk doğruluğu (`app/src/background.rs`): ton eğrisi kapalı (`TonemapCurve::None`), parıltı, kenar karartması, gren ve
@@ -111,11 +111,16 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   Kodlayıcı `rusty_h264-encoder`, sürümü sabit (`=`): genç bir crate; yükseltince `video.rs`'in ffmpeg'li testini çalıştır
   (ffmpeg yoksa test sessizce geçer). Paketinde lisans metni yok, `packaging/licences/` ve `licences.py` verir.
 - Komutlar ve betikler (`--run`, `--no-window`, `--pipe`): `command.rs` dilin tek tablosu (`WORDS` + her `Action`'ın
-  `Action::command`'ı); `Display` yazdığını `read` aynen geri okur (testi var), çünkü betik kaydı buna dayanacak.
+  `Action::command`'ı); `Display` yazdığını `read` aynen geri okur (testi var), çünkü betik kaydı buna dayanır.
   `view/commands.rs` yapar (`View::run`), `script.rs` sırayla yürütür: resim, film, indirme, tablo ya da görünüme gidiş
   sürerken (`View::is_busy`) sonraki satır bekler. Görünümün işlevleri yapamadığını `Result` ile söyler; HUD'a yazan
   `act`/`perform`. Sorulanın yanıtı (`Said::Answer`) stdout'a, yapılan (`Said::Note`) stderr'e gider. Pencere yokken
-  `View::update` çalışmaz, `View::go_on` yeter; yazı tipi `FontId::UNRESOLVED`.
+  `View::update` çalışmaz, `View::go_on` yeter; yazı tipi `FontId::UNRESOLVED`. Bir betiğin dosya adları betiğin kendi
+  klasöründen, `run -` ile komut satırına (Enter, `prompt.rs`) yazılanlar gizmol'un başladığı klasörden görülür.
+- Betik kaydı (`record.rs`): tuşları değil durumları yazar. Resim, film, tablo ve oturum kaydı o anki durumu (`Moment`)
+  saklar; `Replay` kendi aynasını komut komut oraya götürür, bu yüzden denenip geri alınan betikte yoktur.
+  Söylenemeyen `miss` ile betiğin başına yazılır. `selftest/record.rs` rastgele 60 betiği yapar, kaydeder, yeniden
+  yapar ve durumları karşılaştırır (`GIZMOL_SCRIPTS=10000` o kadarını): durumu değiştiren yeni bir şey eklersen `LINES`'a da ekle.
 - `Trajectory::confidence` yalnız dosya pLDDT olduğunu söylüyorsa doğrudur (başlık ya da `_ma_qa_metric`): B ile güvenin
   renk yönü ters, sayılardan tahmin edilmez.
 - Biyolojik birim (`core/src/assembly.rs`): okuyucular `Trajectory::assemblies`'e atom aralığı + işlem yazar (mmCIF'te
@@ -143,7 +148,7 @@ Işık `Generic`: gölge yok, bilerek (derinliği SSAO veriyor).
 
 ```bash
 cargo test --release --workspace   # çekirdek
-./target/release/gizmol --test     # görüntüleyici, 85 denetim
+./target/release/gizmol --test     # görüntüleyici, 124 denetim
 cargo fmt --all                    # biçim (rustfmt varsayılanı, 100 sütun)
 cargo clippy --workspace --all-targets -- -D warnings
 ```

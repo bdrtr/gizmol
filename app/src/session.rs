@@ -63,14 +63,20 @@ pub fn among(paths: &[PathBuf]) -> Result<Option<&Path>, String> {
     }
 }
 
-/// The file to save a session in where `path` was chosen: named as one. A file of that name that
-/// whoever chose was not asked about is not written over.
+/// The file to save a session in where `path` was chosen: named as one.
 pub fn named(path: PathBuf) -> Result<PathBuf, String> {
-    if is_one(&path) {
+    named_as(path, EXTENSION)
+}
+
+/// `path` with this `extension`, if it does not have it. A file of that name that whoever chose was not
+/// asked about is not written over.
+pub fn named_as(path: PathBuf, extension: &str) -> Result<PathBuf, String> {
+    let has_it = |e: &std::ffi::OsStr| e.eq_ignore_ascii_case(extension);
+    if path.extension().is_some_and(has_it) {
         return Ok(path);
     }
     let mut name = path.into_os_string();
-    name.push(format!(".{EXTENSION}"));
+    name.push(format!(".{extension}"));
     let path = PathBuf::from(name);
     match path.exists() {
         true => Err(format!(
@@ -776,6 +782,11 @@ fn place(path: &Path, folder: &Path) -> Result<String, String> {
 /// A file as a session in `folder` names it: one there, or in a folder in it, from there, so that
 /// they can be moved together; and another by its whole path.
 fn file_in(path: &Path, folder: &Path) -> Result<String, String> {
+    seen_from(path, folder).map(|file| quoted(&file))
+}
+
+/// A file as it is seen from `folder`: as [`file_in`] says, with `/` between its folders.
+pub fn seen_from(path: &Path, folder: &Path) -> Result<String, String> {
     let whole = std::path::absolute(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let odd = || format!("{}: its name is not text", path.display());
     let file = match whole.strip_prefix(folder) {
@@ -786,7 +797,7 @@ fn file_in(path: &Path, folder: &Path) -> Result<String, String> {
         }
         Err(_) => whole.to_str().ok_or_else(odd)?.into(),
     };
-    Ok(quoted(&file))
+    Ok(file)
 }
 
 /// The file a session in `folder` calls `file`: there, or, if it is not where it was, beside the
@@ -804,7 +815,7 @@ fn find(file: &str, folder: &Path) -> PathBuf {
 }
 
 /// The folder the file at `path` is in, its whole path.
-fn folder_of(path: &Path) -> Result<PathBuf, String> {
+pub fn folder_of(path: &Path) -> Result<PathBuf, String> {
     let whole = std::path::absolute(path).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(whole.parent().unwrap_or(&whole).to_path_buf())
 }

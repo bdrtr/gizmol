@@ -81,6 +81,8 @@ pub enum Action {
     Style(Style),
     /// Lets go of the picked atoms and of what is selected.
     ClearPicks,
+    /// Goes to the field a command is typed into.
+    Command,
     /// Goes to the field a selection is typed into.
     Words,
     /// Selects one of the menu's choices.
@@ -95,6 +97,8 @@ pub enum Action {
     Save,
     /// The same, into a file to be chosen.
     SaveAs,
+    /// Writes what was done, and leads to what is shown, into a script to be chosen.
+    SaveScript,
     /// Draws what is shown into a picture file.
     Picture,
     /// The same with nothing behind the molecule: the picture is transparent there.
@@ -230,10 +234,12 @@ impl Action {
         matches!(
             self,
             Action::SaveAs
+                | Action::SaveScript
                 | Action::Open
                 | Action::Add
                 | Action::Fetch
                 | Action::FetchBeside
+                | Action::Command
                 | Action::Words
                 | Action::Paper
                 | Action::Sequence
@@ -268,6 +274,7 @@ impl Action {
             Action::ResetView => "reset",
             Action::Style(style) => return format!("style {}", style.name()),
             Action::ClearPicks => "select nothing",
+            Action::Command => "command",
             Action::Words => "select",
             Action::Select(Choice::Ligands) => "select ligand",
             Action::Select(Choice::Protein) => "select protein",
@@ -281,6 +288,7 @@ impl Action {
             Action::NextColouring => "colour next",
             Action::Save => "save",
             Action::SaveAs => "save as",
+            Action::SaveScript => "save script",
             Action::Picture => "picture",
             Action::CutOut => "picture transparent",
             Action::Film(of) => return format!("film {}", of.name()),
@@ -342,6 +350,7 @@ impl Action {
             Action::ResetView => "everything in view",
             Action::Style(style) => style.name(),
             Action::ClearPicks => "nothing",
+            Action::Command => "a command, typed…",
             Action::Words => "in words…",
             Action::Select(Choice::Ligands) => "ligands",
             Action::Select(Choice::Protein) => "protein",
@@ -358,6 +367,7 @@ impl Action {
             Action::NextColouring => "the next of these",
             Action::Save => "save the session",
             Action::SaveAs => "save the session as…",
+            Action::SaveScript => "save as a script…",
             Action::Picture => "picture",
             Action::CutOut => "picture, transparent",
             Action::Film(Of::Turn) => "film of a full turn",
@@ -577,6 +587,7 @@ pub const BINDINGS: &[Binding] = &[
     bind(KeyCode::Escape, Action::ClearPicks, "Esc"),
     bind(KeyCode::Space, Action::TogglePlay, "Space"),
     bind(KeyCode::ArrowRight, Action::Next, "→"),
+    bind(KeyCode::Enter, Action::Command, "Enter"),
     bind(KeyCode::ArrowLeft, Action::Previous, "←"),
     bind(KeyCode::Home, Action::First, "Home"),
     bind(KeyCode::End, Action::Last, "End"),
@@ -615,11 +626,12 @@ pub fn menus() -> Vec<Menu> {
                 Action::FetchBeside,
                 Action::Save,
                 Action::SaveAs,
+                Action::SaveScript,
             ],
         },
         Menu {
             title: "Edit",
-            actions: vec![Action::Undo, Action::Redo],
+            actions: vec![Action::Undo, Action::Redo, Action::Command],
         },
         Menu {
             title: "Style",

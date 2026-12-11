@@ -9,7 +9,7 @@ use super::*;
 
 /// A DCD file as NAMD writes it: `frames` of them from step `from`, the atoms at `places` moved
 /// along x by a tenth of an ångström a frame.
-fn dcd(places: &[[f64; 3]], from: i32, frames: i32) -> Vec<u8> {
+pub fn dcd(places: &[[f64; 3]], from: i32, frames: i32) -> Vec<u8> {
     let moved = |k: i32, atom: usize| {
         let [x, y, z] = places[atom];
         [x + f64::from(k) * 0.1, y, z]
@@ -60,7 +60,7 @@ fn moved(run: &HeadlessFrames, places: &[[f64; 3]]) -> f64 {
 
 /// Crambin as a simulation's program writes it, in a box of 45 Å each way that it has drifted over
 /// the faces of.
-fn broken(text: &str) -> String {
+pub fn broken(text: &str) -> String {
     let mut file = String::from("CRYST1   45.000   45.000   45.000  90.00  90.00  90.00 P 1\n");
     for line in text.lines().filter(|line| line.starts_with("ATOM")) {
         let across = [30..38, 38..46, 46..54].map(|columns| {

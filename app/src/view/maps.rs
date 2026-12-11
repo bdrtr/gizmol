@@ -122,6 +122,11 @@ impl Mapped {
         Ok(())
     }
 
+    /// How those of the files `opened` would be shown.
+    pub(super) fn as_opened(&mut self, opened: &Opened) -> Vec<Shown> {
+        self.files.open(opened, &[]).unwrap_or_default()
+    }
+
     /// Shows none.
     pub(super) fn clear(&mut self) {
         (self.shown, self.chosen) = (Vec::new(), None);

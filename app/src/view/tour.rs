@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::command::Change;
+use crate::command::{Change, Command};
 use crate::film::{self, Of};
 use crate::tour::{Seen, Stop, Tour, Trip};
 use crate::video::RATE;
@@ -210,7 +210,6 @@ impl View {
 
     /// Starts a film of `what`, unless one is being drawn.
     pub fn start_film(&mut self, world: &World, what: Of) -> Result<(), String> {
-        let tour = self.tour(what, None)?;
         let [wide, high] = window_size(world);
         let shaped = (
             (FILM_HEIGHT * wide / high.max(1.0)) as u32,
@@ -218,9 +217,8 @@ impl View {
         );
         let paper = self.page.paper;
         let sheet = film::sheet(paper.is_none().then_some(shaped), paper);
-        let scale = sheet.size.1 as f32 / high.max(1.0);
         let out = still::free_path(&self.folder, &self.models.names(), "mp4");
-        self.draw_film(out, tour, sheet, scale)?;
+        self.draw_film(out, (what, None), sheet, page::USUAL / high.max(1.0))?;
         // (how far it is, in place of what was said before)
         self.notice = None;
         Ok(())
@@ -239,6 +237,9 @@ impl View {
             return;
         };
         let drawn = film.finish();
+        if drawn.is_err() {
+            (self.record).let_go(|done| matches!(done, Command::Film { .. }));
+        }
         let drawn = drawn.map(|path| Said::Note(format!("film: {}", path.display())));
         self.end(drawn.map_err(|e| format!("film: not drawn: {e}")));
     }

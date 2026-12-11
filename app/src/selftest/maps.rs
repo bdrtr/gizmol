@@ -39,7 +39,7 @@ fn ccp4(
 }
 
 /// The density of `atoms` in crambin's cell: as much at each as at any, and none 2 Å away.
-fn density(atoms: &[[f64; 3]]) -> Vec<u8> {
+pub fn density(atoms: &[[f64; 3]]) -> Vec<u8> {
     let ([a, b, c], beta) = CELL;
     let (sin, cos) = f64::from(beta).to_radians().sin_cos();
     let edges = [
@@ -77,7 +77,7 @@ fn density(atoms: &[[f64; 3]]) -> Vec<u8> {
 
 /// Two orbitals about hydrogen's molecule, as Gaussian writes them: the sum of a function at each
 /// nucleus, and their difference.
-fn orbitals() -> String {
+pub fn orbitals() -> String {
     let mut text = String::from(
         "H2\nby hand\n   -2  -5.0 -5.0 -5.0\n   21   0.5  0.0  0.0\n   21   0.0  0.5  0.0\n   \
          21   0.0  0.0  0.5\n    1   1.0  0.0  0.0 -0.7\n    1   1.0  0.0  0.0  0.7\n    2    1    2\n",
@@ -327,7 +327,7 @@ fn shapes_and_rows(run: &mut HeadlessFrames, checks: &mut Vec<(&'static str, boo
 }
 
 /// A potential that rises by half a kT/e an Å along z from crambin's middle, as APBS writes them.
-fn potential(middle: [f64; 3]) -> String {
+pub fn potential(middle: [f64; 3]) -> String {
     let [x, y, z] = middle.map(|v| v - 30.0);
     let mut text = format!(
         "# by hand\nobject 1 class gridpositions counts 31 31 31\norigin {x} {y} {z}\n\

@@ -31,6 +31,9 @@ any of them may change how something works.
   one to a line; `--run figure.gzs`, and with `--no-window` nothing on the screen. The distance or angle
   between atoms in every frame, RMSD, RMSF and the atoms themselves as CSV. `--pipe` answers another
   program in JSON.
+- Enter opens a line to type commands into, with their answers over it.
+- File, Save as a script…, writes what was done as a script that does it again: what is shown, and each
+  picture, film and table saved on the way.
 - Residues in several conformations: 0 shows all of them, and not the first of each alone; an atom
   picked says which it is of and how much of the crystal is so. `alt B` and `occupancy < 1` as
   selections, `--all-conformations` on the command line.
