@@ -5,7 +5,17 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 /// `work` of each of `0..count`, in order, shared among the machine's threads: each takes the next
 /// few when it is done with its last.
 pub(crate) fn in_parallel<T: Send>(count: usize, work: impl Fn(usize) -> T + Sync) -> Vec<T> {
-    let few = (count / (threads() * 8)).max(1);
+    in_parallel_on(threads(), count, work)
+}
+
+/// The same shared among `threads` of them, for work that goes on behind what someone looks at.
+pub(crate) fn in_parallel_on<T: Send>(
+    threads: usize,
+    count: usize,
+    work: impl Fn(usize) -> T + Sync,
+) -> Vec<T> {
+    let threads = threads.max(1);
+    let few = (count / (threads * 8)).max(1);
     let next = AtomicUsize::new(0);
     let take = || {
         let mut done = Vec::new();
@@ -19,7 +29,7 @@ pub(crate) fn in_parallel<T: Send>(count: usize, work: impl Fn(usize) -> T + Syn
         }
     };
     let mut parts: Vec<(usize, Vec<T>)> = std::thread::scope(|scope| {
-        let threads: Vec<_> = (0..threads()).map(|_| scope.spawn(take)).collect();
+        let threads: Vec<_> = (0..threads).map(|_| scope.spawn(take)).collect();
         threads
             .into_iter()
             .flat_map(|thread| match thread.join() {

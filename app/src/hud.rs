@@ -84,6 +84,12 @@ pub fn text(world: &World, view: &View) -> String {
     let mut said: Vec<String> = said.flatten().collect();
     said.dedup();
     lines.extend(said);
+    for model in models {
+        lines.extend(model.fit_shown().map(|said| match several {
+            true => format!("{}: {said}", model.called),
+            false => said,
+        }));
+    }
     if let Some(cell) = now.cell.filter(|_| view.boxed) {
         lines.push(outline::said(&cell));
     }

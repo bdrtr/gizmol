@@ -17,7 +17,7 @@ use serde::Deserialize;
 use crate::background::Background;
 use crate::fetch::{self, Entry};
 use crate::history::State;
-use crate::models::{Arranged, Files, Origin, Shown};
+use crate::models::{Arranged, Files, Onto, Origin, Shown};
 use crate::orbit::Orbit;
 use crate::selected::Chosen;
 use crate::view::Pose;
@@ -160,6 +160,12 @@ impl Session {
             }
             if !shown.whole {
                 line(format_args!("whole = false"));
+            }
+            if let Some(Onto { frame, by }) = &shown.onto {
+                line(format_args!("fit = {}", frame + 1));
+                if !by.is_all() {
+                    line(format_args!("fit_by = {}", quoted(by.text())));
+                }
             }
         }
         if pose.scene.parts.is_empty() {
@@ -321,6 +327,8 @@ struct Structure {
     assembly: Option<usize>,
     #[serde(default = "yes")]
     whole: bool,
+    fit: Option<usize>,
+    fit_by: Option<String>,
 }
 
 impl Structure {
@@ -340,7 +348,22 @@ impl Structure {
             structure: path,
             run: self.run.iter().map(|file| find(file, folder)).collect(),
         };
+        let by = self.fit_by.as_deref().map(selection).transpose()?;
+        let onto = match (self.fit, by) {
+            (None, None) => None,
+            (None, Some(_)) => {
+                let called = &self.called;
+                return Err(format!(
+                    "{called}: `fit_by` is for a `fit`, the frame the others are laid over"
+                ));
+            }
+            (Some(frame), by) => Some(Onto {
+                frame: from_one(frame)?,
+                by: by.unwrap_or_else(Selection::all),
+            }),
+        };
         Ok(Shown {
+            onto,
             name: files.name(),
             called: self.called,
             from: Origin::File(files),
@@ -492,6 +515,7 @@ mod tests {
             from: Origin::File(path.into()),
             assembly,
             whole: assembly.is_some(),
+            onto: None,
         };
         let fetched = fetch::path_of(&Entry::parse("4hhb").expect("an entry"));
         let drawn = |style, colouring| Role::Drawn(style, colouring);
@@ -564,6 +588,12 @@ mod tests {
                 .map(|f| folder.join(f))
                 .to_vec();
         }
+        let onto = |frame, by: &str| {
+            let by = parsed(by);
+            Some(Onto { frame, by })
+        };
+        session.state.arranged.each[0].onto = onto(0, "all");
+        session.state.arranged.each[1].onto = onto(4, "chain A and 1-30");
         let path = folder.join("figure.gizmol");
         session.save(&path).expect("it is written");
         let read = Session::open(&path).expect("it is read");
@@ -582,6 +612,8 @@ mod tests {
             "run = [\"md/run.xtc\", \"run.part0002.xtc\"]",
             "as = \"see-through surface, B factor\"",
             "as = \"atom names\"",
+            "fit = 1",
+            "fit_by = \"chain A and 1-30\"",
             "frame = 12",
         ] {
             assert!(text.lines().any(|l| l == line), "{line}:\n{text}");

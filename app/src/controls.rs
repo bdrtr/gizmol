@@ -129,14 +129,23 @@ pub enum Action {
     Box,
     /// Has a simulation's molecules whole, or as its box breaks them.
     Whole,
+    /// Lays every frame over the one shown, by what is selected; or leaves them as they move.
+    Fit,
+    /// Shows the plots of how the run moves, of what is selected; or takes them away.
+    Plots,
 }
 
 impl Action {
     /// Whether the action only means something for a trajectory of several frames.
     pub fn needs_frames(self) -> bool {
+        matches!(self, Action::TogglePlay | Action::Fit | Action::Plots) || self.goes_to_a_frame()
+    }
+
+    /// Whether it goes to another frame, and so ends the playing.
+    pub fn goes_to_a_frame(self) -> bool {
         matches!(
             self,
-            Action::TogglePlay | Action::Next | Action::Previous | Action::First | Action::Last
+            Action::Next | Action::Previous | Action::First | Action::Last
         )
     }
 
@@ -186,6 +195,8 @@ impl Action {
             Action::Superpose => "structures laid over the first",
             Action::Box => "the box, or the unit cell",
             Action::Whole => "molecules whole across the box",
+            Action::Fit => "every frame laid over this one",
+            Action::Plots => "plots of how it moves",
         };
         let mut letters = label.chars();
         let first = letters.next().map(|c| c.to_uppercase().to_string());
@@ -322,6 +333,8 @@ pub const BINDINGS: &[Binding] = &[
     bind(KeyCode::KeyM, Action::Superpose, "M"),
     bind(KeyCode::KeyU, Action::Box, "U"),
     bind(KeyCode::KeyJ, Action::Whole, "J"),
+    bind(KeyCode::KeyG, Action::Fit, "G"),
+    bind(KeyCode::KeyV, Action::Plots, "V"),
     bind(KeyCode::KeyW, Action::Words, "W"),
     bind(KeyCode::KeyZ, Action::Centre, "Z"),
     bind(KeyCode::Escape, Action::ClearPicks, "Esc"),
@@ -409,6 +422,8 @@ pub fn menus() -> Vec<Menu> {
                 Action::Previous,
                 Action::First,
                 Action::Last,
+                Action::Fit,
+                Action::Plots,
             ],
         },
     ]

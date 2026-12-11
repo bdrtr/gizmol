@@ -12,6 +12,11 @@ any of them may change how something works.
   and the water around it. J shows them as the file has them, as does `--as-filed`.
 - U, or `--box`, draws a simulation's box or a crystal's unit cell, from GRO, PDB, mmCIF, extended XYZ
   and the trajectories.
+- G lays every frame of a run over the one shown, by the alpha carbons and C4′s of what is selected or
+  of everything; `--fit` on the command line.
+- V plots each frame's RMSD and each residue's RMSF. A click goes to the frame or picks the residue, and
+  a button writes the numbers as CSV; `--plot` on the command line.
+- The molecule is in the middle of what the panels leave of the window, and no longer partly behind them.
 - Long runs of many atoms play faster: balls and sticks of 95,000 atoms in 34 ms a frame, 50 before.
   The next frame is read while the one before it is drawn, and a 10 GB trajectory opens in a second,
   also where nothing of it is in memory yet.

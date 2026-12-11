@@ -23,6 +23,9 @@
 //! --box                        the box of a simulation, or a crystal's unit cell, drawn
 //! --as-filed                   a simulation's molecules as FILE has them, broken across its box,
 //!                              and not made whole
+//! --fit "chain A" | all        every frame laid over the first, by the alpha carbons of this
+//! --plot "chain A" | all       the plots of how far each frame is from the first (RMSD) and how much
+//!                              each residue moves (RMSF), shown as the window opens
 //! --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
 //! --colour standard | chain | rainbow | b-factor | confidence | structure
 //! --background grey | white | black | transparent
@@ -47,6 +50,7 @@ mod fetch;
 mod history;
 mod hud;
 mod marks;
+mod measuring;
 mod menu;
 mod models;
 mod notes;
@@ -54,6 +58,7 @@ mod open;
 mod orbit;
 mod outline;
 mod parts;
+mod plots;
 mod selected;
 mod selftest;
 mod sequence;
@@ -81,7 +86,7 @@ use crate::view::First;
 
 const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose] [--style STYLE] [--colour COLOURING] \
 [--background BACKGROUND] \
-[--assembly NUMBER] [--box] [--as-filed] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
+[--assembly NUMBER] [--box] [--as-filed] [--fit SELECTION] [--plot SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--label SELECTION] [--label-atoms SELECTION] [--measure 'ATOM to ATOM...'] \
 [--around SELECTION] [--select SELECTION] [--image OUT.png [--size WIDTHxHEIGHT] [--interface]] | --test | --version | --help
   FILE: a structure, a trajectory, or a session saved by gizmol (.gizmol), opened by itself
@@ -135,6 +140,8 @@ fn parse(args: &[String]) -> Result<Command, String> {
             "--superpose" => look.superpose = true,
             "--box" => look.boxed = true,
             "--as-filed" => look.whole = false,
+            "--fit" => look.fit = Some(selection(value("--fit")?)?),
+            "--plot" => look.plot = Some(selection(value("--plot")?)?),
             "--style" => {
                 let name = value("--style")?;
                 look.style = Some(Style::named(name).ok_or_else(|| format!("no style {name}"))?);
@@ -194,6 +201,9 @@ fn parse(args: &[String]) -> Result<Command, String> {
         }
         (Some(_), _) if look.selected.is_some() && !interface => {
             Err("--select is for a window, or --interface".into())
+        }
+        (Some(_), _) if look.plot.is_some() && !interface => {
+            Err("--plot is for a window, or --interface".into())
         }
         (Some(out), size) => Ok(Command::Image {
             files,
@@ -259,7 +269,7 @@ fn source(mut files: Files, look: &view::Look) -> Result<Source, String> {
 fn opened(files: Vec<PathBuf>, look: view::Look) -> Result<(Models, First), String> {
     let Some(path) = session::among(&files)? else {
         let models = Models::read(sources(files, &look)?)?;
-        return Ok((models, First::Look(look)));
+        return Ok((models, First::Look(Box::new(look))));
     };
     let background = look.background;
     if look.of_background_alone() != look {
@@ -336,6 +346,7 @@ fn main() {
             let misgiving = misgiving(scene.renderer).map(String::from);
             view::setup_on(scene.world, font, models);
             sequence::setup(scene.world, font);
+            plots::setup(scene.world, font);
             parts::setup(scene.world, font);
             menu::setup(scene.world, font);
             let shown = view::begin(scene.world, first);
@@ -400,12 +411,14 @@ mod tests {
             ))
         );
         assert_eq!(
-            parsed("md.gro --box --as-filed"),
+            parsed("md.gro --box --as-filed --fit 'chain A' --plot all"),
             Ok(Command::View(
                 vec!["md.gro".into()],
                 view::Look {
                     boxed: true,
                     whole: false,
+                    fit: Some(Selection::parse("chain A").expect("a chain")),
+                    plot: Some(Selection::all()),
                     ..plain.clone()
                 }
             ))
@@ -528,6 +541,7 @@ mod tests {
             ("--hide 'chain'", "chain: "),
             ("--measure '#1'", "two to four"),
             ("--image o.png --select ligand", "for a window"),
+            ("--image o.png --plot all", "for a window"),
         ] {
             let error = parsed(line).expect_err(line);
             assert!(error.contains(says), "{line}: {error}");

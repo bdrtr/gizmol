@@ -84,6 +84,7 @@ fn draw(
         view::make_ready(scene.world);
         if sheet.interface {
             crate::sequence::setup(scene.world, font);
+            crate::plots::setup(scene.world, font);
             crate::parts::setup(scene.world, font);
             crate::menu::setup(scene.world, font);
         }
@@ -97,6 +98,12 @@ fn draw(
     }
     if sheet.interface {
         run = run.add_plugin(gizmo::ui::UiPlugin);
+        // The plots of a run are drawn once it is measured.
+        run.frame(1.0 / 60.0, view::update);
+        while crate::plots::is_measuring(&run.world) {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+            run.frame(1.0 / 60.0, view::update);
+        }
     }
     let mut drawn_on = |background: Option<Background>| {
         if let Some((background, mut view)) = background.zip(run.world.get_resource_mut::<View>()) {
@@ -354,13 +361,21 @@ mod tests {
             let font = crate::prepare(scene.renderer);
             view::setup_on(scene.world, font, models);
             view::make_ready(scene.world);
+            crate::sequence::setup(scene.world, font);
+            crate::plots::setup(scene.world, font);
+            crate::parts::setup(scene.world, font);
+            crate::menu::setup(scene.world, font);
         })
-        .expect("there is a graphics driver");
+        .expect("there is a graphics driver")
+        .add_plugin(gizmo::ui::UiPlugin);
         run.frame(1.0 / 60.0, view::update);
         let _ = run.capture();
         println!("first drawn in {:.2?}", begun.elapsed());
-        for style in Style::ALL.into_iter().filter(|s| !s.has_surface()) {
+        let styles = Style::ALL.into_iter().filter(|s| !s.has_surface());
+        let styles = styles.map(|style| (style, false));
+        for (style, plotted) in styles.chain([(Style::Cartoon, true)]) {
             let mut view = run.world.get_resource_mut::<View>().expect("the view");
+            view.plotted = plotted.then(|| (Selection::all(), 0));
             let mut pose = view.pose();
             pose.scene = gizmol_core::scene::Scene::of_all(style, Colouring::Standard);
             pose.frame = 0;
@@ -370,7 +385,7 @@ mod tests {
             let _ = run.capture();
             // What the processor does of a frame and what the graphics card does, in milliseconds:
             // here in turn, in a window at once.
-            let mut timed = |playing: bool| {
+            let timed = |run: &mut GpuFrames, playing: bool| {
                 const FRAMES: u32 = 90;
                 let mut view = run.world.get_resource_mut::<View>().expect("the view");
                 view.playing = playing;
@@ -382,9 +397,22 @@ mod tests {
                 });
                 [cpu, gpu].map(|took| took.as_secs_f64() * 1000.0 / f64::from(FRAMES))
             };
-            let name = style.name();
+            let name = match plotted {
+                false => style.name(),
+                true => "cartoon with the plots",
+            };
+            if plotted {
+                let [cpu, gpu] = timed(&mut run, true);
+                println!("cartoon while it is measured, played: {cpu:.1} + {gpu:.1} ms");
+                let begun = Instant::now();
+                while crate::plots::is_measuring(&run.world) {
+                    std::thread::sleep(Duration::from_millis(5));
+                    run.frame(1.0 / 60.0, view::update);
+                }
+                println!("and measured {:.1?} later", begun.elapsed());
+            }
             for (said, playing) in [("standing still", false), ("played", true)] {
-                let [cpu, gpu] = timed(playing);
+                let [cpu, gpu] = timed(&mut run, playing);
                 println!("{name}, {said}: {cpu:.1} + {gpu:.1} ms");
             }
         }

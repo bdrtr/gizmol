@@ -4,12 +4,22 @@ use gizmol_core::colour::Colouring;
 
 use crate::history::Way;
 use crate::models::Models;
+use crate::plots;
 
 use super::*;
 
 /// A DCD file as NAMD writes it: `frames` of them from step `from`, the atoms at `places` moved
 /// along x by a tenth of an ångström a frame.
 fn dcd(places: &[[f64; 3]], from: i32, frames: i32) -> Vec<u8> {
+    let moved = |k: i32, atom: usize| {
+        let [x, y, z] = places[atom];
+        [x + f64::from(k) * 0.1, y, z]
+    };
+    dcd_of(places.len(), from, frames, moved)
+}
+
+/// The same with each of `count` atoms where `place` has it in a frame.
+fn dcd_of(count: usize, from: i32, frames: i32, place: impl Fn(i32, usize) -> [f64; 3]) -> Vec<u8> {
     let record = |bytes: Vec<u8>| {
         let length = (bytes.len() as i32).to_le_bytes();
         [&length, &bytes[..], &length].concat()
@@ -27,13 +37,12 @@ fn dcd(places: &[[f64; 3]], from: i32, frames: i32) -> Vec<u8> {
         });
     }
     let title = [&1_i32.to_le_bytes()[..], &[b' '; 80]].concat();
-    let atoms = (places.len() as i32).to_le_bytes().to_vec();
+    let atoms = (count as i32).to_le_bytes().to_vec();
     let mut file = [record(head), record(title), record(atoms)].concat();
     for k in from..from + frames {
         for axis in 0..3 {
-            let moved = if axis == 0 { f64::from(k) * 0.1 } else { 0.0 };
-            let one = |p: &[f64; 3]| ((p[axis] + moved) as f32).to_le_bytes();
-            file.extend(record(places.iter().flat_map(one).collect()));
+            let one = |atom: usize| (place(k, atom)[axis] as f32).to_le_bytes();
+            file.extend(record((0..count).flat_map(one).collect()));
         }
     }
     file
@@ -99,10 +108,7 @@ fn boxed(run: &mut HeadlessFrames, dir: &Path, checks: &mut Vec<(&'static str, b
         let now = &view(run).trajectory;
         t.frames.first().positions == now.frames.first().positions
     });
-    if let Some(mut view) = run.world.get_resource_mut::<View>() {
-        view.go(Way::Back);
-    }
-    run.frame(1.0 / 60.0, view::update);
+    undo(run);
     checks.push((
         "a protein broken across its box opens whole at the middle; J, as it is filed; undone",
         opened
@@ -123,6 +129,168 @@ fn boxed(run: &mut HeadlessFrames, dir: &Path, checks: &mut Vec<(&'static str, b
     checks.push((
         "U draws its box, all of it in view, and takes it away",
         before == 0 && held && drawn == (12, true) && lines(run) == 0,
+    ));
+}
+
+/// Goes a step back, as Ctrl+Z does.
+fn undo(run: &mut HeadlessFrames) {
+    if let Some(mut view) = run.world.get_resource_mut::<View>() {
+        view.go(Way::Back);
+    }
+    run.frame(1.0 / 60.0, view::update);
+}
+
+/// Frames until the run is measured and its plots are drawn.
+fn measure(run: &mut HeadlessFrames) {
+    run.frame(1.0 / 60.0, view::update);
+    while plots::is_measuring(&run.world) {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        run.frame(1.0 / 60.0, view::update);
+    }
+    seconds(run, 0.1);
+}
+
+/// The plots of a run, in a window of their own: crambin drifting and turning for 101 frames, its first
+/// eleven residues swinging out further and further.
+fn plotted(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
+    let (structure, path) = (dir.join("swing.pdb"), dir.join("swing.dcd"));
+    write(
+        &structure,
+        include_str!("../../../core/tests/data/1crn.pdb"),
+        0,
+    );
+    let mut world = World::new();
+    let font = HeadlessFrames::font();
+    if view::setup(&mut world, font, [Source::File(structure.into())]).is_err() {
+        checks.push(("crambin is read to be measured", false));
+        return;
+    }
+    crate::sequence::setup(&mut world, font);
+    plots::setup(&mut world, font);
+    world.insert_resource(gizmo::core::window::WindowInfo {
+        width: 1280.0,
+        height: 800.0,
+    });
+    let mut run = HeadlessFrames::new(world).add_plugin(gizmo::ui::UiPlugin);
+    seconds(&mut run, 0.1);
+    let places = view(&run).trajectory.frames.first().positions.clone();
+    let swings = view(&run).polymer.backbones[0].residues[11].atoms.start as usize;
+    let place = |k: i32, atom: usize| {
+        let [x, y, mut z] = places[atom];
+        z += if atom < swings {
+            f64::from(k) * 0.1
+        } else {
+            0.0
+        };
+        let (sin, cos) = (f64::from(k) * 0.02).sin_cos();
+        [x * cos - y * sin + f64::from(k) * 0.2, x * sin + y * cos, z]
+    };
+    write(&path, dcd_of(places.len(), 0, 101, place), 0);
+    let opened = open(&mut run, &path, false).is_ok();
+
+    // By what does not swing: that stays where it is, in every frame.
+    let still = places.len() - 1;
+    let strays = |run: &HeadlessFrames, atom: usize| {
+        let t = &view(run).trajectory;
+        let at = |k: usize| t.frames.at(k).positions[atom];
+        gizmol_core::model::distance(at(0), at(100))
+    };
+    let drifts = strays(&run, still) > 5.0;
+    let select = |run: &mut HeadlessFrames, text: &str| {
+        let selected = {
+            let mut view = run.world.get_resource_mut::<View>().expect("the view");
+            view.select(text).is_ok()
+        };
+        run.frame(1.0 / 60.0, view::update);
+        selected
+    };
+    let chosen = select(&mut run, "12-46");
+    press(&mut run, KeyCode::KeyG);
+    let laid = strays(&run, still) < 1e-3 && (strays(&run, 0) - 10.0).abs() < 1e-3;
+    let says = hud(&run).contains("every frame laid over frame 1 by 35 alpha carbons of 12-46");
+    undo(&mut run);
+    let undone = strays(&run, still) > 5.0 && !hud(&run).contains("laid over");
+    press(&mut run, KeyCode::KeyG);
+    checks.push((
+        "G lays every frame over the one shown by what is selected; undone, they move as they did",
+        opened && drifts && chosen && laid && says && undone && strays(&run, still) < 1e-3,
+    ));
+
+    // The plots, of all of it: eleven residues of 46 ten ångström off at the end.
+    press(&mut run, KeyCode::Escape);
+    press(&mut run, KeyCode::KeyV);
+    measure(&mut run);
+    let shown = |run: &HeadlessFrames| plots::shown(&run.world).expect("the panel");
+    let panel = shown(&run);
+    let motion = panel.motion.clone();
+    let measured = motion.is_some_and(|m| {
+        let expected = (11.0_f64 / 46.0).sqrt() * 10.0;
+        m.is_done()
+            && m.atoms.atoms.len() == 46
+            && (m.rmsd[100] - expected).abs() < 1e-3
+            && m.rmsd[0] < 1e-3
+            && (0..46).all(|k| (m.rmsf[k] > 2.5) == (k < 11) && (k < 11 || m.rmsf[k] < 1e-3))
+    });
+    let drawn = panel.columns.each_ref().map(|columns| {
+        let shown = columns.iter().filter(|&&c| node_shown(&run, c));
+        shown.count()
+    });
+    let wide = panel.areas.map(|(_, size)| size.x as usize);
+    let says = text(&run, panel.said[0]);
+    let described =
+        says == "46 alpha carbons · every frame laid over frame 1 by 35 alpha carbons of 12-46";
+    checks.push((
+        "V plots each frame's RMSD and each residue's RMSF, over the sequence",
+        node_shown(&run, panel.root) && measured && drawn == wide && wide[0] > 500 && described,
+    ));
+
+    // A click on the first goes to the frame there, and a drag on to the last; one on the second
+    // picks the residue there. The camera stays where it is.
+    let [frames, residues] = panel.areas;
+    let at = |(corner, size): (Vec2, Vec2), along: f32| corner + size * Vec2::new(along, 0.5);
+    let turned = view(&run).orbit;
+    click(&mut run, at(frames, 0.5));
+    let gone = view(&run).frame == 50 && text(&run, panel.said[1]).contains("frame 51 · 50 ps");
+    let (from, to) = (at(frames, 0.5), at(frames, 1.1));
+    run.input.set_mouse_position(from.x, from.y);
+    run.input.on_mouse_button_pressed(mouse::LEFT);
+    run.frame(1.0 / 60.0, view::update);
+    run.input.set_mouse_position(to.x, to.y);
+    run.frame(1.0 / 60.0, view::update);
+    run.input.on_mouse_button_released(mouse::LEFT);
+    run.frame(1.0 / 60.0, view::update);
+    let dragged = view(&run).frame == 100 && text(&run, panel.said[1]).starts_with("RMSD 4.89 Å");
+    click(&mut run, at(residues, 9.0 / 45.0));
+    let tenth = view(&run).polymer.backbones[0].residues[9].ca;
+    let picked = view(&run).picks.atoms() == [tenth];
+    let named = text(&run, panel.said[2]).ends_with("Å · ARG 10 CA, chain A");
+    checks.push((
+        "a click on the RMSD goes to its frame, a drag along it on; one on the RMSF picks its residue",
+        gone && dragged && picked && named && view(&run).orbit == turned,
+    ));
+
+    // What is selected then measured instead, and the numbers written as a table.
+    seconds(&mut run, 0.05);
+    let again = node_centre(&run, panel.again);
+    click(&mut run, again);
+    measure(&mut run);
+    let of = shown(&run)
+        .motion
+        .map(|m| (m.atoms.atoms.len(), m.rmsd[100]));
+    let instead = of.is_some_and(|(count, rmsd)| count > 3 && (rmsd - 10.0).abs() < 1e-3);
+    let table = node_centre(&run, panel.tables[0]);
+    click(&mut run, table);
+    let written = std::fs::read_to_string(dir.join("swing-rmsd.csv")).unwrap_or_default();
+    let lines: Vec<&str> = written.lines().collect();
+    let listed = lines.len() == 102
+        && lines[0] == "frame,time (ps),RMSD (Å)"
+        && lines[101].ends_with(",10.0000")
+        && hud(&run).contains("swing-rmsd.csv");
+    press(&mut run, KeyCode::KeyV);
+    run.frame(1.0 / 60.0, view::update);
+    checks.push((
+        "what is selected is measured instead, its numbers written as a table; V takes the plots away",
+        instead && listed && !node_shown(&run, panel.root) && shown(&run).motion.is_none(),
     ));
 }
 
@@ -193,10 +361,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let stays = view(&run).trajectory.frames.count() == 12;
     let mut undone = Vec::new();
     for _ in 0..2 {
-        if let Some(mut view) = run.world.get_resource_mut::<View>() {
-            view.go(Way::Back);
-        }
-        run.frame(1.0 / 60.0, view::update);
+        undo(&mut run);
         undone.push(view(&run).trajectory.frames.count());
     }
     checks.push((
@@ -204,4 +369,5 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         beside && both == 12 && refused && stays && undone == [9, 1],
     ));
     boxed(&mut run, &dir, checks);
+    plotted(&dir, checks);
 }

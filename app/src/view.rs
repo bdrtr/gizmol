@@ -43,12 +43,13 @@ use crate::history::{History, State, Way};
 use crate::hud;
 use crate::marks::Marks;
 use crate::menu::{self, Asked};
-use crate::models::{folder_of, Files, Model, Models, Source};
+use crate::models::{folder_of, Files, Model, Models, Onto, Source};
 use crate::notes::Notes;
 use crate::open::Choosing;
 use crate::orbit::Orbit;
 use crate::outline::Outline;
 use crate::parts;
+use crate::plots;
 use crate::selected::{self, Chosen, Found, Selected};
 use crate::sequence;
 use crate::session::{self, Session};
@@ -71,6 +72,10 @@ const NOTICE_SECONDS: f32 = 8.0;
 /// The nearest the camera's near plane comes, Å: the engine's default.
 const NEAREST: f32 = 0.1;
 
+/// The most of the window's height that panels are taken to cover: in a low window the molecule is
+/// partly behind them, and not too small to be seen.
+const MOST_COVERED: f32 = 0.6;
+
 /// Room left before and behind what the camera holds, Å: a ball's radius, and some.
 const CLIP_MARGIN: f32 = 2.5;
 
@@ -86,6 +91,10 @@ pub struct Look {
     pub boxed: bool,
     /// Whether a simulation's molecules are whole, and not as its box breaks them.
     pub whole: bool,
+    /// What every frame of a run is laid over the first by, if they are.
+    pub fit: Option<Selection>,
+    /// What the plots are of, if they are shown.
+    pub plot: Option<Selection>,
     /// The style, if not the default for what is shown ([`Style::default_for`]).
     pub style: Option<Style>,
     /// The colouring.
@@ -118,6 +127,8 @@ impl Default for Look {
             superpose: false,
             boxed: false,
             whole: true,
+            fit: None,
+            plot: None,
             style: None,
             colouring: Colouring::default(),
             parts: Vec::new(),
@@ -131,7 +142,7 @@ impl Default for Look {
 /// How the view first shows what it shows.
 pub enum First {
     /// As the command line says.
-    Look(Look),
+    Look(Box<Look>),
     /// As a session does, from its file.
     Session(Box<Session>, PathBuf),
 }
@@ -218,6 +229,8 @@ pub struct View {
     pub background: Background,
     /// Whether the box of the frame shown is drawn, if it has one.
     pub boxed: bool,
+    /// What the plots are of and the frame its distances are measured in, while they are shown.
+    pub plotted: Option<(Selection, usize)>,
     /// What the colours drawn say ([`Colouring::legend`]).
     pub legend: Vec<String>,
     /// The instance sets drawing them.
@@ -227,6 +240,9 @@ pub struct View {
     /// How many times a trajectory has been loaded: what the sequence panel watches to read its
     /// chains again.
     pub loaded: u64,
+    /// How much of the window the panels along its foot cover, of its height: the molecule is in the
+    /// middle of the rest.
+    covered: f32,
     /// Whether the button went down on the menus or the sequence panel: the gesture is theirs, and
     /// turns and picks nothing here.
     on_panel: bool,
@@ -523,6 +539,43 @@ impl View {
         self.surfaces.clear();
         self.read();
         self.hold_all();
+    }
+
+    /// Lays every frame over the one shown, by what is selected or, with nothing, by everything that
+    /// stands for a protein, DNA or RNA; or leaves them as they move.
+    fn toggle_fit(&mut self) {
+        let onto = (!self.models.are_fitted()).then(|| Onto {
+            frame: self.frame,
+            by: self.said_or_all().0,
+        });
+        if let Err(why) = self.models.lay_frames(onto.as_ref()) {
+            self.notice = Some((format!("not laid over one another: {why}"), NOTICE_SECONDS));
+            return;
+        }
+        self.surfaces.clear();
+        self.read();
+    }
+
+    /// What is selected and the frame its distances are measured in; with nothing, everything.
+    pub fn said_or_all(&self) -> (Selection, usize) {
+        let found = self.selected.found();
+        found.map_or((Selection::all(), self.frame), |f| (f.of.clone(), f.frame))
+    }
+
+    /// Goes to frame `k`, and stays there.
+    pub fn go_to(&mut self, k: usize) {
+        self.frame = k.min(self.trajectory.frames.count() - 1);
+        self.playing = false;
+    }
+
+    /// The folder pictures and tables are written to.
+    pub fn folder(&self) -> &Path {
+        &self.folder
+    }
+
+    /// Says `what` in the HUD, for a while.
+    pub fn say(&mut self, what: String) {
+        self.notice = Some((what, NOTICE_SECONDS));
     }
 
     /// Shows the structure in place `k` no more, nor the parts of the scene that were of it alone.
@@ -894,6 +947,13 @@ impl View {
             Action::Superpose => self.superpose(),
             Action::Box => self.toggle_box(),
             Action::Whole => self.toggle_whole(),
+            Action::Fit => self.toggle_fit(),
+            Action::Plots => {
+                self.plotted = match self.plotted {
+                    Some(_) => None,
+                    None => Some(self.said_or_all()),
+                }
+            }
             Action::Background(background) => self.background = background,
             Action::NextBackground => self.background = self.background.next(),
             // Done by `perform`, as they need the world.
@@ -909,7 +969,7 @@ impl View {
             | Action::Parts
             | Action::Sequence => {}
         }
-        if action.needs_frames() {
+        if action.goes_to_a_frame() {
             self.playing = false;
         }
     }
@@ -952,7 +1012,7 @@ impl View {
         let forward = self.orbit.rotation() * Vec3::NEG_Z;
         let held = |at| {
             let along = Vec3::from(gizmo::pointer::screen_ray(world, at)?.direction);
-            Some(along * (self.orbit.distance / along.dot(forward)))
+            Some(along * (self.orbit.away(self.covered) / along.dot(forward)))
         };
         let Some((from, to)) = held(from).zip(held(to)) else {
             return;
@@ -989,6 +1049,8 @@ impl View {
             Action::Superpose => self.models.are_superposed(),
             Action::Box => self.boxed,
             Action::Whole => self.models.are_whole() == Some(true),
+            Action::Fit => self.models.are_fitted(),
+            Action::Plots => self.plotted.is_some(),
             Action::Sequence => panels.sequence,
             Action::Parts => panels.parts,
             Action::TogglePlay => self.playing,
@@ -1000,7 +1062,7 @@ impl View {
     /// do not have; the rest is shown.
     pub fn begin(&mut self, first: First) -> Result<(), String> {
         match first {
-            First::Look(look) => self.show(look),
+            First::Look(look) => self.show(*look),
             First::Session(session, path) => {
                 self.show_session(&session, &path)?;
                 self.amiss(Vec::new())
@@ -1028,13 +1090,23 @@ impl View {
         self.scene.measures = look.measures;
         self.background = look.background.unwrap_or_default();
         self.boxed = look.boxed;
+        let mut amiss = Vec::new();
+        if let Some(by) = look.fit {
+            let onto = Onto { frame: 0, by };
+            match self.models.lay_frames(Some(&onto)) {
+                Ok(()) => self.read(),
+                Err(why) => amiss.push(format!("not laid over one another: {why}")),
+            }
+        }
+        self.plotted = look.plot.map(|of| (of, 0));
         self.replan();
         match self.plan.site.is_some() {
             true => self.turn_about_site(),
             false => self.hold_all(),
         }
         let selected = look.selected.map(|of| self.select(of.text()));
-        self.amiss(selected.and_then(Result::err).into_iter().collect())
+        amiss.extend(selected.and_then(Result::err));
+        self.amiss(amiss)
     }
 
     /// An error where parts of the scene or measurements are of nothing there is, a line for each,
@@ -1149,6 +1221,7 @@ impl View {
         self.folder = folder_of(first.path());
         self.models = Models::new(first, read.collect());
         (self.playing, self.frame) = (false, 0);
+        self.plotted = self.plotted.take().map(|_| (Selection::all(), 0));
         self.let_go();
         let colouring = self.scene.look().1;
         self.scene = Scene::default();
@@ -1505,10 +1578,12 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         drawn: 0,
         background: Background::default(),
         boxed: false,
+        plotted: None,
         legend: Vec::new(),
         drawing: Drawing::new(world),
         picks: Picks::default(),
         loaded: 0,
+        covered: 0.0,
         on_panel: false,
         marks: Marks::new(world, font),
         notes: Notes::new(world, font),
@@ -1566,7 +1641,10 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     view.play(dt);
     // A gesture begun on the menus or the sequence panel is theirs: it neither moves the camera nor
     // picks.
-    let over_panel = on_menu || parts::covers(world, cursor) || sequence::covers(world, cursor);
+    let over_panel = on_menu
+        || parts::covers(world, cursor)
+        || plots::covers(world, cursor)
+        || sequence::covers(world, cursor);
     let buttons = [mouse::LEFT, mouse::RIGHT, mouse::MIDDLE];
     if buttons.map(|b| input.is_mouse_button_just_pressed(b)) != [false; 3] {
         view.travel = 0.0;
@@ -1615,6 +1693,20 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     };
     sequence::update(world, &mut view, pointer);
     parts::update(world, &mut view);
+    let pointer = plots::Pointer {
+        at: cursor,
+        pressed: input.is_mouse_button_just_pressed(mouse::LEFT) && !on_menu,
+        held: input.is_mouse_button_pressed(mouse::LEFT),
+        adding: commanding(input),
+    };
+    plots::update(world, &mut view, pointer);
+    let window = world.get_resource::<gizmo::core::window::WindowInfo>();
+    let high = window.map_or(0.0, |w| w.height);
+    let under = sequence::height(world) + plots::height(world);
+    view.covered = match high > 0.0 {
+        true => (under / high).min(MOST_COVERED),
+        false => 0.0,
+    };
     view.history.follow(view.state());
 
     refresh(world, &mut view);
@@ -1824,7 +1916,7 @@ fn aim(world: &mut World, view: &View) {
     {
         let mut transforms = world.query_mut::<&mut Transform>();
         if let Some(mut t) = transforms.get_mut(view.camera) {
-            t.position = about + view.orbit.eye();
+            t.position = about + view.orbit.eye_over(view.covered);
             t.rotation = rotation;
         }
         if let Some(mut t) = transforms.get_mut(view.light) {
@@ -1838,7 +1930,7 @@ fn aim(world: &mut World, view: &View) {
     let forward = rotation * Vec3::NEG_Z;
     let depth = |point: [f64; 3]| {
         let from_centre = Vec3::from([0, 1, 2].map(|k| (point[k] - view.centre[k]) as f32));
-        view.orbit.distance + from_centre.dot(forward)
+        view.orbit.away(view.covered) + from_centre.dot(forward)
     };
     let (held, reach) = view
         .plan

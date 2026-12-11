@@ -8,12 +8,15 @@ use std::sync::Arc;
 use gizmo::app::hot_data::{HotData, Reload};
 use gizmol_core::assembly::{Assembly, Operation};
 use gizmol_core::formats;
+use gizmol_core::motion::{representatives, Fit, Representatives};
 use gizmol_core::polymer::Polymer;
+use gizmol_core::select::Selection;
 use gizmol_core::superpose::{self, Laid, Posed};
 use gizmol_core::together::free_name;
 use gizmol_core::whole::Unmade;
 use gizmol_core::{Filling, Trajectory};
 
+use crate::widgets::shortened;
 use crate::{console, fetch};
 
 /// The most atoms an assembly may have to be made: past it, what the file lists is shown. A virus's
@@ -101,6 +104,52 @@ pub fn load(files: &Files) -> Result<Watched, String> {
     HotData::load(paths.cloned(), read).map_err(|e| e.to_string())
 }
 
+/// How the frames of a run are laid over one of them, as it was asked for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Onto {
+    /// The frame, from 0; past the last, the last.
+    pub frame: usize,
+    /// What of the system they are laid by: the alpha carbons and C4′s of it, or its atoms where it
+    /// has too few ([`representatives`]).
+    pub by: Selection,
+}
+
+impl Onto {
+    /// How it lays the frames of `trajectory`, and by which atoms; or why it cannot.
+    pub fn fit(&self, trajectory: &Trajectory) -> Result<(Fit, Representatives), String> {
+        let polymer = Polymer::of(trajectory);
+        let frame = self.frame.min(trajectory.frames.count() - 1);
+        let by = stand_for(&self.by, trajectory, &polymer, frame)?;
+        Ok((Fit::new(trajectory, &by.atoms, frame)?, by))
+    }
+}
+
+/// What stands for `of` in `trajectory`, whose distances are measured in `frame`; or why nothing
+/// does.
+pub fn stand_for(
+    of: &Selection,
+    trajectory: &Trajectory,
+    polymer: &Polymer,
+    frame: usize,
+) -> Result<Representatives, String> {
+    let said = |e: String| format!("{}: {e}", of.text());
+    let atoms = of.atoms(trajectory, polymer, frame);
+    let atoms = atoms.map_err(|e| said(e.to_string()))?;
+    let among = representatives(trajectory, polymer, |atom| atoms[atom as usize]);
+    match among.atoms.is_empty() {
+        true => Err(said("there is none of it here".into())),
+        false => Ok(among),
+    }
+}
+
+/// `atoms`, which stand for `what`, in words: `30 alpha carbons of chain A`.
+pub fn said_of(atoms: &Representatives, what: &Selection) -> String {
+    match what.is_all() {
+        true => atoms.to_string(),
+        false => format!("{atoms} of {}", shortened(what.text(), (30, 20))),
+    }
+}
+
 /// A structure shown.
 pub struct Model {
     /// Its files' name ([`Files::name`]), or the sample's.
@@ -116,6 +165,12 @@ pub struct Model {
     pub whole: bool,
     /// Why they are not, where that was asked for and there is a box to break them.
     unmade: Option<Unmade>,
+    /// How the frames of its run are to be laid over one another, if they are.
+    pub onto: Option<Onto>,
+    /// How they are laid, or why they are not, where that was asked for.
+    fitted: Option<Result<(Fit, Representatives), String>>,
+    /// What is shown of it before its frames are laid so.
+    moving: Arc<Trajectory>,
     /// What is shown of it, where its file has it.
     drawn: Arc<Trajectory>,
     /// How it lies over the first, or why it does not, where that was asked for.
@@ -171,6 +226,8 @@ pub struct Shown {
     pub assembly: Option<usize>,
     /// Whether its molecules are to be whole ([`Model::whole`]).
     pub whole: bool,
+    /// How its frames are to be laid over one another ([`Model::onto`]).
+    pub onto: Option<Onto>,
 }
 
 /// The structures shown, in their order, and whether the others are laid over the first.
@@ -201,6 +258,9 @@ impl Model {
             assembly: is_file.then_some(0),
             whole: is_file,
             unmade: None,
+            onto: None,
+            fitted: None,
+            moving: from.trajectory().clone(),
             drawn: from.trajectory().clone(),
             laid: None,
             from,
@@ -223,6 +283,9 @@ impl Model {
             assembly: shown.assembly,
             whole: shown.whole,
             unmade: None,
+            onto: shown.onto.clone(),
+            fitted: None,
+            moving: from.trajectory().clone(),
             drawn: from.trajectory().clone(),
             laid: None,
             from,
@@ -242,7 +305,25 @@ impl Model {
             },
             assembly: self.assembly,
             whole: self.whole,
+            onto: self.onto.clone(),
         }
+    }
+
+    /// What is shown of it before its frames are laid over one another.
+    pub fn moving(&self) -> &Arc<Trajectory> {
+        &self.moving
+    }
+
+    /// How its frames are laid over one another, and what is said of by what; none where they are not.
+    pub fn laid_over(&self) -> Option<(&Onto, &Fit, String)> {
+        let (fit, by) = self.fitted.as_ref()?.as_ref().ok()?;
+        let onto = self.onto.as_ref()?;
+        Some((onto, fit, said_of(by, &onto.by)))
+    }
+
+    /// Whether it has several frames.
+    pub fn has_run(&self) -> bool {
+        self.moving.frames.count() > 1
     }
 
     /// What the file holds, whichever of its assemblies is shown.
@@ -277,6 +358,9 @@ impl Model {
         let data = Box::new(load(&files)?);
         self.name = files.name();
         self.from = Held::File(files, data);
+        if !after {
+            self.onto = None;
+        }
         self.make();
         Ok(())
     }
@@ -298,34 +382,53 @@ impl Model {
             let assembly = file.assemblies.get(k);
             assembly.is_some_and(|a| !a.is_as_listed(count) && !is_too_large(a))
         });
-        self.drawn = match asked {
+        self.moving = match asked {
             Some(k) => Arc::new(file.assembled(k)),
             None => file,
         };
         self.unmade = None;
-        let cell = self.drawn.frames.first().cell;
+        let cell = self.moving.frames.first().cell;
         if self.whole && cell.is_some_and(|cell| cell.filling == Filling::Box) {
-            match self.drawn.whole() {
-                Ok(whole) => self.drawn = Arc::new(whole),
+            match self.moving.whole() {
+                Ok(whole) => self.moving = Arc::new(whole),
                 Err(why) => self.unmade = Some(why),
             }
         }
-        self.name_drawn();
+        self.finish();
     }
 
-    /// Calls what is drawn what it is called.
-    fn name_drawn(&mut self) {
-        if let [alone] = &self.drawn.structures[..] {
+    /// Calls what is shown what it is called, and lays its frames over one another if they are to be.
+    fn finish(&mut self) {
+        if let [alone] = &self.moving.structures[..] {
             if alone.name != self.called {
-                Arc::make_mut(&mut self.drawn).structures[0].name = self.called.clone();
+                Arc::make_mut(&mut self.moving).structures[0].name = self.called.clone();
             }
         }
+        let onto = self.onto.as_ref().filter(|_| self.has_run());
+        self.fitted = onto.map(|onto| onto.fit(&self.moving));
+        self.drawn = match &self.fitted {
+            Some(Ok((fit, _))) => Arc::new(self.moving.fitted(fit)),
+            _ => self.moving.clone(),
+        };
     }
 
     /// Calls it `name` from now on.
     fn call(&mut self, name: String) {
         self.called = name;
-        self.name_drawn();
+        self.finish();
+    }
+
+    /// What the HUD says of how its frames lie, where they are to be laid over one another.
+    pub fn fit_shown(&self) -> Option<String> {
+        let onto = self.onto.as_ref()?;
+        let frame = onto.frame.min(self.moving.frames.count() - 1) + 1;
+        Some(match self.fitted.as_ref()? {
+            Ok((_, by)) => {
+                let by = said_of(by, &onto.by);
+                format!("every frame laid over frame {frame} by {by} · G: as they move")
+            }
+            Err(why) => format!("the frames are not laid over frame {frame}: {why}"),
+        })
     }
 
     /// Whether it is in a simulation's box, which its molecules may be broken across.
@@ -534,8 +637,11 @@ impl Models {
             let here = at_hand.iter().position(|model| is(model, shown));
             let mut model = at_hand.swap_remove(here.expect("it was here, or was read"));
             if (model.assembly, model.whole) != (shown.assembly, shown.whole) {
-                model.whole = shown.whole;
+                (model.whole, model.onto) = (shown.whole, shown.onto.clone());
                 model.show_assembly(shown.assembly);
+            } else if model.onto != shown.onto {
+                model.onto = shown.onto.clone();
+                model.finish();
             }
             self.each.push(model);
         }
@@ -555,6 +661,42 @@ impl Models {
         for model in self.each.iter_mut().filter(|model| model.has_box()) {
             model.whole = whole;
             model.make();
+        }
+    }
+
+    /// Whether the frames of a run are laid over one another.
+    pub fn are_fitted(&self) -> bool {
+        self.each.iter().any(|model| model.fitted.is_some())
+    }
+
+    /// Lays the frames of every run shown over one of them, as `onto` says; a run with none of what
+    /// that lays them by stays as it is. With none, all are as they move. An error says why not one
+    /// could be laid so, and nothing is changed.
+    pub fn lay_frames(&mut self, onto: Option<&Onto>) -> Result<(), String> {
+        let runs = self.each.iter_mut().filter(|model| model.has_run());
+        let Some(onto) = onto else {
+            runs.for_each(|model| {
+                model.onto = None;
+                model.finish();
+            });
+            return Ok(());
+        };
+        let mut refused = Some("one frame is shown: open a run over it".to_string());
+        let mut laid = false;
+        for model in runs {
+            match onto.fit(&model.moving) {
+                Ok(_) => {
+                    model.onto = Some(onto.clone());
+                    model.finish();
+                    laid = true;
+                }
+                Err(why) if !laid => refused = Some(why),
+                Err(_) => {}
+            }
+        }
+        match refused.filter(|_| !laid) {
+            Some(why) => Err(why),
+            None => Ok(()),
         }
     }
 

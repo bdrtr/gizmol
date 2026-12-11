@@ -211,6 +211,12 @@ pub fn covers(world: &World, at: (f32, f32)) -> bool {
     widgets::covers(world, panel.root, at)
 }
 
+/// How high the panel is, pixels: none of it, while it is hidden.
+pub fn height(world: &World) -> f32 {
+    let root = world.get_resource::<Panel>().map(|p| p.root);
+    root.map_or(0.0, |root| widgets::height(world, root))
+}
+
 /// The residue under the pointer, for the HUD: its name, number and chain.
 pub fn hovered(world: &World, view: &View) -> Option<String> {
     let panel = world.get_resource::<Panel>()?;

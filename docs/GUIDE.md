@@ -294,6 +294,34 @@ everything else is then made whole where it is.
 and sessions, and `--box` draws it from the command line. With whole molecules in a slanted box, such
 as a dodecahedron, what is drawn is the space they fill, which is the same box cut another way.
 
+### How a run moves
+
+A protein drifts and tumbles through a run, which hides how its shape changes. **G** lays every frame
+over the one shown, as near as its alpha carbons go, and DNA or RNA by its C4′s; again, and the frames
+move as they did. With something selected they are laid by that instead: by the domain that keeps still,
+to see the other move, or by the residues around a ligand. Of a selection with fewer than three of
+those atoms, such as a ligand, all its atoms but hydrogens lay it. The box turns with its frame.
+`--fit "chain A"`, or `--fit all`, lays every frame over the first from the command line, and sessions
+keep it.
+
+**V** plots the run along the bottom of the window:
+
+- **RMSD**, on the left: how far each frame is from the one the others are laid over. The line marks
+  the frame shown; click to go to a frame, or drag along it. Time is along the foot where the frames
+  are evenly apart, and the frames' numbers where they are not. Where a run has many more frames than
+  the plot has columns, the line is their mean and the paler band what they reach.
+- **RMSF**, on the right: how much each residue moves about its mean place. A click picks the residue,
+  on the molecule and in the sequence, and one picked there is marked here.
+
+They are of the alpha carbons and C4′s of what is selected when you press V, or of everything, and a
+button measures what is selected then instead. Frames are laid over one another as G has it; if it does
+not, over the first frame by the very atoms that are measured. So the RMSD of a ligand in its pocket is
+three steps: select the protein, G; select the ligand, V. Atoms count alike, whatever their mass.
+
+A long run is measured while the window goes on, all over it first and then in between, so its course
+shows at once. CSV, by each plot, writes its numbers beside the file: `md-rmsd.csv`, `md-rmsf.csv`.
+`--plot all` opens the plots from the command line, and with `--interface` draws them into a picture.
+
 ## Sessions
 
 **Ctrl+S** (Cmd+S on a Mac) saves what is shown as a session: the structures, every part and how it

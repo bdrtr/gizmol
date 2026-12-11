@@ -55,6 +55,13 @@ pub fn covers(world: &World, node: Entity, at: (f32, f32)) -> bool {
     })
 }
 
+/// How high `node` is drawn, pixels: nothing, where it is hidden.
+pub fn height(world: &World, node: Entity) -> f32 {
+    let nodes = world.query::<&Node>();
+    let node = nodes.get(node).filter(|n| n.visible);
+    node.map_or(0.0, |n| n.size.y)
+}
+
 /// Whether the pointer is over `node`, a button.
 pub fn is_over(world: &World, node: Entity) -> bool {
     let states = world.query::<&Interaction>();

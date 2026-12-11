@@ -1,5 +1,6 @@
 //! The box a simulation, or a crystal, repeats in every direction.
 
+use crate::assembly::Operation;
 use crate::vector::{add, cross, dot, length, scale, sub};
 
 /// A periodic box: the three edges it is repeated along, which need not be at right angles.
@@ -65,6 +66,19 @@ impl UnitCell {
     pub fn about(self, middle: [f64; 3]) -> UnitCell {
         let corner = add(self.corner, sub(middle, self.middle()));
         UnitCell { corner, ..self }
+    }
+
+    /// The same turned and moved.
+    pub fn moved(self, by: &Operation) -> UnitCell {
+        let corner = by.apply(self.corner);
+        let edges = self
+            .edges
+            .map(|edge| sub(by.apply(add(self.corner, edge)), corner));
+        UnitCell {
+            edges,
+            corner,
+            ..self
+        }
     }
 
     /// The same with its atoms so in it.
