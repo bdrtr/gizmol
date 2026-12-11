@@ -50,12 +50,13 @@ pub struct Sphere {
     pub radius: f64,
 }
 
-/// The spheres of the atoms `round` marks, where they are in frame `frame`. The others are as if
+/// The spheres of the atoms `round` marks that frame `frame` has, where they are in it. The others are as if
 /// they were not there: the surface closes over where they touched these, so a chain's alone shows
 /// the face it was bound by.
 pub fn spheres(trajectory: &Trajectory, round: &[bool], frame: usize) -> Vec<Sphere> {
-    let atoms = round.iter().enumerate().filter(|(_, &is_in)| is_in);
     let now = trajectory.frames.at(frame);
+    let here = |&(i, &is_in): &(usize, &bool)| is_in && now.has(i);
+    let atoms = round.iter().enumerate().filter(here);
     atoms
         .map(|(i, _)| Sphere {
             atom: i as u32,

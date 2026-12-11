@@ -5,6 +5,12 @@ any of them may change how something works.
 
 ## Unreleased
 
+- SDF and MOL2 files, with the bonds, their orders and the charges they state. A docked ligand's poses
+  are gone through beside their protein, each with its score, and so are the molecules of a library.
+- A ring that a file calls aromatic is drawn as such.
+- Colours by charge, and `charge < 0` as a selection.
+- Hydrogens that a file lists after all other atoms, as Open Babel writes them, are of their amino acid
+  and no longer of a ligand.
 - Simulations: an XTC, TRR or DCD trajectory over the structure of its atoms, in one part or several
   (`gizmol md.gro md.xtc`). Frames are read as they are shown, so a run may be larger than memory, and
   one that is still being written is followed. The text in the corner says when each frame is.

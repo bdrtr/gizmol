@@ -198,17 +198,12 @@ pub(crate) fn assemble(
     bonds.sort_unstable();
     bonds.dedup();
     Ok(Trajectory {
-        elements,
         labels,
         b_factors,
-        confidence: false,
         frames: Frames::held(frames),
         bonds,
-        orders: Default::default(),
         secondary,
-        assemblies: Vec::new(),
-        copied: Vec::new(),
-        structures: Vec::new(),
+        ..Trajectory::single("", elements, Vec::new())
     })
 }
 

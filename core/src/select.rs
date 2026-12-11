@@ -24,6 +24,7 @@
 //! | `element Fe` | |
 //! | `#120`, `#1-100` | atoms by their number in the file |
 //! | `b > 50`, `confidence < 70` | by B factor, or what the file has in its place |
+//! | `charge < 0` | by the charge the file gives, e |
 //! | `within 5 of X` | atoms within 5 Å of one of `X`, and `X` itself |
 //! | `residues X`, `chains X` | every residue, every chain, with an atom in `X` |
 //! | `not X`, `X and Y`, `X or Y`, `(X)` | `not` binds closest, then `and`, then `or` |
@@ -106,6 +107,7 @@ enum Expression {
     /// Atoms by their number in the file, from 1.
     Serial(Vec<RangeInclusive<usize>>),
     BFactor(Comparison, f32),
+    Charge(Comparison, f32),
     Within(f64, Box<Expression>),
     Residues(Box<Expression>),
     Chains(Box<Expression>),
@@ -242,18 +244,23 @@ impl Selection {
         frame: usize,
     ) -> Result<Vec<bool>, SelectError> {
         let named = trajectory.labels.len() == trajectory.elements.len();
+        let residues: Vec<Range<u32>> = match named {
+            true => trajectory.residues().collect(),
+            // An atom the file puts in no residue is one of its own.
+            false => (0..trajectory.elements.len() as u32)
+                .map(|i| i..i + 1)
+                .collect(),
+        };
         let system = System {
             trajectory,
             polymer,
             frame,
             named,
-            residues: match named {
-                true => trajectory.residues().collect(),
-                // An atom the file puts in no residue is one of its own.
-                false => (0..trajectory.elements.len() as u32)
-                    .map(|i| i..i + 1)
-                    .collect(),
+            owners: match named {
+                true => trajectory.residues_owning(&residues),
+                false => (0..residues.len()).collect(),
             },
+            residues,
             kinds: OnceCell::new(),
         };
         system.atoms(&self.expression)
@@ -268,6 +275,8 @@ struct System<'a> {
     /// Whether the file names its residues.
     named: bool,
     residues: Vec<Range<u32>>,
+    /// Which of them each belongs to, by its place ([`Trajectory::residues_owning`]).
+    owners: Vec<usize>,
     /// What each residue is of, once asked.
     kinds: OnceCell<Vec<Kind>>,
 }
@@ -357,19 +366,23 @@ impl System<'_> {
                 .map(|i| ranges.iter().any(|r| r.contains(&t.number_of(i))))
                 .collect(),
             Expression::BFactor(comparison, value) => {
-                if t.b_factors.len() != count {
-                    return Err(SelectError {
-                        message: "this file has no B factors".into(),
-                        at: None,
-                    });
-                }
-                let holds = |b: &f32| comparison.holds(*b, *value);
-                t.b_factors.iter().map(holds).collect()
+                self.compared(&t.b_factors, "B factors", *comparison, *value)?
+            }
+            Expression::Charge(comparison, value) => {
+                self.compared(&t.charges, "charges", *comparison, *value)?
             }
             Expression::Within(reach, x) => self.within(*reach, self.atoms(x)?),
             Expression::Residues(x) => {
                 let atoms = self.atoms(x)?;
-                self.of_groups(self.residues.iter().cloned(), &atoms)
+                let mut taken = vec![false; self.residues.len()];
+                for (residue, &owner) in self.residues.iter().zip(&self.owners) {
+                    taken[owner] |= any(&atoms, residue);
+                }
+                let mut whole = vec![false; count];
+                let each = self.residues.iter().zip(&self.owners);
+                each.filter(|(_, &owner)| taken[owner])
+                    .for_each(|(residue, _)| mark(&mut whole, residue));
+                whole
             }
             Expression::Chains(x) => {
                 self.needs_names()?;
@@ -433,15 +446,6 @@ impl System<'_> {
         atoms
     }
 
-    /// The atoms of every group with one of `atoms` in it.
-    fn of_groups(&self, groups: impl Iterator<Item = Range<u32>>, atoms: &[bool]) -> Vec<bool> {
-        let mut whole = vec![false; atoms.len()];
-        for group in groups.filter(|g| any(atoms, g)) {
-            mark(&mut whole, &group);
-        }
-        whole
-    }
-
     /// What each residue is of.
     fn kinds(&self) -> &[Kind] {
         self.kinds.get_or_init(|| {
@@ -463,8 +467,27 @@ impl System<'_> {
                     _ => Kind::Ligand,
                 })
             };
-            self.residues.iter().map(kind).collect()
+            let kinds: Vec<Kind> = self.residues.iter().map(kind).collect();
+            self.owners.iter().map(|&owner| kinds[owner]).collect()
         })
+    }
+
+    /// The atoms whose one of `values`, which are `what` of them, holds against `value`.
+    fn compared(
+        &self,
+        values: &[f32],
+        what: &str,
+        comparison: Comparison,
+        value: f32,
+    ) -> Result<Vec<bool>, SelectError> {
+        if values.len() != self.trajectory.elements.len() {
+            return Err(SelectError {
+                message: format!("this file has no {what}"),
+                at: None,
+            });
+        }
+        let holds = |own: &f32| comparison.holds(*own, value);
+        Ok(values.iter().map(holds).collect())
     }
 
     /// The atoms within `reach` Å of one of `atoms`, those included.
@@ -734,6 +757,33 @@ mod tests {
         let t = pdb::parse(include_str!("../tests/data/1crn.pdb")).expect("crambin reads");
         let polymer = Polymer::of(&t);
         (t, polymer)
+    }
+
+    #[test]
+    fn hydrogens_listed_after_everything_else_are_of_their_residues() {
+        // As Open Babel adds them: crambin, with one more on each of its first two amino acids, and
+        // a ligand of two atoms with its own before those.
+        let text = include_str!("../tests/data/1crn.pdb");
+        let own: String = text
+            .split_inclusive('\n')
+            .filter(|line| line.starts_with("ATOM"))
+            .collect();
+        let more = [
+            "HETATM  328  C1  LIG A 101      40.000  40.000  40.000  1.00  0.00           C",
+            "HETATM  329  O1  LIG A 101      41.400  40.000  40.000  1.00  0.00           O",
+            "ATOM    330  H   THR A   1      17.500  13.900   3.000  1.00  0.00           H",
+            "ATOM    331  H   THR A   2      15.800  12.700   6.100  1.00  0.00           H",
+            "HETATM  332  H   LIG A 101      39.000  40.000  40.000  1.00  0.00           H",
+        ];
+        let t = pdb::parse(&(own + &more.join("\n"))).expect("it reads");
+        let polymer = Polymer::of(&t);
+        let system = (t, polymer);
+        assert_eq!(atoms(&system, "ligand"), [328, 329, 332]);
+        assert_eq!(atoms(&system, "protein").len(), 327 + 2);
+        assert_eq!(atoms(&system, "ion"), [0; 0]);
+        let first = atoms(&system, "residues #330");
+        assert_eq!((first.len(), first.last()), (7 + 1, Some(&330)));
+        assert_eq!(atoms(&system, "residues #328"), [328, 329, 332]);
     }
 
     /// The numbers, from 1, of the atoms `text` selects.

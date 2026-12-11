@@ -21,8 +21,11 @@ pub enum Measure {
 impl Measure {
     /// The measurement between `points`, in the order picked. `None` for fewer than two or more
     /// than four, and where it has no value: an angle at a point that coincides with a neighbour,
-    /// a dihedral angle about three points in a line.
+    /// a dihedral angle about three points in a line, an atom that is not in the frame.
     pub fn of(points: &[[f64; 3]]) -> Option<Measure> {
+        if !points.iter().flatten().all(|v| v.is_finite()) {
+            return None;
+        }
         match *points {
             [a, b] => Some(Measure::Distance(length(sub(b, a)))),
             [a, b, c] => {
@@ -76,6 +79,7 @@ impl fmt::Display for Measure {
 pub fn describe(trajectory: &Trajectory, frame: usize, atom: u32) -> String {
     let i = atom as usize;
     let [x, y, z] = trajectory.frames.at(frame).exact()[i];
+    let is_here = trajectory.frames.at(frame).has(i);
     let mut line = trajectory.elements[i].symbol().to_string();
     if trajectory.structures.len() > 1 {
         line += "  ";
@@ -88,7 +92,11 @@ pub fn describe(trajectory: &Trajectory, frame: usize, atom: u32) -> String {
             line += &label;
         }
     }
-    line += &format!("  #{}  ({x:.3}, {y:.3}, {z:.3})", trajectory.number_of(i));
+    line += &format!("  #{}  ", trajectory.number_of(i));
+    line += &match is_here {
+        true => format!("({x:.3}, {y:.3}, {z:.3})"),
+        false => "not in this frame".to_string(),
+    };
     if let Some(b) = trajectory.b_factors.get(i).filter(|b| b.is_finite()) {
         let what = match trajectory.is_confidence(i) {
             true => "pLDDT",
@@ -96,7 +104,21 @@ pub fn describe(trajectory: &Trajectory, frame: usize, atom: u32) -> String {
         };
         line += &format!("  {what} {b:.2}");
     }
+    let charge = trajectory.charges.get(i).filter(|q| q.is_finite());
+    if let Some(charge) = charge.filter(|q| **q != 0.0) {
+        line += &format!("  charge {}", signed(*charge));
+    }
     line
+}
+
+/// A charge, e, with its sign: `+1`, `−0.413`.
+pub(crate) fn signed(charge: f32) -> String {
+    let sign = if charge < 0.0 { "−" } else { "+" };
+    let size = charge.abs();
+    match size.fract() == 0.0 {
+        true => format!("{sign}{size:.0}"),
+        false => format!("{sign}{size:.3}"),
+    }
 }
 
 fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {

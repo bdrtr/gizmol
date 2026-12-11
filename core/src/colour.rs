@@ -16,6 +16,8 @@
 //!   not turn the rest one blue;
 //! - **confidence**: a predicted structure's, in the four steps and colours AlphaFold's database
 //!   shows it in;
+//! - **charge**: every atom from red, the most negative, through grey to blue, the most positive, as
+//!   chemistry colours them, as far on one side as on the other; the cartoon as standard;
 //! - **structure**: where there are several, each of them a colour, as **chain** gives each chain
 //!   one: what is seen where one is laid over another.
 //!
@@ -24,6 +26,7 @@
 use std::collections::HashMap;
 use std::ops::Range;
 
+use crate::measure::signed;
 use crate::model::ChainOf;
 use crate::polymer::{is_water, NucleicAcid, Polymer};
 use crate::secondary::Secondary;
@@ -43,12 +46,14 @@ pub enum Colouring {
     BFactor,
     /// By the same, taken as a prediction's confidence.
     Confidence,
+    /// By [`Trajectory::charges`].
+    Charge,
     /// By structure, of several.
     Structure,
 }
 
-/// The B factors' scale, sRGB 0–1: lowest, middle and highest (Moreland's cool to warm, 2009). Told
-/// apart without telling red from green, and its grey middle seen on white paper.
+/// The B factors' scale, sRGB 0–1: lowest, middle and highest (Moreland's cool to warm, 2009), and
+/// the charges' the other way round. Told apart without telling red from green, and its grey middle seen on white paper.
 const B_SCALE: [[f32; 3]; 3] = [
     [
         0x3B as f32 / 255.0,
@@ -173,12 +178,13 @@ const CHAINS: [[f32; 3]; 10] = [
 
 impl Colouring {
     /// Every colouring, in the order a viewer steps through them.
-    pub const ALL: [Colouring; 6] = [
+    pub const ALL: [Colouring; 7] = [
         Colouring::Standard,
         Colouring::Chain,
         Colouring::Rainbow,
         Colouring::BFactor,
         Colouring::Confidence,
+        Colouring::Charge,
         Colouring::Structure,
     ];
 
@@ -190,6 +196,7 @@ impl Colouring {
             Colouring::Rainbow => "rainbow",
             Colouring::BFactor => "B factor",
             Colouring::Confidence => "confidence",
+            Colouring::Charge => "charge",
             Colouring::Structure => "structure",
         }
     }
@@ -200,8 +207,8 @@ impl Colouring {
         all.find(|c| crate::style::is_named(c.name(), name))
     }
 
-    /// Whether it says something of `trajectory`: not of its B factors where the file gives none,
-    /// nor of them as what they are not.
+    /// Whether it says something of `trajectory`: not of its B factors or charges where the file gives
+    /// none, nor of them as what they are not.
     pub fn suits(self, trajectory: &Trajectory) -> bool {
         let given = !trajectory.b_factors.is_empty();
         let mut starts = trajectory.wholes().into_iter().map(|w| w.start as usize);
@@ -209,6 +216,7 @@ impl Colouring {
         match self {
             Colouring::BFactor => given && is_confidence(false),
             Colouring::Confidence => given && is_confidence(true),
+            Colouring::Charge => !trajectory.charges.is_empty(),
             Colouring::Structure => trajectory.structures.len() > 1,
             _ => true,
         }
@@ -230,6 +238,17 @@ impl Colouring {
         let what = match self {
             Colouring::BFactor => "B factor",
             Colouring::Confidence => "confidence",
+            Colouring::Charge => {
+                let most = most_charged(trajectory);
+                return Some(match most > 0.0 {
+                    true => format!(
+                        "charge: red {}, through grey, blue {} e",
+                        signed(-most),
+                        signed(most)
+                    ),
+                    false => "charge: the file gives none".to_string(),
+                });
+            }
             _ => return None,
         };
         if trajectory.b_factors.is_empty() {
@@ -273,6 +292,13 @@ impl Colouring {
                 let by_b = self.by_b(trajectory);
                 let valued = colours.iter_mut().zip(by_b);
                 valued.for_each(|(colour, b)| *colour = b.unwrap_or(*colour));
+            }
+            Colouring::Charge => {
+                let most = most_charged(trajectory);
+                let charged = colours.iter_mut().zip(&trajectory.charges);
+                for (colour, charge) in charged.filter(|(_, q)| q.is_finite()) {
+                    *colour = on_scale(1.0 - charge / most);
+                }
             }
             Colouring::Structure if trajectory.structures.len() > 1 => {
                 for (k, whole) in trajectory.wholes().into_iter().enumerate() {
@@ -335,7 +361,9 @@ impl Colouring {
                 let traces = polymer.monomers().map(|(_, trace)| trace);
                 traces.map(|t| CHAINS[of(t) % CHAINS.len()]).collect()
             }
-            Colouring::Structure => Colouring::Standard.residues(trajectory, polymer, structure),
+            Colouring::Charge | Colouring::Structure => {
+                Colouring::Standard.residues(trajectory, polymer, structure)
+            }
         }
     }
 
@@ -364,22 +392,31 @@ impl Colouring {
                 return step.map_or(CONFIDENCES[3].1, |(_, colour)| *colour);
             }
             // All alike: the middle.
-            let along = if high > low {
-                ((b - low) / (high - low)).clamp(0.0, 1.0) * 2.0
-            } else {
-                1.0
-            };
-            let (from, to, by) = if along < 1.0 {
-                (B_SCALE[0], B_SCALE[1], along)
-            } else {
-                (B_SCALE[1], B_SCALE[2], along - 1.0)
-            };
-            [0, 1, 2].map(|k| from[k] * (1.0 - by) + to[k] * by)
+            on_scale(match high > low {
+                true => ((b - low) / (high - low)).clamp(0.0, 1.0) * 2.0,
+                false => 1.0,
+            })
         };
         let colours = trajectory.b_factors.iter().map(colour);
         let colours = colours.zip(valued);
         colours.map(|(colour, has)| has.then_some(colour)).collect()
     }
+}
+
+/// The colour `along` [`B_SCALE`]: 0 its lowest, 1 its middle, 2 its highest.
+fn on_scale(along: f32) -> [f32; 3] {
+    let (from, to, by) = if along < 1.0 {
+        (B_SCALE[0], B_SCALE[1], along)
+    } else {
+        (B_SCALE[1], B_SCALE[2], along - 1.0)
+    };
+    [0, 1, 2].map(|k| from[k] * (1.0 - by) + to[k] * by)
+}
+
+/// The largest charge of either sign, e; 0 where the file gives none.
+fn most_charged(trajectory: &Trajectory) -> f32 {
+    let sizes = trajectory.charges.iter().map(|q| q.abs());
+    sizes.fold(0.0, f32::max)
 }
 
 /// The B factors a twentieth of the atoms `valued` are below, and a twentieth above; water's left
@@ -466,6 +503,29 @@ mod tests {
     use super::*;
     use crate::formats::pdb;
     use crate::{samples, secondary};
+
+    #[test]
+    fn charges_go_from_red_to_blue_as_far_on_either_side() {
+        let mut water = samples::water();
+        let polymer = Polymer::of(&water);
+        assert!(!Colouring::Charge.suits(&water));
+        assert_eq!(Colouring::BFactor.next(&water), Colouring::Standard);
+        water.charges = vec![-0.8, 0.4, f32::NAN];
+        assert!(Colouring::Charge.suits(&water));
+        let colours = Colouring::Charge.atoms(&water, &polymer);
+        assert_eq!(colours[0], B_SCALE[2], "the most negative is red");
+        let half = [0, 1, 2].map(|k| (B_SCALE[0][k] + B_SCALE[1][k]) / 2.0);
+        assert!(
+            (0..3).all(|k| (colours[1][k] - half[k]).abs() < 1e-6),
+            "half as far to blue"
+        );
+        assert_eq!(colours[2], Element::H.color(), "one it says nothing of");
+        assert_eq!(
+            Colouring::Charge.legend(&water).as_deref(),
+            Some("charge: red −0.800, through grey, blue +0.800 e")
+        );
+        assert_eq!(Colouring::named("charge"), Some(Colouring::Charge));
+    }
 
     fn crambin() -> Trajectory {
         pdb::parse(include_str!("../tests/data/1crn.pdb")).expect("crambin reads")

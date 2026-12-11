@@ -8,7 +8,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
 
 - `core/` (`gizmol-core`): motordan bağımsız model; pencere olmadan karar verilebilen her şey burada ve burada
   test edilir. `model.rs` (Trajectory/Frame; PDB/mmCIF'te atomların kimliği `AtomLabel`, yazarların numarası), `element.rs` (118 element; tablo ASE 3.30 veri dosyalarından
-  üretildi, kaynaklar dosyada), `formats/` (`FORMATS` listesi: XYZ, PDB, mmCIF, GRO; `cif.rs` akış hâlinde CIF sözdizimi, `common.rs` okuyucuların ortağı, adından element bulma `guessed`; hata satır numaralı. `MOTIONS` listesi: XTC, TRR, DCD — atomların kimliği olmayan kareler, `read_over` ile bir yapının üstüne açılır; `stored.rs` dosyayı parça parça okur ve karelerin yerini bulur: büyük dosyada aynı anda birçok yerden, parçalar birleşmezse baştan sırayla), `frames.rs` (`Frames`: bellekte ya da istendiğinde okunan kareler; `at(k)` ile sorulur, döngü içinde atom başına değil bir kez; kareden kare yapan `map`/`made` kaynağı `once` ile okur: yalnız sonuç saklanır; oynarken sonraki kare `ahead` ile ayrı iş parçacığında), `unit_cell.rs`
+  üretildi, kaynaklar dosyada), `formats/` (`FORMATS` listesi: XYZ, PDB, mmCIF, GRO, SDF, MOL2; `cif.rs` akış hâlinde CIF sözdizimi, `molecules.rs` SDF ile MOL2'nin ortağı: aynı molekülün kayıtları kare olur, farklı moleküllerde her kare bir molekülün atomlarını taşır, ötekiler `NOWHERE`'dedir (`Frame::has`, `Trajectory::is_of_several`); `common.rs` okuyucuların ortağı, adından element bulma `guessed`; hata satır numaralı. `MOTIONS` listesi: XTC, TRR, DCD — atomların kimliği olmayan kareler, `read_over` ile bir yapının üstüne açılır; `stored.rs` dosyayı parça parça okur ve karelerin yerini bulur: büyük dosyada aynı anda birçok yerden, parçalar birleşmezse baştan sırayla), `frames.rs` (`Frames`: bellekte ya da istendiğinde okunan kareler; `at(k)` ile sorulur, döngü içinde atom başına değil bir kez; kareden kare yapan `map`/`made` kaynağı `once` ile okur: yalnız sonuç saklanır; oynarken sonraki kare `ahead` ile ayrı iş parçacığında), `unit_cell.rs`
   (`Filling`: `Box` dosyanın benzetim kutusu, `Crystal` birim hücre, `Compact` bütünlenmiş moleküllerin doldurduğu Wigner–Seitz
   hücresi; `Lattice::nearest` en yakın görüntü), `whole.rs` (`Trajectory::whole`: moleküller ilk karede bir kez bulunur — kutudan
   geçen bağlar `bonds::across` ve kalıntılar — her karede bütünlenir, 5 Å'dan yakın protein/DNA/RNA tek parça sayılır ve ortaya
@@ -44,7 +44,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   çizer; top şeridi/yüzeyi silmez, şerit/yüzey topun yerini alır. Yüzey parçası, zincirlerinin yüzeyinden kesilir; aynı
   atomların çevresindeki yüzey bir kez hesaplanır), `site.rs` (N: seçilenlerin kalıntılarına 5 Å içindeki bütün kalıntılar,
   su dahil; basıldığı karede bulunur, sabit kalır: listede `Role::Site`, H `Role::Hidden`). Bağ dereceleri: `Trajectory::orders`
-  (yalnız 2/3; mmCIF'in `_chem_comp_bond`'undan, kalıntı türü + atom adıyla `by_key` üzerinden; dosya hiç bildirmiyorsa
+  (`Order`: ikili, üçlü, aromatik; SDF ile MOL2 bütün bağları bildirir, `states_bonds`: mesafeden bağ eklenmez; mmCIF'in `_chem_comp_bond`'undan, kalıntı türü + atom adıyla `by_key` üzerinden; dosya hiç bildirmiyorsa
   — PDB, ya da 1EHZ gibi o kategorisi olmayan mmCIF — `dictionary.rs`: 20 amino asit + 8 nükleotidin CCD'deki ikili
   bağları, eski `O1P`/`O2P` adları da; ligandlar tek bağ kalır, ağ yok. 4HHB/1AON/1BNA'da PDB = mmCIF birebir), `Style::shows_orders` (ball and stick + cartoon'un ligandları): ince çubuklar (×0,6, merkezler 3
   yarıçap arayla) üçüncü bir komşunun düzleminde, yoksa herhangi dik yönde. `together.rs`: birkaç yapı tek sistem (`Trajectory::structures`: ad + atom aralığı); bağ, hidrojen bağı, zincir, yüzey iki
@@ -79,7 +79,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   `still.rs`'teki `a_session_is_drawn_as_it_was`; yeni bir anahtar ya da başka anlam `VERSION`'ı artırır), `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
   üstteki çubuk (menüler + kimlik ve seçim alanları; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold), `hud.rs`, `orbit.rs` (kamera; alttaki paneller pencerenin
   ne kadarını örtüyorsa `eye_over` molekülü kalanın ortasına alır: `View::covered`),
-  `selftest.rs` (`--test`, 85 denetim; yeni konular `selftest/` altında kendi dosyasında, `several.rs` gibi; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
+  `selftest.rs` (`--test`, 88 denetim; yeni konular `selftest/` altında kendi dosyasında, `several.rs` gibi; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
   `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son altısı yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Renk doğruluğu (`app/src/background.rs`): ton eğrisi kapalı (`TonemapCurve::None`), parıltı, kenar karartması, gren ve

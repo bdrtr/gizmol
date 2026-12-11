@@ -213,6 +213,8 @@ pub struct View {
     pub trajectory: Arc<Trajectory>,
     /// The bonds drawn: [`bonds::of`] the trajectory.
     pub bonds: Vec<(u32, u32)>,
+    /// Whether its frames are of several molecules, one each ([`Trajectory::is_of_several`]).
+    pub is_of_several: bool,
     /// Its proteins.
     pub polymer: Polymer,
     /// Their amino acids' structure in the frame drawn, while the cartoon is: as the file states
@@ -566,6 +568,10 @@ impl View {
 
     /// Draws each frame as the mean of it and of `beside` on either side.
     fn smooth(&mut self, beside: usize) {
+        if let Some(why) = self.models.no_run().filter(|_| beside > 0) {
+            self.notice = Some((format!("not smoothed: {why}"), NOTICE_SECONDS));
+            return;
+        }
         self.models.smooth(beside);
         self.surfaces.clear();
         self.read();
@@ -642,6 +648,7 @@ impl View {
     /// kept if the new trajectory has it.
     fn load(&mut self, trajectory: Arc<Trajectory>) {
         self.bonds = bonds::of(&trajectory);
+        self.is_of_several = trajectory.is_of_several();
         self.polymer = Polymer::of(&trajectory);
         self.frame = self.frame.min(trajectory.frames.count() - 1);
         self.trajectory = trajectory;
@@ -1454,10 +1461,11 @@ impl View {
         drawn
     }
 
-    /// Atom `atom`'s ball where it is on the screen.
-    pub fn ball(&self, atom: u32) -> Ball {
+    /// Atom `atom`'s ball where it is on the screen; none where that frame does not have it.
+    pub fn ball(&self, atom: u32) -> Option<Ball> {
         let on = self.on_screen();
-        on.plan.ball(&self.trajectory, on.frame, on.centre, atom)
+        let ball = on.plan.ball(&self.trajectory, on.frame, on.centre, atom);
+        ball.centre.iter().all(|v| v.is_finite()).then_some(ball)
     }
 
     /// What is drawn as `placed` says as balls and sticks, and the atoms that lets be picked.
@@ -1603,6 +1611,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         saved: BTreeMap::new(),
         trajectory: Arc::new(Trajectory::single("", Vec::new(), Vec::new())),
         bonds: Vec::new(),
+        is_of_several: false,
         polymer: Polymer::default(),
         structure: Vec::new(),
         skins: Skins::default(),
@@ -1874,7 +1883,7 @@ fn refresh(world: &mut World, view: &mut View) {
         redraw(world, view);
     }
     aim(world, view);
-    let picked: Vec<Ball> = view.picks.atoms().iter().map(|&a| view.ball(a)).collect();
+    let picked: Vec<Option<Ball>> = view.picks.atoms().iter().map(|&a| view.ball(a)).collect();
     let ink = view.background.ink();
     view.marks
         .show(world, &picked, view.orbit.rotation() * Vec3::X, ink);

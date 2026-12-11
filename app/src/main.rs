@@ -3,9 +3,9 @@
 //! A molecular viewer for researchers, on the Gizmo engine.
 //!
 //! ```text
-//! gizmol FILE                  view a structure or a trajectory (XYZ, PDB, mmCIF, GRO); the file is
-//!                              watched and read again when it changes, so a running simulation
-//!                              can be followed
+//! gizmol FILE                  view a structure or a trajectory (XYZ, PDB, mmCIF, GRO, SDF, MOL2);
+//!                              the file is watched and read again when it changes, so a running
+//!                              simulation can be followed
 //! gizmol FILE RUN...           a simulation's trajectory (XTC, TRR, DCD) over the structure of its
 //!                              atoms, its parts one after another
 //! gizmol FILE FILE             several at once, where their files have them;
@@ -27,7 +27,7 @@
 //! --plot "chain A" | all       the plots of how far each frame is from the first (RMSD) and how much
 //!                              each residue moves (RMSF), shown as the window opens
 //! --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
-//! --colour standard | chain | rainbow | b-factor | confidence | structure
+//! --colour standard | chain | rainbow | b-factor | confidence | charge | structure
 //! --background grey | white | black | transparent
 //!                              how FILE is first shown, in a window or an image; transparent is
 //!                              for an image
@@ -95,7 +95,7 @@ const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose
   RUN: a trajectory of the structure before it, XTC, TRR or DCD; several are one after another
   IDENTIFIER: an entry of the PDB (4hhb), or a UniProt accession (P69905) for AlphaFold's model
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
-  COLOURING: standard, chain, rainbow, b-factor, confidence, structure (each of several a colour)
+  COLOURING: standard, chain, rainbow, b-factor, confidence, charge, structure (each of several a colour)
   BACKGROUND: grey, white, black, transparent (with --image)
   SELECTION: which atoms, as in chain A and 40-60, ligand, HEM, within 5 of ligand
   ATOM: a selection of one, as in chain A and 87 and atom NE2, or #657

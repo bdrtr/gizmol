@@ -92,6 +92,7 @@ The words:
 | `element Fe` | |
 | `#120`, `#1-100` | atoms by their number in the file |
 | `b > 50`, `confidence < 70` | by B factor, or what the file has in its place |
+| `charge < 0` | by the charge the file gives, e |
 | `within 5 of X` | atoms within 5 Å of one of `X`, and `X` itself |
 | `residues X`, `chains X` | every residue, every chain, with an atom in `X` |
 | `not X`, `X and Y`, `X or Y`, `(X)` | `not` binds closest, then `and`, then `or` |
@@ -153,6 +154,8 @@ C steps through them.
   own.
 - **Confidence**: AlphaFold's pLDDT in the colours of its database, for a file that says it is a
   prediction.
+- **Charge**: every atom from red, the most negative, through grey to blue, as far on one side as on
+  the other, where the file gives charges: MOL2, and SDF's whole ones.
 
 The text in the corner says what the ends of a scale are.
 
@@ -271,6 +274,24 @@ still being written is followed, and a last frame that is not whole is left out 
 
 A trajectory in one file with its atoms, such as XYZ or a PDB or GRO file of several models, is held
 in memory whole.
+
+### Docked ligands, and libraries
+
+Docking writes a ligand's poses one after another into an SDF or MOL2 file. Open it beside the protein,
+with D or on the command line, and ← and → go from pose to pose while the protein stays:
+
+```bash
+gizmol receptor.pdb poses.sdf --around 'structure poses'
+```
+
+The text in the corner has each one's name and its score, as the file gives it: smina's
+`minimizedAffinity`, Vina's `VINA RESULT`, DOCK's `Grid_Score`.
+
+A file of different molecules, such as a library or several ligands docked in one run, is gone through
+in the same way, each molecule alone in its frames. Its name is what its residue is called and its place
+among them its number, so that `residue 12` is the twelfth. An atom that was picked stays picked, and is
+marked in the frames that have it. Such frames are no run: they are not laid over one another, smoothed
+or plotted.
 
 ### Whole molecules, and the box
 
@@ -419,7 +440,7 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--image OUT.png ...]
 --plot "SELECTION"                                  the plots of how it moves, in the window
 
 --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
---colour standard | chain | rainbow | b-factor | confidence | structure
+--colour standard | chain | rainbow | b-factor | confidence | charge | structure
 --background grey | white | black | transparent     transparent with --image
 --assembly 2 | none                                 the second the file states; the atoms as listed
 --draw "SELECTION as STYLE, COLOURING"              some of it another way, as often as you like;
@@ -483,6 +504,11 @@ A file gzipped as the archives serve them (`1aon.cif.gz`, `pdb1crn.ent.gz`) is r
 - **GRO**, GROMACS' structures, of one frame or many: atoms, the box and the time. It names no
   elements, so they are worked out from the atoms' names: `CA` is a carbon in an amino acid, and
   calcium in a residue `CA`. The massless site of a water model, such as TIP4P's `MW`, is not drawn.
+- **SDF**, and the molfile (`.mol`), V2000 and V3000: atoms, all of their bonds with their orders,
+  charges, and of what each record says besides as much as the corner has room for. Where every `z` is
+  0 the corner says so: the molecule was drawn as on paper, and its shape is not known.
+- **MOL2**, of small molecules and of proteins: atoms, all of their bonds with their orders, charges,
+  residues and chains, the unit cell. A type of Amber's force fields is read for its element too.
 - **XTC**, **TRR** and **DCD**, over any of these: the positions of a [run](#trajectories), its box
   and its times. Velocities and forces are passed over.
 
@@ -493,12 +519,18 @@ element is worked out from the name in the same way, and ions are known by the f
 A disordered residue is listed in several conformations; the first is read and the others are left
 out. Bonds are the ones the file states and the ones distances show: atoms closer than the sum of
 their covalent radii and 0.45 Å, as in Jmol and Open Babel. They are found in the first frame and
-kept. In a simulation's box, water and ions are bonded by distance to nothing but themselves: they
+kept. SDF and MOL2 state every bond, and there distances add none. In a simulation's box, water and ions are bonded by distance to nothing but themselves: they
 come closer to one another there than in a crystal.
 
 Covalent radii are from Cordero et al. (2008). Van der Waals radii are Bondi's (1964), then
 Mantina's (2009), then Alvarez's (2013) for elements the former lack. An element with no value is
 drawn with a stand-in, magenta if it is the colour, and named in the corner.
+
+A double bond is two thin sticks and a triple bond three. One of a ring the file calls aromatic is two,
+the inner one broken in the middle; most files write such a ring as double and single bonds instead.
+
+Hydrogens that a program wrote after all other atoms, as Open Babel does where it adds them, belong to
+the residue whose name and number they have.
 
 The readers are checked against a thousand entries of the Protein Data Bank picked at random, in
 both formats.

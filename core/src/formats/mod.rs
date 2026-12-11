@@ -18,7 +18,10 @@ mod common;
 mod dcd;
 pub mod gro;
 pub mod mmcif;
+pub mod mol2;
+mod molecules;
 pub mod pdb;
+pub mod sdf;
 mod stored;
 mod trr;
 mod xtc;
@@ -65,6 +68,16 @@ pub const FORMATS: &[Format] = &[
         name: "GRO",
         extensions: &["gro"],
         parse: gro::parse,
+    },
+    Format {
+        name: "SDF",
+        extensions: &["sdf", "sd", "mol"],
+        parse: sdf::parse,
+    },
+    Format {
+        name: "MOL2",
+        extensions: &["mol2"],
+        parse: mol2::parse,
     },
 ];
 
@@ -324,7 +337,9 @@ mod tests {
         assert_eq!(name("1CRN.PDB"), Some("PDB"));
         assert_eq!(name("pdb1crn.ent"), Some("PDB"));
         assert_eq!(name("1crn.cif"), Some("mmCIF"));
-        assert_eq!(name("benzene.mol2"), None);
+        assert_eq!(name("poses.sdf.gz"), Some("SDF"));
+        assert_eq!(name("benzene.mol2"), Some("MOL2"));
+        assert_eq!(name("benzene.cml"), None);
         assert_eq!(name("xyz"), None);
         // Gzipped: the extension inside.
         assert_eq!(name("1aon.cif.gz"), Some("mmCIF"));

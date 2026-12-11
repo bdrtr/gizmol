@@ -2,6 +2,7 @@
 //! directory — loaded, played, stepped, turned, zoomed, its atoms picked and measured, replaced by
 //! another molecule, refused when broken, and recovered — then a protein in a cartoon.
 
+mod chemistry;
 mod history;
 mod notes;
 mod session;
@@ -200,9 +201,15 @@ fn click(run: &mut HeadlessFrames, at: Vec2) {
     run.frame(1.0 / 60.0, view::update);
 }
 
+/// Where the centre of atom `atom`'s ball is, of one that is in the frame drawn.
+fn centre_of(view: &View, atom: u32) -> Vec3 {
+    let ball = view.ball(atom).expect("the atom is in the frame");
+    ball.centre.into()
+}
+
 /// Where the centre of atom `atom`'s ball is in the window.
 fn seen_at(run: &HeadlessFrames, atom: u32) -> Vec2 {
-    let centre = Vec3::from(view(run).ball(atom).centre);
+    let centre = centre_of(&view(run), atom);
     gizmo::pointer::world_to_screen(&run.world, centre).expect("the atom is in view")
 }
 
@@ -779,7 +786,7 @@ REMARK 350   BIOMT3   2  0.000000  0.000000  1.000000        0.00000";
     let ca = {
         let v = view(&run);
         let eye = position(&run, v.camera);
-        let away = |ca: &u32| Vec3::from(v.ball(*ca).centre).distance(eye);
+        let away = |ca: &u32| centre_of(&v, *ca).distance(eye);
         let copy = v.polymer.backbones[1].residues.iter().map(|r| r.ca);
         copy.min_by(|a, b| away(a).total_cmp(&away(b)))
             .expect("46 of them")
@@ -1068,7 +1075,7 @@ fn front_of_surface(run: &HeadlessFrames, beside: bool) -> (Vec2, u32) {
     let carbons: Vec<Vec3> = v
         .polymer
         .monomers()
-        .map(|(_, trace)| Vec3::from(v.ball(trace).centre) - eye)
+        .map(|(_, trace)| centre_of(&v, trace) - eye)
         .collect();
     let clear = |spot: Vec3| {
         let along = (spot - eye).normalize();
@@ -1093,7 +1100,7 @@ fn front_of_ribbons(run: &HeadlessFrames) -> (Vec2, u32) {
     let v = view(run);
     let surface = surface(run).expect("a surface");
     let eye = v.orbit.eye();
-    let to = |atom: u32| Vec3::from(v.ball(atom).centre) - eye;
+    let to = |atom: u32| centre_of(&v, atom) - eye;
     let mut carbons: Vec<u32> = v.polymer.monomers().map(|(_, trace)| trace).collect();
     carbons.sort_by(|&a, &b| to(a).length().total_cmp(&to(b).length()));
     let behind = |k: usize| {
@@ -1121,7 +1128,7 @@ fn surface_lies_on(run: &HeadlessFrames, which: impl Fn(u32) -> bool) -> bool {
     };
     surface.triangles.iter().flatten().all(|&k| {
         let atom = surface.owner[k as usize];
-        let away = Vec3::from(surface.positions[k as usize]) - Vec3::from(v.ball(atom).centre);
+        let away = Vec3::from(surface.positions[k as usize]) - centre_of(&v, atom);
         let radius = v.trajectory.elements[atom as usize].vdw_radius() as f32;
         which(atom) && (-0.1..1.4).contains(&(away.length() - radius))
     })
@@ -1282,7 +1289,7 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     // there, and nothing moves when the surface comes.
     let c4 = view(&run).polymer.nucleic[0].nucleotides[5].c4;
     let place = |run: &HeadlessFrames| {
-        let centre = Vec3::from(view(run).ball(c4).centre);
+        let centre = centre_of(&view(run), c4);
         gizmo::pointer::world_to_screen(&run.world, centre).unwrap_or(Vec2::NAN)
     };
     let whole_view = place(&run);
@@ -1293,9 +1300,9 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     press(&mut run, KeyCode::KeyN);
     // The tube on the screen passes the C4' where the view says it is.
     let passed = {
-        let (mesh, centre) = (view(&run).drawing.ribbons(), view(&run).ball(c4).centre);
+        let (mesh, centre) = (view(&run).drawing.ribbons(), centre_of(&view(&run), c4));
         run.world.query::<&MeshData>().get(mesh).is_some_and(|d| {
-            let away = |v: &Vertex| (Vec3::from(v.position) - Vec3::from(centre)).length();
+            let away = |v: &Vertex| (Vec3::from(v.position) - centre).length();
             d.vertices().iter().any(|v| away(v) < 0.7)
         })
     };
@@ -1636,6 +1643,7 @@ pub fn run() -> bool {
     session::check(&dir, &mut checks);
     simulation::check(&dir, &mut checks);
     timeline::check(&dir, &mut checks);
+    chemistry::check(&dir, &mut checks);
     menu_bar(&dir, &mut checks);
     molecular_surface(&dir, &mut checks);
     std::fs::remove_dir_all(&dir).ok();

@@ -37,11 +37,21 @@ pub fn text(world: &World, view: &View) -> String {
     let mut lines = Vec::new();
 
     let (style, colouring) = view.scene.look();
+    let now = t.frames.at(view.frame);
+    // Of a library's molecules, one a frame, those of this one.
+    let (atoms, bonds) = match view.is_of_several {
+        true => (
+            (0..t.elements.len()).filter(|&i| now.has(i)).count(),
+            view.bonds
+                .iter()
+                .filter(|&&(i, _)| now.has(i as usize))
+                .count(),
+        ),
+        false => (t.elements.len(), view.bonds.len()),
+    };
     let mut head = format!(
-        "{} · {} atoms · {} bonds · {}, {} colours",
+        "{} · {atoms} atoms · {bonds} bonds · {}, {} colours",
         view.models().names(),
-        t.elements.len(),
-        view.bonds.len(),
         style.name(),
         colouring.name()
     );
@@ -51,7 +61,6 @@ pub fn text(world: &World, view: &View) -> String {
     }
     lines.push(head);
 
-    let now = t.frames.at(view.frame);
     // Of several structures the comment is each one's, one after another.
     let comment = match t.structures.len() {
         0 | 1 => now.comment.clone(),

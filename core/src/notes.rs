@@ -88,9 +88,11 @@ pub(crate) fn labels(
     };
     let atoms: Vec<usize> = (0..wanted.len()).filter(by_atom).collect();
     let by_residue = |a: usize| wanted[a] == Some(Naming::Residues) && !is_blank(a);
-    let residues = trajectory
-        .residues()
-        .map(|r| r.start as usize..r.end as usize);
+    let all: Vec<Range<u32>> = trajectory.residues().collect();
+    // (hydrogens listed apart from their residue are named with it)
+    let owners = trajectory.residues_owning(&all).into_iter().enumerate();
+    let residues = owners.filter(|(k, owner)| k == owner).map(|(k, _)| &all[k]);
+    let residues = residues.map(|r| r.start as usize..r.end as usize);
     let residues: Vec<Range<usize>> = residues.filter(|r| r.clone().any(by_residue)).collect();
     let count = residues.len() + atoms.len();
 

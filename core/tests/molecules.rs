@@ -94,14 +94,14 @@ fn a_file_is_read_by_its_extension() {
         "{refused}"
     );
 
-    let other = dir.join("benzene.mol2");
+    let other = dir.join("benzene.cml");
     std::fs::write(&other, "").unwrap();
     let unknown = gizmol_core::read(&other).unwrap_err().to_string();
     assert!(
         unknown.contains(
             "not a format gizmol reads yet (XYZ: .xyz; PDB: .pdb, .ent; mmCIF: .cif, .mmcif; \
-             GRO: .gro; any of them gzipped, .gz; and over one of them XTC: .xtc; TRR: .trr; DCD: \
-             .dcd)"
+             GRO: .gro; SDF: .sdf, .sd, .mol; MOL2: .mol2; any of them gzipped, .gz; and over one of \
+             them XTC: .xtc; TRR: .trr; DCD: .dcd)"
         ),
         "{unknown}"
     );

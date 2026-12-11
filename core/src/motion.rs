@@ -124,6 +124,9 @@ pub struct Fit {
 impl Fit {
     /// Over frame `onto` of `trajectory` by `atoms`; or why not.
     pub fn new(trajectory: &Trajectory, atoms: &[u32], onto: usize) -> Result<Fit, String> {
+        if trajectory.is_of_several() {
+            return Err("its frames are of different molecules".into());
+        }
         if atoms.len() < FEWEST {
             return Err(format!(
                 "a frame is laid over another by {FEWEST} atoms or more, not {}",

@@ -43,13 +43,14 @@ use super::cif::{Reader, Statement, Token};
 use super::common::{assemble, stated_cell, symbol, Alternates, Model};
 use super::{error, ParseError};
 use crate::assembly::{Assembly, Operation};
+use crate::bonds::Order;
 use crate::dictionary;
 use crate::secondary::{Secondary, Span};
 use crate::{AtomLabel, Element, Filling, Trajectory, UnitCell};
 
 /// The bonds of each kind of residue, a standard one's double and triple ones alone, by its name
-/// and the name of the atom at one end: the other end's name, and the order.
-type Templates<'a> = HashMap<(&'a str, &'a str), Vec<(&'a str, u8)>>;
+/// and the name of the atom at one end: the other end's name, and the order where it is not single.
+type Templates<'a> = HashMap<(&'a str, &'a str), Vec<(&'a str, Option<Order>)>>;
 
 /// The `_struct_conn` types that are bonds.
 const BOND_TYPES: [&str; 6] = [
@@ -128,7 +129,7 @@ struct Partner<'a> {
 impl<'a> Atoms<'a> {
     /// The bonds `templates` give each residue read, by its atoms' names, with their orders. An
     /// atom whose key two atoms share is passed over, as for links.
-    fn template_bonds(&self, templates: &Templates<'a>) -> BTreeMap<(u32, u32), u8> {
+    fn template_bonds(&self, templates: &Templates<'a>) -> BTreeMap<(u32, u32), Option<Order>> {
         let mut orders = BTreeMap::new();
         for (key, &atom) in &self.by_key {
             let (Some(i), Some(bonds)) = (atom, templates.get(&(key[1], key[4]))) else {
@@ -381,10 +382,11 @@ fn read_templates<'a>(
     while reader.row(&mut row)? {
         let get = |c: usize| row[c].value();
         let order = match get(order).map(str::to_ascii_lowercase).as_deref() {
-            Some("doub") => 2,
-            Some("trip") => 3,
+            Some("doub") => Some(Order::Double),
+            Some("trip") => Some(Order::Triple),
+            Some("arom") => Some(Order::Aromatic),
             _ if get(residue).is_some_and(dictionary::is_standard) => continue,
-            _ => 1,
+            _ => None,
         };
         if let (Some(residue), Some(one), Some(other)) = (get(residue), get(one), get(other)) {
             templates
@@ -666,13 +668,18 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
         .flat_map(|(category, table)| table.rows().filter_map(move |get| span(category, get)));
     let spans = spans.collect();
     let assemblies = assemblies([named, made_of, operations], &atoms.chains);
-    let mut orders = atoms.template_bonds(&templates);
+    let orders = atoms.template_bonds(&templates);
     stated.extend(orders.keys().filter(|&&(a, _)| !atoms.is_standard(a)));
-    orders.retain(|_, order| *order > 1);
     let mut trajectory = assemble(atoms.models, &title, stated, spans, "_atom_site rows")?;
-    let states_orders = templates.values().flatten().any(|(_, order)| *order > 1);
+    let states_orders = templates
+        .values()
+        .flatten()
+        .any(|(_, order)| order.is_some());
     trajectory.orders = match states_orders {
-        true => orders,
+        true => orders
+            .into_iter()
+            .filter_map(|(bond, order)| Some((bond, order?)))
+            .collect(),
         false => dictionary::orders(&trajectory.labels),
     };
     trajectory.confidence = confidence;
@@ -754,7 +761,8 @@ ATOM 7 O O . GLY A 1 14 0 0 2 1
 ";
         let t = parse(&format!("data_x\n{bonds}{ATOM_SITE}{atoms}")).expect("it reads");
         assert_eq!(t.bonds, [(0, 1), (1, 2)]);
-        assert_eq!(t.orders, [((1, 2), 2), ((5, 6), 2)].into());
+        let double = Order::Double;
+        assert_eq!(t.orders, [((1, 2), double), ((5, 6), double)].into());
         assert!(!crate::bonds::of(&t).contains(&(3, 4)));
     }
 

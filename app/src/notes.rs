@@ -98,9 +98,12 @@ impl Notes {
             self.written.push((drawn.value, place(drawn.at).into()));
         }
         // After the values, which have less room to move.
-        let labels = plan.labels.iter();
-        let labels = labels.map(|label| (label.text.clone(), place(label.place(positions)).into()));
-        self.written.extend(labels);
+        let labels = plan.labels.iter().map(|label| {
+            let at = Vec3::from(place(label.place(positions)));
+            (label.text.clone(), at)
+        });
+        // (not that of a molecule that is in another frame)
+        self.written.extend(labels.filter(|(_, at)| at.is_finite()));
         world.add_component(self.dashes, MeshInstances::new(dashes));
     }
 

@@ -14,6 +14,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::bonds::Order;
 use crate::polymer::residues;
 use crate::AtomLabel;
 
@@ -102,10 +103,9 @@ pub fn is_standard(residue: &str) -> bool {
     DOUBLE.iter().any(|(name, _)| *name == residue)
 }
 
-/// The double bonds of the standard residues among atoms `labels` names, `(i, j)` with `i < j`
-/// → 2, as [`crate::Trajectory::orders`] holds them. A residue missing an atom of a bond (a
+/// The double bonds of the standard residues among atoms `labels` names, `(i, j)` with `i < j`, as [`crate::Trajectory::orders`] holds them. A residue missing an atom of a bond (a
 /// strand's first nucleotide, without its phosphate) has that bond left out.
-pub fn orders(labels: &[AtomLabel]) -> BTreeMap<(u32, u32), u8> {
+pub fn orders(labels: &[AtomLabel]) -> BTreeMap<(u32, u32), Order> {
     let mut orders = BTreeMap::new();
     for residue in residues(labels) {
         let kind = &labels[residue.start as usize].residue;
@@ -119,7 +119,7 @@ pub fn orders(labels: &[AtomLabel]) -> BTreeMap<(u32, u32), u8> {
         };
         for &(a, b) in doubles {
             if let (Some(i), Some(j)) = (find(a), find(b)) {
-                orders.insert((i.min(j), i.max(j)), 2);
+                orders.insert((i.min(j), i.max(j)), Order::Double);
             }
         }
     }
@@ -167,7 +167,7 @@ mod tests {
         let t = pdb::parse(&text).expect("three atoms");
         assert_eq!(
             orders(&t.labels).into_iter().collect::<Vec<_>>(),
-            [((0, 1), 2)]
+            [((0, 1), Order::Double)]
         );
     }
 }

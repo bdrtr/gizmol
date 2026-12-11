@@ -1,10 +1,11 @@
 //! What a file holds once read: atoms, who they are, and frames of their positions.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::ops::Range;
 
 use crate::assembly::{Assembly, Operation};
+use crate::bonds::Order;
 use crate::frames::Frames;
 use crate::polymer::{is_water, residues};
 use crate::secondary::Span;
@@ -49,12 +50,18 @@ impl fmt::Display for AtomLabel {
     }
 }
 
-/// One snapshot of a system: where each atom is.
+/// Where an atom is in a frame it is not in: no number, so that nothing is near it and nothing is
+/// drawn there.
+pub const NOWHERE: [f64; 3] = [f64::NAN; 3];
+
+/// One snapshot of a system: where each atom is. One that is not in it is nowhere, as
+/// [`Frame::has`] says: in a file of several molecules each frame is of one.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Frame {
     /// The frame's caption: an XYZ comment line (a step, an energy), a PDB model and title.
     pub comment: String,
-    /// One position per atom, Å, in the order of [`Trajectory::elements`].
+    /// One position per atom, Å, in the order of [`Trajectory::elements`]; [`NOWHERE`] for one that is
+    /// not in this frame.
     pub positions: Vec<[f64; 3]>,
     /// When in the simulation it is, ps, if the file says.
     pub time: Option<f64>,
@@ -66,6 +73,11 @@ pub struct Frame {
 }
 
 impl Frame {
+    /// Whether atom `i` is in it, and not [`NOWHERE`].
+    pub fn has(&self, i: usize) -> bool {
+        self.positions[i].iter().all(|v| v.is_finite())
+    }
+
     /// Where the atoms are in this frame, whether or not they are drawn at their means over several:
     /// what is measured is of these.
     pub fn exact(&self) -> &[[f64; 3]] {
@@ -95,6 +107,8 @@ pub struct Structure {
     pub name: String,
     /// Its atoms.
     pub atoms: Range<u32>,
+    /// Whether its file states all of its bonds, as [`Trajectory::states_bonds`] says of one alone.
+    pub states_bonds: bool,
     /// Whether its [`Trajectory::b_factors`] are a prediction's confidence, as
     /// [`Trajectory::confidence`] says of one structure alone.
     pub confidence: bool,
@@ -106,7 +120,9 @@ pub type ChainOf<'a> = (usize, &'a str);
 
 /// A system's atoms and one or more frames of their positions. A single structure is a
 /// trajectory of one frame. The atoms are the same in every frame: a file that changes them
-/// between frames is refused when read.
+/// between frames is refused when read. But for chemistry's files of molecules, a ligand docked
+/// this way and that or a library of many: its atoms are those of all the molecules, and each frame
+/// [has](Frame::has) those of one ([`is_of_several`](Self::is_of_several)).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Trajectory {
     /// The atoms, in file order.
@@ -122,18 +138,25 @@ pub struct Trajectory {
     /// Whether the file says its [`b_factors`](Self::b_factors) are a predicted structure's
     /// confidence in their place: pLDDT, 0 to 100, more being better.
     pub confidence: bool,
+    /// Each atom's charge, e, as the file gives it: a whole number, or the part of one a force field
+    /// puts there. Empty for a file that gives none, or says that every one is 0; not a number for an
+    /// atom it leaves out.
+    pub charges: Vec<f32>,
     /// Where the atoms are, at least once.
     pub frames: Frames,
     /// The bonds the file states, `(i, j)` with `i < j`, sorted, such as PDB's CONECT records.
-    /// Empty for a format that states none. [`crate::bonds::of`] adds the ones distances show.
+    /// Empty for a format that states none. [`crate::bonds::of`] adds the ones distances show, unless
+    /// these are all.
     pub bonds: Vec<(u32, u32)>,
-    /// The orders of bonds that are not single: `(i, j)` with `i < j` → 2 for a double bond, 3
-    /// for a triple. As the file states them for each kind of residue (mmCIF's
-    /// `_chem_comp_bond`); for a file that states none, the standard amino acids' and
-    /// nucleotides' from [`crate::dictionary`]. A bond not listed is single, or its order is not
-    /// known. Aromatic rings are in their Kekulé form, as the Chemical Component Dictionary writes
-    /// them.
-    pub orders: BTreeMap<(u32, u32), u8>,
+    /// Whether [`bonds`](Self::bonds) are all there are, as SDF and MOL2 state them, so that atoms
+    /// near one another that are not listed are not bonded.
+    pub states_bonds: bool,
+    /// The orders of bonds that are not single, `(i, j)` with `i < j`. As the file states them, for
+    /// each kind of residue (mmCIF's `_chem_comp_bond`) or each bond (SDF, MOL2); for a file that
+    /// states none, the standard amino acids' and nucleotides' from [`crate::dictionary`]. A bond not
+    /// listed is single, or its order is not known. A file has its aromatic rings as such, or in their
+    /// Kekulé form, as the Chemical Component Dictionary writes them.
+    pub orders: BTreeMap<(u32, u32), Order>,
     /// The helices and strands the file states, such as PDB's HELIX and SHEET records; empty for
     /// one that states none, whose structure [`crate::secondary::assign`] works out.
     pub secondary: Vec<Span>,
@@ -161,12 +184,14 @@ impl Trajectory {
             labels: Vec::new(),
             b_factors: Vec::new(),
             confidence: false,
+            charges: Vec::new(),
             frames: Frames::held(vec![Frame {
                 comment: comment.into(),
                 positions,
                 ..Frame::default()
             }]),
             bonds: Vec::new(),
+            states_bonds: false,
             orders: BTreeMap::new(),
             secondary: Vec::new(),
             assemblies: Vec::new(),
@@ -259,6 +284,19 @@ impl Trajectory {
         own.map_or(self.confidence, |s| s.confidence)
     }
 
+    /// Whether the file states every bond of atom `i`.
+    pub fn states_bonds_of(&self, i: usize) -> bool {
+        let own = self.structures.get(self.structure_of(i));
+        own.map_or(self.states_bonds, |s| s.states_bonds)
+    }
+
+    /// Whether its frames are of several molecules, one each, and no run of one system: an atom of
+    /// another than the first is not in the first frame.
+    pub fn is_of_several(&self) -> bool {
+        let first = self.frames.first();
+        !(0..first.positions.len()).all(|i| first.has(i))
+    }
+
     /// Each structure's atoms: all of them, where there is one.
     pub fn wholes(&self) -> Vec<Range<u32>> {
         if self.structures.is_empty() {
@@ -278,11 +316,49 @@ impl Trajectory {
         })
     }
 
+    /// Which of `residues`, all it has, each belongs to, by its place among them: itself; or of
+    /// hydrogens alone, whose residue came before, that one. Programs that add hydrogens to a protein
+    /// (Open Babel) write them all after its other atoms.
+    pub(crate) fn residues_owning(&self, residues: &[Range<u32>]) -> Vec<usize> {
+        let mut owners: Vec<usize> = (0..residues.len()).collect();
+        let hydrogens = |residue: &Range<u32>| {
+            let mut elements = residue.clone().map(|atom| self.elements[atom as usize]);
+            elements.all(|element| element == Element::H)
+        };
+        let strays: Vec<usize> = (0..residues.len())
+            .filter(|&k| hydrogens(&residues[k]))
+            .collect();
+        // Most files have none, and the largest have hundreds of thousands of residues.
+        if strays.is_empty() || strays.len() == residues.len() {
+            return owners;
+        }
+        let who = |k: usize| {
+            let first = residues[k].start as usize;
+            let label = &self.labels[first];
+            (
+                self.structure_of(first),
+                &label.chain,
+                &label.number,
+                &label.residue,
+            )
+        };
+        let mut first = HashMap::new();
+        let mut stray = strays.iter().copied().peekable();
+        for (k, owner) in owners.iter_mut().enumerate() {
+            match stray.next_if_eq(&k) {
+                Some(_) => *owner = first.get(&who(k)).copied().unwrap_or(k),
+                None => drop(first.entry(who(k)).or_insert(k)),
+            }
+        }
+        owners
+    }
+
     /// The same called `name`: as one structure, whatever it was put together of.
     pub fn named(mut self, name: impl Into<String>) -> Trajectory {
         self.structures = vec![Structure {
             name: name.into(),
             atoms: 0..self.elements.len() as u32,
+            states_bonds: self.states_bonds,
             confidence: self.confidence,
         }];
         self
@@ -300,8 +376,10 @@ impl Trajectory {
             labels: self.labels.clone(),
             b_factors: self.b_factors.clone(),
             confidence: self.confidence,
+            charges: self.charges.clone(),
             frames: Frames::held(kept.iter().map(|&k| (*self.frames.at(k)).clone()).collect()),
             bonds: self.bonds.clone(),
+            states_bonds: self.states_bonds,
             orders: self.orders.clone(),
             secondary: self.secondary.clone(),
             assemblies: self.assemblies.clone(),

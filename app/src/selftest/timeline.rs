@@ -29,7 +29,7 @@ fn depths(run: &HeadlessFrames) -> ([f32; 2], [f32; 2]) {
     };
     let (eye, turned) = at(v.camera).expect("a camera");
     let depth = |atom: u32| {
-        let centre = Vec3::from(v.ball(atom).centre);
+        let centre = centre_of(&v, atom);
         (centre - eye).dot(turned * Vec3::NEG_Z)
     };
     let each = (0..v.trajectory.elements.len() as u32).map(depth);

@@ -163,20 +163,22 @@ impl Selected {
 }
 
 /// Where what is selected is marked: a dot on each of its atoms drawn as a ball, and one on the
-/// trace of each of its residues seen as ribbon or surface alone. `ball` is an atom's, as drawn.
+/// trace of each of its residues seen as ribbon or surface alone. `ball` is an atom's, as drawn, or
+/// none where the frame does not have it.
 pub fn dots(
     found: &Found,
     plan: &Plan,
     polymer: &Polymer,
-    ball: impl Fn(u32) -> Ball,
+    ball: impl Fn(u32) -> Option<Ball>,
 ) -> Vec<Ball> {
     let atoms = &found.set.atoms;
     let covered = |atom: usize| plan.surfaces.iter().any(|skin| skin.covers()[atom]);
     let mut dots = Vec::new();
     let mut dot = |atom: u32, size: &dyn Fn(f32) -> f32| {
-        let ball = ball(atom);
-        let radius = size(ball.radius);
-        dots.push(Ball { radius, ..ball });
+        dots.extend(ball(atom).map(|ball| Ball {
+            radius: size(ball.radius),
+            ..ball
+        }));
     };
     let member = |atom: usize| polymer.members.get(atom) == Some(&true);
     for atom in (0..atoms.len()).filter(|&i| atoms[i]) {

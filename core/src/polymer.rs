@@ -160,6 +160,18 @@ impl Polymer {
         for atom in joined.into_iter().flatten() {
             polymer.members[atom as usize] = true;
         }
+        // Their hydrogens, where the file has those after everything else.
+        let residues: Vec<Range<u32>> = trajectory.residues().collect();
+        for (k, owner) in trajectory
+            .residues_owning(&residues)
+            .into_iter()
+            .enumerate()
+        {
+            if owner != k && polymer.members[residues[owner].start as usize] {
+                let (from, to) = (residues[k].start as usize, residues[k].end as usize);
+                polymer.members[from..to].fill(true);
+            }
+        }
         polymer
     }
 

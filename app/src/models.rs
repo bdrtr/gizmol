@@ -329,9 +329,9 @@ impl Model {
         Some((onto, fit, said_of(by, &onto.by)))
     }
 
-    /// Whether it has several frames.
+    /// Whether it has several frames, all of the same atoms: not a library of molecules, one a frame.
     pub fn has_run(&self) -> bool {
-        self.moving.frames.count() > 1
+        self.moving.frames.count() > 1 && !self.moving.is_of_several()
     }
 
     /// What the file holds, whichever of its assemblies is shown.
@@ -679,10 +679,22 @@ impl Models {
         }
     }
 
-    /// How many frames on either side are in the mean drawn of each ([`Model::beside`]).
+    /// How many frames on either side are in the mean drawn of each run ([`Model::beside`]).
     pub fn beside(&self) -> usize {
-        let each = self.each.iter().map(|model| model.beside);
-        each.max().unwrap_or(0)
+        let runs = self.each.iter().filter(|model| model.has_run());
+        runs.map(|model| model.beside).max().unwrap_or(0)
+    }
+
+    /// Why there is nothing to lay frame over frame, to measure or to smooth; none where there is.
+    pub fn no_run(&self) -> Option<&'static str> {
+        let has_several = |model: &Model| model.moving.frames.count() > 1;
+        match self.each.iter().any(Model::has_run) {
+            true => None,
+            false if self.each.iter().any(has_several) => {
+                Some("each frame is of another molecule, and not a step of one run")
+            }
+            false => Some("one frame is shown: open a run over it"),
+        }
     }
 
     /// Draws each frame of every run as the mean of it and of `beside` on either side.
@@ -710,7 +722,7 @@ impl Models {
             });
             return Ok(());
         };
-        let mut refused = Some("one frame is shown: open a run over it".to_string());
+        let mut refused = None;
         let mut laid = false;
         for model in runs {
             match onto.fit(&model.moving) {
@@ -723,9 +735,9 @@ impl Models {
                 Err(_) => {}
             }
         }
-        match refused.filter(|_| !laid) {
-            Some(why) => Err(why),
-            None => Ok(()),
+        match refused.or(self.no_run().map(String::from)) {
+            Some(why) if !laid => Err(why),
+            _ => Ok(()),
         }
     }
 

@@ -14,6 +14,17 @@ use crate::unit_cell::Lattice;
 use crate::vector::{length, sub};
 use crate::{Element, Filling, Trajectory, UnitCell};
 
+/// What a bond is that is not single.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Order {
+    /// Two pairs of electrons.
+    Double,
+    /// Three.
+    Triple,
+    /// One of a ring whose file says it is aromatic, and not which of its bonds to write double.
+    Aromatic,
+}
+
 /// Added to the sum of two covalent radii, Å.
 pub const TOLERANCE: f64 = 0.45;
 /// Closer than this, Å, two atoms are an error in the file (a duplicate), not a bond.
@@ -68,6 +79,7 @@ pub(crate) fn across(trajectory: &Trajectory, cell: &UnitCell) -> Vec<(u32, u32)
     let reach = longest(elements);
     let (points, of) = Lattice::of(cell).with_images(&first.positions, reach);
     let mut bonds = among(elements, &points, &|k| of[k as usize]);
+    bonds.retain(|&(i, _)| !trajectory.states_bonds_of(i as usize));
     leave_alone(trajectory, &mut bonds);
     bonds.extend_from_slice(&trajectory.bonds);
     bonds.sort_unstable();
@@ -79,10 +91,16 @@ pub(crate) fn across(trajectory: &Trajectory, cell: &UnitCell) -> Vec<(u32, u32)
 /// ion to anything else: water comes as near to sodium as a bond is long, and goes again.
 fn leave_alone(trajectory: &Trajectory, bonds: &mut Vec<(u32, u32)>) {
     let mut residue_of = vec![None; trajectory.elements.len()];
-    for (k, residue) in trajectory.residues().enumerate() {
-        let name = &trajectory.labels[residue.start as usize].residue;
-        let is_alone = residue.len() == 1 || is_water(name);
-        residue.for_each(|atom| residue_of[atom as usize] = Some((k, is_alone)));
+    let residues: Vec<_> = trajectory.residues().collect();
+    for (k, owner) in trajectory
+        .residues_owning(&residues)
+        .into_iter()
+        .enumerate()
+    {
+        let name = &trajectory.labels[residues[owner].start as usize].residue;
+        let is_alone = residues[owner].len() == 1 || is_water(name);
+        let atoms = residues[k].clone();
+        atoms.for_each(|atom| residue_of[atom as usize] = Some((owner, is_alone)));
     }
     let goes = |of: Option<(usize, bool)>, other: Option<(usize, bool)>| {
         of.is_some_and(|(_, is_alone)| is_alone) && of != other
@@ -94,7 +112,8 @@ fn leave_alone(trajectory: &Trajectory, bonds: &mut Vec<(u32, u32)>) {
 }
 
 /// The bonds to draw for a trajectory: the ones its file states, and the ones the first frame's
-/// distances show, sorted, each once. Taken from the first frame and kept for the others: a
+/// distances show, sorted, each once; of a file that states all of its bonds
+/// ([`Trajectory::states_bonds`]), those alone. Taken from the first frame and kept for the others: a
 /// trajectory's topology does not change when an atom strays, and a bond that flickered in and
 /// out from frame to frame would hide what the atoms are doing. Atoms of two structures, one laid
 /// over the other, are never bonded; nor, in a simulation's box, is a water or an ion to anything
@@ -102,6 +121,11 @@ fn leave_alone(trajectory: &Trajectory, bonds: &mut Vec<(u32, u32)>) {
 pub fn of(trajectory: &Trajectory) -> Vec<(u32, u32)> {
     let first = trajectory.frames.first();
     let mut bonds = detect(&trajectory.elements, &first.positions);
+    bonds.retain(|&(i, j)| {
+        [i, j]
+            .iter()
+            .all(|&k| !trajectory.states_bonds_of(k as usize))
+    });
     let cell = first.cell.filter(|cell| cell.filling != Filling::Crystal);
     if cell.is_some() {
         leave_alone(trajectory, &mut bonds);

@@ -5,6 +5,9 @@
 //! of HEM`. Whole residues, so that what holds the ligand reads as residues, and the water that
 //! bridges it to its protein with them.
 
+use std::collections::HashSet;
+use std::ops::Range;
+
 use crate::model::distance;
 use crate::select::Selection;
 use crate::Trajectory;
@@ -34,21 +37,28 @@ pub struct Site {
 }
 
 impl Site {
-    /// The site of `atoms`, as they are in frame `frame`. None when there are none.
+    /// The site of `atoms`, as they are in frame `frame`. None when there are none in it.
     pub fn of(trajectory: &Trajectory, atoms: Vec<bool>, frame: usize) -> Option<Site> {
         if !atoms.contains(&true) {
             return None;
         }
         let now = trajectory.frames.at(frame);
         let positions = &now.positions;
-        let taken = positions.iter().zip(&atoms).filter(|(_, &taken)| taken);
-        let taken: Vec<[f64; 3]> = taken.map(|(p, _)| *p).collect();
+        let taken = (0..atoms.len()).filter(|&i| atoms[i] && now.has(i));
+        let taken: Vec<[f64; 3]> = taken.map(|i| positions[i]).collect();
+        if taken.is_empty() {
+            return None;
+        }
         let (centre, radius) = bounds(&taken);
         let residues = match trajectory.labels.len() == atoms.len() {
-            true => trajectory
-                .residues()
-                .filter(|r| atoms[r.start as usize..r.end as usize].contains(&true))
-                .count(),
+            true => {
+                let all: Vec<Range<u32>> = trajectory.residues().collect();
+                let owners = trajectory.residues_owning(&all).into_iter();
+                let is_in =
+                    |r: &Range<u32>| atoms[r.start as usize..r.end as usize].contains(&true);
+                let owners = owners.zip(&all).filter(|(_, r)| is_in(r));
+                owners.map(|(owner, _)| owner).collect::<HashSet<_>>().len()
+            }
             false => taken.len(),
         };
         Some(Site {
@@ -80,8 +90,6 @@ fn bounds(points: &[[f64; 3]]) -> ([f64; 3], f64) {
 
 #[cfg(test)]
 mod tests {
-    use std::ops::Range;
-
     use super::*;
     use crate::formats::pdb;
     use crate::polymer::Polymer;

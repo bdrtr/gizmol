@@ -100,6 +100,6 @@ mod tests {
                 "{name}"
             );
         }
-        assert!(!listed.iter().any(|l| l == "mol2"));
+        assert!(!listed.iter().any(|l| l == "cml"));
     }
 }

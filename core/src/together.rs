@@ -40,6 +40,7 @@ impl Trajectory {
                 vec![Structure {
                     name: String::new(),
                     atoms: 0..t.elements.len() as u32,
+                    states_bonds: t.states_bonds,
                     confidence: t.confidence,
                 }]
             };
@@ -54,6 +55,7 @@ impl Trajectory {
                 structures.push(Structure {
                     name,
                     atoms: start + structure.atoms.start..start + structure.atoms.end,
+                    states_bonds: structure.states_bonds,
                     confidence: structure.confidence,
                 });
             }
@@ -95,10 +97,8 @@ impl Trajectory {
                 .collect(),
             false => Vec::new(),
         };
-        let b_factors = match some_have(&|t| !t.b_factors.is_empty()) {
-            true => each()
-                .flat_map(|t| filled(&t.b_factors, t, f32::NAN))
-                .collect(),
+        let values = |of: fn(&Trajectory) -> &[f32]| match some_have(&|t| !of(t).is_empty()) {
+            true => each().flat_map(|t| filled(of(t), t, f32::NAN)).collect(),
             false => Vec::new(),
         };
         let numbers = |t: &Trajectory| match t.copied.is_empty() {
@@ -108,10 +108,12 @@ impl Trajectory {
         Trajectory {
             elements: each().flat_map(|t| t.elements.iter().copied()).collect(),
             labels,
-            b_factors,
+            b_factors: values(|t| &t.b_factors),
             confidence: each().all(|t| t.confidence),
+            charges: values(|t| &t.charges),
             frames,
             bonds,
+            states_bonds: each().all(|t| t.states_bonds),
             orders,
             secondary,
             assemblies: Vec::new(),

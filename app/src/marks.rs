@@ -28,7 +28,7 @@ pub struct Marks {
     dots: Entity,
     numbers: [Entity; Picks::MAX],
     /// The balls the halos are round now.
-    shown: Vec<Ball>,
+    shown: Vec<Option<Ball>>,
 }
 
 impl Marks {
@@ -79,19 +79,20 @@ impl Marks {
         &self.numbers
     }
 
-    /// Marks `balls`, the picked atoms' in the order they were picked: the halos, when the balls
-    /// changed, and every frame the numbers where the balls are in the window now, each just past
+    /// Marks `balls`, the picked atoms' in the order they were picked, none for one that is not in the
+    /// frame: the halos, when the balls changed, and every frame the numbers where the balls are in the window now, each just past
     /// its halo on the side `right` points to (the camera's right), in `ink`.
-    pub fn show(&mut self, world: &mut World, balls: &[Ball], right: Vec3, ink: Vec4) {
+    pub fn show(&mut self, world: &mut World, balls: &[Option<Ball>], right: Vec3, ink: Vec4) {
         if balls != self.shown.as_slice() {
-            let halos = balls.iter().map(|ball| copy(ball, halo_radius(ball)));
+            let here = balls.iter().flatten();
+            let halos = here.map(|ball| copy(ball, halo_radius(ball)));
             let halos: Vec<MeshInstance> = halos.collect();
             world.add_component(self.halos, MeshInstances::new(halos));
             self.shown = balls.to_vec();
         }
         let places: Vec<Option<Vec2>> = (0..Picks::MAX)
             .map(|k| {
-                let ball = balls.get(k)?;
+                let ball = balls.get(k)?.as_ref()?;
                 let edge = Vec3::from(ball.centre) + right * halo_radius(ball);
                 gizmo::pointer::world_to_screen(world, edge)
             })

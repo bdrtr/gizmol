@@ -11,6 +11,7 @@
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
+use crate::bonds::Order;
 use crate::secondary::Span;
 use crate::{AtomLabel, Filling, Frame, Trajectory};
 
@@ -165,7 +166,7 @@ impl Trajectory {
                 (a != NOWHERE && b != NOWHERE).then_some((a, b))
             };
             bonds.extend(self.bonds.iter().filter_map(moved));
-            let order = |(bond, &order): (&(u32, u32), &u8)| Some((moved(bond)?, order));
+            let order = |(bond, &order): (&(u32, u32), &Order)| Some((moved(bond)?, order));
             orders.extend(self.orders.iter().filter_map(order));
             for &atom in &copied[start..] {
                 place[atom as usize] = NOWHERE;
@@ -190,17 +191,19 @@ impl Trajectory {
                 unsmoothed: None,
             }
         });
-        let b_factors = match self.b_factors.is_empty() {
+        let values = |of: &[f32]| match of.is_empty() {
             true => Vec::new(),
-            false => copied.iter().map(|&a| self.b_factors[a as usize]).collect(),
+            false => copied.iter().map(|&a| of[a as usize]).collect(),
         };
         let made = Trajectory {
             elements: copied.iter().map(|&a| self.elements[a as usize]).collect(),
             labels,
-            b_factors,
+            b_factors: values(&self.b_factors),
             confidence: self.confidence,
+            charges: values(&self.charges),
             frames,
             bonds,
+            states_bonds: self.states_bonds,
             orders: orders.into_iter().collect(),
             secondary,
             assemblies: Vec::new(),
@@ -256,6 +259,7 @@ impl<'a> Names<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
     use crate::secondary::Secondary;
     use crate::Element;
 
@@ -284,7 +288,7 @@ mod tests {
             .to_vec();
         t.b_factors = vec![1.0, 2.0, 3.0];
         t.bonds = vec![(0, 1), (0, 2)];
-        t.orders = [((0, 1), 2)].into();
+        t.orders = [((0, 1), Order::Double)].into();
         t.secondary = vec![Span {
             structure: 0,
             kind: Secondary::Helix,
@@ -328,7 +332,8 @@ mod tests {
         assert_eq!(made.elements[3..], t.elements[..2]);
         assert_eq!(made.b_factors, [1.0, 2.0, 3.0, 1.0, 2.0]);
         assert_eq!(made.bonds, [(0, 1), (0, 2), (3, 4)]);
-        assert_eq!(made.orders, [((0, 1), 2), ((3, 4), 2)].into());
+        let double = Order::Double;
+        assert_eq!(made.orders, [((0, 1), double), ((3, 4), double)].into());
         let helices: Vec<&str> = made.secondary.iter().map(|s| s.chain.as_str()).collect();
         assert_eq!(helices, ["A", "A-2"]);
         assert_eq!(made.frames.at(0).positions[3], [9.0, -2.0, 3.0]);

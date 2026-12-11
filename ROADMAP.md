@@ -54,7 +54,9 @@ same.
 ## 0.3 — Follow a simulation
 
 **Done when** ten gigabytes of trajectory of 100,000 atoms open within five seconds and play at 30
-frames/s, in no more memory than the first frame takes.
+frames/s, in no more memory than the first frame takes. *(Measured on a laptop, 10 GB of 95,000 atoms:
+open in 0.6 s; a frame of balls and sticks takes the processor 22 ms and the card 16;
+300 MB when open and up to 600 while played, however long the run is.)*
 
 - [x] XTC, TRR and DCD over a structure; GRO.
 - [x] Frames read as they are shown: a trajectory may be larger than memory.
@@ -67,7 +69,7 @@ frames/s, in no more memory than the first frame takes.
 **Done when** a docked ligand can be judged — its contacts, its fit to the density — without another
 program.
 
-- [ ] SDF and MOL2, with the bond orders and charges they state. *(first: SDF)*
+- [x] SDF and MOL2, with the bond orders and charges they state.
 - [ ] Hydrogen bonds, salt bridges and contacts, dashed, by published criteria that the HUD names.
 - [ ] Density maps (MRC/CCP4) and orbitals (Gaussian cube) as surfaces at a level one drags.
 - [ ] The electrostatic potential on the surface, from a map APBS wrote.

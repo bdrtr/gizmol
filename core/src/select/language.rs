@@ -131,6 +131,8 @@ enum Word {
     Serial,
     /// A comparison and a number follow.
     BFactor,
+    /// The same.
+    Charge,
     /// A distance, `of` and a selection follow.
     Within,
     /// A selection follows, whose whole residues it is.
@@ -174,6 +176,7 @@ fn word(text: &str) -> Option<Word> {
         "element" | "elem" => Some(Word::Element),
         "serial" => Some(Word::Serial),
         "b" | "bfactor" | "beta" | "confidence" | "plddt" => Some(Word::BFactor),
+        "charge" => Some(Word::Charge),
         "within" => Some(Word::Within),
         "residues" | "byres" => Some(Word::Residues),
         "chains" | "bychain" => Some(Word::Chains),
@@ -328,7 +331,14 @@ impl<'a> Parser<'a> {
             Word::Atom => Expression::Atom(self.names("an atom's name", false)?),
             Word::Element => self.elements()?,
             Word::Serial => self.serials()?,
-            Word::BFactor => self.b_factor(token)?,
+            Word::BFactor => {
+                let (comparison, number) = self.compared(token, "b > 50")?;
+                Expression::BFactor(comparison, number)
+            }
+            Word::Charge => {
+                let (comparison, number) = self.compared(token, "charge < 0")?;
+                Expression::Charge(comparison, number)
+            }
             Word::Within => self.within()?,
         })
     }
@@ -442,8 +452,9 @@ impl<'a> Parser<'a> {
         }
     }
 
-    fn b_factor(&mut self, word: &Token) -> Result<Expression, SelectError> {
-        let how = format!("`{}` is compared with a number: `b > 50`", word.text);
+    /// What `word` is compared with, and how, as in `example`.
+    fn compared(&mut self, word: &Token, example: &str) -> Result<(Comparison, f32), SelectError> {
+        let how = format!("`{}` is compared with a number: `{example}`", word.text);
         let sign = self.take_if(|t| t.starts_with(['<', '>', '=']));
         let comparison = match sign.map(|t| t.text) {
             Some("<") => Comparison::Less,
@@ -457,7 +468,7 @@ impl<'a> Parser<'a> {
         let number = self.take_if(|t| t.parse::<f32>().is_ok_and(f32::is_finite));
         let number = number.and_then(|t| t.text.parse().ok());
         let number = number.ok_or_else(|| error(at, how))?;
-        Ok(Expression::BFactor(comparison, number))
+        Ok((comparison, number))
     }
 
     fn within(&mut self) -> Result<Expression, SelectError> {

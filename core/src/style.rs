@@ -4,18 +4,20 @@
 //! drawn. The cartoon draws proteins as ribbons ([`crate::cartoon`]), the surface as what water can
 //! touch of them ([`crate::surface`]), and both the rest as balls and sticks; the see-through
 //! surface is the one inside the other. Ball and stick, and the cartoon's ligands, draw a double or
-//! triple bond the file states ([`Trajectory::orders`]) as two or three thinner sticks side by side.
+//! triple bond the file states ([`Trajectory::orders`]) as two or three thinner sticks side by side,
+//! and one it calls aromatic as two, the one on the ring's side broken in the middle.
 //!
 //! What of a system is drawn in which style is a [`crate::scene::Scene`]'s.
 //!
 //! **Adding a style** is a variant of [`Style`], its line in [`Style::ALL`], and its sizes in
 //! [`Style::ball_radius`] and [`Style::stick_radius`].
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
+use crate::bonds::Order;
 use crate::model::distance;
 use crate::polymer::{is_water, Polymer};
-use crate::vector::{across, any_across, length, normalised, sub};
+use crate::vector::{across, add, any_across, length, normalised, scale, sub};
 use crate::{Element, Trajectory};
 
 /// How atoms and bonds are drawn.
@@ -109,7 +111,7 @@ impl Style {
         }
     }
 
-    /// Whether the style draws a double or triple bond as two or three sticks side by side, each
+    /// Whether the style draws a bond that is not single as two or three sticks side by side, each
     /// [`MULTIPLE`] as thick as a single bond's: not licorice, whose sticks are as thick as its
     /// balls, nor space filling, which has none.
     pub fn shows_orders(self) -> bool {
@@ -142,7 +144,7 @@ impl Style {
 }
 
 /// The balls and sticks of frame `frame`, positions relative to `origin` (Å), each atom in the
-/// style `style` gives it, if it is drawn as a ball; and the amino acids and nucleotides drawn as
+/// style `style` gives it, if it is drawn as a ball and is in that frame; and the amino acids and nucleotides drawn as
 /// ribbon that can be picked, by the atoms `traces` their ribbon passes through.
 pub(crate) fn shapes(
     style: impl Fn(u32) -> Option<Style>,
@@ -155,7 +157,9 @@ pub(crate) fn shapes(
     let now = trajectory.frames.at(frame);
     let positions = &now.positions;
     let at = |i: u32| relative(positions[i as usize], origin);
-    let styles: Vec<Option<Style>> = (0..trajectory.elements.len() as u32).map(style).collect();
+    let styles = (0..trajectory.elements.len() as u32)
+        .map(|atom| style(atom).filter(|_| now.has(atom as usize)))
+        .collect::<Vec<Option<Style>>>();
     let balls = styles.iter().enumerate().filter_map(|(atom, style)| {
         let style = (*style)?;
         let element = trajectory.elements[atom];
@@ -178,17 +182,29 @@ pub(crate) fn shapes(
             continue;
         }
         let shown = of_i.shows_orders() && of_j.shows_orders();
-        let lines = if shown { orders.lines(i, j) } else { 1 };
+        let order = orders.of_bond(i, j).filter(|_| shown);
+        let lines = match order {
+            None => 1,
+            Some(Order::Double | Order::Aromatic) => 2,
+            Some(Order::Triple) => 3,
+        };
         // A single bond is one line along the bond; more are side by side across it, in the plane
         // of a third atom bonded to one end: a ring's plane, a carbonyl's.
-        let side = match lines {
-            1 => [0.0; 3],
-            _ => orders.side(positions, i, j).map(|v| v * MULTIPLE_SPACING),
+        let side = match order {
+            None => [0.0; 3],
+            Some(Order::Aromatic) => orders.ring_side(positions, i, j),
+            Some(_) => orders.side(positions, i, j),
         };
+        let side = side.map(|v| v * MULTIPLE_SPACING);
         let (a, b) = (at(i), at(j));
         let thin = if lines == 1 { 1.0 } else { MULTIPLE };
         for line in 0..lines {
             let shift = line as f32 - (lines - 1) as f32 / 2.0;
+            // Of an aromatic bond's two lines the last, on the ring's side, is broken in the middle.
+            let gap = match order {
+                Some(Order::Aromatic) if line == 1 => AROMATIC_GAP / 2.0,
+                _ => 0.0,
+            };
             for (atom, radius, first) in [(i, halves[0], true), (j, halves[1], false)] {
                 let Some(radius) = radius.map(|r| r * thin) else {
                     continue;
@@ -196,8 +212,11 @@ pub(crate) fn shapes(
                 let step = side.map(|v| v as f32 * radius);
                 let moved = |p: [f32; 3]| [0, 1, 2].map(|k| p[k] + shift * step[k]);
                 let (a, b) = (moved(a), moved(b));
-                let middle = [0, 1, 2].map(|k| (a[k] + b[k]) / 2.0);
-                let (from, to) = if first { (a, middle) } else { (middle, b) };
+                let along = |t: f32| [0, 1, 2].map(|k| a[k] * (1.0 - t) + b[k] * t);
+                let (from, to) = match first {
+                    true => (a, along(0.5 - gap)),
+                    false => (along(0.5 + gap), b),
+                };
                 sticks.push(Stick {
                     atom,
                     from,
@@ -230,14 +249,20 @@ impl Style {
 pub const MULTIPLE: f32 = 0.6;
 /// The distance between the middles of a double or triple bond's sticks, in their radii.
 const MULTIPLE_SPACING: f64 = 3.0;
+/// How much of an aromatic bond's second line is left out in its middle.
+const AROMATIC_GAP: f32 = 0.16;
+/// The most atoms of a ring looked for at an aromatic bond.
+const LARGEST_RING: usize = 8;
 
 /// The orders of the bonds a style draws, and what places their lines.
 struct Orders<'a> {
     /// The trajectory's orders, if any style drawn shows them.
-    stated: Option<&'a BTreeMap<(u32, u32), u8>>,
+    stated: Option<&'a BTreeMap<(u32, u32), Order>>,
     /// Up to two atoms bonded to each atom: enough to find, for any bond, a third atom bonded to
     /// one of its ends. Empty when no order is shown.
     neighbours: Vec<[Option<u32>; 2]>,
+    /// The atoms each atom of an aromatic ring has such a bond to.
+    aromatic: HashMap<u32, Vec<u32>>,
 }
 
 impl<'a> Orders<'a> {
@@ -251,6 +276,7 @@ impl<'a> Orders<'a> {
             return Orders {
                 stated: None,
                 neighbours: Vec::new(),
+                aromatic: HashMap::new(),
             };
         }
         let mut neighbours = vec![[None; 2]; trajectory.elements.len()];
@@ -262,16 +288,72 @@ impl<'a> Orders<'a> {
                 }
             }
         }
+        let mut aromatic: HashMap<u32, Vec<u32>> = HashMap::new();
+        for (&(i, j), _) in trajectory
+            .orders
+            .iter()
+            .filter(|(_, o)| **o == Order::Aromatic)
+        {
+            aromatic.entry(i).or_default().push(j);
+            aromatic.entry(j).or_default().push(i);
+        }
         Orders {
             stated: Some(&trajectory.orders),
             neighbours,
+            aromatic,
         }
     }
 
-    /// How many lines bond `(i, j)` is drawn with.
-    fn lines(&self, i: u32, j: u32) -> u8 {
-        let stated = self.stated.and_then(|orders| orders.get(&(i, j)));
-        stated.copied().unwrap_or(1).max(1)
+    /// What bond `(i, j)` is, if it is not single.
+    fn of_bond(&self, i: u32, j: u32) -> Option<Order> {
+        self.stated?.get(&(i, j)).copied()
+    }
+
+    /// The unit direction across aromatic bond `(i, j)` to the middle of the smallest ring it is in;
+    /// where it is in none, as [`side`](Self::side) has it.
+    fn ring_side(&self, positions: &[[f64; 3]], i: u32, j: u32) -> [f64; 3] {
+        let at = |atom: u32| positions[atom as usize];
+        let along = sub(at(j), at(i));
+        let inward = self.ring(i, j).map(|ring| {
+            let sum = ring.iter().map(|&atom| at(atom)).fold([0.0; 3], add);
+            across(sub(scale(sum, 1.0 / ring.len() as f64), at(i)), along)
+        });
+        match inward.filter(|v| length(*v) > 0.1) {
+            Some(inward) => normalised(inward),
+            None => self.side(positions, i, j),
+        }
+    }
+
+    /// The atoms of the smallest ring of aromatic bonds that `(i, j)` is one of, if any is of no more
+    /// than [`LARGEST_RING`].
+    fn ring(&self, i: u32, j: u32) -> Option<Vec<u32>> {
+        // Each atom reached from `i` not over the bond itself, and the one before it on the way.
+        let mut reached = vec![(i, 0)];
+        let (mut from, mut steps) = (0..1, 1);
+        while steps < LARGEST_RING && !from.is_empty() {
+            let end = reached.len();
+            for k in from {
+                let atom = reached[k].0;
+                for &next in self.aromatic.get(&atom).into_iter().flatten() {
+                    if (atom, next) == (i, j) || reached.iter().any(|&(of, _)| of == next) {
+                        continue;
+                    }
+                    reached.push((next, k));
+                    if next == j {
+                        let mut ring = Vec::new();
+                        let mut at = reached.len() - 1;
+                        while at != 0 {
+                            ring.push(reached[at].0);
+                            at = reached[at].1;
+                        }
+                        ring.push(i);
+                        return Some(ring);
+                    }
+                }
+            }
+            (from, steps) = (end..reached.len(), steps + 1);
+        }
+        None
     }
 
     /// The unit direction across bond `(i, j)` its lines are spread along: in the plane of a third
@@ -354,7 +436,8 @@ impl Stick {
 /// Their order is fixed: `balls` are the atoms drawn, in their order; `sticks` the bonds between two
 /// of them, in their order, each as halves — from its first atom to the middle, then from the middle
 /// to its second atom — one pair of halves for each of its lines (two for a double bond its styles
-/// show, three for a triple). A half whose atom's style has no sticks is left out.
+/// show and for an aromatic one, three for a triple). A half whose atom's style has no sticks is left
+/// out.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Shapes {
     /// One per atom drawn.
@@ -581,7 +664,7 @@ mod tests {
     /// A molecule of `atoms` with the bonds distances show, and `orders` stated.
     fn with_orders(
         atoms: &[(Element, [f64; 3])],
-        orders: &[((u32, u32), u8)],
+        orders: &[((u32, u32), Order)],
     ) -> (Trajectory, Vec<(u32, u32)>) {
         let (elements, positions) = atoms.iter().copied().unzip();
         let mut t = Trajectory::single("", elements, positions);
@@ -611,7 +694,7 @@ mod tests {
                 (Element::O, [2.15, 1.07, 0.0]),
                 (Element::O, [2.15, -1.07, 0.0]),
             ],
-            &[((1, 2), 2)],
+            &[((1, 2), Order::Double)],
         );
         assert_eq!(bonds, [(0, 1), (1, 2), (1, 3)]);
         let shapes = whole(Style::BallAndStick, &t, &bonds);
@@ -652,7 +735,7 @@ mod tests {
                 (Element::C, [0.0, 0.0, 0.0]),
                 (Element::N, [1.16, 0.0, 0.0]),
             ],
-            &[((1, 2), 3)],
+            &[((1, 2), Order::Triple)],
         );
         let shapes = whole(Style::Cartoon, &t, &bonds);
         let triple = lines_from(&shapes, 1, 2);
@@ -662,6 +745,82 @@ mod tests {
         for side in [triple[0], triple[2]] {
             assert!((gap(side.from, [0.0; 3]) - 3.0 * thin).abs() < 1e-5);
             assert!(side.from[0].abs() < 1e-6, "across the bond");
+        }
+    }
+
+    #[test]
+    fn an_aromatic_bond_is_a_line_and_one_broken_on_the_ring_s_side() {
+        // Naphthalene's ten carbons, flat in z = 0: two hexagons that share a bond, 0–5.
+        let (side, high) = (1.4, 1.4 * 3f64.sqrt() / 2.0);
+        let hexagon = |x: f64| {
+            [
+                (1.0, 0.5),
+                (1.0, -0.5),
+                (0.0, -1.0),
+                (-1.0, -0.5),
+                (-1.0, 0.5),
+                (0.0, 1.0),
+            ]
+            .map(|(i, k)| [x + i * high, k * side, 0.0])
+        };
+        let (left, right) = (hexagon(-high), hexagon(high));
+        let atoms = [left[0], left[5], left[4], left[3], left[2], left[1]];
+        let atoms = atoms
+            .into_iter()
+            .chain([right[5], right[0], right[1], right[2]]);
+        let atoms: Vec<(Element, [f64; 3])> = atoms.map(|p| (Element::C, p)).collect();
+        let pairs = [
+            (0, 1),
+            (1, 2),
+            (2, 3),
+            (3, 4),
+            (4, 5),
+            (0, 5),
+            (0, 6),
+            (6, 7),
+            (7, 8),
+            (8, 9),
+        ];
+        let pairs = pairs.into_iter().chain([(5, 9)]);
+        let orders: Vec<_> = pairs.map(|pair| (pair, Order::Aromatic)).collect();
+        let (t, bonds) = with_orders(&atoms, &orders);
+        assert_eq!(bonds.len(), 11, "{bonds:?}");
+        let shapes = whole(Style::BallAndStick, &t, &bonds);
+        assert_eq!(shapes.sticks.len(), 2 * 2 * 11);
+        for pair in shapes.sticks.chunks(4) {
+            let [first, second, broken, rest] = pair else {
+                panic!("two lines of two halves")
+            };
+            assert_eq!(first.to, second.from, "one line is whole");
+            let bond = first.length() + second.length();
+            assert!((gap(broken.to, rest.from) - AROMATIC_GAP * bond).abs() < 1e-4);
+            // Nearer the middle of a ring it is in; the bond between the two is in both.
+            if (first.atom, second.atom) == (0, 5) {
+                continue;
+            }
+            let nearest = |stick: &Stick| {
+                let middles = [-high, high].map(|x| [x as f32, 0.0, 0.0]);
+                let of = middles.map(|middle| gap(stick.from, middle));
+                of[0].min(of[1])
+            };
+            assert!(
+                nearest(broken) < nearest(first) - 0.05,
+                "{broken:?} {first:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn an_atom_that_is_not_in_a_frame_is_not_drawn_in_it() {
+        let mut t = samples::water_stretch(2);
+        let bonds = bonds::of(&t);
+        t.frames.edit(1).positions[2] = crate::model::NOWHERE;
+        assert!(!t.is_of_several(), "the first has them all");
+        for style in [Style::BallAndStick, Style::SpaceFilling, Style::Licorice] {
+            let drawn = drawn(style, (&t, &bonds), &[], 1, [0.0; 3]);
+            let balls: Vec<u32> = drawn.balls.iter().map(|b| b.atom).collect();
+            assert_eq!(balls, [0, 1]);
+            assert!(drawn.sticks.iter().all(|s| s.atom != 2 && s.length() > 0.0));
         }
     }
 

@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use gizmol_core::bonds::Order;
 use gizmol_core::{bonds, read, Trajectory};
 
 fn entry(file: &str) -> Trajectory {
@@ -52,7 +53,7 @@ fn crambin_s_double_bonds_from_the_mmcif_dictionary() {
         .orders
         .iter()
         .map(|(&(i, j), &order)| {
-            assert_eq!(order, 2, "crambin has no triple bond");
+            assert_eq!(order, Order::Double, "crambin has no triple bond");
             assert!(
                 found.binary_search(&(i, j)).is_ok(),
                 "{} {} are bonded",
