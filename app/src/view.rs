@@ -49,7 +49,6 @@ use gizmol_core::{bonds, cartoon, surface, Trajectory};
 use crate::background::{Background, EXPOSURE};
 use crate::command::Command;
 use crate::controls::{self, Action, Choice, Held, BINDINGS};
-use crate::copies::Seen;
 use crate::draw::{self, Drawing};
 use crate::fetch::{Entry, Fetching};
 use crate::film::Film;
@@ -63,7 +62,7 @@ use crate::menu::{self, Asked};
 use crate::models::{folder_of, Files, Model, Models, Onto, Source};
 use crate::notes::Notes;
 use crate::open::Choosing;
-use crate::orbit::{Orbit, HALF_FOV};
+use crate::orbit::Orbit;
 use crate::outline::Outline;
 use crate::pace::Pace;
 use crate::page::{self, Page, Room};
@@ -2646,16 +2645,6 @@ fn aim(world: &mut World, view: &mut View) {
         camera.clear_color = Some(view.background.clear());
     }
     view.depths = depths;
-    let [wide, high] = window_pixels(world);
-    let half = HALF_FOV.tan();
-    let seen = Seen {
-        eye: about + view.orbit.eye_for(view.room.place),
-        forward,
-        corner: (half * (1.0 + (wide / high).powi(2)).sqrt()).atan(),
-        pixels: high / (2.0 * half),
-    };
-    // (what no one watches being drawn has no text)
-    view.drawing.follow(world, seen, !view.text);
 }
 
 /// The window's width and height, pixels; a usual one's, where there is none yet.

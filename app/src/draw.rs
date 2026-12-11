@@ -7,11 +7,10 @@
 //! protein's hundred thousand balls and sticks as an entity each cost the engine more per frame
 //! than drawing them, and opening it took most of a minute.
 //!
-//! What is left is the GPU's: every triangle of every copy, twice a frame (depth, then the
-//! G-buffer). So the meshes are as fine as a [budget](TRIANGLE_BUDGET) allows ([`Detail`]): round
-//! to the last pixel for a small molecule, which fills a figure with a few atoms, the
-//! engine's own sphere for thousands of atoms, coarser ones for tens of thousands — a few pixels
-//! across when all of them are in view.
+//! And each copy is drawn as the round shape it stands for, not as triangles (an impostor): four
+//! corners, and each pixel within them the ball or the stick where that pixel's ray meets it. Round to
+//! the last pixel in a figure of a few atoms, and a virus's two million no dearer than a few pixels
+//! each.
 
 use std::sync::Arc;
 
@@ -23,7 +22,7 @@ use gizmol_core::mesh::TriMesh;
 use gizmol_core::sky::Sky;
 use gizmol_core::style::{Ball, Shapes, Stick};
 
-use crate::copies::{Copies, Form, Seen};
+use crate::copies::{Copies, Form};
 use crate::finish::{self, Light};
 use crate::skin::Skin;
 
@@ -182,14 +181,8 @@ impl Drawing {
         self.sticks.first()
     }
 
-    /// Has very many balls and sticks as fine as they are `seen` to need, in a window or `in_picture`.
-    pub fn follow(&mut self, world: &mut World, seen: Seen, in_picture: bool) {
-        self.balls.follow(world, seen, in_picture);
-        self.sticks.follow(world, seen, in_picture);
-    }
-
     /// Draws `shapes`, each in the colour of its atom in `colours` (sRGB), and as dark as it lies deep
-    /// under `sky`, if there is one; with meshes as fine as their number allows.
+    /// under `sky`, if there is one.
     pub fn show(
         &mut self,
         world: &mut World,
@@ -197,7 +190,6 @@ impl Drawing {
         colours: &[[f32; 3]],
         sky: Option<&Sky>,
     ) {
-        let detail = Detail::for_counts(shapes.balls.len(), shapes.sticks.len());
         if self.colours.0 != colours {
             self.colours = (
                 colours.to_vec(),
@@ -225,8 +217,8 @@ impl Drawing {
             stick_copy(stick).with_color(colour)
         });
         let sticks: Vec<_> = sticks.collect();
-        self.balls.show(world, balls, detail);
-        self.sticks.show(world, sticks, detail);
+        self.balls.show(world, balls);
+        self.sticks.show(world, sticks);
     }
 }
 
@@ -261,93 +253,6 @@ pub fn show_mesh(world: &mut World, entity: Entity, mesh: Option<MeshData>) {
     } else {
         world.remove_component::<MeshData>(entity);
         world.remove_component::<Mesh>(entity);
-    }
-}
-
-/// How finely the sets' meshes are made: a sphere's stacks and slices, a cylinder's segments.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Detail {
-    /// Rings of the sphere, pole to pole.
-    pub stacks: u32,
-    /// Segments of the sphere round its axis.
-    pub slices: u32,
-    /// Segments of the cylinder round its axis.
-    pub segments: u32,
-}
-
-/// From finest to coarsest; the third is the engine's own `sphere` and `cylinder`.
-pub const DETAILS: [Detail; 6] = [
-    Detail {
-        stacks: 48,
-        slices: 64,
-        segments: 48,
-    },
-    Detail {
-        stacks: 24,
-        slices: 32,
-        segments: 32,
-    },
-    Detail {
-        stacks: 16,
-        slices: 16,
-        segments: 24,
-    },
-    Detail {
-        stacks: 12,
-        slices: 16,
-        segments: 12,
-    },
-    Detail {
-        stacks: 8,
-        slices: 12,
-        segments: 8,
-    },
-    Detail {
-        stacks: 6,
-        slices: 8,
-        segments: 6,
-    },
-];
-
-/// Triangles of all copies together, at most, unless even the coarsest is more. Measured on 1AON
-/// (59 000 atoms) with a laptop's RTX 3050: a frame took 1.1–1.6 ms a million triangles — 59 ms
-/// with the finest meshes (41 million), 10 ms with the coarsest (8.5 million).
-const TRIANGLE_BUDGET: u64 = 8_000_000;
-
-impl Detail {
-    /// The finest detail whose triangles, `balls` spheres and `sticks` cylinders, fit the budget;
-    /// the coarsest when none does.
-    pub fn for_counts(balls: usize, sticks: usize) -> Self {
-        DETAILS
-            .into_iter()
-            .find(|d| d.triangles(balls, sticks) <= TRIANGLE_BUDGET)
-            .unwrap_or(DETAILS[DETAILS.len() - 1])
-    }
-
-    /// About how many triangles the copies are: a sphere is two a stack and slice, a cylinder two a
-    /// segment round its side and one at each end.
-    fn triangles(&self, balls: usize, sticks: usize) -> u64 {
-        balls as u64 * self.ball_triangles() + sticks as u64 * self.stick_triangles()
-    }
-
-    /// Those of one sphere.
-    pub fn ball_triangles(&self) -> u64 {
-        u64::from(2 * self.stacks * self.slices)
-    }
-
-    /// Those of one cylinder.
-    pub fn stick_triangles(&self) -> u64 {
-        u64::from(4 * self.segments)
-    }
-
-    /// The engine's sphere of radius 1, this fine.
-    pub fn sphere(&self) -> String {
-        format!("sphere_1_{}_{}", self.stacks, self.slices)
-    }
-
-    /// The engine's cylinder of radius 1 and height 2, this fine.
-    pub fn cylinder(&self) -> String {
-        format!("cylinder_1_2_{}", self.segments)
     }
 }
 
@@ -502,23 +407,6 @@ mod tests {
         assert!(end(1.0).distance(Vec3::from(stick.to)) < 1e-3);
         assert!((t.x_axis.truncate().length() - 0.1).abs() < 1e-4);
         assert!((t.z_axis.truncate().length() - 0.1).abs() < 1e-4);
-    }
-
-    #[test]
-    fn detail_is_the_finest_the_budget_allows() {
-        // Crambin: the finest; haemoglobin: the engine's own meshes.
-        assert_eq!(Detail::for_counts(327, 674), DETAILS[0]);
-        assert_eq!(Detail::for_counts(4_779, 9_264), DETAILS[2]);
-        // GroEL–GroES: nothing fits, the coarsest.
-        assert_eq!(Detail::for_counts(58_870, 117_740), DETAILS[5]);
-        // Each step down is coarser, and one in between picks the finest that fits.
-        for pair in DETAILS.windows(2) {
-            assert!(pair[1].triangles(1, 1) < pair[0].triangles(1, 1));
-        }
-        let between = Detail::for_counts(20_000, 40_000);
-        assert!(between.triangles(20_000, 40_000) <= TRIANGLE_BUDGET);
-        let finer = DETAILS[DETAILS.iter().position(|d| *d == between).unwrap() - 1];
-        assert!(finer.triangles(20_000, 40_000) > TRIANGLE_BUDGET);
     }
 
     #[test]

@@ -1034,7 +1034,7 @@ checksum = "1033caf0b349c518623b5396bfb2cf0bddf44f0306d543a250e5743297aafd10"
 [[package]]
 name = "gizmo-ai"
 version = "0.13.0"
-source = "git+https://github.com/bdrtr/Gizmo?rev=93f8e76d0b89172db4686c10dfa309f05ea1a495#93f8e76d0b89172db4686c10dfa309f05ea1a495"
+source = "git+https://github.com/bdrtr/Gizmo?rev=e1be2500d71a3bffbeaca63649f045ff7100f4ea#e1be2500d71a3bffbeaca63649f045ff7100f4ea"
 dependencies = [
  "gizmo-core",
  "gizmo-math",
@@ -1049,7 +1049,7 @@ dependencies = [
 [[package]]
 name = "gizmo-animation"
 version = "0.13.0"
-source = "git+https://github.com/bdrtr/Gizmo?rev=93f8e76d0b89172db4686c10dfa309f05ea1a495#93f8e76d0b89172db4686c10dfa309f05ea1a495"
+source = "git+https://github.com/bdrtr/Gizmo?rev=e1be2500d71a3bffbeaca63649f045ff7100f4ea#e1be2500d71a3bffbeaca63649f045ff7100f4ea"
 dependencies = [
  "gizmo-core",
  "gizmo-math",
@@ -1061,7 +1061,7 @@ dependencies = [
 [[package]]
 name = "gizmo-app"
 version = "0.13.0"
-source = "git+https://github.com/bdrtr/Gizmo?rev=93f8e76d0b89172db4686c10dfa309f05ea1a495#93f8e76d0b89172db4686c10dfa309f05ea1a495"
+source = "git+https://github.com/bdrtr/Gizmo?rev=e1be2500d71a3bffbeaca63649f045ff7100f4ea#e1be2500d71a3bffbeaca63649f045ff7100f4ea"
 dependencies = [
  "arboard",
  "backtrace",
@@ -1098,7 +1098,7 @@ dependencies = [
 [[package]]
 name = "gizmo-core"
 version = "0.13.0"
-source = "git+https://github.com/bdrtr/Gizmo?rev=93f8e76d0b89172db4686c10dfa309f05ea1a495#93f8e76d0b89172db4686c10dfa309f05ea1a495"
+source = "git+https://github.com/bdrtr/Gizmo?rev=e1be2500d71a3bffbeaca63649f045ff7100f4ea#e1be2500d71a3bffbeaca63649f045ff7100f4ea"
 dependencies = [
  "crossbeam-queue",
  "jiff",
@@ -1116,7 +1116,7 @@ dependencies = [
 [[package]]
 name = "gizmo-engine"
 version = "0.13.0"
-source = "git+https://github.com/bdrtr/Gizmo?rev=93f8e76d0b89172db4686c10dfa309f05ea1a495#93f8e76d0b89172db4686c10dfa309f05ea1a495"
+source = "git+https://github.com/bdrtr/Gizmo?rev=e1be2500d71a3bffbeaca63649f045ff7100f4ea#e1be2500d71a3bffbeaca63649f045ff7100f4ea"
 dependencies = [
  "bytemuck",
  "gizmo-ai",
@@ -1142,7 +1142,7 @@ dependencies = [
 [[package]]
 name = "gizmo-math"
 version = "0.13.0"
-source = "git+https://github.com/bdrtr/Gizmo?rev=93f8e76d0b89172db4686c10dfa309f05ea1a495#93f8e76d0b89172db4686c10dfa309f05ea1a495"
+source = "git+https://github.com/bdrtr/Gizmo?rev=e1be2500d71a3bffbeaca63649f045ff7100f4ea#e1be2500d71a3bffbeaca63649f045ff7100f4ea"
 dependencies = [
  "glam",
  "serde",
@@ -1151,7 +1151,7 @@ dependencies = [
 [[package]]
 name = "gizmo-physics-core"
 version = "0.13.0"
-source = "git+https://github.com/bdrtr/Gizmo?rev=93f8e76d0b89172db4686c10dfa309f05ea1a495#93f8e76d0b89172db4686c10dfa309f05ea1a495"
+source = "git+https://github.com/bdrtr/Gizmo?rev=e1be2500d71a3bffbeaca63649f045ff7100f4ea#e1be2500d71a3bffbeaca63649f045ff7100f4ea"
 dependencies = [
  "arrayvec",
  "gizmo-core",
@@ -1165,7 +1165,7 @@ dependencies = [
 [[package]]
 name = "gizmo-physics-dynamics"
 version = "0.13.0"
-source = "git+https://github.com/bdrtr/Gizmo?rev=93f8e76d0b89172db4686c10dfa309f05ea1a495#93f8e76d0b89172db4686c10dfa309f05ea1a495"
+source = "git+https://github.com/bdrtr/Gizmo?rev=e1be2500d71a3bffbeaca63649f045ff7100f4ea#e1be2500d71a3bffbeaca63649f045ff7100f4ea"
 dependencies = [
  "gizmo-core",
  "gizmo-math",
@@ -1178,7 +1178,7 @@ dependencies = [
 [[package]]
 name = "gizmo-physics-rigid"
 version = "0.13.0"
-source = "git+https://github.com/bdrtr/Gizmo?rev=93f8e76d0b89172db4686c10dfa309f05ea1a495#93f8e76d0b89172db4686c10dfa309f05ea1a495"
+source = "git+https://github.com/bdrtr/Gizmo?rev=e1be2500d71a3bffbeaca63649f045ff7100f4ea#e1be2500d71a3bffbeaca63649f045ff7100f4ea"
 dependencies = [
  "getrandom 0.4.4",
  "gizmo-core",
@@ -1196,7 +1196,7 @@ dependencies = [
 [[package]]
 name = "gizmo-renderer"
 version = "0.13.0"
-source = "git+https://github.com/bdrtr/Gizmo?rev=93f8e76d0b89172db4686c10dfa309f05ea1a495#93f8e76d0b89172db4686c10dfa309f05ea1a495"
+source = "git+https://github.com/bdrtr/Gizmo?rev=e1be2500d71a3bffbeaca63649f045ff7100f4ea#e1be2500d71a3bffbeaca63649f045ff7100f4ea"
 dependencies = [
  "ab_glyph",
  "bytemuck",
@@ -1235,7 +1235,7 @@ dependencies = [
 [[package]]
 name = "gizmo-rts"
 version = "0.13.0"
-source = "git+https://github.com/bdrtr/Gizmo?rev=93f8e76d0b89172db4686c10dfa309f05ea1a495#93f8e76d0b89172db4686c10dfa309f05ea1a495"
+source = "git+https://github.com/bdrtr/Gizmo?rev=e1be2500d71a3bffbeaca63649f045ff7100f4ea#e1be2500d71a3bffbeaca63649f045ff7100f4ea"
 dependencies = [
  "gizmo-core",
  "gizmo-math",
@@ -1245,7 +1245,7 @@ dependencies = [
 [[package]]
 name = "gizmo-terrain"
 version = "0.13.0"
-source = "git+https://github.com/bdrtr/Gizmo?rev=93f8e76d0b89172db4686c10dfa309f05ea1a495#93f8e76d0b89172db4686c10dfa309f05ea1a495"
+source = "git+https://github.com/bdrtr/Gizmo?rev=e1be2500d71a3bffbeaca63649f045ff7100f4ea#e1be2500d71a3bffbeaca63649f045ff7100f4ea"
 dependencies = [
  "gizmo-math",
  "gizmo-physics-core",
@@ -1254,7 +1254,7 @@ dependencies = [
 [[package]]
 name = "gizmo-ui"
 version = "0.13.0"
-source = "git+https://github.com/bdrtr/Gizmo?rev=93f8e76d0b89172db4686c10dfa309f05ea1a495#93f8e76d0b89172db4686c10dfa309f05ea1a495"
+source = "git+https://github.com/bdrtr/Gizmo?rev=e1be2500d71a3bffbeaca63649f045ff7100f4ea#e1be2500d71a3bffbeaca63649f045ff7100f4ea"
 dependencies = [
  "gizmo-app",
  "gizmo-core",
@@ -1267,7 +1267,7 @@ dependencies = [
 [[package]]
 name = "gizmo-window"
 version = "0.13.0"
-source = "git+https://github.com/bdrtr/Gizmo?rev=93f8e76d0b89172db4686c10dfa309f05ea1a495#93f8e76d0b89172db4686c10dfa309f05ea1a495"
+source = "git+https://github.com/bdrtr/Gizmo?rev=e1be2500d71a3bffbeaca63649f045ff7100f4ea#e1be2500d71a3bffbeaca63649f045ff7100f4ea"
 dependencies = [
  "tracing",
  "winit",
@@ -4303,7 +4303,7 @@ dependencies = [
 [[package]]
 name = "wgpu-hal"
 version = "30.0.2"
-source = "git+https://github.com/bdrtr/Gizmo?rev=93f8e76d0b89172db4686c10dfa309f05ea1a495#93f8e76d0b89172db4686c10dfa309f05ea1a495"
+source = "git+https://github.com/bdrtr/Gizmo?rev=e1be2500d71a3bffbeaca63649f045ff7100f4ea#e1be2500d71a3bffbeaca63649f045ff7100f4ea"
 dependencies = [
  "android_system_properties",
  "arrayvec",
