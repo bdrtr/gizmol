@@ -40,6 +40,15 @@ jobs:
       - name: A processor's graphics driver
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y mesa-vulkan-drivers
+      # Windows's own driver for a machine without a graphics card, which is what there is here,
+      # draws in wrong colours; Microsoft's newer one, for testing, does not. It is not packed.
+      - name: A processor's graphics driver, for Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          curl -sSLfo warp.zip https://www.nuget.org/api/v2/package/Microsoft.Direct3D.WARP/1.0.23
+          echo "700769c2beeea43561f0a0e4337532fbd712be37db8a005ab72f17823f34f3f5  warp.zip" | sha256sum -c
+          7z x -bso0 -owarp warp.zip
       - name: Run what was packed
         shell: bash
         run: |
@@ -47,7 +56,8 @@ jobs:
           case "$RUNNER_OS" in
             Linux) tar xzf ../dist/*.tar.gz; program=$(echo "$PWD"/*/gizmol) ;;
             macOS) ditto -x -k ../dist/*.zip .; program=$(echo "$PWD"/*/gizmol.app/Contents/MacOS/gizmol) ;;
-            Windows) 7z x -bso0 ../dist/*.zip; program=$(echo "$PWD"/*/gizmol.exe) ;;
+            Windows) 7z x -bso0 ../dist/*.zip; program=$(echo "$PWD"/*/gizmol.exe)
+              cp ../warp/build/native/bin/x64/d3d10warp.dll "$(dirname "$program")" ;;
           esac
           ls -lR . | head -40
           "$program" --test

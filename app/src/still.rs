@@ -59,6 +59,9 @@ fn draw(
     // By the processor where there is no graphics card: slower, on a server or a cluster's node.
     let mut run = GpuFrames::on_any_adapter(size.0, size.1, |scene, _state| {
         let font = crate::prepare(scene.renderer);
+        if let Some(misgiving) = crate::misgiving(scene.renderer) {
+            eprintln!("gizmol: {misgiving}");
+        }
         match view::setup(scene.world, font, source) {
             Ok(()) => {
                 if let Some(mut view) = scene.world.get_resource_mut::<View>() {
@@ -180,6 +183,19 @@ mod tests {
         }
     }
 
+    /// [`draw`], but where Windows would draw without a graphics driver: wrong ([`crate::misgiving`]),
+    /// and twice at once not at all.
+    fn draw_rightly(
+        source: Source,
+        adjust: impl FnOnce(&mut View),
+        sheet: Sheet,
+    ) -> Result<image::RgbaImage, String> {
+        if cfg!(windows) && crate::selftest::draws_by_processor() {
+            return Err("there is no graphics driver here".into());
+        }
+        draw(source, adjust, sheet)
+    }
+
     /// An oxygen far from the camera, seen from above and from below: the light goes with the
     /// camera, so it is as red from either. Needs a GPU, and passes without one, saying so.
     #[test]
@@ -194,7 +210,8 @@ mod tests {
                 });
                 (view.orbit.pitch, view.orbit.distance) = (pitch, 60.0);
             };
-            draw(source, adjust, small(false)).map(|picture| picture.get_pixel(160, 120).0)
+            let picture = draw_rightly(source, adjust, small(false));
+            picture.map(|picture| picture.get_pixel(160, 120).0)
         };
         let (above, below) = match (seen_from(1.0), seen_from(-1.0)) {
             (Ok(above), Ok(below)) => (above, below),
@@ -217,7 +234,7 @@ mod tests {
                 background,
                 ..Default::default()
             };
-            draw(source, |view| view.show(look), small(transparent))
+            draw_rightly(source, |view| view.show(look), small(transparent))
         };
         let pictures = [
             drawn(Background::White, false),

@@ -31,7 +31,8 @@ and unpack it. There is nothing else to install. The graphics driver has to know
 Metal, as those of the last ten years do.
 
 - **Windows**: start `gizmol.exe`. Windows may say it does not know the program: *More info*, then
-  *Run anyway*.
+  *Run anyway*. Where the graphics driver knows DirectX 12 but not Vulkan, it takes a minute to
+  start.
 - **macOS**: move `gizmol.app` to Applications and open it. It is not registered with Apple, so the
   first time macOS refuses: allow it in *System Settings → Privacy & Security → Open Anyway*.
 - **Linux** (Ubuntu 22.04, Debian 12, Fedora 36 or later): start `gizmol`. To have it among your

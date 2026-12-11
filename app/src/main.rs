@@ -224,19 +224,32 @@ fn main() {
         .with_app_id("gizmol")
         .with_simple_scene(move |scene, _state| {
             let font = prepare(scene.renderer);
+            let misgiving = misgiving(scene.renderer).map(String::from);
             if let Err(e) = view::setup(scene.world, font, source) {
                 tracing::error!("{e}");
             }
             sequence::setup(scene.world, font);
             menu::setup(scene.world, font);
             view::show_as(scene.world, look);
-            if let Some(error) = refused {
-                view::tell(scene.world, error);
+            if let Some(told) = refused.or(misgiving) {
+                view::tell(scene.world, told);
             }
         })
         .replace_update(view::update)
         .run()
         .expect("the window could not be opened");
+}
+
+/// What to tell someone whose machine gets the colours wrong: Windows without a graphics driver, where
+/// its own stand-in (WARP) draws. Seen with the one Windows 11 and Server 2025 carry (10.0.26100);
+/// Microsoft's newer ones draw the same program right.
+fn misgiving(renderer: &gizmo::renderer::Renderer) -> Option<&'static str> {
+    let drawn_by = renderer.device.adapter_info().device_type;
+    let stand_in = cfg!(windows) && drawn_by == gizmo::wgpu::DeviceType::Cpu;
+    stand_in.then_some(
+        "there is no graphics driver here, and Windows draws slowly and in wrong colours without \
+         one: install your graphics card's",
+    )
 }
 
 /// Readies the engine's renderer, for a window or a picture, and gives the font to write with: the

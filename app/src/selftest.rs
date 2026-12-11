@@ -45,7 +45,7 @@ fn seconds(run: &mut HeadlessFrames, s: f32) {
 }
 
 /// Whether a picture would be drawn by the processor: there is no graphics card.
-fn draws_by_processor() -> bool {
+pub fn draws_by_processor() -> bool {
     let drawn = GpuFrames::new(16, 16, |_, _| {});
     matches!(drawn, Err(GpuFramesError::SoftwareAdapter))
 }
