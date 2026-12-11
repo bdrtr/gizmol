@@ -45,7 +45,7 @@ same.
       `gizmol-core`, and the same made by clicking, in the molecule and the sequence.
 - [x] A drawing is a list: each entry a selection, a style, a colouring, shown or hidden. What N and
       H do now become entries of it.
-- [ ] A panel with that list.
+- [x] A panel with that list.
 - [ ] Several structures at once, one laid over another, with the RMSD.
 - [ ] Labels on residues and atoms; measurements that stay, more than one at a time.
 - [ ] Undo and redo.

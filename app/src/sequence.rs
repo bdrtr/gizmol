@@ -30,6 +30,7 @@ use gizmol_core::sequence::{self, Chain};
 use crate::draw::{opaque, translucent};
 use crate::selected::Found;
 use crate::view::View;
+use crate::widgets;
 
 /// A letter's box, pixels: wide enough for a W, as tall as a line.
 const CELL: Vec2 = Vec2::new(13.0, 20.0);
@@ -206,11 +207,7 @@ pub fn covers(world: &World, at: (f32, f32)) -> bool {
     let Some(panel) = world.get_resource::<Panel>() else {
         return false;
     };
-    let nodes = world.query::<&Node>();
-    nodes.get(panel.root).is_some_and(|n| {
-        let (min, max) = (n.position, n.position + n.size);
-        n.visible && at.0 >= min.x && at.0 < max.x && at.1 >= min.y && at.1 < max.y
-    })
+    widgets::covers(world, panel.root, at)
 }
 
 /// The residue under the pointer, for the HUD: its name, number and chain.

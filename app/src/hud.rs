@@ -12,8 +12,13 @@ use gizmol_core::Trajectory;
 
 use crate::background;
 use crate::controls;
+use crate::parts;
 use crate::sequence;
 use crate::view::View;
+use crate::widgets::shortened;
+
+/// The room left beside the text, pixels.
+pub const MARGIN: f32 = 16.0;
 
 /// The text for `view`.
 pub fn text(world: &World, view: &View) -> String {
@@ -98,13 +103,13 @@ pub fn text(world: &World, view: &View) -> String {
             } else {
                 "residues"
             },
-            shortened(&said(Role::Site))
+            shortened_for_a_line(&said(Role::Site))
         ));
     }
     // What is hidden of it.
     let hidden = said(Role::Hidden);
     if !hidden.is_empty() {
-        let hidden = shortened(&hidden);
+        let hidden = shortened_for_a_line(&hidden);
         lines.push(format!(
             "hidden: {hidden} · H with nothing selected: all shown"
         ));
@@ -139,7 +144,7 @@ pub fn text(world: &World, view: &View) -> String {
         let atoms = found.set.atoms.iter().filter(|&&a| a).count();
         lines.push(format!(
             "selected: {} · {}, {} · {}, {} colours · Esc: nothing",
-            shortened(found.of.text()),
+            shortened_for_a_line(found.of.text()),
             count(found.set.residues, "residue"),
             count(atoms, "atom"),
             style.name(),
@@ -179,23 +184,26 @@ pub fn text(world: &World, view: &View) -> String {
     lines.join("\n")
 }
 
-/// `text`, its middle left out where it is longer than a line has room for.
-fn shortened(text: &str) -> String {
-    const ENDS: (usize, usize) = (50, 20);
-    let letters: Vec<char> = text.chars().collect();
-    if letters.len() <= ENDS.0 + ENDS.1 {
-        return text.into();
-    }
-    let first: String = letters[..ENDS.0].iter().collect();
-    let last: String = letters[letters.len() - ENDS.1..].iter().collect();
-    format!("{first} … {last}")
+/// A selection's `text` as a line of this has room for it.
+fn shortened_for_a_line(text: &str) -> String {
+    shortened(text, (50, 20))
 }
 
 /// Writes `text` into the entity's [`Text`], in `ink`, if either changed.
 pub fn show(world: &mut World, hud: Entity, text: String, ink: Vec4) {
+    let room = world.get_resource::<gizmo::core::window::WindowInfo>();
+    let beside = if parts::is_shown(world) {
+        parts::WIDTH
+    } else {
+        0.0
+    };
+    let room = room.map(|w| (w.width - beside - 2.0 * MARGIN).max(MARGIN));
     if let Some(mut t) = world.query_mut::<&mut Text>().get_mut(hud) {
         if t.content != text {
             t.content = text;
+        }
+        if t.max_width != room {
+            t.max_width = room;
         }
         if t.color != ink || t.shadows.is_empty() {
             t.color = ink;

@@ -153,8 +153,13 @@ With something selected, the keys and menus of styles and colours are for it alo
 the rest is drawn as: click a residue of the cartoon and press 3 for its sticks, or select `ligand`
 and press 2. Esc, and the keys are for everything again; what was drawn another way stays so.
 
-Where two parts of a drawing have the same atom, the later one decides. Sticks over a cartoon leave
-the ribbon as it is.
+**The list** of what is drawn comes up on the right once there is more than one part to it; L hides
+it and brings it back. A click on a row selects that part, and styles and colours are then for it
+alone, where it is in the list. The mark before it turns it off and on, the arrows move it, and ×
+takes it away.
+
+Where two parts have the same atom, the later one decides. Sticks over a cartoon leave the ribbon as
+it is.
 
 A surface of some residues is their patch of the surface of the whole chains they are in, so a
 pocket is open on the side its ligand is on.

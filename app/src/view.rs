@@ -43,6 +43,7 @@ use crate::marks::Marks;
 use crate::menu::{self, Asked};
 use crate::open::Choosing;
 use crate::orbit::Orbit;
+use crate::parts;
 use crate::selected::{self, Found, Selected};
 use crate::sequence;
 use crate::skin::{Of, Paint, Skin, Skins, Wanted};
@@ -400,9 +401,8 @@ impl View {
     /// Takes in other atoms picked, something else said, or drawn another way: what is selected.
     pub fn follow_selection(&mut self) {
         let (system, plan) = ((&self.trajectory, &self.polymer), &self.plan);
-        let all = self.scene.look();
         self.selected
-            .update(system, &self.picks, plan, self.frame, all);
+            .update(system, &self.picks, plan, self.frame, &self.scene);
     }
 
     /// What is selected, if something is: what the keys and menus of styles and colours act on.
@@ -475,12 +475,65 @@ impl View {
         }
     }
 
+    /// The part of the scene selected, if its row of the list was clicked.
+    pub fn chosen_part(&self) -> Option<usize> {
+        self.selected.part()
+    }
+
+    /// Selects what part `k` of the scene is of, for styles and colours to be that part's: a click
+    /// on its row of the list. A second lets it go.
+    pub fn choose_part(&mut self, k: usize) {
+        if self.selected.part() == Some(k) {
+            return self.select_nothing();
+        }
+        self.picks.clear();
+        let part = &self.scene.parts[k];
+        let said = (!part.of.is_all()).then(|| (part.of.clone(), part.frame));
+        self.selected.say_part(k, said);
+    }
+
+    /// Turns part `k` of the scene off, or on again.
+    pub fn toggle_part(&mut self, k: usize) {
+        let part = &mut self.scene.parts[k];
+        part.on = !part.on;
+        self.replan();
+    }
+
+    /// Has part `k` of the scene and the one after it trade places.
+    pub fn swap_parts(&mut self, k: usize) {
+        self.scene.parts.swap(k, k + 1);
+        self.selected.move_part(|part| match part {
+            part if part == k => Some(k + 1),
+            part if part == k + 1 => Some(k),
+            part => Some(part),
+        });
+        self.replan();
+    }
+
+    /// Takes part `k` out of the scene.
+    pub fn remove_part(&mut self, k: usize) {
+        self.scene.parts.remove(k);
+        self.selected.move_part(|part| match part {
+            part if part == k => None,
+            part => Some(part - usize::from(part > k)),
+        });
+        self.replan();
+    }
+
     /// Draws what is selected as `look`, or, with nothing, everything.
     fn restyle(&mut self, look: (Style, Colouring)) {
         let before = self.scene.clone();
-        match self.selected.found() {
-            Some(found) => self.scene.draw(found.of.clone(), look, found.frame),
-            None => self.scene.draw_all(look),
+        let part = self.selected.part().map(|k| &mut self.scene.parts[k]);
+        match (
+            part.filter(|part| part.look().is_some()),
+            self.selected.found(),
+        ) {
+            (Some(part), _) => part.role = Role::Drawn(look.0, look.1),
+            (None, Some(found)) => {
+                self.scene.draw(found.of.clone(), look, found.frame);
+                self.selected.move_part(|_| None);
+            }
+            (None, None) => self.scene.draw_all(look),
         }
         if self.scene != before {
             self.replan();
@@ -506,6 +559,7 @@ impl View {
             Action::ResetView => {
                 if self.plan.site.is_some() {
                     self.scene.let_go(Role::Site);
+                    self.selected.move_part(|_| None);
                     self.replan();
                 }
                 self.frame_drawn();
@@ -532,6 +586,7 @@ impl View {
                 } else if let Some(found) = self.selected.found() {
                     self.scene.narrow(site::around(&found.of), found.frame);
                 }
+                self.selected.move_part(|_| None);
                 self.replan();
                 self.turn_about_site();
             }
@@ -560,6 +615,7 @@ impl View {
             | Action::Open
             | Action::Fetch
             | Action::Words
+            | Action::Parts
             | Action::Sequence => {}
         }
         if action.needs_frames() {
@@ -623,18 +679,20 @@ impl View {
             Action::Fetch => menu::type_identifier(world),
             Action::Words => menu::type_selection(world, None),
             Action::Sequence => sequence::toggle(world),
+            Action::Parts => parts::toggle(world),
             action => self.act(action),
         }
     }
 
     /// Whether what `action` does is so now, for its menu to mark.
-    fn is_on(&self, action: Action, sequence: bool) -> bool {
+    fn is_on(&self, action: Action, panels: Panels) -> bool {
         match action {
             Action::Style(style) => self.look().0 == style,
             Action::Colour(colouring) => self.look().1 == colouring,
             Action::Background(background) => self.background == background,
             Action::Site => self.plan.site.is_some(),
-            Action::Sequence => sequence,
+            Action::Sequence => panels.sequence,
+            Action::Parts => panels.parts,
             Action::TogglePlay => self.playing,
             _ => false,
         }
@@ -1011,7 +1069,7 @@ pub fn setup(world: &mut World, font: FontId, source: Source) -> Result<(), Stri
         font,
         18.0,
         TextAnchor::TopLeft,
-        Vec2::new(16.0, menu::HEIGHT + 10.0),
+        Vec2::new(hud::MARGIN, menu::HEIGHT + 10.0),
     ),));
     let mut view = View {
         name,
@@ -1098,7 +1156,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     view.play(dt);
     // A gesture begun on the menus or the sequence panel is theirs: it neither moves the camera nor
     // picks.
-    let over_panel = on_menu || sequence::covers(world, cursor);
+    let over_panel = on_menu || parts::covers(world, cursor) || sequence::covers(world, cursor);
     let buttons = [mouse::LEFT, mouse::RIGHT, mouse::MIDDLE];
     if buttons.map(|b| input.is_mouse_button_just_pressed(b)) != [false; 3] {
         view.travel = 0.0;
@@ -1148,6 +1206,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
         adding: adding(input),
     };
     sequence::update(world, &mut view, pointer);
+    parts::update(world, &mut view);
 
     refresh(world, &mut view);
     world.insert_resource(view);
@@ -1163,6 +1222,13 @@ fn adding(input: &Input) -> bool {
         KeyCode::SuperRight,
     ];
     keys.iter().any(|&k| input.is_key_pressed(k as u32))
+}
+
+/// Which of the panels are shown, for their menu to mark.
+#[derive(Clone, Copy)]
+struct Panels {
+    sequence: bool,
+    parts: bool,
 }
 
 /// The keys and the menus: what they ask for done.
@@ -1183,11 +1249,14 @@ fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_menu: bool)
             view.perform(world, binding.action);
         }
     }
-    let sequence = sequence::is_shown(world);
+    let panels = Panels {
+        sequence: sequence::is_shown(world),
+        parts: parts::is_shown(world),
+    };
     let several = view.trajectory.frames.len() > 1;
     view.follow_selection();
     let selected = view.selected().map_or("", |found| found.of.text());
-    match menu::update(world, several, selected, |a| view.is_on(a, sequence)) {
+    match menu::update(world, several, selected, |a| view.is_on(a, panels)) {
         Some(Asked::Do(action)) => view.perform(world, action),
         Some(Asked::Fetch(entry)) => view.start_fetching(entry),
         Some(Asked::Select(text)) => {

@@ -8,18 +8,17 @@ use gizmo::prelude::*;
 use gizmo::renderer::components::{Text, TextAnchor};
 use gizmo::renderer::text::FontId;
 use gizmo::ui::{
-    AlignItems, BackgroundColor, ButtonBundle, Clicked, Display, FlexDirection, Interaction, Node,
-    NodeBundle, PositionType, Style as Layout, TextInput, UiRect, Val, ZIndex,
+    AlignItems, Clicked, Display, FlexDirection, Interaction, PositionType, Style as Layout,
+    TextInput, UiRect, Val, ZIndex,
 };
 
 use crate::controls::{self, Action};
 use crate::draw::translucent;
 use crate::fetch::Entry;
+use crate::widgets::{self, button, label, plain, CLEAR, LABEL, LIT, QUIET};
 
 /// The bar's height, pixels: what else is at the top of the window starts below it.
 pub const HEIGHT: f32 = 30.0;
-/// The text's size, pixels.
-const TEXT_PX: f32 = 15.0;
 /// A title's width: this, and this for each of its characters.
 const TITLE: (f32, f32) = (20.0, 8.5);
 /// An open menu's width and an item's height, pixels.
@@ -35,11 +34,7 @@ const LAYER: i32 = 10;
 // Colours, sRGB with an alpha.
 const BAR: [f32; 4] = [0.08, 0.09, 0.12, 0.94];
 const MENU: [f32; 4] = [0.12, 0.13, 0.17, 1.0];
-const CLEAR: [f32; 4] = [0.0; 4];
-const LIT: [f32; 4] = [0.32, 0.38, 0.5, 1.0];
 const TYPED: [f32; 4] = [0.2, 0.22, 0.27, 1.0];
-const LABEL: [f32; 4] = [0.94, 0.95, 0.97, 1.0];
-const QUIET: [f32; 4] = [0.62, 0.66, 0.74, 1.0];
 
 /// What the fields say while they are empty.
 const IDENTIFIER: &str = "PDB or UniProt identifier";
@@ -86,30 +81,6 @@ pub enum Asked {
     Unknown(String),
     /// A selection typed, and Enter; nothing, for what is selected to be let go.
     Select(String),
-}
-
-/// Text in a node.
-fn label(text: &str, font: FontId, anchor: TextAnchor, colour: [f32; 4]) -> Text {
-    Text::screen(text, font, TEXT_PX, Vec2::ZERO)
-        .with_anchor(anchor)
-        .with_color(translucent(colour))
-}
-
-/// A box that only holds others, or a text.
-fn plain(style: Layout, colour: [f32; 4]) -> NodeBundle {
-    NodeBundle {
-        style,
-        background_color: BackgroundColor(translucent(colour)),
-        ..Default::default()
-    }
-}
-
-fn button(style: Layout, colour: [f32; 4]) -> ButtonBundle {
-    ButtonBundle {
-        style,
-        background_color: BackgroundColor(translucent(colour)),
-        ..Default::default()
-    }
 }
 
 /// Makes the bar, its menus closed.
@@ -260,13 +231,8 @@ pub fn covers(world: &World, at: (f32, f32)) -> bool {
         return false;
     };
     let open = bar.open.map(|k| bar.menus[k].list);
-    let nodes = world.query::<&Node>();
-    [Some(bar.root), open].into_iter().flatten().any(|node| {
-        nodes.get(node).is_some_and(|n| {
-            let (min, max) = (n.position, n.position + n.size);
-            at.0 >= min.x && at.0 < max.x && at.1 >= min.y && at.1 < max.y
-        })
-    })
+    let mut nodes = [Some(bar.root), open].into_iter().flatten();
+    nodes.any(|node| widgets::covers(world, node, at))
 }
 
 /// Whether an identifier or a selection is being typed: the keys are the field's then.
@@ -417,46 +383,22 @@ impl Bar {
     }
 
     fn show(&self, world: &mut World, is_on: impl Fn(Action) -> bool) {
-        let states = world.query::<&Interaction>();
-        let over = |node: Entity| states.get(node).is_some_and(|s| *s != Interaction::None);
-        let mut fills = Vec::new();
-        let mut marks = Vec::new();
         for (k, menu) in self.menus.iter().enumerate() {
-            let lit = self.open == Some(k) || over(menu.title);
-            fills.push((menu.title, if lit { LIT } else { CLEAR }));
+            let lit = self.open == Some(k) || widgets::is_over(world, menu.title);
+            widgets::fill(world, menu.title, if lit { LIT } else { CLEAR });
             for item in &menu.items {
-                fills.push((item.row, if over(item.row) { LIT } else { CLEAR }));
-                marks.push((item.mark, if is_on(item.action) { "✓" } else { "" }));
-            }
-        }
-        drop(states);
-        {
-            let mut colours = world.query_mut::<&mut BackgroundColor>();
-            for (node, colour) in fills {
-                if let Some(mut fill) = colours.get_mut(node) {
-                    fill.0 = translucent(colour);
-                }
-            }
-        }
-        {
-            let mut texts = world.query_mut::<&mut Text>();
-            for (node, mark) in marks {
-                if let Some(mut text) = texts.get_mut(node).filter(|t| t.content != mark) {
+                let lit = widgets::is_over(world, item.row);
+                widgets::fill(world, item.row, if lit { LIT } else { CLEAR });
+                let mark = if is_on(item.action) { "✓" } else { "" };
+                let mut texts = world.query_mut::<&mut Text>();
+                let text = texts.get_mut(item.mark);
+                if let Some(mut text) = text.filter(|t| t.content != mark) {
                     text.content = mark.into();
                 }
             }
-        }
-        let mut layouts = world.query_mut::<&mut Layout>();
-        let mut display = |node: Entity, shown: bool| {
-            let display = if shown { Display::Flex } else { Display::None };
-            if let Some(mut layout) = layouts.get_mut(node).filter(|l| l.display != display) {
-                layout.display = display;
-            }
-        };
-        for (k, menu) in self.menus.iter().enumerate() {
             let there = self.frames || k + 1 < self.menus.len();
-            display(menu.title, there);
-            display(menu.list, there && self.open == Some(k));
+            widgets::display(world, menu.title, there);
+            widgets::display(world, menu.list, there && self.open == Some(k));
         }
     }
 }

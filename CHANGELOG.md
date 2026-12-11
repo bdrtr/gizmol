@@ -7,7 +7,8 @@ any of them may change how something works.
 
 - Selections: by a click, by a drag along the sequence, from a menu, or in words, such as
   `chain A and 40-60` or `residues within 5 of ligand`.
-- A part of a structure can be drawn its own way: styles and colours are for what is selected.
+- A part of a structure can be drawn its own way: styles and colours are for what is selected. A
+  list on the right has every part, to turn off, move, restyle or take away.
 - `--draw`, `--hide` and `--around` say the same on the command line.
 - What is drawn fills the view: a cartoon is no longer framed with the waters it leaves out.
 

@@ -22,6 +22,7 @@ use gizmol_core::style::Style;
 use crate::background::{Background, EXPOSURE};
 use crate::controls::{Action, Choice};
 use crate::menu;
+use crate::parts::{self, Does};
 use crate::sequence;
 use crate::view::{self, Source, View};
 
@@ -831,6 +832,7 @@ fn menu_bar(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         return;
     }
     sequence::setup(&mut world, font);
+    parts::setup(&mut world, font);
     menu::setup(&mut world, font);
     world.insert_resource(gizmo::core::window::WindowInfo {
         width: 1280.0,
@@ -959,6 +961,60 @@ fn menu_bar(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         "words typed in the field select; a pick is written there; what is wrong is said and kept",
         shown && sulphurs && filled.as_deref() == Some("element S") && wrong && restored,
     ));
+
+    // The list on the right comes up with the sulphurs' row over the cartoon's. A click on the
+    // cartoon's has the keys for it: the sulphurs stay as they are. The mark turns the sulphurs
+    // off; the buttons put them under the cartoon, and take them away.
+    let row = |run: &mut HeadlessFrames, k: usize, does: Does| {
+        let at = node_centre(run, parts::node(&run.world, k, does).expect("a row"));
+        click(run, at);
+        seconds(run, 0.05);
+    };
+    let of = |run: &HeadlessFrames| -> Vec<(String, Option<(Style, Colouring)>)> {
+        let parts = &view(run).scene.parts;
+        let parts = parts.iter();
+        parts.map(|p| (p.of.text().into(), p.look())).collect()
+    };
+    if let Some(mut v) = run.world.get_resource_mut::<View>() {
+        v.show(view::Look::default()).expect("everything is there");
+    }
+    seconds(&mut run, 0.05);
+    let down = !parts::is_shown(&run.world);
+    say(&mut run, "element S");
+    press(&mut run, KeyCode::Digit2);
+    seconds(&mut run, 0.05);
+    let up = down && parts::is_shown(&run.world);
+    press(&mut run, KeyCode::Escape);
+    row(&mut run, 0, Does::Choose);
+    let chosen = view(&run).chosen_part() == Some(0) && view(&run).selected().is_none();
+    press(&mut run, KeyCode::Digit3);
+    seconds(&mut run, 0.05);
+    let fill = Some((Style::SpaceFilling, Colouring::Standard));
+    let stick = Some((Style::Licorice, Colouring::Standard));
+    let under = of(&run) == [("all".into(), stick), ("element S".into(), fill)];
+    row(&mut run, 1, Does::Choose);
+    let sulphurs = selected(&run) == Some(("element S".into(), 6));
+    row(&mut run, 1, Does::Toggle);
+    let thick = |run: &HeadlessFrames| {
+        let balls = copies(run, sets(run).0);
+        balls.iter().filter(|ball| scale_of(ball).0 > 1.0).count()
+    };
+    let off = thick(&run) == 0;
+    row(&mut run, 1, Does::Toggle);
+    let on = thick(&run) == 6;
+    row(&mut run, 1, Does::Up);
+    let first = of(&run)[0].0 == "element S" && thick(&run) == 0;
+    let followed = view(&run).chosen_part() == Some(0);
+    row(&mut run, 0, Does::Remove);
+    press(&mut run, KeyCode::KeyL);
+    let gone = of(&run) == [("all".into(), stick)] && parts::is_shown(&run.world);
+    press(&mut run, KeyCode::KeyL);
+    checks.push((
+        "the list's rows choose a part for the keys, turn it off, move it and take it away; L hides it",
+        up && chosen && under && sulphurs && off && on && first && followed && gone
+            && !parts::is_shown(&run.world),
+    ));
+    say(&mut run, "element S");
 
     // The menu's choices: the rest of it, and its chain; with nothing selected, why not.
     let choose = |run: &mut HeadlessFrames, choice: Choice| {

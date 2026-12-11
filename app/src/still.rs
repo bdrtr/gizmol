@@ -70,6 +70,7 @@ fn draw(
                 }
                 if sheet.interface {
                     crate::sequence::setup(scene.world, font);
+                    crate::parts::setup(scene.world, font);
                     crate::menu::setup(scene.world, font);
                 }
             }

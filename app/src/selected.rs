@@ -57,6 +57,8 @@ pub struct Selected {
     /// What the rest was worked out for; none where `said` is new.
     of: Option<(Picks, Arc<Plan>)>,
     found: Option<Found>,
+    /// The part of the scene it is, if its row of the list was clicked: styles are for it there.
+    part: Option<usize>,
     look: Look,
     version: u64,
 }
@@ -68,6 +70,7 @@ impl Default for Selected {
             said: None,
             of: None,
             found: None,
+            part: None,
             look: Scene::default().look(),
             version: 0,
         }
@@ -78,7 +81,23 @@ impl Selected {
     /// Selects `said`, its distances measured in a frame, in place of what the atoms picked say;
     /// or, with none, what they say.
     pub fn say(&mut self, said: Option<(Selection, usize)>) {
-        (self.said, self.of) = (said, None);
+        (self.said, self.of, self.part) = (said, None, None);
+    }
+
+    /// Selects part `k` of the scene: `said`, or with none everything, as that part draws it.
+    pub fn say_part(&mut self, k: usize, said: Option<(Selection, usize)>) {
+        self.say(said);
+        self.part = Some(k);
+    }
+
+    /// The part of the scene selected, if its row was.
+    pub fn part(&self) -> Option<usize> {
+        self.part
+    }
+
+    /// Takes in that the parts are in other places now: each where `to` says, if it is still there.
+    pub fn move_part(&mut self, to: impl Fn(usize) -> Option<usize>) {
+        self.part = self.part.and_then(to);
     }
 
     /// What was said or gathered, if that is what is selected.
@@ -101,15 +120,14 @@ impl Selected {
         self.version
     }
 
-    /// Works it out for `picks` in frame `frame` and how `plan` draws it; `all`, how the rest is
-    /// drawn.
+    /// Works it out for `picks` in frame `frame` and how `plan` draws it; `scene`, what that is of.
     pub fn update(
         &mut self,
         (trajectory, polymer): (&Trajectory, &Polymer),
         picks: &Picks,
         plan: &Arc<Plan>,
         frame: usize,
-        all: Look,
+        scene: &Scene,
     ) {
         let same = |(p, k): &(Picks, Arc<Plan>)| p == picks && Arc::ptr_eq(k, plan);
         if self.of.as_ref().is_some_and(same) {
@@ -125,7 +143,8 @@ impl Selected {
         });
         let look = found.as_ref();
         let look = look.and_then(|found| plan.look_of(polymer, &found.set.atoms));
-        self.look = look.unwrap_or(all);
+        let part = self.part.and_then(|k| scene.parts.get(k)?.look());
+        self.look = part.or(look).unwrap_or(scene.look());
         self.of = Some((picks.clone(), plan.clone()));
         self.found = found;
         self.version += 1;

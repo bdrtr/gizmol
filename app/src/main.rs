@@ -38,12 +38,14 @@ mod marks;
 mod menu;
 mod open;
 mod orbit;
+mod parts;
 mod selected;
 mod selftest;
 mod sequence;
 mod skin;
 mod still;
 mod view;
+mod widgets;
 
 use std::path::PathBuf;
 
@@ -255,6 +257,7 @@ fn main() {
                 tracing::error!("{e}");
             }
             sequence::setup(scene.world, font);
+            parts::setup(scene.world, font);
             menu::setup(scene.world, font);
             let shown = view::show_as(scene.world, look);
             if let Some(told) = refused.or(shown.err()).or(misgiving) {
