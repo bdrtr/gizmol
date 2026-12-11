@@ -1,17 +1,18 @@
 //! What is written on the molecule: the names of residues and atoms, and the measurements that
-//! stay, each with its dashed line. The names are over everything, upright and of one size however
+//! stay, each with its dashed line; and the contacts, dashed too. The names are over everything, upright and of one size however
 //! far they are; the dashes are in the molecule, and go behind what is in front of them.
 
 use gizmo::prelude::*;
 use gizmo::renderer::components::{Text, TextAnchor, TextSpace};
 use gizmo::renderer::text::FontId;
-use gizmol_core::notes::{Drawn, Spread};
+use gizmol_core::contacts::{self, Contact};
+use gizmol_core::notes::{dashes, Drawn, Spread};
 use gizmol_core::scene::Plan;
 use gizmol_core::style::Stick;
 use gizmol_core::Trajectory;
 
 use crate::background;
-use crate::draw::stick_transform;
+use crate::draw::{opaque, stick_transform};
 
 /// The size of what is written, pixels in a window.
 const LETTERS: f32 = 18.0;
@@ -19,6 +20,8 @@ const LETTERS: f32 = 18.0;
 const ROOM: (f32, f32) = (0.58, 1.15);
 /// A dash's thickness, Å: under half a stick's.
 const DASH: f32 = 0.045;
+/// A contact's, which is looked for among balls and sticks.
+const CONTACT: f32 = 0.07;
 
 /// What is written on the molecule: the dashes' set, and a text for each name and value.
 pub struct Notes {
@@ -63,12 +66,13 @@ impl Notes {
     }
 
     /// Takes in what `plan` writes on `trajectory` in frame `frame`, with `origin` at the origin,
-    /// and draws the dashes of the measurements that are `on`, in `ink`.
+    /// and draws the dashes of the measurements that are `on`, in `ink`, and of `contacts`, each in
+    /// its kind's colour.
     pub fn take_in(
         &mut self,
         world: &mut World,
         (trajectory, plan): (&Trajectory, &Plan),
-        on: impl Iterator<Item = bool>,
+        (on, contacts): (impl Iterator<Item = bool>, &[Contact]),
         (frame, origin): (usize, [f64; 3]),
         ink: Vec4,
     ) {
@@ -76,7 +80,24 @@ impl Notes {
         let positions = &now.positions[..];
         let place = |p: [f64; 3]| [0, 1, 2].map(|k| (p[k] - origin[k]) as f32);
         self.written.clear();
-        let mut dashes = Vec::new();
+        let line = |&[from, to]: &[[f64; 3]; 2], radius: f32, colour: Vec4| {
+            let dash = Stick {
+                atom: 0,
+                from: place(from),
+                to: place(to),
+                radius,
+            };
+            MeshInstance::new(stick_transform(&dash)).with_color(colour)
+        };
+        let drawn = contacts.iter().take(contacts::MOST);
+        let mut lines: Vec<MeshInstance> = drawn
+            .flat_map(|contact| {
+                let [from, to] = contact.ends().map(|atom| positions[atom as usize]);
+                let colour = opaque(contact.kind.colour());
+                let dashes = dashes(from, to).into_iter();
+                dashes.map(move |dash| line(&dash, CONTACT, colour))
+            })
+            .collect();
         let measures = plan.measures.iter().zip(on).filter(|(_, on)| *on);
         for atoms in measures.filter_map(|(atoms, _)| atoms.as_ref().ok()) {
             let [points, exactly] = [positions, now.exact()].map(|positions| {
@@ -86,15 +107,7 @@ impl Notes {
             let Some(drawn) = Drawn::of(&points, &exactly) else {
                 continue;
             };
-            dashes.extend(drawn.dashes.iter().map(|&[from, to]| {
-                let dash = Stick {
-                    atom: 0,
-                    from: place(from),
-                    to: place(to),
-                    radius: DASH,
-                };
-                MeshInstance::new(stick_transform(&dash)).with_color(ink)
-            }));
+            lines.extend(drawn.dashes.iter().map(|dash| line(dash, DASH, ink)));
             self.written.push((drawn.value, place(drawn.at).into()));
         }
         // After the values, which have less room to move.
@@ -104,7 +117,7 @@ impl Notes {
         });
         // (not that of a molecule that is in another frame)
         self.written.extend(labels.filter(|(_, at)| at.is_finite()));
-        world.add_component(self.dashes, MeshInstances::new(dashes));
+        world.add_component(self.dashes, MeshInstances::new(lines));
     }
 
     /// Writes it where it is in the window now, in `ink`, `scale` times as large as in a window.

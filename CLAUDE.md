@@ -50,7 +50,10 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   yarıçap arayla) üçüncü bir komşunun düzleminde, yoksa herhangi dik yönde. `together.rs`: birkaç yapı tek sistem (`Trajectory::structures`: ad + atom aralığı); bağ, hidrojen bağı, zincir, yüzey iki
   yapıyı birleştirmez, adı aynı olan zincirler `chain_of` ile ayrılır. `superpose.rs`: en iyi hizalanan zincir çifti (BLOSUM62),
   Horn'un dördeyleri, 2 Å'dan uzak çiftler matchmaker'ın hızıyla atılır; ölçüt: numpy SVD ile son basamağa kadar aynı (4AKE/1AKE
-  112/214 çiftte 1,083 Å, 1HHO/4HHB). `notes.rs`: adlar (`Role::Named`, listede bir parça; yalnız çizilen adlandırılır, en çok 500) ve kalan ölçümler
+  112/214 çiftte 1,083 Å, 1HHO/4HHB). `contacts.rs` (`Role::Joined`, X): hidrojen bağı
+  (Baker–Hubbard), tuz köprüsü, hidrofobik temas; ekrandaki karede her seferinde yeniden bulunur. `chemistry.rs` hangi atomun verip
+  aldığını bağ derecelerinden çıkarır, dosyada yoksa hidrojeni yerleştirir. Bağımsız ölçüt: hidrojenli adk_oplsaa.gro'da düz
+  hesapla 186/186, hidrojenleri silinince 177'si. `notes.rs`: adlar (`Role::Named`, listede bir parça; yalnız çizilen adlandırılır, en çok 500) ve kalan ölçümler
   (`Scene::measures`; atomlar numarayla değil seçimle tutulur, `select::of_atom`, dosya yeniden okununca da bulunsun diye);
   `Spread` yazıları birbirinden kaçırır, dönerken yer değiştirmesinler diye son yerlerini korur. `vector.rs` ortak vektör işlemleri, `samples.rs`. `formats::read` `.gz`'yi açar (flate2, saf Rust; Gizmo'da zaten vardı).
 - `app/` (`gizmol`): `view.rs` durum ve kare döngüsü, `models.rs` gösterilen yapılar (`Model`: izlenen dosyası, birimi, nereye
@@ -79,7 +82,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   `still.rs`'teki `a_session_is_drawn_as_it_was`; yeni bir anahtar ya da başka anlam `VERSION`'ı artırır), `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
   üstteki çubuk (menüler + kimlik ve seçim alanları; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold), `hud.rs`, `orbit.rs` (kamera; alttaki paneller pencerenin
   ne kadarını örtüyorsa `eye_over` molekülü kalanın ortasına alır: `View::covered`),
-  `selftest.rs` (`--test`, 88 denetim; yeni konular `selftest/` altında kendi dosyasında, `several.rs` gibi; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
+  `selftest.rs` (`--test`, 90 denetim; yeni konular `selftest/` altında kendi dosyasında, `several.rs` gibi; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
   `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son altısı yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Renk doğruluğu (`app/src/background.rs`): ton eğrisi kapalı (`TonemapCurve::None`), parıltı, kenar karartması, gren ve

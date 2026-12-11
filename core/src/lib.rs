@@ -28,6 +28,7 @@
 //! - [`pick`]: which ball the pointer is on, and the atoms a click picks.
 //! - [`measure`]: who a picked atom is, and the distance, angle or dihedral angle between them.
 //! - [`notes`]: the names written beside residues and atoms, and the measurements that stay.
+//! - [`contacts`]: hydrogen bonds, salt bridges and hydrophobic contacts, by published criteria.
 //! - [`site`]: the residues within reach of picked ones — a ligand's binding pocket.
 //! - [`samples`]: small molecules built from textbook geometry.
 //!
@@ -41,7 +42,9 @@ pub mod bonds;
 pub mod borders;
 pub mod cartoon;
 mod cells;
+mod chemistry;
 pub mod colour;
+pub mod contacts;
 pub mod dictionary;
 pub mod element;
 pub mod formats;

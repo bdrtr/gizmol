@@ -70,7 +70,7 @@ open in 0.6 s; a frame of balls and sticks takes the processor 22 ms and the car
 program.
 
 - [x] SDF and MOL2, with the bond orders and charges they state.
-- [ ] Hydrogen bonds, salt bridges and contacts, dashed, by published criteria that the HUD names.
+- [x] Hydrogen bonds, salt bridges and contacts, dashed, by published criteria that the HUD names.
 - [ ] Density maps (MRC/CCP4) and orbitals (Gaussian cube) as surfaces at a level one drags.
 - [ ] The electrostatic potential on the surface, from a map APBS wrote.
 - [ ] Alternate locations: today the first of each residue is read and the others are left out.

@@ -6,7 +6,9 @@
 //! An mmCIF file from the wwPDB carries these itself, in `_chem_comp_bond`, with those of its
 //! ligands; a PDB file carries none. With this table a protein, DNA or RNA reads the same from
 //! either. A ligand's bonds stay single in a PDB file: there are tens of thousands of kinds of
-//! them, and nothing here fetches their definitions.
+//! them, and nothing here fetches their definitions. Simulations' files name the standard residues as
+//! their force fields do, by where the hydrogens are (`HIE`, `LYSH`) or the place in a strand (`DA5`):
+//! [`orders`] knows these names too.
 //!
 //! The table is the dictionary's (`https://files.rcsb.org/ligands/view/ALA.cif` and the rest),
 //! whose data are in the public domain (CC0); a test checks that crambin's PDB file, read with it,
@@ -98,6 +100,33 @@ fn dictionary_name(name: &str) -> &str {
     }
 }
 
+/// The double bonds of a histidine whose hydrogen is on ND1. The dictionary's has it on NE2 also.
+const ON_ND1: &[(&str, &str)] = &[CARBONYL, ("CG", "CD2"), ("CE1", "NE2")];
+
+/// The double bonds of the residue that the dictionary or a force field of Amber, CHARMM, GROMOS or
+/// OPLS calls `name`.
+fn doubles(name: &str) -> Option<&'static [(&'static str, &'static str)]> {
+    let end = name.strip_suffix(['5', '3', 'N']).unwrap_or(name);
+    let standard = match (name, end) {
+        ("HID" | "HISD" | "HISA" | "HSD", _) => return Some(ON_ND1),
+        ("HIE" | "HISE" | "HISB" | "HSE" | "HIP" | "HISH" | "HSP", _) => "HIS",
+        ("ARGN", _) => "ARG",
+        ("ASH" | "ASPH" | "ASPP", _) => "ASP",
+        ("CYX" | "CYM" | "CYSH" | "CYS1" | "CYS2", _) => "CYS",
+        ("GLH" | "GLUH" | "GLUP", _) => "GLU",
+        ("LYN" | "LYSH" | "LSN", _) => "LYS",
+        ("ADE", _) | (_, "RA") => "A",
+        ("CYT", _) | (_, "RC") => "C",
+        ("GUA", _) | (_, "RG") => "G",
+        ("THY", _) => "DT",
+        ("URA", _) | (_, "RU") => "U",
+        (_, "DA" | "DC" | "DG" | "DT" | "A" | "C" | "G" | "U") => end,
+        _ => name,
+    };
+    let row = DOUBLE.iter().find(|(residue, _)| *residue == standard);
+    row.map(|(_, doubles)| *doubles)
+}
+
 /// Whether `residue` is one of the 20 amino acids and 8 nucleotides of this table.
 pub fn is_standard(residue: &str) -> bool {
     DOUBLE.iter().any(|(name, _)| *name == residue)
@@ -108,8 +137,7 @@ pub fn is_standard(residue: &str) -> bool {
 pub fn orders(labels: &[AtomLabel]) -> BTreeMap<(u32, u32), Order> {
     let mut orders = BTreeMap::new();
     for residue in residues(labels) {
-        let kind = &labels[residue.start as usize].residue;
-        let Some(&(_, doubles)) = DOUBLE.iter().find(|(name, _)| name == kind) else {
+        let Some(doubles) = doubles(&labels[residue.start as usize].residue) else {
             continue;
         };
         let find = |name: &str| {
@@ -156,6 +184,33 @@ mod tests {
         // CGCGAATTCGCG twice: per strand four C (3 each), four G (4), two A (4), two T (3); and
         // a phosphate for each nucleotide but a strand's first.
         assert_eq!(orders.len(), 2 * (4 * 3 + 4 * 4 + 2 * 4 + 2 * 3) + 2 * 11);
+    }
+
+    #[test]
+    fn the_force_fields_names() {
+        let as_histidine = ["HIE", "HSE", "HISH", "HIP"].map(doubles);
+        assert!(as_histidine.iter().all(|d| *d == doubles("HIS")));
+        assert!(doubles("HID").is_some_and(|d| d.contains(&("CE1", "NE2"))));
+        for (name, standard) in [
+            ("LYSH", "LYS"),
+            ("ASH", "ASP"),
+            ("CYX", "CYS"),
+            ("DA5", "DA"),
+            ("DTN", "DT"),
+            ("RG3", "G"),
+            ("U5", "U"),
+            ("URA", "U"),
+        ] {
+            assert!(
+                doubles(name).is_some() && doubles(name) == doubles(standard),
+                "{name}"
+            );
+        }
+        // (asparagine ends as a strand's nucleotide alone does)
+        assert!(doubles("ASN").is_some_and(|d| d.contains(&("CG", "OD1"))));
+        for name in ["HEM", "SOL", "NA", "CA", "N", "3", ""] {
+            assert_eq!(doubles(name), None, "{name}");
+        }
     }
 
     #[test]

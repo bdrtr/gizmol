@@ -9,6 +9,7 @@
 
 use super::common::guessed;
 use super::{error, ParseError};
+use crate::dictionary;
 use crate::frames::Frames;
 use crate::{AtomLabel, Element, Frame, Trajectory, UnitCell};
 
@@ -84,6 +85,7 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
         return Err(error(1, "no atoms: the file is empty"));
     }
     Ok(Trajectory {
+        orders: dictionary::orders(&labels),
         labels,
         frames: Frames::held(frames),
         ..Trajectory::single("", elements, Vec::new())

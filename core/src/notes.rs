@@ -372,7 +372,7 @@ impl Drawn {
 }
 
 /// The line from `a` to `b`, dashed.
-fn dashes(a: [f64; 3], b: [f64; 3]) -> Vec<[[f64; 3]; 2]> {
+pub fn dashes(a: [f64; 3], b: [f64; 3]) -> Vec<[[f64; 3]; 2]> {
     let (dash, gap) = DASH;
     let line = sub(b, a);
     let count = ((length(line) + gap) / (dash + gap)).round().max(1.0);

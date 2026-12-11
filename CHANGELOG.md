@@ -7,7 +7,12 @@ any of them may change how something works.
 
 - SDF and MOL2 files, with the bonds, their orders and the charges they state. A docked ligand's poses
   are gone through beside their protein, each with its score, and so are the molecules of a library.
+- X draws the hydrogen bonds, salt bridges and hydrophobic contacts of what is selected, or of the
+  ligands, by published criteria that the corner names, with hydrogens placed where the file has none;
+  `--contacts` and `--polar-contacts` on the command line.
 - A ring that a file calls aromatic is drawn as such.
+- The double bonds of proteins, DNA and RNA in GRO files, and of residues under the names that force
+  fields give them, such as `HIE` and `DA5`.
 - Colours by charge, and `charge < 0` as a selection.
 - Hydrogens that a file lists after all other atoms, as Open Babel writes them, are of their amino acid
   and no longer of a ligand.

@@ -13,6 +13,7 @@
 //! plays.
 
 use crate::colour::Colouring;
+use crate::contacts::{self, Chemistry, Contact, Which};
 use crate::model::ChainOf;
 use crate::notes::{self, Label, Measured, Naming};
 use crate::polymer::{is_water, Polymer};
@@ -46,6 +47,8 @@ pub enum Role {
     Site,
     /// The names of their residues, or their own, are written beside them.
     Named(Naming),
+    /// What holds them to the others is drawn: hydrogen bonds, salt bridges, hydrophobic contacts.
+    Joined(Which),
 }
 
 impl Part {
@@ -76,19 +79,20 @@ impl Part {
     pub fn look(&self) -> Option<(Style, Colouring)> {
         match self.role {
             Role::Drawn(style, colouring) => Some((style, colouring)),
-            Role::Hidden | Role::Site | Role::Named(_) => None,
+            Role::Hidden | Role::Site | Role::Named(_) | Role::Joined(_) => None,
         }
     }
 }
 
 impl Role {
-    /// It in words, for a file: `cartoon, chain`, `hidden`, `alone`, `residue names`.
+    /// It in words, for a file: `cartoon, chain`, `hidden`, `alone`, `residue names`, `contacts`.
     pub fn text(self) -> String {
         match self {
             Role::Drawn(style, colouring) => format!("{}, {}", style.name(), colouring.name()),
             Role::Hidden => "hidden".into(),
             Role::Site => "alone".into(),
             Role::Named(naming) => naming.name().into(),
+            Role::Joined(which) => which.name().into(),
         }
     }
 
@@ -99,6 +103,8 @@ impl Role {
             Role::Site,
             Role::Named(Naming::Residues),
             Role::Named(Naming::Atoms),
+            Role::Joined(Which::Polar),
+            Role::Joined(Which::All),
         ];
         match others.into_iter().find(|role| role.text() == text) {
             Some(role) => Ok(role),
@@ -220,6 +226,29 @@ impl Scene {
         self.parts.len() < before
     }
 
+    /// Which contacts of `of` are drawn, if those of that very selection are.
+    pub fn contacts(&self, of: &Selection) -> Option<Which> {
+        self.parts.iter().rev().find_map(|part| match part.role {
+            Role::Joined(which) if part.of == *of => Some(which),
+            _ => None,
+        })
+    }
+
+    /// Draws the contacts of `of`, found in frame `frame`, with all that is not of it; or none.
+    pub fn join(&mut self, of: Selection, which: Option<Which>, frame: usize) {
+        self.parts
+            .retain(|p| !matches!(p.role, Role::Joined(_)) || p.of != of);
+        let part = which.map(|which| Part::new(of, Role::Joined(which), frame));
+        self.parts.extend(part);
+    }
+
+    /// Draws no contacts; whether there were any.
+    pub fn join_nothing(&mut self) -> bool {
+        let before = self.parts.len();
+        self.parts.retain(|p| !matches!(p.role, Role::Joined(_)));
+        self.parts.len() < before
+    }
+
     /// Lets every part for `role` go: hides nothing more, or narrows to no site.
     pub fn let_go(&mut self, role: Role) {
         self.parts.retain(|p| p.role != role);
@@ -269,6 +298,7 @@ impl Scene {
             labels: Vec::new(),
             label_count: 0,
             measures: Vec::new(),
+            joined: Vec::new(),
         };
         for (k, part) in self.parts.iter().enumerate().filter(|(_, part)| part.on) {
             if let Some((style, _)) = part.look() {
@@ -290,6 +320,13 @@ impl Scene {
         let measures = self.measures.iter();
         let measures = measures.map(|m| m.atoms(trajectory, polymer)).collect();
         (plan.labels, plan.label_count, plan.measures) = (labels, count, measures);
+        let joined = self.parts.iter().enumerate().filter(|(_, part)| part.on);
+        plan.joined = joined
+            .filter_map(|(k, part)| match part.role {
+                Role::Joined(which) if plan.found[k].is_ok() => Some((k, which)),
+                _ => None,
+            })
+            .collect();
         plan
     }
 }
@@ -316,6 +353,8 @@ pub struct Plan {
     pub label_count: usize,
     /// The atoms of each measurement, on or not, or why it has none.
     pub measures: Vec<Result<Vec<u32>, String>>,
+    /// The parts whose contacts are drawn, and which of them.
+    joined: Vec<(usize, Which)>,
     /// Each part's style and colouring.
     looks: Vec<Option<(Style, Colouring)>>,
 }
@@ -339,6 +378,33 @@ impl Skin {
 }
 
 impl Plan {
+    /// Whether any contacts are drawn.
+    pub fn has_contacts(&self) -> bool {
+        !self.joined.is_empty()
+    }
+
+    /// The contacts drawn, each once, with the atoms at `positions`.
+    pub fn contacts(&self, chemistry: &Chemistry, positions: &[[f64; 3]]) -> Vec<Contact> {
+        let parts = self.joined.iter().flat_map(|&(k, which)| {
+            let of = self.found[k].as_deref().unwrap_or_default();
+            contacts::between(chemistry, positions, of, &self.hidden, which)
+        });
+        let mut all: Vec<Contact> = parts.collect();
+        if self.joined.len() > 1 {
+            // (the same two the other way round, where each is of one of the parts)
+            let who = |c: &Contact| {
+                (
+                    c.kind,
+                    c.atoms[0].min(c.atoms[1]),
+                    c.atoms[0].max(c.atoms[1]),
+                )
+            };
+            all.sort_by_key(who);
+            all.dedup_by_key(|c| who(c));
+        }
+        all
+    }
+
     /// Has part `k` draw its atoms in `style`.
     fn draw(&mut self, k: usize, style: Style, trajectory: &Trajectory, polymer: &Polymer) {
         let Ok(atoms) = &self.found[k] else {

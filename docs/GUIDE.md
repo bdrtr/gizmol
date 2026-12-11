@@ -186,9 +186,46 @@ several chains, each says which: `Asp25(B)`. I with nothing selected takes every
 and a row in the list on the right, where it can be turned off, selected or taken away. There can be
 as many as you like, and each follows the frames of a trajectory.
 
-Names move aside for one another, and are drawn over everything. At most 500 are written. Names and
-measurements are in pictures too, as large beside the molecule as in the window; in a transparent
+Names move aside for one another, and are drawn over everything. At most 500 are written. Names,
+measurements and contacts are in pictures too, as large beside the molecule as in the window; in a transparent
 picture they are dark with a white edge, to be read on any background.
+
+## Hydrogen bonds and contacts
+
+**X** draws what holds what is selected to everything else, dashed: its hydrogen bonds and salt
+bridges; X again, its hydrophobic contacts too; and again, none. With nothing selected it is the
+ligands' or, where there are none, everything's, such as the bonds between a protein's strands.
+Everything's are within a chain too; a selection's are only with what is not selected, so that
+`chain A` shows what holds it to chain B. They are found again in every frame of a run, and a row in
+the list turns them off. What is hidden has none.
+
+| | drawn | when |
+|---|---|---|
+| hydrogen bond | blue | the hydrogen is within 2.5 Å of the nitrogen or oxygen that takes it, and the angle at it is over 120° (Baker & Hubbard 1984, as MDTraj applies it) |
+| salt bridge | orange | the nitrogen of a positive group is within 4 Å of the oxygen of a negative one (Barlow & Thornton 1983) |
+| hydrophobic contact | pink | two carbons, bonded to nothing but carbon and hydrogen, are within 4 Å (as in PLIP, Salentin et al. 2015) |
+
+The corner counts each kind and says by whose criterion. Other programs use others, often wider ones,
+and count more.
+
+To see the residues too, narrow the view to them with N, or name them with I:
+
+```bash
+gizmol 1iep --around STI --contacts STI --label 'residues within 4 of STI'
+```
+
+**Hydrogens** are used where the file has them. Where it has none of a residue's, as in most crystal
+structures, they are put 1 Å from their atoms as the other bonds leave room, and one that can turn, a
+hydroxyl's or a water's, turns to the bond; the corner then says `hydrogens placed`. Such a residue is
+taken to be as in water at pH 7: acids without their proton, aliphatic amines with one more, and
+histidine either way. If that matters to what you look at, open a file with the hydrogens added. Of a
+ligand whose file gives no bond orders, as a PDB file does not, what a nitrogen can do is guessed from
+its shape; SDF, MOL2 and mmCIF say.
+
+Of a salt bridge's two groups the two nearest atoms are joined, and a carbon is in one hydrophobic
+contact with a residue, its nearest. Contacts through the faces of a simulation's box are not looked
+for. Of two structures laid over one another none are between the two; of a ligand or a protein docked
+to another, they are. Where the file of the protein has a ligand of its own in the same place, hide that.
 
 ## Sites and hidden parts
 
@@ -448,6 +485,8 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--image OUT.png ...]
 --hide "SELECTION"                                  some of it not at all
 --label "SELECTION"                                 its residues' names beside them;
 --label-atoms "SELECTION"                           its atoms'
+--contacts "SELECTION"                              its contacts with the rest, all kinds
+--polar-contacts "SELECTION"                        its hydrogen bonds and salt bridges
 --measure "#12 to #40"                              a distance drawn; between three atoms an angle,
                                                     between four a dihedral
 --around "SELECTION"                                only the residues within 5 Å of it

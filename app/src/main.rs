@@ -36,6 +36,8 @@
 //! --hide "water"               some of it not at all
 //! --label "ligand"             the names of its residues written beside them; --label-atoms, its
 //!                              atoms'
+//! --contacts "ligand"          its hydrogen bonds, salt bridges and hydrophobic contacts with the
+//!                              rest; --polar-contacts, without the last
 //! --measure "#12 to #40"        a distance drawn and written; of three atoms an angle, of four a
 //!                              dihedral
 //! --around "ligand"            only the residues within 5 Å of some of it
@@ -75,6 +77,7 @@ use std::path::PathBuf;
 use gizmo::prelude::*;
 use gizmo::simple::{SimpleAppExt, SimpleSceneState};
 use gizmol_core::colour::Colouring;
+use gizmol_core::contacts::Which;
 use gizmol_core::notes::{Measured, Naming};
 use gizmol_core::scene::{Part, Role};
 use gizmol_core::select::Selection;
@@ -89,7 +92,7 @@ use crate::view::First;
 const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose] [--style STYLE] [--colour COLOURING] \
 [--background BACKGROUND] \
 [--assembly NUMBER] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--plot SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
-[--label SELECTION] [--label-atoms SELECTION] [--measure 'ATOM to ATOM...'] \
+[--label SELECTION] [--label-atoms SELECTION] [--contacts SELECTION] [--polar-contacts SELECTION] [--measure 'ATOM to ATOM...'] \
 [--around SELECTION] [--select SELECTION] [--image OUT.png [--size WIDTHxHEIGHT] [--interface]] | --test | --version | --help
   FILE: a structure, a trajectory, or a session saved by gizmol (.gizmol), opened by itself
   RUN: a trajectory of the structure before it, XTC, TRR or DCD; several are one after another
@@ -170,6 +173,13 @@ fn parse(args: &[String]) -> Result<Command, String> {
                     _ => Naming::Atoms,
                 };
                 others.push(Part::new(selection(value(arg)?)?, Role::Named(naming), 0));
+            }
+            "--contacts" | "--polar-contacts" => {
+                let which = match arg.as_str() {
+                    "--contacts" => Which::All,
+                    _ => Which::Polar,
+                };
+                others.push(Part::new(selection(value(arg)?)?, Role::Joined(which), 0));
             }
             "--measure" => look.measures.push(Measured::read(value("--measure")?)?),
             "--around" => {
@@ -449,7 +459,7 @@ mod tests {
         assert_eq!(
             parsed(
                 "--draw 'HEM as licorice' --around 'chain A and 87' --colour chain --hide water \
-                 --draw 'chain B as surface, rainbow' --label ligand --label-atoms HEM \
+                 --draw 'chain B as surface, rainbow' --label ligand --label-atoms HEM --contacts HEM --polar-contacts 'chain A' \
                  --measure '#1 to #2'"
             ),
             Ok(Command::View(
@@ -463,6 +473,8 @@ mod tests {
                         part("water", Role::Hidden),
                         part("ligand", Role::Named(Naming::Residues)),
                         part("HEM", Role::Named(Naming::Atoms)),
+                        part("HEM", Role::Joined(Which::All)),
+                        part("chain A", Role::Joined(Which::Polar)),
                     ],
                     measures: vec![Measured::read("#1 to #2").expect("two atoms")],
                     ..plain.clone()

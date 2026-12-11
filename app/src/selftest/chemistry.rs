@@ -1,4 +1,7 @@
-//! Files of molecules: a ligand docked beside a protein, two ways and another ligand after it.
+//! Files of molecules: a ligand docked beside a protein, two ways and another ligand after it. And
+//! what holds molecules together: DNA's two strands.
+
+use gizmol_core::contacts::Kind;
 
 use super::*;
 
@@ -127,5 +130,70 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     checks.push((
         "colours by the charges a file states, and no smoothing of frames of different molecules",
         charged && legend && refused,
+    ));
+    contacts(dir, checks);
+}
+
+fn contacts(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
+    let file = dir.join("strands.pdb");
+    write(&file, include_str!("../../../core/tests/data/1bna.pdb"), 0);
+    let mut world = World::new();
+    let font = HeadlessFrames::font();
+    if view::setup(&mut world, font, [Source::File(file.into())]).is_err() {
+        checks.push(("DNA is read", false));
+        return;
+    }
+    let mut run = HeadlessFrames::new(world);
+    seconds(&mut run, 0.1);
+    let count = |run: &HeadlessFrames, kind: Kind| {
+        let view = view(run);
+        view.contacts.iter().filter(|c| c.kind == kind).count()
+    };
+    let dashes = |run: &HeadlessFrames| copies(run, view(run).notes.dashes());
+
+    // Of one strand with all that is not of it: the other, once the water is hidden.
+    if let Some(mut v) = run.world.get_resource_mut::<View>() {
+        v.select("water").expect("there is water");
+        v.act(Action::Hide);
+        v.select("chain A").expect("there is a strand A");
+    }
+    press(&mut run, KeyCode::KeyX);
+    let polar = [Kind::Hydrogen, Kind::Salt, Kind::Hydrophobic].map(|kind| count(&run, kind));
+    let drawn = dashes(&run);
+    let blue = crate::draw::opaque(Kind::Hydrogen.colour());
+    let said = hud(&run);
+    press(&mut run, KeyCode::KeyX);
+    // (its bases' carbons are beside nitrogen and oxygen, and its sugars far from the other's)
+    let more = hud(&run).contains("no hydrophobic contacts of chain A");
+    press(&mut run, KeyCode::KeyX);
+    let none = dashes(&run).len();
+    checks.push((
+        "X draws the 33 hydrogen bonds between DNA's strands, says by whose criterion, then all, none",
+        polar == [33, 0, 0]
+            && drawn.len() > 3 * 33
+            && drawn.iter().all(|dash| dash.color == blue)
+            && said.contains("33 hydrogen bonds of chain A, blue · H···A < 2.5 Å")
+            && said.contains("Baker & Hubbard 1984, hydrogens placed")
+            && said.contains("no salt bridges of chain A")
+            && more
+            && none == 0,
+    ));
+
+    // With nothing selected and no ligand, of everything; undone, and done again.
+    press(&mut run, KeyCode::Escape);
+    press(&mut run, KeyCode::KeyX);
+    let all = (count(&run, Kind::Hydrogen), dashes(&run).len());
+    let said = hud(&run).contains("hydrogen bonds of everything, blue");
+    press(&mut run, KeyCode::KeyX);
+    let more = count(&run, Kind::Hydrophobic);
+    if let Some(mut v) = run.world.get_resource_mut::<View>() {
+        v.act(Action::Undo);
+        v.act(Action::Undo);
+    }
+    seconds(&mut run, 0.1);
+    let undone = dashes(&run).len();
+    checks.push((
+        "X with nothing selected draws those of everything; undone, none",
+        all.0 >= 33 && all.1 > 3 * 33 && said && more > 0 && undone == 0,
     ));
 }

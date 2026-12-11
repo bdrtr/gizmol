@@ -526,6 +526,7 @@ fn make_part_row(world: &mut World, font: FontId, part: &Part, amiss: Option<&st
         Role::Hidden => "hidden".into(),
         Role::Site => "nothing but this, in the cartoon".into(),
         Role::Named(naming) => naming.name().into(),
+        Role::Joined(which) => which.name().into(),
     };
     let second = match amiss {
         Some(amiss) => (amiss, WRONG),

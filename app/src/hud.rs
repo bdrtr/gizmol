@@ -4,6 +4,7 @@
 
 use gizmo::prelude::*;
 use gizmo::renderer::components::Text;
+use gizmol_core::contacts::{self, Kind};
 use gizmol_core::measure::{self, Measure};
 use gizmol_core::scene::Role;
 use gizmol_core::select::Selection;
@@ -168,6 +169,7 @@ pub fn text(world: &World, view: &View) -> String {
             shortened_for_a_line(&said(Role::Site))
         ));
     }
+    lines.extend(contacts_found(view));
     // What is hidden of it.
     let hidden = said(Role::Hidden);
     if !hidden.is_empty() {
@@ -251,6 +253,45 @@ pub fn text(world: &World, view: &View) -> String {
     }
     lines.push(controls::MOUSE.to_string());
     lines.join("\n")
+}
+
+/// The contacts drawn, a line for each kind: how many, of what, in which colour, by whose criterion.
+fn contacts_found(view: &View) -> Vec<String> {
+    let parts = view.scene.parts.iter().filter(|part| part.on);
+    let joined = parts.filter_map(|part| match part.role {
+        Role::Joined(which) => Some((which, &part.of)),
+        _ => None,
+    });
+    let joined: Vec<_> = joined.collect();
+    let of_kind = |kind: Kind| {
+        let of = joined.iter().filter(|(which, _)| which.has(kind));
+        let of = of.map(|(_, of)| if of.is_all() { "everything" } else { of.text() });
+        let of = of.collect::<Vec<_>>().join("; ");
+        if of.is_empty() {
+            return None;
+        }
+        let found = view.contacts.iter().filter(|c| c.kind == kind);
+        let count = found.clone().count();
+        let (name, of) = (kind.name(count), shortened_for_a_line(&of));
+        if count == 0 {
+            return Some(format!("no {name} of {of} · {}", kind.criterion()));
+        }
+        let placed = kind == Kind::Hydrogen && found.clone().any(|c| c.hydrogen.is_none());
+        let placed = if placed { ", hydrogens placed" } else { "" };
+        let colour = kind.colour_name();
+        Some(format!(
+            "{count} {name} of {of}, {colour} · {}{placed}",
+            kind.criterion()
+        ))
+    };
+    let mut lines: Vec<String> = Kind::ALL.into_iter().filter_map(of_kind).collect();
+    if view.contacts.len() > contacts::MOST {
+        lines.push(format!(
+            "contacts: the first {} are drawn; hide the water, or select less",
+            contacts::MOST
+        ));
+    }
+    lines
 }
 
 /// A selection's `text` as a line of this has room for it.

@@ -22,6 +22,7 @@ use gizmo::renderer::components::{Text, TextAnchor};
 use gizmo::renderer::text::FontId;
 use gizmo::simple::{sync_transforms, SimpleSceneState};
 use gizmol_core::colour::Colouring;
+use gizmol_core::contacts::{Chemistry, Contact, Which};
 use gizmol_core::mesh::TriMesh;
 use gizmol_core::model::distance;
 use gizmol_core::notes::{Measured, Naming};
@@ -213,6 +214,10 @@ pub struct View {
     pub trajectory: Arc<Trajectory>,
     /// The bonds drawn: [`bonds::of`] the trajectory.
     pub bonds: Vec<(u32, u32)>,
+    /// The contacts drawn, of the frame on the screen.
+    pub contacts: Vec<Contact>,
+    /// What contacts are found by, once any are drawn.
+    chemistry: Option<Chemistry>,
     /// Whether its frames are of several molecules, one each ([`Trajectory::is_of_several`]).
     pub is_of_several: bool,
     /// Its proteins.
@@ -650,6 +655,7 @@ impl View {
         self.bonds = bonds::of(&trajectory);
         self.is_of_several = trajectory.is_of_several();
         self.polymer = Polymer::of(&trajectory);
+        self.chemistry = None;
         self.frame = self.frame.min(trajectory.frames.count() - 1);
         self.trajectory = trajectory;
         // The helices and strands drawn last were the other atoms'.
@@ -849,6 +855,31 @@ impl View {
         self.selected.move_part(|_| None);
     }
 
+    /// Draws the polar contacts of what is selected, then all of them, then none. With nothing selected,
+    /// takes away those drawn of anything, or draws the ligands'; everything's where there is none.
+    fn join(&mut self) {
+        let (of, frame) = match self.selected.found() {
+            Some(found) => (found.of.clone(), found.frame),
+            None => {
+                let ligands = Selection::parse("ligand").expect("a word of the language");
+                let found = ligands.atoms(&self.trajectory, &self.polymer, self.frame);
+                let has_both = found.is_ok_and(|of| of.contains(&true) && of.contains(&false));
+                let of = if has_both { ligands } else { Selection::all() };
+                if self.scene.contacts(&of).is_none() && self.scene.join_nothing() {
+                    return;
+                }
+                (of, self.frame)
+            }
+        };
+        let next = match self.scene.contacts(&of) {
+            None => Some(Which::Polar),
+            Some(Which::Polar) => Some(Which::All),
+            Some(Which::All) => None,
+        };
+        self.scene.join(of, next, frame);
+        self.selected.move_part(|_| None);
+    }
+
     /// Selects the atoms measurement `k` is between: a click on its row of the list. A second lets
     /// them go.
     pub fn choose_measure(&mut self, k: usize) {
@@ -934,6 +965,10 @@ impl View {
             Action::Redo => self.go(Way::On),
             Action::Name => {
                 self.name();
+                self.replan();
+            }
+            Action::Contacts => {
+                self.join();
                 self.replan();
             }
             Action::Keep => {
@@ -1461,6 +1496,20 @@ impl View {
         drawn
     }
 
+    /// Finds the contacts drawn of what is `on` the screen.
+    fn find_contacts(&mut self, on: &Placed) {
+        self.contacts.clear();
+        if !on.plan.has_contacts() {
+            return;
+        }
+        let trajectory = &self.trajectory;
+        let chemistry = self
+            .chemistry
+            .get_or_insert_with(|| Chemistry::of(trajectory, &self.polymer, &self.bonds));
+        let now = trajectory.frames.at(on.frame);
+        self.contacts = on.plan.contacts(chemistry, now.exact());
+    }
+
     /// Atom `atom`'s ball where it is on the screen; none where that frame does not have it.
     pub fn ball(&self, atom: u32) -> Option<Ball> {
         let on = self.on_screen();
@@ -1611,6 +1660,8 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         saved: BTreeMap::new(),
         trajectory: Arc::new(Trajectory::single("", Vec::new(), Vec::new())),
         bonds: Vec::new(),
+        contacts: Vec::new(),
+        chemistry: None,
         is_of_several: false,
         polymer: Polymer::default(),
         structure: Vec::new(),
@@ -1892,10 +1943,12 @@ fn refresh(world: &mut World, view: &mut View) {
     if view.noted != noted {
         view.noted = noted;
         let on = view.on_screen();
+        view.find_contacts(&on);
         let measures = view.scene.measures.iter().map(|m| m.on);
         let (system, at) = ((&*view.trajectory, &*on.plan), (on.frame, on.centre));
+        let lines = (measures, &view.contacts[..]);
         view.notes
-            .take_in(world, system, measures, at, background.ink());
+            .take_in(world, system, lines, at, background.ink());
         let cell = view.trajectory.frames.at(on.frame).cell;
         let cell = cell.filter(|_| view.boxed);
         view.outline
