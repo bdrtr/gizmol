@@ -827,9 +827,9 @@ fn redraw(world: &mut World, view: &mut View) {
     view.structure.clear();
     let ribbons = view.has_ribbons().then(|| view.ribbons_drawn());
     view.drawing.show_ribbons(world, ribbons);
-    let mesh = surface.as_ref().map(|s| s.data.clone());
     let see_through = view.style == Style::SeeThrough;
-    view.drawing.show_surface(world, mesh, see_through);
+    view.drawing
+        .show_surface(world, surface.as_ref(), see_through);
     view.surface = surface.map(|s| s.mesh);
     (view.stale, view.placed) = (false, Some(wanted));
 }

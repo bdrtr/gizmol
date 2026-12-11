@@ -177,9 +177,14 @@ fn ribbon_vertices(run: &HeadlessFrames) -> usize {
     vertices(run, view(run).drawing.ribbons())
 }
 
-/// The vertices drawn of the surface: none while there is none.
+/// The vertices drawn of the surface: none while there is none, or it is hidden.
 fn surface_vertices(run: &HeadlessFrames) -> usize {
-    vertices(run, view(run).drawing.surface())
+    let surface = view(run).drawing.surface();
+    let hidden = run.world.query::<&gizmo::core::IsHidden>();
+    if hidden.get(surface).is_some() {
+        return 0;
+    }
+    vertices(run, surface)
 }
 
 fn vertices(run: &HeadlessFrames, mesh: Entity) -> usize {

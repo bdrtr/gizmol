@@ -1,6 +1,7 @@
 //! The engine side of drawing: a style's [`Shapes`] as two Gizmo instance sets — a sphere per
 //! ball, a cylinder per stick, each in its atom's colour — and a cartoon's and a
-//! surface's [`TriMesh`], each vertex in its amino acid's or its atom's. The colours are a [`gizmol_core::colour::Colouring`]'s.
+//! surface's [`TriMesh`], each vertex in its amino acid's or its atom's. The colours are a
+//! [`gizmol_core::colour::Colouring`]'s.
 //!
 //! A set ([`MeshInstances`]) is one entity drawn as one draw, however many copies it holds: a
 //! protein's hundred thousand balls and sticks as an entity each cost the engine more per frame
@@ -13,11 +14,14 @@
 
 use std::sync::Arc;
 
+use gizmo::core::IsHidden;
 use gizmo::prelude::*;
 use gizmo::renderer::Vertex;
 use gizmol_core::cartoon::Resolution;
 use gizmol_core::mesh::TriMesh;
 use gizmol_core::style::{Ball, Shapes, Stick};
+
+use crate::skin::Skin;
 
 /// The two sets that draw a style's shapes, in the shapes' order — `balls` copy `i` is the shapes'
 /// ball `i`, `sticks` copies `2k` and `2k + 1` are its bond `k`'s halves — and the cartoon's and the
@@ -27,6 +31,9 @@ pub struct Drawing {
     sticks: Entity,
     ribbons: Entity,
     surface: Entity,
+    /// What the surface's mesh was last given. It stays the GPU's while another style hides it: a
+    /// large one takes longer to upload than a frame lasts.
+    surface_given: Option<Arc<TriMesh>>,
     /// What the sets' meshes are made with.
     detail: Detail,
 }
@@ -79,6 +86,7 @@ impl Drawing {
             sticks,
             ribbons,
             surface,
+            surface_given: None,
             detail,
         }
     }
@@ -88,7 +96,7 @@ impl Drawing {
         self.ribbons
     }
 
-    /// The surface's mesh: a `MeshData` while it is drawn.
+    /// The surface's mesh: a `MeshData` once one was drawn, hidden (`IsHidden`) while none is.
     pub fn surface(&self) -> Entity {
         self.surface
     }
@@ -98,11 +106,20 @@ impl Drawing {
         show_mesh(world, self.ribbons, mesh);
     }
 
-    /// Draws the surface's `mesh`, or none, as [`show_ribbons`](Self::show_ribbons); `see_through`,
-    /// over what is inside it.
-    pub fn show_surface(&self, world: &mut World, mesh: Option<MeshData>, see_through: bool) {
+    /// Draws the surface `skin`, or, with `None` or one of no triangles, none; `see_through`, over
+    /// what is inside it.
+    pub fn show_surface(&mut self, world: &mut World, skin: Option<&Skin>, see_through: bool) {
+        let Some(skin) = skin.filter(|s| !s.data.is_empty()) else {
+            world.add_component(self.surface, IsHidden);
+            return;
+        };
+        let given = self.surface_given.as_ref();
+        if !given.is_some_and(|mesh| Arc::ptr_eq(mesh, &skin.mesh)) {
+            world.add_component(self.surface, skin.data.clone());
+            self.surface_given = Some(skin.mesh.clone());
+        }
         world.add_component(self.surface, surface_material(see_through));
-        show_mesh(world, self.surface, mesh);
+        world.remove_component::<IsHidden>(self.surface);
     }
 
     /// The spheres' set: a copy per atom.

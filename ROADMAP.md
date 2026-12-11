@@ -30,7 +30,7 @@ screen.
       half of the molecule, or two of it.
 - [ ] A thousand entries of the PDB, picked at random, read without a failure, and each failure
       found on the way a test.
-- [ ] No pause on going back to a large surface from another style.
+- [x] No pause on going back to a large surface from another style.
 - [ ] A first release: programs built by CI for the three systems, pictures in the README, a
       changelog.
 

@@ -1,7 +1,8 @@
 //! The molecular surface of what a view shows, made on a thread of its own: GroEL–GroES's takes a
 //! second, and the window goes on meanwhile. What is drawn of it is made there too — coloured, cut
-//! along the borders between its colours, and down to a site — but from the surface last made
-//! where that is of the same atoms in the same places: another colouring or a site makes no other.
+//! along the borders between its colours, down to a site, and readied for the GPU, so that the frame
+//! that brings it has only to copy it there — but from the surface last made where that is of the
+//! same atoms in the same places: another colouring or a site makes no other.
 
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -63,7 +64,7 @@ impl Bare {
         let by = [0, 1, 2].map(|k| self.origin[k] - paint.centre[k]);
         let mesh = borders::cut(&self.mesh, alike, reach).part(shown, by);
         Skin {
-            data: draw::mesh_data(&mesh, colours),
+            data: draw::mesh_data(&mesh, colours).prepared(),
             mesh: Arc::new(mesh),
         }
     }

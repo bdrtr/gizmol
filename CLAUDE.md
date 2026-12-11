@@ -22,7 +22,8 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   en derinde olduğu topun açık yaması ya da iki topun kesişim çemberinin açık yayı — ve yüzey bunun 1,4 olduğu yer;
   üçgenler surface net. Testi: kabuğu nokta bulutuyla kaba kuvvet, krambinde her köşeye su sığar. `app/src/skin.rs` onu kendi iş
   parçacığında yaptırır ve saklar: anahtar yükleme + kare + gizli atomlar (`Of`). Renk, site ve merkez (`Paint`) yüzeyi
-  yeniden hesaplatmaz ama çizilecek hâli (`borders.rs` kesimi, site yaması, motorun `MeshData`'sı) yine orada hazırlanır: C
+  yeniden hesaplatmaz ama çizilecek hâli (`borders.rs` kesimi, site yaması, `.prepared()` ile yüklemeye hazır
+  `MeshData`) yine orada hazırlanır; başka biçimde yüzey silinmez, `IsHidden` ile gizlenir (dönüş tek kare): C
   ve N'den sonra da `settle`. `borders.rs`: köşeleri ayrı renkten atomların olan üçgen, iki atomun vdW küresine eşit
   uzak çizgiden kesilir; sınır noktası iki yanın üçgenlerinde bit bit aynı. 1AON'da üçgen sayısını ikiye katlar. Hazır
   olana kadar ekrandaki çizim bütünüyle kalır (`View::is_behind`); kamera, haleler ve tıklama istenene değil
