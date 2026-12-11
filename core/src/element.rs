@@ -13,7 +13,8 @@
 //! - **Colours:** Jmol's CPK palette (sRGB), H–Mt.
 //!
 //! Every element parses; one with a value missing (Z > 96 and Pm for radii, Z > 109 for colour) draws
-//! with the fallbacks below, magenta when it is the colour, so it is seen.
+//! with the fallbacks below, magenta when it is the colour, so it is seen. So does an atom whose
+//! element its file says is not known ([`Element::UNKNOWN`]).
 
 /// Covalent radius, Å, of an element with no data in the table.
 pub const FALLBACK_COVALENT: f64 = 1.5;
@@ -157,15 +158,25 @@ const TABLE: [(Option<f64>, Option<f64>, Option<u32>); 118] = [
     /* 118 Og */ (None, None, None), // vdW -
 ];
 
+/// Covalent radius, Å, of an atom of no known element (ASE's for `X`): so small that distances show
+/// it bonded to nothing.
+const UNKNOWN_COVALENT: f64 = 0.2;
+
 fn data(z: u8) -> (Option<f64>, Option<f64>, Option<u32>) {
-    TABLE[usize::from(z) - 1]
+    match usize::from(z).checked_sub(1) {
+        Some(row) => TABLE[row],
+        None => (Some(UNKNOWN_COVALENT), None, None),
+    }
 }
 
-/// A chemical element, by atomic number: 1 (H) to 118 (Og).
+/// A chemical element, by atomic number: 1 (H) to 118 (Og), or [`UNKNOWN`](Self::UNKNOWN).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub struct Element(u8);
 
 impl Element {
+    /// An atom its file does not know the element of, `X`: density a crystallographer saw and could
+    /// not name (the PDB's `UNX`), or a dummy atom of a calculation.
+    pub const UNKNOWN: Element = Element(0);
     /// Hydrogen.
     pub const H: Element = Element(1);
     /// Carbon.
@@ -183,7 +194,8 @@ impl Element {
     }
 
     /// The element a file names: a symbol in any case (`Cl`, `CL`, `cl`), a symbol followed by a
-    /// label's digits (`C12`, as some programs number their atoms), or an atomic number (`17`).
+    /// label's digits (`C12`, as some programs number their atoms), or an atomic number (`17`); `X`
+    /// is an [unknown](Self::UNKNOWN) one.
     pub fn parse(token: &str) -> Option<Element> {
         if let Ok(z) = token.parse::<u32>() {
             return Element::from_number(z);
@@ -193,20 +205,26 @@ impl Element {
         if symbol.is_empty() || !label.chars().all(|c| c.is_ascii_digit()) {
             return None;
         }
+        if symbol.eq_ignore_ascii_case("X") {
+            return Some(Element::UNKNOWN);
+        }
         SYMBOLS
             .iter()
             .position(|s| s.eq_ignore_ascii_case(symbol))
             .map(|i| Element(i as u8 + 1))
     }
 
-    /// Atomic number.
+    /// Atomic number; 0 for an unknown element.
     pub fn number(self) -> u32 {
         u32::from(self.0)
     }
 
-    /// Symbol, as written in the periodic table (`Cl`).
+    /// Symbol, as written in the periodic table (`Cl`); `X` for an unknown element.
     pub fn symbol(self) -> &'static str {
-        SYMBOLS[usize::from(self.0) - 1]
+        match usize::from(self.0).checked_sub(1) {
+            Some(row) => SYMBOLS[row],
+            None => "X",
+        }
     }
 
     /// Whether the table holds this element's radii and colour; if not, a fallback stands in for
@@ -258,9 +276,22 @@ mod tests {
         }
         assert_eq!(Element::parse("C"), Some(Element::C));
         assert_eq!(Element::parse("Ca"), Element::from_number(20));
-        for token in ["", "X", "Qq", "C-1", "1C", "0", "200"] {
+        for token in ["", "Xq", "Qq", "C-1", "1C", "0", "200"] {
             assert_eq!(Element::parse(token), None, "{token:?}");
         }
+    }
+
+    #[test]
+    fn an_atom_of_no_known_element_is_seen_and_bonds_to_nothing() {
+        let x = Element::parse("X").expect("the PDB's UNX");
+        assert_eq!((x, x.symbol(), x.number()), (Element::UNKNOWN, "X", 0));
+        assert_eq!(Element::parse("x1"), Some(Element::UNKNOWN));
+        assert_eq!((x.vdw_radius(), x.color()), (FALLBACK_VDW, FALLBACK_COLOR));
+        assert!(!x.has_data());
+        // As near to a carbon as another would be bonded to it.
+        let near = [[0.0; 3], [1.5, 0.0, 0.0]];
+        assert!(crate::bonds::detect(&[Element::C, x], &near).is_empty());
+        assert_eq!(crate::bonds::detect(&[Element::C; 2], &near).len(), 1);
     }
 
     #[test]

@@ -15,9 +15,11 @@
 //!   drawn with the ones distances show. Hydrogen bonds and mismatched base pairs are listed
 //!   there too and are not bonds; nor is a link to an atom of another copy of the asymmetric unit
 //!   (a symmetry other than `1_555`). Both are left out, as is a partner that names no atom read.
-//! - `_chem_comp_bond`: the double and triple bonds of each kind of residue (`value_order` `doub`,
-//!   `trip`), between atoms it names (`comp_id`, `atom_id_1`, `atom_id_2`), given to every residue
-//!   of that kind by its atoms' `label_comp_id` and `label_atom_id`. The wwPDB's files list there
+//! - `_chem_comp_bond`: the bonds of each kind of residue, double and triple ones as such
+//!   (`value_order` `doub`, `trip`), between atoms it names (`comp_id`, `atom_id_1`, `atom_id_2`),
+//!   given to every residue of that kind by its atoms' `label_comp_id` and `label_atom_id`. A
+//!   ligand's single bonds are bonds whatever their length, as a PDB file's CONECT has them; a
+//!   standard residue's are the ones distances show. The wwPDB's files list there
 //!   every kind of residue in the entry, from the Chemical Component Dictionary. A file without
 //!   the category has the standard residues' from [`crate::dictionary`], as a PDB file does.
 //! - `_struct_conf` and `_struct_sheet_range`: the helices (`conf_type_id` `HELX…`) and strands
@@ -44,8 +46,8 @@ use crate::dictionary;
 use crate::secondary::{Secondary, Span};
 use crate::{AtomLabel, Element, Trajectory};
 
-/// The double and triple bonds of each kind of residue, by its name and the name of the atom
-/// at one end: the other end's name, and the order.
+/// The bonds of each kind of residue, a standard one's double and triple ones alone, by its name
+/// and the name of the atom at one end: the other end's name, and the order.
 type Templates<'a> = HashMap<(&'a str, &'a str), Vec<(&'a str, u8)>>;
 
 /// The `_struct_conn` types that are bonds.
@@ -118,9 +120,9 @@ struct Partner<'a> {
 }
 
 impl<'a> Atoms<'a> {
-    /// The double and triple bonds `templates` give each residue read, by its atoms' names. An
+    /// The bonds `templates` give each residue read, by its atoms' names, with their orders. An
     /// atom whose key two atoms share is passed over, as for links.
-    fn orders(&self, templates: &Templates<'a>) -> BTreeMap<(u32, u32), u8> {
+    fn template_bonds(&self, templates: &Templates<'a>) -> BTreeMap<(u32, u32), u8> {
         let mut orders = BTreeMap::new();
         for (key, &atom) in &self.by_key {
             let (Some(i), Some(bonds)) = (atom, templates.get(&(key[1], key[4]))) else {
@@ -137,6 +139,13 @@ impl<'a> Atoms<'a> {
             }
         }
         orders
+    }
+
+    /// Whether atom `i` of the first model is of a residue of [`dictionary`]'s.
+    fn is_standard(&self, i: u32) -> bool {
+        let labels = self.models.first().map_or(&[][..], |m| &m.labels);
+        let label = labels.get(i as usize);
+        label.is_some_and(|l| dictionary::is_standard(&l.residue))
     }
 
     /// The atom a link partner names, if it was read and is in the asymmetric unit drawn.
@@ -343,7 +352,7 @@ fn read_links<'a>(
     Ok(())
 }
 
-/// The double and triple bonds of a `_chem_comp_bond` loop.
+/// The bonds of a `_chem_comp_bond` loop that [`Templates`] hold.
 fn read_templates<'a>(
     reader: &mut Reader<'a>,
     tags: &[Token<'a>],
@@ -351,8 +360,7 @@ fn read_templates<'a>(
 ) -> Result<(), ParseError> {
     let col = |item: &str| column(tags, "_chem_comp_bond", item);
     let items = ["comp_id", "atom_id_1", "atom_id_2", "value_order"].map(col);
-    // Without these, no bond can be placed; the orders only add to the drawing, so the loop is
-    // passed over.
+    // Without these, no bond can be placed; they only add to the drawing, so the loop is passed over.
     let [Some(residue), Some(one), Some(other), Some(order)] = items else {
         return Ok(());
     };
@@ -362,7 +370,8 @@ fn read_templates<'a>(
         let order = match get(order).map(str::to_ascii_lowercase).as_deref() {
             Some("doub") => 2,
             Some("trip") => 3,
-            _ => continue,
+            _ if get(residue).is_some_and(dictionary::is_standard) => continue,
+            _ => 1,
         };
         if let (Some(residue), Some(one), Some(other)) = (get(residue), get(one), get(other)) {
             templates
@@ -619,16 +628,22 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     let stated = links
         .iter()
         .filter_map(|[a, b]| Some((atoms.index(a)?, atoms.index(b)?)));
-    let stated: Vec<(u32, u32)> = stated.collect();
+    let mut stated: Vec<(u32, u32)> = stated.collect();
     let [conf, sheets, named, made_of, operations] = &tables;
     let spans = [(CONF, conf), (SHEET_RANGE, sheets)]
         .into_iter()
         .flat_map(|(category, table)| table.rows().filter_map(move |get| span(category, get)));
     let spans = spans.collect();
     let assemblies = assemblies([named, made_of, operations], &atoms.chains);
-    let stated_orders = (!templates.is_empty()).then(|| atoms.orders(&templates));
+    let mut orders = atoms.template_bonds(&templates);
+    stated.extend(orders.keys().filter(|&&(a, _)| !atoms.is_standard(a)));
+    orders.retain(|_, order| *order > 1);
     let mut trajectory = assemble(atoms.models, &title, stated, spans, "_atom_site rows")?;
-    trajectory.orders = stated_orders.unwrap_or_else(|| dictionary::orders(&trajectory.labels));
+    let states_orders = templates.values().flatten().any(|(_, order)| *order > 1);
+    trajectory.orders = match states_orders {
+        true => orders,
+        false => dictionary::orders(&trajectory.labels),
+    };
     trajectory.confidence = confidence;
     trajectory.assemblies = assemblies;
     Ok(trajectory)
@@ -668,6 +683,34 @@ _ma_qa_metric.name
         assert!(of(looped).1);
         assert!(of("_ma_qa_metric.id 1\n_ma_qa_metric.name pLDDT\n").1);
         assert!(!of("_ma_qa_metric.id 1\n_ma_qa_metric.name QMEANDisCo\n").1);
+    }
+
+    #[test]
+    fn a_ligand_s_bonds_are_the_file_s_whatever_their_length() {
+        // 2.4 Å apart, which distances alone would not bond; glycine's are left to distances.
+        let bonds = "loop_
+_chem_comp_bond.comp_id
+_chem_comp_bond.atom_id_1
+_chem_comp_bond.atom_id_2
+_chem_comp_bond.value_order
+LIG C1 C2 sing
+LIG C2 O1 doub
+GLY N CA sing
+GLY C O doub
+";
+        let atoms = "\
+HETATM 1 C C1 . LIG B . 0 0 0 1 1
+HETATM 2 C C2 . LIG B . 2.4 0 0 1 1
+HETATM 3 O O1 . LIG B . 3.6 0 0 1 1
+ATOM 4 N N . GLY A 1 9 0 0 2 1
+ATOM 5 C CA . GLY A 1 11.4 0 0 2 1
+ATOM 6 C C . GLY A 1 12.8 0 0 2 1
+ATOM 7 O O . GLY A 1 14 0 0 2 1
+";
+        let t = parse(&format!("data_x\n{bonds}{ATOM_SITE}{atoms}")).expect("it reads");
+        assert_eq!(t.bonds, [(0, 1), (1, 2)]);
+        assert_eq!(t.orders, [((1, 2), 2), ((5, 6), 2)].into());
+        assert!(!crate::bonds::of(&t).contains(&(3, 4)));
     }
 
     #[test]

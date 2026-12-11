@@ -97,6 +97,11 @@ fn dictionary_name(name: &str) -> &str {
     }
 }
 
+/// Whether `residue` is one of the 20 amino acids and 8 nucleotides of this table.
+pub fn is_standard(residue: &str) -> bool {
+    DOUBLE.iter().any(|(name, _)| *name == residue)
+}
+
 /// The double bonds of the standard residues among atoms `labels` names, `(i, j)` with `i < j`
 /// → 2, as [`crate::Trajectory::orders`] holds them. A residue missing an atom of a bond (a
 /// strand's first nucleotide, without its phosphate) has that bond left out.
