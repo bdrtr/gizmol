@@ -5,7 +5,7 @@ use gizmol_core::model::distance;
 use gizmol_core::{bonds, samples, Element, Trajectory};
 
 fn bonds_of(t: &Trajectory) -> Vec<(u32, u32)> {
-    bonds::detect(&t.elements, &t.frames[0].positions)
+    bonds::detect(&t.elements, &t.frames.at(0).positions)
 }
 
 #[test]
@@ -46,7 +46,7 @@ fn benzene_has_six_c_c_and_six_c_h_and_nothing_across_the_ring() {
 #[test]
 fn a_stretching_bond_stays_a_bond_and_the_bounds_hold_every_frame() {
     let t = samples::water_stretch(24);
-    for frame in &t.frames {
+    for frame in t.frames.at_hand() {
         assert_eq!(
             bonds::detect(&t.elements, &frame.positions).len(),
             2,
@@ -58,7 +58,8 @@ fn a_stretching_bond_stays_a_bond_and_the_bounds_hold_every_frame() {
     let alone = t.bounds_of(&[true, false, false]);
     assert!(alone.1 < radius, "one atom's own: {alone:?}");
     assert_eq!(t.bounds_of(&[false; 3]), ([0.0; 3], 0.0));
-    for p in t.frames.iter().flat_map(|f| &f.positions) {
+    let frames = t.frames.at_hand();
+    for p in frames.iter().flat_map(|f| &f.positions) {
         assert!(distance(*p, centre) <= radius + 1e-12);
     }
 }
@@ -71,11 +72,8 @@ fn a_file_is_read_by_its_extension() {
     std::fs::write(&path, xyz::write(&samples::benzene())).unwrap();
     let (read, built) = (gizmol_core::read(&path).unwrap(), samples::benzene());
     assert_eq!(read.elements, built.elements);
-    let read_back = read.frames[0]
-        .positions
-        .iter()
-        .zip(&built.frames[0].positions);
-    for (a, b) in read_back {
+    let (back, there) = (read.frames.first(), built.frames.first());
+    for (a, b) in back.positions.iter().zip(&there.positions) {
         assert!(distance(*a, *b) < 1e-9, "{a:?} {b:?}");
     }
 

@@ -187,7 +187,8 @@ pub fn from_hydrogen_bonds(
     polymer: &Polymer,
     frame: usize,
 ) -> Vec<Vec<Secondary>> {
-    let p = &trajectory.frames[frame].positions;
+    let now = trajectory.frames.at(frame);
+    let p = &now.positions;
     let at = |i: u32| p[i as usize];
     // Every amino acid, backbone after backbone; `start[b]` is backbone `b`'s first.
     let mut amides: Vec<Amide> = Vec::new();
@@ -383,7 +384,8 @@ mod tests {
     #[test]
     fn the_peptide_builder_gives_the_torsions_asked_for() {
         let t = peptide(4, -57.0, -47.0);
-        let p = &t.frames[0].positions;
+        let now = t.frames.at(0);
+        let p = &now.positions;
         // C(1)–N(2)–CA(2)–C(2) is φ; N(1)–CA(1)–C(1)–N(2) is ψ.
         let phi = Measure::of(&[p[2], p[4], p[5], p[6]]);
         let psi = Measure::of(&[p[0], p[1], p[2], p[4]]);

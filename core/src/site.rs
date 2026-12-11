@@ -39,7 +39,8 @@ impl Site {
         if !atoms.contains(&true) {
             return None;
         }
-        let positions = &trajectory.frames[frame].positions;
+        let now = trajectory.frames.at(frame);
+        let positions = &now.positions;
         let taken = positions.iter().zip(&atoms).filter(|(_, &taken)| taken);
         let taken: Vec<[f64; 3]> = taken.map(|(p, _)| *p).collect();
         let (centre, radius) = bounds(&taken);
@@ -98,7 +99,8 @@ mod tests {
         let tyr = &ranges[28];
         assert_eq!(t.labels[tyr.start as usize].residue, "TYR");
         let site = site(&t, "residues within 5 of 29").expect("a site");
-        let positions = &t.frames[0].positions;
+        let now = t.frames.at(0);
+        let positions = &now.positions;
         let near = |r: &Range<u32>| {
             r.clone().any(|i| {
                 tyr.clone()

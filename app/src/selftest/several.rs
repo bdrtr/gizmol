@@ -20,7 +20,8 @@ fn turned(text: &str, aside: f64) -> String {
 /// How far apart, Å, the atoms of crambin and of the other in its place are at the most.
 fn apart(run: &HeadlessFrames) -> f64 {
     let view = view(run);
-    let (one, two) = view.trajectory.frames[0].positions.split_at(327);
+    let frame = view.trajectory.frames.first();
+    let (one, two) = frame.positions.split_at(327);
     let pairs = one.iter().zip(two);
     pairs
         .map(|(a, b)| gizmol_core::model::distance(*a, *b))

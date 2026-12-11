@@ -40,7 +40,7 @@ impl Found {
         polymer: &Polymer,
         frame: usize,
     ) -> Result<Found, String> {
-        let frame = frame.min(trajectory.frames.len() - 1);
+        let frame = frame.min(trajectory.frames.count() - 1);
         let atoms = of.atoms(trajectory, polymer, frame);
         let atoms = atoms.map_err(|e| format!("{}: {e}", of.text()))?;
         let set = Site::of(trajectory, atoms, frame);

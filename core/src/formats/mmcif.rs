@@ -705,7 +705,7 @@ HETATM 4 C C2 B LIG C . 4 0 0 2 1
 HETATM 5 C C2 A LIG C . 5 0 0 2 1
 ";
         let t = parse(&format!("data_x\n{ATOM_SITE}{atoms}")).expect("it reads");
-        let xs: Vec<f64> = t.frames[0].positions.iter().map(|p| p[0]).collect();
+        let xs: Vec<f64> = t.frames.at(0).positions.iter().map(|p| p[0]).collect();
         assert_eq!(xs, [1.0, 3.0, 4.0]);
     }
 
@@ -793,7 +793,7 @@ _pdbx_struct_assembly_gen.asym_id_list A,C
             ("1", "dimeric")
         );
         let made = t.assembled(0);
-        let xs: Vec<f64> = made.frames[0].positions.iter().map(|p| p[0]).collect();
+        let xs: Vec<f64> = made.frames.at(0).positions.iter().map(|p| p[0]).collect();
         assert_eq!(xs, [1.0, 3.0, -1.0, -3.0]);
         let chains: Vec<&str> = made.labels.iter().map(|l| l.chain.as_str()).collect();
         assert_eq!(chains, ["X", "X", "X-2", "X-2"]);
@@ -826,7 +826,7 @@ _pdbx_struct_assembly_gen.asym_id_list
         assert_eq!(t.assemblies[0].details, "complete icosahedral assembly");
         assert_eq!(t.assemblies[1].details, "");
         // Moved 10 along x, then turned half round about z.
-        assert_eq!(t.assembled(0).frames[0].positions, [[-12.0, 0.0, 0.0]]);
+        assert_eq!(t.assembled(0).frames.at(0).positions, [[-12.0, 0.0, 0.0]]);
         // The identity's part has both chains; the other two only A.
         assert_eq!(t.assembled(1).copied, [0, 1, 0, 0]);
     }
@@ -961,8 +961,8 @@ metalc3 metalc A CYS 1 CA ? 1 1_555 C HOH . O  ? 9 1_555
         let t = parse(&zinc_site()).unwrap();
         let symbols: Vec<&str> = t.elements.iter().map(|e| e.symbol()).collect();
         assert_eq!(symbols, ["N", "C", "S", "Zn"]);
-        assert_eq!(t.frames[0].positions[2], [2.0, 1.5, 0.0]);
-        assert_eq!(t.frames[0].comment, "A cysteine and a zinc");
+        assert_eq!(t.frames.at(0).positions[2], [2.0, 1.5, 0.0]);
+        assert_eq!(t.frames.at(0).comment, "A cysteine and a zinc");
         // Only metalc1: metalc2 is the other location, hydrog1 no bond, covale1 a symmetry mate,
         // metalc3 names a water that is not there.
         assert_eq!(t.bonds, [(2, 3)]);
@@ -977,9 +977,9 @@ ATOM 3 O O . HOH A . 0.5 0.0 0.0 1 2
 ATOM 4 H H1 . HOH A . 1.46 0.0 0.0 1 2
 ";
         let t = parse(&format!("data_x\n{ATOM_SITE}{rows}")).unwrap();
-        assert_eq!(t.frames.len(), 2);
-        assert_eq!(t.frames[1].comment, "model 2");
-        assert_eq!(t.frames[1].positions[1], [1.46, 0.0, 0.0]);
+        assert_eq!(t.frames.count(), 2);
+        assert_eq!(t.frames.at(1).comment, "model 2");
+        assert_eq!(t.frames.at(1).positions[1], [1.46, 0.0, 0.0]);
 
         let other = rows.replace("ATOM 4 H H1", "ATOM 4 F F1");
         let e = parse(&format!("data_x\n{ATOM_SITE}{other}")).unwrap_err();

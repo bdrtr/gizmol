@@ -469,7 +469,8 @@ impl System<'_> {
 
     /// The atoms within `reach` Å of one of `atoms`, those included.
     fn within(&self, reach: f64, atoms: Vec<bool>) -> Vec<bool> {
-        let positions = &self.trajectory.frames[self.frame].positions;
+        let now = self.trajectory.frames.at(self.frame);
+        let positions = &now.positions;
         let sources: Vec<[f64; 3]> = positions
             .iter()
             .zip(&atoms)
@@ -872,7 +873,8 @@ mod tests {
         assert_eq!(count(&m, "same chain as HEM"), 11);
         // Against every pair measured, in a real protein.
         let c = crambin();
-        let positions = &c.0.frames[0].positions;
+        let now = c.0.frames.at(0);
+        let positions = &now.positions;
         let near: Vec<usize> = (0..positions.len())
             .filter(|&i| {
                 (0..positions.len()).any(|j| {

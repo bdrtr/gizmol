@@ -75,7 +75,7 @@ impl fmt::Display for Measure {
 /// structures, which one it is of too.
 pub fn describe(trajectory: &Trajectory, frame: usize, atom: u32) -> String {
     let i = atom as usize;
-    let [x, y, z] = trajectory.frames[frame].positions[i];
+    let [x, y, z] = trajectory.frames.at(frame).positions[i];
     let mut line = trajectory.elements[i].symbol().to_string();
     if trajectory.structures.len() > 1 {
         line += "  ";
@@ -177,7 +177,7 @@ mod tests {
     #[test]
     fn an_atom_is_described_by_what_the_file_says() {
         let mut water = samples::water();
-        let [x, y, z] = water.frames[0].positions[1];
+        let [x, y, z] = water.frames.at(0).positions[1];
         assert_eq!(
             describe(&water, 0, 1),
             format!("H  #2  ({x:.3}, {y:.3}, {z:.3})")

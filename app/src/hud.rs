@@ -21,7 +21,7 @@ pub const MARGIN: f32 = 16.0;
 /// The text for `view`.
 pub fn text(world: &World, view: &View) -> String {
     let t = &view.trajectory;
-    let n = t.frames.len();
+    let n = t.frames.count();
     let mut lines = Vec::new();
 
     let (style, colouring) = view.scene.look();
@@ -39,7 +39,8 @@ pub fn text(world: &World, view: &View) -> String {
     }
     lines.push(head);
 
-    let comment = &t.frames[view.frame].comment;
+    let now = t.frames.at(view.frame);
+    let comment = &now.comment;
     if !comment.is_empty() {
         // Of several structures it is each one's, one after another.
         lines.push(match t.structures.len() {
@@ -149,10 +150,7 @@ pub fn text(world: &World, view: &View) -> String {
             measure::describe(t, view.frame, atom)
         ));
     }
-    let points: Vec<[f64; 3]> = picked
-        .iter()
-        .map(|&a| t.frames[view.frame].positions[a as usize])
-        .collect();
+    let points: Vec<[f64; 3]> = picked.iter().map(|&a| now.positions[a as usize]).collect();
     if let Some(measured) = Measure::of(&points) {
         lines.push(format!("{measured} · K: keep it"));
     }

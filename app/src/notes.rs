@@ -72,7 +72,8 @@ impl Notes {
         (frame, origin): (usize, [f64; 3]),
         ink: Vec4,
     ) {
-        let positions = &trajectory.frames[frame].positions;
+        let now = trajectory.frames.at(frame);
+        let positions = &now.positions;
         let place = |p: [f64; 3]| [0, 1, 2].map(|k| (p[k] - origin[k]) as f32);
         self.written.clear();
         let mut dashes = Vec::new();

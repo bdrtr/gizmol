@@ -111,7 +111,8 @@ impl Polymer {
         if trajectory.labels.len() != trajectory.elements.len() {
             return polymer;
         }
-        let positions = &trajectory.frames[0].positions;
+        let now = trajectory.frames.at(0);
+        let positions = &now.positions;
         let apart = |a: u32, b: u32| distance(positions[a as usize], positions[b as usize]);
         let chain_of = |atom: u32| trajectory.chain_of(atom as usize);
         let mut protein: Vec<Residue> = Vec::new();
@@ -328,7 +329,7 @@ mod tests {
         let polymer = Polymer::of(&t);
         // Residues 20 to 46 moved 20 Å away: the peptide bond from 19 to 20 is broken.
         let from = polymer.backbones[0].residues[19].atoms.start as usize;
-        for p in &mut t.frames[0].positions[from..] {
+        for p in &mut t.frames.edit(0).positions[from..] {
             p[0] += 20.0;
         }
         let broken = Polymer::of(&t);
@@ -439,7 +440,7 @@ mod tests {
         // The first strand's last six moved away: the link from its 6th to its 7th is broken.
         let from = polymer.nucleic[0].nucleotides[6].atoms.start as usize;
         let to = polymer.nucleic[0].nucleotides[11].atoms.end as usize;
-        for p in &mut t.frames[0].positions[from..to] {
+        for p in &mut t.frames.edit(0).positions[from..to] {
             p[2] += 30.0;
         }
         let lengths: Vec<usize> = Polymer::of(&t)

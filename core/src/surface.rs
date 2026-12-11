@@ -55,10 +55,11 @@ pub struct Sphere {
 /// the face it was bound by.
 pub fn spheres(trajectory: &Trajectory, round: &[bool], frame: usize) -> Vec<Sphere> {
     let atoms = round.iter().enumerate().filter(|(_, &is_in)| is_in);
+    let now = trajectory.frames.at(frame);
     atoms
         .map(|(i, _)| Sphere {
             atom: i as u32,
-            centre: trajectory.frames[frame].positions[i],
+            centre: now.positions[i],
             radius: trajectory.elements[i].vdw_radius(),
         })
         .collect()
@@ -904,7 +905,8 @@ mod tests {
         let origin = t.bounds().0;
         let mesh = of(&t, &[], origin, 0.4);
         assert_closed(&mesh);
-        let places = &t.frames[0].positions;
+        let now = t.frames.at(0);
+        let places = &now.positions;
         let gap = |p: [f64; 3]| {
             let to = |i: usize| length(sub(p, places[i])) - t.elements[i].vdw_radius();
             (0..places.len()).map(to).fold(f64::INFINITY, f64::min)

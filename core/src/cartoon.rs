@@ -242,7 +242,8 @@ fn guide(
     frame: usize,
     origin: [f64; 3],
 ) -> (Vec<[f64; 3]>, Vec<[f64; 3]>) {
-    let positions = &trajectory.frames[frame].positions;
+    let now = trajectory.frames.at(frame);
+    let positions = &now.positions;
     let at = |i: u32| sub(positions[i as usize], origin);
     let residues = &backbone.residues;
     let points: Vec<[f64; 3]> = residues.iter().map(|r| at(r.ca)).collect();
@@ -281,7 +282,8 @@ fn nucleic_guide(
     frame: usize,
     origin: [f64; 3],
 ) -> (Vec<[f64; 3]>, Vec<Option<[f64; 3]>>) {
-    let positions = &trajectory.frames[frame].positions;
+    let now = trajectory.frames.at(frame);
+    let positions = &now.positions;
     let at = |i: u32| sub(positions[i as usize], origin);
     let nucleotides = &backbone.nucleotides;
     let points = nucleotides.iter().map(|n| at(n.c4)).collect();
@@ -658,7 +660,7 @@ mod tests {
         let drawn: std::collections::BTreeSet<u32> = r.owner.iter().copied().collect();
         assert_eq!(drawn, (0..24).collect());
         // Each rung ends on its base's pairing atom, drawn for its own nucleotide.
-        let at = |i: u32| t.frames[0].positions[i as usize];
+        let at = |i: u32| t.frames.at(0).positions[i as usize];
         let nucleotides: Vec<_> = polymer
             .nucleic
             .iter()

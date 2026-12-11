@@ -5,6 +5,7 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::assembly::Assembly;
+use crate::frames::Frames;
 use crate::polymer::residues;
 use crate::secondary::Span;
 use crate::Element;
@@ -91,8 +92,8 @@ pub struct Trajectory {
     /// Whether the file says its [`b_factors`](Self::b_factors) are a predicted structure's
     /// confidence in their place: pLDDT, 0 to 100, more being better.
     pub confidence: bool,
-    /// At least one frame.
-    pub frames: Vec<Frame>,
+    /// Where the atoms are, at least once.
+    pub frames: Frames,
     /// The bonds the file states, `(i, j)` with `i < j`, sorted, such as PDB's CONECT records.
     /// Empty for a format that states none. [`crate::bonds::of`] adds the ones distances show.
     pub bonds: Vec<(u32, u32)>,
@@ -130,10 +131,10 @@ impl Trajectory {
             labels: Vec::new(),
             b_factors: Vec::new(),
             confidence: false,
-            frames: vec![Frame {
+            frames: Frames::held(vec![Frame {
                 comment: comment.into(),
                 positions,
-            }],
+            }]),
             bonds: Vec::new(),
             orders: BTreeMap::new(),
             secondary: Vec::new(),
@@ -144,18 +145,16 @@ impl Trajectory {
     }
 
     /// The centre of the box around every atom in every frame, and the radius of the sphere
-    /// about it that holds them all, Å.
+    /// about it that holds them all, Å; of frames read as they are asked for, in the first.
     pub fn bounds(&self) -> ([f64; 3], f64) {
         self.bounds_of(&vec![true; self.elements.len()])
     }
 
     /// The same of the atoms `held` marks alone: what a camera that shows them frames.
     pub fn bounds_of(&self, held: &[bool]) -> ([f64; 3], f64) {
+        let frames = self.frames.at_hand();
         let held = || {
-            let all = self
-                .frames
-                .iter()
-                .flat_map(|f| f.positions.iter().zip(held));
+            let all = frames.iter().flat_map(|f| f.positions.iter().zip(held));
             all.filter_map(|(p, &held)| held.then_some(p))
         };
         let mut lo = [f64::INFINITY; 3];
@@ -242,13 +241,12 @@ impl Trajectory {
     ///
     /// If `kept` is empty or names a frame the trajectory does not have.
     pub fn with_frames(&self, kept: &[usize]) -> Trajectory {
-        assert!(!kept.is_empty(), "a trajectory has at least one frame");
         Trajectory {
             elements: self.elements.clone(),
             labels: self.labels.clone(),
             b_factors: self.b_factors.clone(),
             confidence: self.confidence,
-            frames: kept.iter().map(|&k| self.frames[k].clone()).collect(),
+            frames: Frames::held(kept.iter().map(|&k| (*self.frames.at(k)).clone()).collect()),
             bonds: self.bonds.clone(),
             orders: self.orders.clone(),
             secondary: self.secondary.clone(),
@@ -272,7 +270,8 @@ mod tests {
     fn with_frames_keeps_the_atoms_and_the_frames_asked_for() {
         let t = crate::samples::water_stretch(10);
         let copy = t.with_frames(&[0, 7]);
-        assert_eq!(copy.frames, [t.frames[0].clone(), t.frames[7].clone()]);
+        let frames = [0, 7].map(|k| (*t.frames.at(k)).clone());
+        assert_eq!(copy.frames, Frames::held(frames.to_vec()));
         assert_eq!(
             (copy.elements, copy.labels, copy.bonds, copy.secondary),
             (t.elements, t.labels, t.bonds, t.secondary)

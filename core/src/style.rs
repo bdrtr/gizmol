@@ -152,7 +152,8 @@ pub(crate) fn shapes(
     frame: usize,
     origin: [f64; 3],
 ) -> Shapes {
-    let positions = &trajectory.frames[frame].positions;
+    let now = trajectory.frames.at(frame);
+    let positions = &now.positions;
     let at = |i: u32| relative(positions[i as usize], origin);
     let styles: Vec<Option<Style>> = (0..trajectory.elements.len() as u32).map(style).collect();
     let balls = styles.iter().enumerate().filter_map(|(atom, style)| {
@@ -217,7 +218,7 @@ impl Style {
     pub fn ball(self, trajectory: &Trajectory, frame: usize, origin: [f64; 3], atom: u32) -> Ball {
         Ball {
             atom,
-            centre: relative(trajectory.frames[frame].positions[atom as usize], origin),
+            centre: relative(trajectory.frames.at(frame).positions[atom as usize], origin),
             radius: self.ball_radius(trajectory.elements[atom as usize]),
         }
     }
@@ -566,7 +567,8 @@ mod tests {
             assert_eq!(first.from, shapes.balls[i as usize].centre);
             assert_eq!(first.to, second.from);
             assert_eq!(second.to, shapes.balls[j as usize].centre);
-            let p = &water.frames[0].positions;
+            let now = water.frames.at(0);
+            let p = &now.positions;
             let bond = distance(p[i as usize], p[j as usize]) as f32;
             assert!((first.length() + second.length() - bond).abs() < 1e-5);
         }

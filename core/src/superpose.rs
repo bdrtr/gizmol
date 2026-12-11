@@ -83,7 +83,7 @@ pub struct Posed<'a> {
 
 impl Posed<'_> {
     fn at(&self, atom: u32) -> [f64; 3] {
-        self.trajectory.frames[self.frame].positions[atom as usize]
+        self.trajectory.frames.at(self.frame).positions[atom as usize]
     }
 }
 
@@ -486,7 +486,7 @@ mod tests {
 
     fn moved(t: &Trajectory, by: &Operation) -> Trajectory {
         let mut t = t.clone();
-        for p in &mut t.frames[0].positions {
+        for p in &mut t.frames.edit(0).positions {
             *p = by.apply(*p);
         }
         t
@@ -503,8 +503,9 @@ mod tests {
                 laid.rmsd < 1e-9 && laid.rmsd_all < 1e-9,
                 "{degrees}: {laid:?}"
             );
-            let positions = &aside.0.frames[0].positions;
-            for (p, q) in positions.iter().zip(&there.0.frames[0].positions) {
+            let now = aside.0.frames.at(0);
+            let positions = &now.positions;
+            for (p, q) in positions.iter().zip(&there.0.frames.at(0).positions) {
                 assert!(distance(laid.operation.apply(*p), *q) < 1e-9);
             }
         }
@@ -532,7 +533,7 @@ mod tests {
         let there = crambin();
         let mut t = moved(&there.0, &turn(120.0));
         let swung = there.1.backbones[0].residues[36].atoms.start as usize;
-        for p in &mut t.frames[0].positions[swung..] {
+        for p in &mut t.frames.edit(0).positions[swung..] {
             p[0] += 15.0;
         }
         let laid = lay(posed(&(t, there.1.clone())), posed(&there)).expect("the same chain");

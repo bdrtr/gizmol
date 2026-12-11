@@ -398,7 +398,7 @@ REMARK 350   BIOMT3   1  0.000000  0.000000  ********        0.00000";
         assert_eq!(said, [("1", "dimeric"), ("2", "")]);
         let xs = |which| -> Vec<f64> {
             let made = t.assembled(which);
-            made.frames[0].positions.iter().map(|p| p[0]).collect()
+            made.frames.at(0).positions.iter().map(|p| p[0]).collect()
         };
         assert_eq!((xs(0), xs(1)), (vec![1.0, 9.0], vec![102.0, 103.0]));
     }
@@ -471,9 +471,9 @@ REMARK 350   BIOMT3   1  0.000000  0.000000  ********        0.00000";
         let t = parse(&text).unwrap();
         let symbols: Vec<&str> = t.elements.iter().map(|e| e.symbol()).collect();
         assert_eq!(symbols, ["N", "C", "C", "O", "Fe", "O"]);
-        assert_eq!(t.frames.len(), 1);
-        assert_eq!(t.frames[0].comment, "A GLYCINE AND AN IRON WITH A WATER");
-        assert_eq!(t.frames[0].positions[2], [2.0, 1.42, 0.0]);
+        assert_eq!(t.frames.count(), 1);
+        assert_eq!(t.frames.at(0).comment, "A GLYCINE AND AN IRON WITH A WATER");
+        assert_eq!(t.frames.at(0).positions[2], [2.0, 1.42, 0.0]);
         // Stated once though written twice; the serial 99 names no atom and is passed over.
         assert_eq!(t.bonds, [(4, 5)]);
     }
@@ -532,7 +532,7 @@ REMARK 350   BIOMT3   1  0.000000  0.000000  ********        0.00000";
         .join("\n");
         let t = parse(&text).unwrap();
         assert_eq!(
-            t.frames[0].positions,
+            t.frames.at(0).positions,
             [[0.0; 3], [1.0, 0.0, 0.0], [2.0, 0.0, 0.0]]
         );
         assert_eq!(t.bonds, [(1, 2)], "B's CONECT names atoms left out");
@@ -555,7 +555,7 @@ REMARK 350   BIOMT3   1  0.000000  0.000000  ********        0.00000";
         ]
         .join("\n");
         let t = parse(&text).expect("it reads");
-        let xs: Vec<f64> = t.frames[0].positions.iter().map(|p| p[0]).collect();
+        let xs: Vec<f64> = t.frames.at(0).positions.iter().map(|p| p[0]).collect();
         assert_eq!(xs, [1.0, 3.0, 4.0]);
     }
 
@@ -572,9 +572,9 @@ REMARK 350   BIOMT3   1  0.000000  0.000000  ********        0.00000";
         };
         let text = format!("{}\n{}\nEND\n", model(1, 0.0), model(2, 0.5));
         let t = parse(&text).unwrap();
-        assert_eq!(t.frames.len(), 2);
-        assert_eq!(t.frames[1].comment, "model 2");
-        assert_eq!(t.frames[1].positions[1], [1.46, 0.0, 0.0]);
+        assert_eq!(t.frames.count(), 2);
+        assert_eq!(t.frames.at(1).comment, "model 2");
+        assert_eq!(t.frames.at(1).positions[1], [1.46, 0.0, 0.0]);
 
         // A second model missing an atom.
         let short = format!(

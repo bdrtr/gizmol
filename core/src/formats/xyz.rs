@@ -10,6 +10,7 @@
 //! error, with its line number.
 
 use super::{error, ParseError};
+use crate::frames::Frames;
 use crate::{Element, Frame, Trajectory};
 
 fn coordinate(token: &str, line: usize) -> Result<f64, ParseError> {
@@ -111,7 +112,7 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
         return Err(error(1, "no frames: the file is empty"));
     }
     Ok(Trajectory {
-        frames,
+        frames: Frames::held(frames),
         ..Trajectory::single("", elements, Vec::new())
     })
 }
@@ -119,7 +120,8 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
 /// Writes a trajectory as XYZ, ten decimals: [`parse`] reads it back to within 1e-10 Å.
 pub fn write(trajectory: &Trajectory) -> String {
     let mut out = String::new();
-    for frame in &trajectory.frames {
+    for k in 0..trajectory.frames.count() {
+        let frame = trajectory.frames.at(k);
         out.push_str(&format!(
             "{}\n{}\n",
             trajectory.elements.len(),
@@ -148,9 +150,9 @@ mod tests {
     fn one_frame() {
         let t = parse(WATER).unwrap();
         assert_eq!(t.elements, [Element::O, Element::H, Element::H]);
-        assert_eq!(t.frames.len(), 1);
-        assert_eq!(t.frames[0].comment, "water, r(OH) 0.9572");
-        assert_eq!(t.frames[0].positions[1], [0.7570, 0.5859, 0.0]);
+        assert_eq!(t.frames.count(), 1);
+        assert_eq!(t.frames.at(0).comment, "water, r(OH) 0.9572");
+        assert_eq!(t.frames.at(0).positions[1], [0.7570, 0.5859, 0.0]);
     }
 
     #[test]
@@ -158,9 +160,9 @@ mod tests {
         let text =
             "2\nstep 0\nC 0 0 0 0.1 0.2 0.3\nO 1.128 0 0\n\n2\nstep 1\nC 0 0 0\nO 1.2D+00 0 0\n\n";
         let t = parse(text).unwrap();
-        assert_eq!(t.frames.len(), 2);
-        assert_eq!(t.frames[1].comment, "step 1");
-        assert_eq!(t.frames[1].positions[1][0], 1.2);
+        assert_eq!(t.frames.count(), 2);
+        assert_eq!(t.frames.at(1).comment, "step 1");
+        assert_eq!(t.frames.at(1).positions[1][0], 1.2);
     }
 
     #[test]

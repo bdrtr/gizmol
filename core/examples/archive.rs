@@ -94,7 +94,7 @@ fn main() {
 
 /// Makes what the viewer draws of `t`: what of it is not a number, if anything.
 fn draw(t: &Trajectory) -> Result<(), String> {
-    let last = t.frames.len() - 1;
+    let last = t.frames.count() - 1;
     let polymer = Polymer::of(t);
     let (origin, radius) = t.bounds();
     if !radius.is_finite() {
@@ -135,7 +135,7 @@ fn differences(a: &Trajectory, b: &Trajectory) -> Vec<String> {
     };
     let count = |n: usize| n.to_string();
     compare("atoms", count(a.elements.len()), count(b.elements.len()));
-    compare("frames", count(a.frames.len()), count(b.frames.len()));
+    compare("frames", count(a.frames.count()), count(b.frames.count()));
     let chains = |t: &Trajectory| {
         let chains: BTreeSet<&str> = t.labels.iter().map(|l| l.chain.as_str()).collect();
         chains.into_iter().collect::<Vec<_>>().join(",")
@@ -161,7 +161,7 @@ fn differences(a: &Trajectory, b: &Trajectory) -> Vec<String> {
     compare("assemblies of", assemblies(a), assemblies(b));
     if a.elements.len() == b.elements.len() {
         let apart = |i: &usize| {
-            let (a, b) = (a.frames[0].positions[*i], b.frames[0].positions[*i]);
+            let (a, b) = (a.frames.at(0).positions[*i], b.frames.at(0).positions[*i]);
             // An mmCIF file may give more decimals than a PDB file's three.
             (0..3).any(|k| (a[k] - b[k]).abs() > 0.000_501)
         };

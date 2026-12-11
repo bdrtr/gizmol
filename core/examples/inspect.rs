@@ -38,7 +38,7 @@ fn main() {
             t.elements.len(),
             composition.join(" ")
         );
-        println!("  frames    {}", t.frames.len());
+        println!("  frames    {}", t.frames.count());
         println!(
             "  bonds     {} ({} stated by the file)",
             bonds::of(&t).len(),
@@ -46,7 +46,7 @@ fn main() {
         );
         let (centre, radius) = t.bounds();
         println!("  bounds    centre {centre:.3?} Å, radius {radius:.3} Å");
-        println!("  comment   {}", t.frames[0].comment);
+        println!("  comment   {}", t.frames.at(0).comment);
     }
     if failed {
         std::process::exit(1);

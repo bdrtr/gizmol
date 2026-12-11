@@ -321,7 +321,8 @@ pub fn update(world: &mut World, view: &mut View) {
     widgets::display(world, panel.root, panel.is_shown());
     widgets::display(world, panel.above, !panel.structures.is_empty());
     widgets::display(world, panel.last, !panel.measures.is_empty());
-    let positions = &view.trajectory.frames[view.frame].positions;
+    let now = view.trajectory.frames.at(view.frame);
+    let positions = &now.positions;
     let mut texts = world.query_mut::<&mut Text>();
     for (row, atoms) in panel.measures.iter().zip(&view.plan.measures) {
         let Ok(atoms) = atoms else {

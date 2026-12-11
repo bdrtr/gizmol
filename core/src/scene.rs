@@ -235,7 +235,7 @@ impl Scene {
     /// part whose selection is not one of this trajectory draws nothing; [`Plan::found`] says why.
     pub fn plan(&self, trajectory: &Trajectory, polymer: &Polymer) -> Plan {
         let count = trajectory.elements.len();
-        let frame = |part: &Part| part.frame.min(trajectory.frames.len() - 1);
+        let frame = |part: &Part| part.frame.min(trajectory.frames.count() - 1);
         let found: Vec<Result<Vec<bool>, SelectError>> = self
             .parts
             .iter()
@@ -804,7 +804,7 @@ mod tests {
     #[test]
     fn a_part_is_the_atoms_near_in_the_frame_it_was_made_in() {
         let (mut t, polymer) = system();
-        let mut later = t.frames[0].clone();
+        let mut later = (*t.frames.at(0)).clone();
         // The far water comes to the ligand.
         later.positions[53] = [5.0, -6.5, 0.0];
         t.frames.push(later);

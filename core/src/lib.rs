@@ -5,6 +5,7 @@
 //!   read.
 //! - [`element`]: the elements and their radii and colours, with sources.
 //! - [`formats`]: the readers and writers, chosen by extension; [`read`] opens a file.
+//! - [`frames`]: a trajectory's frames, held or read as they are asked for.
 //! - [`assembly`]: the biological assemblies a file states, and their making.
 //! - [`together`]: several structures as one system, and none of them joined to another.
 //! - [`superpose`]: one structure laid over another, and how near they come.
@@ -40,6 +41,7 @@ pub mod colour;
 pub mod dictionary;
 pub mod element;
 pub mod formats;
+pub mod frames;
 pub mod measure;
 pub mod mesh;
 pub mod model;

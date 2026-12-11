@@ -457,7 +457,8 @@ mod tests {
         // In sticks, its side chain; in the ribbon, where that passes.
         assert_eq!(names(&labels[0]), ["CB", "SG"]);
         assert_eq!(names(&labels[1]), ["CA"]);
-        let positions = &system.0.frames[0].positions;
+        let now = system.0.frames.at(0);
+        let positions = &now.positions;
         let place = labels[0].place(positions);
         let ends = labels[0].on.iter().map(|&a| positions[a as usize]);
         let away: Vec<f64> = ends.map(|p| distance(p, place)).collect();

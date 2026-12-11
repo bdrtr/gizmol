@@ -168,7 +168,10 @@ fn stick_length(run: &HeadlessFrames, k: usize) -> f32 {
 }
 
 fn distance(t: &Trajectory, frame: usize, i: usize, j: usize) -> f32 {
-    let (a, b) = (t.frames[frame].positions[i], t.frames[frame].positions[j]);
+    let (a, b) = (
+        t.frames.at(frame).positions[i],
+        t.frames.at(frame).positions[j],
+    );
     (0..3).map(|k| (a[k] - b[k]).powi(2)).sum::<f64>().sqrt() as f32
 }
 
@@ -222,7 +225,7 @@ fn picked(run: &HeadlessFrames) -> (Vec<u32>, usize, Vec<String>) {
 fn measured(t: &Trajectory, frame: usize, atoms: &[usize]) -> String {
     let points: Vec<[f64; 3]> = atoms
         .iter()
-        .map(|&a| t.frames[frame].positions[a])
+        .map(|&a| t.frames.at(frame).positions[a])
         .collect();
     Measure::of(&points).map_or_else(String::new, |m| m.to_string())
 }
@@ -745,7 +748,9 @@ REMARK 350   BIOMT3   2  0.000000  0.000000  1.000000        0.00000";
         view(&run).models().each()[0].file().clone(),
         view(&run).trajectory.clone(),
     );
-    let there: Vec<[f64; 3]> = one.frames[0]
+    let there: Vec<[f64; 3]> = one
+        .frames
+        .at(0)
         .positions
         .iter()
         .map(|[x, y, z]| [40.0 - x, -y, *z])
@@ -754,8 +759,8 @@ REMARK 350   BIOMT3   2  0.000000  0.000000  1.000000        0.00000";
         "a file that states an assembly opens as it, copies and all",
         one.elements.len() == 327
             && two.elements.len() == 654
-            && two.frames[0].positions[..327] == one.frames[0].positions
-            && two.frames[0].positions[327..] == there
+            && two.frames.at(0).positions[..327] == one.frames.at(0).positions
+            && two.frames.at(0).positions[327..] == there
             && view(&run).polymer.backbones.len() == 2
             && hud(&run).contains("654 atoms · 674 bonds")
             && hud(&run).contains("assembly 1 of 1, monomeric · A: the next"),
@@ -1327,7 +1332,7 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let mut shorter = false;
     for _ in 0..240 {
         run.frame(1.0 / 60.0, view::update);
-        shorter |= view(&run).trajectory.frames.len() == 4;
+        shorter |= view(&run).trajectory.frames.count() == 4;
     }
     settle(&mut run);
     checks.push((
@@ -1432,7 +1437,7 @@ pub fn run() -> bool {
     checks.push((
         "a picture is drawn from the frame and camera the window shows",
         copied
-            && view(&copy).trajectory.frames.len() == 2
+            && view(&copy).trajectory.frames.count() == 2
             && there == view::Pose { frame: 1, ..here }
             && position(&copy, view(&copy).camera).distance(eye) < 1e-4
             && (stick_length(&copy, 0) - stick_length(&run, 0)).abs() < 1e-6,

@@ -184,7 +184,7 @@ mod tests {
         let polymer = Polymer::of(&t);
         // Residues 20 to 46 moved 20 Å away: two stretches, one chain.
         let from = polymer.backbones[0].residues[19].atoms.start as usize;
-        for p in &mut t.frames[0].positions[from..] {
+        for p in &mut t.frames.edit(0).positions[from..] {
             p[0] += 20.0;
         }
         let chains = chains(&t, &Polymer::of(&t));

@@ -394,7 +394,7 @@ impl View {
         self.replan();
         if seen {
             self.frame_drawn();
-            self.frame = state.pose.frame.min(self.trajectory.frames.len() - 1);
+            self.frame = state.pose.frame.min(self.trajectory.frames.count() - 1);
             (self.orbit, self.centre) = (state.pose.orbit, state.pose.centre);
         }
         let chosen = state.chosen.clone();
@@ -437,10 +437,10 @@ impl View {
             self.let_go();
         }
         // At the last frame, stay at the last: a simulation appending frames is followed.
-        let following = self.frame + 1 == self.trajectory.frames.len();
+        let following = self.frame + 1 == self.trajectory.frames.count();
         self.load(system);
         if following {
-            self.frame = self.trajectory.frames.len() - 1;
+            self.frame = self.trajectory.frames.count() - 1;
         }
         self.history.take_in(self.state());
     }
@@ -533,7 +533,7 @@ impl View {
     fn load(&mut self, trajectory: Arc<Trajectory>) {
         self.bonds = bonds::of(&trajectory);
         self.polymer = Polymer::of(&trajectory);
-        self.frame = self.frame.min(trajectory.frames.len() - 1);
+        self.frame = self.frame.min(trajectory.frames.count() - 1);
         let (centre, radius) = trajectory.bounds();
         self.extent = (centre, radius as f32);
         self.trajectory = trajectory;
@@ -759,7 +759,7 @@ impl View {
 
     fn act(&mut self, action: Action) {
         self.follow_selection();
-        let last = self.trajectory.frames.len() - 1;
+        let last = self.trajectory.frames.count() - 1;
         if action.needs_frames() && last == 0 {
             return;
         }
@@ -884,7 +884,7 @@ impl View {
             self.picks = first.picks;
             self.selected.say(first.said);
             self.centre =
-                self.trajectory.frames[self.on_screen().frame].positions[first.atom as usize];
+                self.trajectory.frames.at(self.on_screen().frame).positions[first.atom as usize];
             return;
         }
         self.last_click = atom.map(|atom| LastClick {
@@ -1015,7 +1015,7 @@ impl View {
     pub fn set_pose(&mut self, pose: Pose) {
         self.scene = pose.scene;
         self.background = pose.background;
-        self.frame = pose.frame.min(self.trajectory.frames.len() - 1);
+        self.frame = pose.frame.min(self.trajectory.frames.count() - 1);
         self.orbit = pose.orbit;
         self.centre = pose.centre;
         self.replan();
@@ -1026,7 +1026,7 @@ impl View {
     /// of a long trajectory); and how they are shown.
     pub fn snapshot(&self) -> (Source, Pose) {
         let mut pose = self.pose();
-        let last = self.trajectory.frames.len() - 1;
+        let last = self.trajectory.frames.count() - 1;
         let found_in = pose.scene.parts.iter().map(|part| part.frame.min(last));
         let mut kept: Vec<usize> = found_in.chain([0, self.frame]).collect();
         kept.sort_unstable();
@@ -1269,7 +1269,7 @@ impl View {
     /// again with fewer since; and its plan one of this trajectory's, should its atoms be others.
     fn on_screen(&self) -> Placed {
         let mut drawn = self.placed.clone().unwrap_or(self.wanted());
-        drawn.frame = drawn.frame.min(self.trajectory.frames.len() - 1);
+        drawn.frame = drawn.frame.min(self.trajectory.frames.count() - 1);
         if drawn.plan.hidden.len() != self.trajectory.elements.len() {
             drawn.plan = self.plan.clone();
         }
@@ -1372,7 +1372,7 @@ impl View {
         let period = 1.0 / PLAY_FPS;
         while self.clock >= period {
             self.clock -= period;
-            self.frame = (self.frame + 1) % self.trajectory.frames.len();
+            self.frame = (self.frame + 1) % self.trajectory.frames.count();
         }
     }
 }
@@ -1592,7 +1592,7 @@ fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_menu: bool)
         sequence: sequence::is_shown(world),
         parts: parts::is_shown(world),
     };
-    let several = view.trajectory.frames.len() > 1;
+    let several = view.trajectory.frames.count() > 1;
     view.follow_selection();
     let selected = view.selected().map_or("", |found| found.of.text());
     match menu::update(world, several, selected, |a| view.is_on(a, panels)) {

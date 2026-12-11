@@ -2,7 +2,10 @@
 //! apart by [`Trajectory::structures`]. What draws, selects and measures one then does several, and
 //! nothing that goes by distance — a bond, a hydrogen bond, a chain, a surface — joins two.
 
+use std::sync::Arc;
+
 use crate::assembly::Operation;
+use crate::frames::Frames;
 use crate::model::Structure;
 use crate::secondary::Span;
 use crate::{AtomLabel, Frame, Trajectory};
@@ -56,20 +59,24 @@ impl Trajectory {
             }
             start += t.elements.len() as u32;
         }
-        let count = each().map(|t| t.frames.len()).max().unwrap_or(1);
-        let frame = |k: usize| {
-            let own = |t: &Trajectory| k.min(t.frames.len() - 1);
-            let comments = each().map(|t| t.frames[own(t)].comment.as_str());
+        let from: Vec<Frames> = each().map(|t| t.frames.clone()).collect();
+        let count = from.iter().map(Frames::count).max().unwrap_or(1);
+        let placed = several.iter().map(|(t, o)| (t.frames.clone(), *o));
+        let placed: Vec<(Frames, Operation)> = placed.collect();
+        let frames = Frames::made(&from, count, move |k| {
+            let own = placed.iter().map(|(of, _)| of.get(k.min(of.count() - 1)));
+            let own: Vec<Arc<Frame>> = own.collect::<Result<_, _>>()?;
+            let comments = own.iter().map(|f| f.comment.as_str());
             let comments: Vec<&str> = comments.filter(|c| !c.is_empty()).collect();
-            let positions = several.iter().flat_map(|(t, operation)| {
-                let positions = t.frames[own(t)].positions.iter();
+            let positions = own.iter().zip(&placed).flat_map(|(frame, (_, operation))| {
+                let positions = frame.positions.iter();
                 positions.map(|p| operation.apply(*p))
             });
-            Frame {
+            Ok(Frame {
                 comment: comments.join(" | "),
                 positions: positions.collect(),
-            }
-        };
+            })
+        });
         let some_have = |has: &dyn Fn(&Trajectory) -> bool| each().any(has);
         let labels = match some_have(&|t| !t.labels.is_empty()) {
             true => each()
@@ -92,7 +99,7 @@ impl Trajectory {
             labels,
             b_factors,
             confidence: each().all(|t| t.confidence),
-            frames: (0..count).map(frame).collect(),
+            frames,
             bonds,
             orders,
             secondary,
@@ -160,7 +167,10 @@ mod tests {
         assert_eq!(names, ["1crn", "1crn-2"]);
         assert_eq!((two.structure_of(n - 1), two.structure_of(n)), (0, 1));
         assert_eq!((two.number_of(0), two.number_of(n)), (1, 1));
-        let (a, b) = (one.frames[0].positions[5], two.frames[0].positions[n + 5]);
+        let (a, b) = (
+            one.frames.at(0).positions[5],
+            two.frames.at(0).positions[n + 5],
+        );
         assert_eq!(b, [a[0] + 0.6, a[1], a[2]]);
         // Each one's bonds, chains and helices, as they are alone.
         let own = bonds::of(&one);
@@ -257,10 +267,13 @@ mod tests {
         let both = [&protein, &water].map(|t| (t, Operation::IDENTITY));
         let t = Trajectory::together(&both);
         let n = protein.elements.len();
-        assert_eq!(t.frames.len(), 5);
+        assert_eq!(t.frames.count(), 5);
         for k in 0..5 {
-            assert_eq!(t.frames[k].positions[..n], protein.frames[0].positions);
-            assert_eq!(t.frames[k].positions[n..], water.frames[k].positions);
+            assert_eq!(
+                t.frames.at(k).positions[..n],
+                protein.frames.at(0).positions
+            );
+            assert_eq!(t.frames.at(k).positions[n..], water.frames.at(k).positions);
         }
         let polymer = Polymer::of(&t);
         assert_eq!(polymer.backbones.len(), 1);

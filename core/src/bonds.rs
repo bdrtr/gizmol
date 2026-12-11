@@ -56,7 +56,7 @@ pub fn detect(elements: &[Element], positions: &[[f64; 3]]) -> Vec<(u32, u32)> {
 /// out from frame to frame would hide what the atoms are doing. Atoms of two structures, one laid
 /// over the other, are never bonded.
 pub fn of(trajectory: &Trajectory) -> Vec<(u32, u32)> {
-    let mut bonds = detect(&trajectory.elements, &trajectory.frames[0].positions);
+    let mut bonds = detect(&trajectory.elements, &trajectory.frames.at(0).positions);
     if trajectory.structures.len() > 1 {
         let of = |i: u32| trajectory.structure_of(i as usize);
         bonds.retain(|&(i, j)| of(i) == of(j));

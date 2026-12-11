@@ -173,7 +173,8 @@ impl Trajectory {
         }
         // (a copy keeps the file's order, so each pair still has its lower index first)
         bonds.sort_unstable();
-        let frames = self.frames.iter().map(|frame| {
+        let parts = parts.clone();
+        let frames = self.frames.map(move |frame| {
             let of_part = |part: &Part| {
                 let Part { operation, atoms } = part.clone();
                 let atoms = atoms.into_iter().flatten();
@@ -193,7 +194,7 @@ impl Trajectory {
             labels,
             b_factors,
             confidence: self.confidence,
-            frames: frames.collect(),
+            frames,
             bonds,
             orders: orders.into_iter().collect(),
             secondary,
@@ -266,7 +267,7 @@ mod tests {
             vec![Element::C, Element::O, Element::parse("Zn").expect("zinc")],
             vec![[1.0, 2.0, 3.0], [2.0, 2.0, 3.0], [5.0, 0.0, 0.0]],
         );
-        let mut later = t.frames[0].clone();
+        let mut later = (*t.frames.at(0)).clone();
         later.positions[0][2] = 4.0;
         t.frames.push(later);
         t.labels = [("C", "A"), ("O", "A"), ("ZN", "B")]
@@ -325,8 +326,8 @@ mod tests {
         assert_eq!(made.orders, [((0, 1), 2), ((3, 4), 2)].into());
         let helices: Vec<&str> = made.secondary.iter().map(|s| s.chain.as_str()).collect();
         assert_eq!(helices, ["A", "A-2"]);
-        assert_eq!(made.frames[0].positions[3], [9.0, -2.0, 3.0]);
-        assert_eq!(made.frames[1].positions[3], [9.0, -2.0, 4.0]);
+        assert_eq!(made.frames.at(0).positions[3], [9.0, -2.0, 3.0]);
+        assert_eq!(made.frames.at(1).positions[3], [9.0, -2.0, 4.0]);
         assert!(made.assemblies.is_empty());
     }
 

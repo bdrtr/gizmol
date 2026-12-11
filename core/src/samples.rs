@@ -2,6 +2,7 @@
 //! file. Experimental gas-phase values: water r(OH) 0.9572 Å, ∠HOH 104.52°; methane r(CH)
 //! 1.087 Å, tetrahedral; benzene r(CC) 1.39 Å, r(CH) 1.09 Å, a regular hexagon.
 
+use crate::frames::Frames;
 use crate::{Element, Frame, Trajectory};
 
 fn one_frame(comment: &str, atoms: Vec<(Element, [f64; 3])>) -> Trajectory {
@@ -54,17 +55,16 @@ pub fn benzene() -> Trajectory {
 /// trajectory to play.
 pub fn water_stretch(frames: usize) -> Trajectory {
     let mut t = water();
-    t.frames = (0..frames)
-        .map(|k| {
-            let phase = k as f64 / frames as f64 * std::f64::consts::TAU;
-            Frame {
-                comment: format!("stretch {k}"),
-                positions: water_at(0.9572 + 0.1 * phase.sin(), 104.52)
-                    .into_iter()
-                    .map(|(_, p)| p)
-                    .collect(),
-            }
-        })
-        .collect();
+    let stretched = (0..frames).map(|k| {
+        let phase = k as f64 / frames as f64 * std::f64::consts::TAU;
+        Frame {
+            comment: format!("stretch {k}"),
+            positions: water_at(0.9572 + 0.1 * phase.sin(), 104.52)
+                .into_iter()
+                .map(|(_, p)| p)
+                .collect(),
+        }
+    });
+    t.frames = Frames::held(stretched.collect());
     t
 }

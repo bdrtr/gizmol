@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 
 use super::{error, ParseError};
+use crate::frames::Frames;
 use crate::secondary::Span;
 use crate::{AtomLabel, Element, Frame, Trajectory};
 
@@ -135,7 +136,7 @@ pub(crate) fn assemble(
         labels,
         b_factors,
         confidence: false,
-        frames,
+        frames: Frames::held(frames),
         bonds,
         orders: Default::default(),
         secondary,
@@ -165,7 +166,7 @@ mod tests {
         for t in read {
             let t = t.expect("it reads");
             assert_eq!(t.elements, [Element::UNKNOWN]);
-            assert_eq!(t.frames[0].positions, [[11.647, 41.374, 28.826]]);
+            assert_eq!(t.frames.at(0).positions, [[11.647, 41.374, 28.826]]);
         }
     }
 }
