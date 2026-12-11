@@ -13,12 +13,15 @@ any of them may change how something works.
   as many others as you like. Both are in pictures.
 - Ctrl+Z undoes what was done to the drawing, structures closed or opened included, and Ctrl+Shift+Z
   does it again.
+- Sessions: Ctrl+S saves what is shown as a text file that opens as it was, and that `--image` draws
+  again without a window.
 - `--version`.
 - `--draw`, `--hide`, `--around`, `--label` and `--measure` say the same on the command line.
 - Several structures at once (D, or `+ 1hho` in the identifier field), each in a colour of its own if
   you like, and M lays the others over the first and gives the RMSD. `gizmol 1ake 4ake --superpose`
   on the command line.
 - What is drawn fills the view: a cartoon is no longer framed with the waters it leaves out.
+- Pictures no longer have a faint trace of the view before in their edges.
 
 ## [0.1.0] — 2026-12-11
 

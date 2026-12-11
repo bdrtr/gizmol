@@ -17,6 +17,7 @@ the window, with its key beside it.
 - [Several structures](#several-structures)
 - [Biological assemblies](#biological-assemblies)
 - [Trajectories](#trajectories)
+- [Sessions](#sessions)
 - [Pictures](#pictures)
 - [The command line](#the-command-line)
 - [What is read from a file](#what-is-read-from-a-file)
@@ -30,7 +31,8 @@ can also be given on the command line.
 **An entry of an archive** (F): type its identifier into the field beside the menus and press Enter.
 `4HHB` is that entry of the Protein Data Bank; `P69905`, a UniProt accession, is the structure
 AlphaFold's database has of that protein. What was fetched is kept in the system's cache folder,
-under `gizmol`, and read from there the next time. gizmol uses the network for nothing else.
+under `gizmol`, and read from there the next time. gizmol uses the network for nothing else, but
+to fetch likewise an entry that a [session](#sessions) names.
 
 A file that is open is watched, and read again when it changes. If the last frame is shown, new ones
 are followed as they come, so gizmol can be pointed at the output of a running simulation. A file
@@ -248,6 +250,57 @@ and the last.
 
 Every frame is held in memory for now, so a trajectory has to fit there.
 
+## Sessions
+
+**Ctrl+S** (Cmd+S on a Mac) saves what is shown as a session: the structures, every part and how it
+is drawn, names, measurements, what is selected, the background, the frame and the camera.
+**Ctrl+Shift+S** saves it under another name. O, or `gizmol pocket.gizmol`, opens it as it was, and
+`gizmol pocket.gizmol --image pocket.png` draws the same figure again without a window, so a figure
+can be kept as the few lines that make it.
+
+A session holds no atoms, only where they are. An entry of an archive is named by its identifier and
+fetched again where it is not kept. A file in the session's folder, or in one in it, is named from
+there: move or send the folder whole. Any other is named by its full path, and looked for beside the
+session if it is not there.
+
+It is a text file, in [TOML](https://toml.io), to read, change or write from a script:
+
+```toml
+gizmol = 1 # this format's version
+
+background = "white"
+
+[view]
+turned = [0.6, 0.25] # about the vertical and over the horizon, radians
+distance = 42.0 # Å, to the point looked at
+centre = [12.8, 22.6, 5.6]
+
+[[structure]]
+entry = "1HSG" # or file = "run/protein.pdb"
+called = "1hsg"
+assembly = 1 # left out, the atoms as the file lists them
+
+[[part]]
+of = "all"
+as = "cartoon, standard" # a style and a colouring, as --draw has them
+
+[[part]]
+of = "ligand"
+as = "licorice, standard"
+
+[[part]]
+of = "water"
+as = "hidden" # or alone, residue names, atom names
+on = false # in the list, but turned off
+
+[[measurement]]
+between = ["chain A and 25 and atom OD1", "chain B and 25 and atom OD1"]
+```
+
+Later parts lie over earlier ones. `superpose = true` lays the structures over the first; `frame`, at
+the top, is the one shown, counted from 1. A session of a later version of gizmol's format is refused
+by an earlier gizmol, not half shown.
+
 ## Pictures
 
 **P** draws what the window shows into a PNG at twice its size, without the text. It goes beside the
@@ -263,6 +316,7 @@ colours are the ones the palette names: no film curve, glow or vignette shifts t
 
 ```text
 gizmol [FILE or IDENTIFIER]... [options]
+gizmol SESSION.gizmol [--background BACKGROUND] [--image OUT.png ...]
 
 --superpose                                         of several files, the others over the first
 

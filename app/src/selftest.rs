@@ -4,6 +4,7 @@
 
 mod history;
 mod notes;
+mod session;
 mod several;
 
 use std::path::Path;
@@ -1613,6 +1614,7 @@ pub fn run() -> bool {
     several::check(&dir, &mut checks);
     notes::check(&dir, &mut checks);
     history::check(&dir, &mut checks);
+    session::check(&dir, &mut checks);
     menu_bar(&dir, &mut checks);
     molecular_surface(&dir, &mut checks);
     std::fs::remove_dir_all(&dir).ok();

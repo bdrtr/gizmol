@@ -67,25 +67,7 @@ impl Part {
                 "{text}: say how it is drawn, as in `ligand as licorice`"
             ));
         };
-        let (style, coloured) = match look.split_once(',') {
-            Some((style, colouring)) => (style, Some(colouring)),
-            None => (look, None),
-        };
-        let no = |what: &str, name: &str, all: Vec<&str>| {
-            format!("{text}: no {what} `{}`: {}", name.trim(), all.join(", "))
-        };
-        let styles = || Style::ALL.map(Style::name).to_vec();
-        let style = Style::named(style).ok_or_else(|| no("style", style, styles()))?;
-        let colouring = match coloured {
-            Some(name) => Colouring::named(name).ok_or_else(|| {
-                no(
-                    "colouring",
-                    name,
-                    Colouring::ALL.map(Colouring::name).to_vec(),
-                )
-            })?,
-            None => colouring,
-        };
+        let (style, colouring) = read_look(look, colouring).map_err(|e| format!("{text}: {e}"))?;
         let of = Selection::parse(of).map_err(|e| format!("{of}: {e}"))?;
         Ok(Part::new(of, Role::Drawn(style, colouring), 0))
     }
@@ -97,6 +79,51 @@ impl Part {
             Role::Hidden | Role::Site | Role::Named(_) => None,
         }
     }
+}
+
+impl Role {
+    /// It in words, for a file: `cartoon, chain`, `hidden`, `alone`, `residue names`.
+    pub fn text(self) -> String {
+        match self {
+            Role::Drawn(style, colouring) => format!("{}, {}", style.name(), colouring.name()),
+            Role::Hidden => "hidden".into(),
+            Role::Site => "alone".into(),
+            Role::Named(naming) => naming.name().into(),
+        }
+    }
+
+    /// What [`text`](Self::text) says, or why it is nothing that can be done with a part.
+    pub fn read(text: &str) -> Result<Role, String> {
+        let others = [
+            Role::Hidden,
+            Role::Site,
+            Role::Named(Naming::Residues),
+            Role::Named(Naming::Atoms),
+        ];
+        match others.into_iter().find(|role| role.text() == text) {
+            Some(role) => Ok(role),
+            None => read_look(text, Colouring::default()).map(|(style, c)| Role::Drawn(style, c)),
+        }
+    }
+}
+
+/// A style and after a comma a colouring; without one, `colouring`.
+fn read_look(text: &str, colouring: Colouring) -> Result<Look, String> {
+    let (style, coloured) = match text.split_once(',') {
+        Some((style, colouring)) => (style, Some(colouring)),
+        None => (text, None),
+    };
+    let no = |what: &str, name: &str, all: Vec<&str>| {
+        format!("no {what} `{}`: {}", name.trim(), all.join(", "))
+    };
+    let styles = || Style::ALL.map(Style::name).to_vec();
+    let colourings = || Colouring::ALL.map(Colouring::name).to_vec();
+    let style = Style::named(style).ok_or_else(|| no("style", style, styles()))?;
+    let colouring = match coloured {
+        Some(name) => Colouring::named(name).ok_or_else(|| no("colouring", name, colourings()))?,
+        None => colouring,
+    };
+    Ok((style, colouring))
 }
 
 /// What is drawn of a system.

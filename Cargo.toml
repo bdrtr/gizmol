@@ -30,6 +30,9 @@ rfd = "0.17.2"
 ureq = { version = "3", default-features = false, features = ["rustls"] }
 dirs = "6"
 serde_json = "1"
+# For sessions, read here and written by hand. Serde is Gizmo's already.
+toml = { version = "1", default-features = false, features = ["std", "parse", "serde"] }
+serde = { version = "1", features = ["derive"] }
 # For Windows, the icon and the manifest in the program's file: run while building, not in gizmol.
 winresource = { version = "0.1", default-features = false }
 gizmo-engine = { git = "https://github.com/bdrtr/Gizmo", rev = "0d9e77f3b522413e2d72a88a5ba21cbc08da515c", default-features = false, features = ["window", "render", "physics", "ui", "bundled-font"] }

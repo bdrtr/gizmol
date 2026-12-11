@@ -51,6 +51,7 @@ mod parts;
 mod selected;
 mod selftest;
 mod sequence;
+mod session;
 mod skin;
 mod still;
 mod view;
@@ -68,13 +69,16 @@ use gizmol_core::site;
 use gizmol_core::style::Style;
 
 use crate::background::Background;
-use crate::models::Source;
+use crate::models::{Models, Source};
+use crate::session::Session;
+use crate::view::First;
 
 const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER]... [--superpose] [--style STYLE] [--colour COLOURING] \
 [--background BACKGROUND] \
 [--assembly NUMBER] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--label SELECTION] [--label-atoms SELECTION] [--measure 'ATOM to ATOM...'] \
 [--around SELECTION] [--select SELECTION] [--image OUT.png [--size WIDTHxHEIGHT] [--interface]] | --test | --version | --help
+  FILE: a structure, a trajectory, or a session saved by gizmol (.gizmol), opened by itself
   IDENTIFIER: an entry of the PDB (4hhb), or a UniProt accession (P69905) for AlphaFold's model
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
   COLOURING: standard, chain, rainbow, b-factor, confidence, structure (each of several a colour)
@@ -159,7 +163,8 @@ fn parse(args: &[String]) -> Result<Command, String> {
                 transparent = name == "transparent";
                 if !transparent {
                     let background = Background::ALL.into_iter().find(|b| b.name() == name);
-                    look.background = background.ok_or_else(|| format!("no background {name}"))?;
+                    let background = background.ok_or_else(|| format!("no background {name}"))?;
+                    look.background = Some(background);
                 }
             }
             option if option.starts_with('-') => return Err(format!("no option {option}")),
@@ -236,6 +241,31 @@ fn source(mut path: PathBuf, look: &view::Look) -> Result<Source, String> {
     Ok(Source::Read(path, Box::new(read)))
 }
 
+/// What the command line asks to be shown: the structures, and how they are.
+fn opened(files: Vec<PathBuf>, look: view::Look) -> Result<(Models, First), String> {
+    let Some(path) = session::among(&files)? else {
+        let models = Models::read(sources(files, &look)?)?;
+        return Ok((models, First::Look(look)));
+    };
+    let background = look.background;
+    if look.of_background_alone() != look {
+        return Err(format!(
+            "{}: a session says how it is drawn; of those options only --background goes with it",
+            path.display()
+        ));
+    }
+    let mut session = Session::open(path)?;
+    for entry in session.missing() {
+        eprintln!("gizmol: {}", entry.describe());
+        fetch::fetch(&entry)?;
+    }
+    if let Some(background) = background {
+        session.state.pose.background = background;
+    }
+    let models = Models::of(&session.state.arranged)?;
+    Ok((models, First::Session(Box::new(session), path.into())))
+}
+
 fn give_up(error: String) -> ! {
     eprintln!("gizmol: {error}");
     std::process::exit(1);
@@ -263,7 +293,8 @@ fn main() {
             out,
             sheet,
         } => {
-            let drawn = sources(files, &look).and_then(|s| still::write(s, look, &out, sheet));
+            let drawn = opened(files, look);
+            let drawn = drawn.and_then(|(models, first)| still::write(models, first, &out, sheet));
             return drawn.unwrap_or_else(|e| give_up(e));
         }
         Command::View(files, look) => (files, look),
@@ -271,13 +302,16 @@ fn main() {
     // What cannot be read is told where it was asked for: in the terminal, with no window; or, when
     // the file was dropped on the program, in the window.
     console::let_go_of_own();
-    let (sources, refused) = match sources(files, &look) {
-        Ok(sources) => (sources, None),
+    let ((models, first), refused) = match opened(files, look) {
+        Ok(opened) => (opened, None),
         Err(e) if console::is_there() => give_up(e),
-        Err(e) => (
-            sources(Vec::new(), &look).expect("the molecule built in is read from nothing"),
-            Some(e),
-        ),
+        Err(e) => {
+            let built_in = opened(Vec::new(), view::Look::default());
+            (
+                built_in.expect("the molecule built in is read from nothing"),
+                Some(e),
+            )
+        }
     };
     App::<SimpleSceneState>::new("gizmol", 1280, 800)
         .add_plugin(gizmo::ui::UiPlugin)
@@ -286,13 +320,11 @@ fn main() {
         .with_simple_scene(move |scene, _state| {
             let font = prepare(scene.renderer);
             let misgiving = misgiving(scene.renderer).map(String::from);
-            if let Err(e) = view::setup(scene.world, font, sources) {
-                tracing::error!("{e}");
-            }
+            view::setup_on(scene.world, font, models);
             sequence::setup(scene.world, font);
             parts::setup(scene.world, font);
             menu::setup(scene.world, font);
-            let shown = view::show_as(scene.world, look);
+            let shown = view::begin(scene.world, first);
             if let Some(told) = refused.or(shown.err()).or(misgiving) {
                 view::tell(scene.world, told);
             }
@@ -360,7 +392,7 @@ mod tests {
                 view::Look {
                     style: Some(Style::BallAndStick),
                     colouring: Colouring::Rainbow,
-                    background: Background::White,
+                    background: Some(Background::White),
                     ..plain.clone()
                 }
             ))

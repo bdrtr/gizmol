@@ -12,7 +12,8 @@
 //! [`View::open`]), and F fetches an entry of an archive ([`Fetching`]). What keys do, the menus
 //! do too ([`menu`]).
 
-use std::path::PathBuf;
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use gizmo::core::input::{mouse, Input};
@@ -47,6 +48,7 @@ use crate::orbit::Orbit;
 use crate::parts;
 use crate::selected::{self, Chosen, Found, Selected};
 use crate::sequence;
+use crate::session::{self, Session};
 use crate::skin::{Of, Paint, Skin, Skins, Wanted};
 use crate::still::{self, Picture, Sheet};
 
@@ -87,8 +89,18 @@ pub struct Look {
     pub measures: Vec<Measured>,
     /// What is selected.
     pub selected: Option<Selection>,
-    /// What is behind it.
-    pub background: Background,
+    /// What is behind it, if not the usual.
+    pub background: Option<Background>,
+}
+
+impl Look {
+    /// It with nothing said but what is behind the molecule.
+    pub fn of_background_alone(&self) -> Look {
+        Look {
+            background: self.background,
+            ..Look::default()
+        }
+    }
 }
 
 impl Default for Look {
@@ -102,15 +114,23 @@ impl Default for Look {
             parts: Vec::new(),
             measures: Vec::new(),
             selected: None,
-            background: Background::default(),
+            background: None,
         }
     }
 }
 
-/// Shows the view in `world` as `look` says, from the next frame ([`View::show`]).
-pub fn show_as(world: &mut World, look: Look) -> Result<(), String> {
+/// How the view first shows what it shows.
+pub enum First {
+    /// As the command line says.
+    Look(Look),
+    /// As a session does, from its file.
+    Session(Box<Session>, PathBuf),
+}
+
+/// Shows the view in `world` as `first` says, from the next frame ([`View::begin`]).
+pub fn begin(world: &mut World, first: First) -> Result<(), String> {
     let view = world.get_resource_mut::<View>();
-    view.map_or(Ok(()), |mut view| view.show(look))
+    view.map_or(Ok(()), |mut view| view.begin(first))
 }
 
 /// Says `what` in the window, long enough to be read there first.
@@ -136,12 +156,30 @@ pub struct Pose {
     pub centre: [f64; 3],
 }
 
+/// What is done with files once they are chosen or fetched.
+enum Then {
+    /// They are shown in place of what is.
+    Open,
+    /// They are shown beside it.
+    Beside,
+    /// The session at this path, which names them, is shown.
+    Session(PathBuf),
+    /// What is shown is saved in the one.
+    Save,
+}
+
 /// The scene, kept as a resource.
 pub struct View {
     /// The structures shown, and where they are from.
     models: Models,
     /// The steps made, for undo and redo.
     history: History,
+    /// Which of the things opened one in place of another this is, how many there were, and the
+    /// files their sessions are in: going back to one before, Ctrl+S must not write it over the
+    /// session of the next.
+    document: u64,
+    documents: u64,
+    saved: BTreeMap<u64, PathBuf>,
     /// What is drawn: all of them, as one system.
     pub trajectory: Arc<Trajectory>,
     /// The bonds drawn: [`bonds::of`] the trajectory.
@@ -219,10 +257,10 @@ pub struct View {
     folder: PathBuf,
     /// The picture being drawn, if one is.
     picture: Option<Picture>,
-    /// The file dialog, if it is open, and whether what is chosen is to be shown beside the rest.
-    choosing: Option<(Choosing, bool)>,
+    /// The file dialog, if it is open, and what is to be done with what is chosen.
+    choosing: Option<(Choosing, Then)>,
     /// The entries being fetched, if some are, and the same of them.
-    fetching: Option<(Fetching, bool)>,
+    fetching: Option<(Fetching, Then)>,
     /// What the HUD says of the last picture, or of a file refused, and for how many seconds more.
     notice: Option<(String, f32)>,
     /// How far the mouse has moved since the left button went down, pixels.
@@ -270,7 +308,74 @@ impl View {
                 said: self.selected.said().cloned(),
                 part: self.selected.part(),
             },
+            document: self.document,
         }
+    }
+
+    /// What is shown, to be saved.
+    pub fn session(&self) -> Session {
+        let picked = self.picks.atoms().iter();
+        let picked = picked.map(|&a| select::of_atom(&self.trajectory, &self.polymer, a));
+        Session {
+            picked: picked.collect(),
+            state: self.state(),
+        }
+    }
+
+    /// Shows what `session`, read from `path`, was saved of. An error says what of that its files
+    /// no longer have ([`amiss`](Self::amiss)), or why one cannot be read; then nothing changes.
+    fn show_session(&mut self, session: &Session, path: &Path) -> Result<(), String> {
+        self.restore(&session.state, true)?;
+        for of in &session.picked {
+            let atoms = of.atoms(&self.trajectory, &self.polymer, 0);
+            let atom = atoms.ok().and_then(|atoms| atoms.iter().position(|&a| a));
+            self.picks.click(atom.map(|a| a as u32));
+        }
+        self.new_document();
+        self.saved.insert(self.document, path.into());
+        Ok(())
+    }
+
+    /// Takes in that something else was opened in place of what was shown.
+    fn new_document(&mut self) {
+        self.documents += 1;
+        self.document = self.documents;
+    }
+
+    /// Saves what is shown in its session's file; or, if it has none or `anew`, in one to be chosen.
+    fn save(&mut self, anew: bool) {
+        if !self.models.are_files() {
+            let said = "a session names files, and this molecule is in none: open one first";
+            self.notice = Some((said.into(), NOTICE_SECONDS));
+            return;
+        }
+        match self.saved_in().filter(|_| !anew) {
+            Some(path) => self.save_in(path.into()),
+            None if self.choosing.is_none() => {
+                let name = &self.models.each()[0].called;
+                let choosing = Choosing::to_save(&self.folder, name);
+                self.choosing = Some((choosing, Then::Save));
+            }
+            None => {}
+        }
+    }
+
+    /// The file its session is in, if it was saved in one or opened from it.
+    pub fn saved_in(&self) -> Option<&Path> {
+        self.saved.get(&self.document).map(PathBuf::as_path)
+    }
+
+    /// Saves what is shown in the session at `path`, and from then on there.
+    pub fn save_in(&mut self, path: PathBuf) {
+        let said = match self.session().save(&path) {
+            Ok(()) => {
+                let said = format!("saved: {}", path.display());
+                self.saved.insert(self.document, path);
+                said
+            }
+            Err(e) => format!("not saved: {e}"),
+        };
+        self.notice = Some((said, NOTICE_SECONDS));
     }
 
     /// Shows what `state` was of; or says why a structure of it cannot be read again, and changes
@@ -283,6 +388,7 @@ impl View {
             (self.playing, self.last_click) = (false, None);
             self.read();
         }
+        self.document = state.document;
         self.scene = state.pose.scene.clone();
         self.background = state.pose.background;
         self.replan();
@@ -301,7 +407,7 @@ impl View {
     }
 
     /// Undoes the last step, or does the last undone again.
-    fn go(&mut self, way: Way) {
+    pub fn go(&mut self, way: Way) {
         let now = self.state();
         let Some(next) = self.history.next(way).cloned() else {
             let said = match way {
@@ -742,7 +848,9 @@ impl View {
             Action::Background(background) => self.background = background,
             Action::NextBackground => self.background = self.background.next(),
             // Done by `perform`, as they need the world.
-            Action::Picture
+            Action::Save
+            | Action::SaveAs
+            | Action::Picture
             | Action::CutOut
             | Action::Open
             | Action::Add
@@ -807,10 +915,12 @@ impl View {
     /// Does `action`.
     fn perform(&mut self, world: &mut World, action: Action) {
         match action {
+            Action::Save => self.save(false),
+            Action::SaveAs => self.save(true),
             Action::Picture => self.start_picture(world, false),
             Action::CutOut => self.start_picture(world, true),
-            Action::Open => self.start_choosing(false),
-            Action::Add => self.start_choosing(true),
+            Action::Open => self.start_choosing(Then::Open),
+            Action::Add => self.start_choosing(Then::Beside),
             Action::Fetch => menu::type_identifier(world, false),
             Action::FetchBeside => menu::type_identifier(world, true),
             Action::Words => menu::type_selection(world, None),
@@ -835,6 +945,18 @@ impl View {
         }
     }
 
+    /// Shows it as `first` says, from the next frame. An error says what it asks for that its files
+    /// do not have; the rest is shown.
+    pub fn begin(&mut self, first: First) -> Result<(), String> {
+        match first {
+            First::Look(look) => self.show(look),
+            First::Session(session, path) => {
+                self.show_session(&session, &path)?;
+                self.amiss(Vec::new())
+            }
+        }
+    }
+
     /// Shows it as `look` says, from the next frame. An error says which of its parts are of
     /// nothing the file has; the rest is shown.
     pub fn show(&mut self, look: Look) -> Result<(), String> {
@@ -851,22 +973,26 @@ impl View {
         self.scene = Scene::of_all(style, look.colouring);
         self.scene.parts.extend(look.parts);
         self.scene.measures = look.measures;
-        self.background = look.background;
+        self.background = look.background.unwrap_or_default();
         self.replan();
         match self.plan.site.is_some() {
             true => self.turn_about_site(),
             false => self.hold_all(),
         }
+        let selected = look.selected.map(|of| self.select(of.text()));
+        self.amiss(selected.and_then(Result::err).into_iter().collect())
+    }
+
+    /// An error where parts of the scene or measurements are of nothing there is, a line for each,
+    /// and after them `more`.
+    fn amiss(&self, more: Vec<String>) -> Result<(), String> {
         let parts = self.scene.parts.iter().zip(&self.plan.found);
         let amiss = parts.filter_map(|(part, found)| {
             let error = found.as_ref().err()?;
             Some(format!("{}: {error}", part.of.text()))
         });
-        let mut amiss: Vec<String> = amiss.collect();
         let measures = self.plan.measures.iter().filter_map(|m| m.clone().err());
-        amiss.extend(measures);
-        let selected = look.selected.map(|of| self.select(of.text()));
-        amiss.extend(selected.and_then(Result::err));
+        let amiss: Vec<String> = amiss.chain(measures).chain(more).collect();
         match amiss.is_empty() {
             true => Ok(()),
             false => Err(amiss.join("\n")),
@@ -935,8 +1061,21 @@ impl View {
     /// Opens the files at `paths` in place of what is shown: their atoms in the style chosen for
     /// them, framed afresh, nothing picked; the colouring kept. Or `beside` it, unless that is the
     /// molecule built in. They are watched from then on. If one cannot be read the view is left as
-    /// it was, and the error says why.
+    /// it was, and the error says why. A session is shown as it was saved, once entries of archives
+    /// it names are fetched.
     pub fn open(&mut self, paths: &[PathBuf], beside: bool) -> Result<(), String> {
+        if let Some(path) = session::among(paths)? {
+            if beside {
+                return Err("a session is opened in place of what is shown: with O".into());
+            }
+            let session = Session::open(path)?;
+            let missing = session.missing();
+            if missing.is_empty() {
+                return self.show_session(&session, path);
+            }
+            self.start_fetching(missing, Then::Session(path.into()));
+            return Ok(());
+        }
         let read = paths
             .iter()
             .map(|path| Model::new(Source::File(path.clone())));
@@ -956,6 +1095,7 @@ impl View {
         let colouring = self.scene.look().1;
         self.scene = Scene::default();
         self.read();
+        self.new_document();
         self.scene = Scene::of_all(Style::default_for(&self.polymer), colouring);
         self.replan();
         self.frame_drawn();
@@ -998,8 +1138,11 @@ impl View {
     /// What the HUD says of the file dialog, the entry being fetched or the picture being drawn,
     /// or of the last of them, for a while.
     pub fn notice(&self) -> Option<String> {
-        if self.choosing.is_some() {
-            return Some("open: choosing files…".into());
+        if let Some((_, then)) = &self.choosing {
+            return Some(match then {
+                Then::Save => "save: choosing a file…".into(),
+                _ => "open: choosing files…".into(),
+            });
         }
         if let Some((fetching, _)) = &self.fetching {
             return Some(format!("fetching {}…", fetching.describe()));
@@ -1010,20 +1153,35 @@ impl View {
         self.notice.as_ref().map(|(text, _)| text.clone())
     }
 
-    /// Starts fetching `entries`, to be opened once they are there, `beside` what is shown or in its
-    /// place; unless some are being fetched.
-    fn start_fetching(&mut self, entries: Vec<Entry>, beside: bool) {
+    /// Starts fetching `entries`, for `then` to be done once they are there; unless some are being
+    /// fetched.
+    fn start_fetching(&mut self, entries: Vec<Entry>, then: Then) {
         if self.fetching.is_none() {
-            self.fetching = Some((Fetching::start(entries), beside));
+            self.fetching = Some((Fetching::start(entries), then));
+        }
+    }
+
+    /// Does with the files at `paths` what they were chosen or fetched for.
+    fn follow_on(&mut self, then: Then, paths: &[PathBuf]) -> Result<(), String> {
+        match then {
+            Then::Open => self.open(paths, false),
+            Then::Beside => self.open(paths, true),
+            Then::Session(path) => self.open(&[path], false),
+            Then::Save => {
+                let path = paths.first().cloned().ok_or("no file was chosen")?;
+                self.save_in(session::named(path)?);
+                Ok(())
+            }
         }
     }
 
     /// Opens the entries once they are fetched; says why, if they are not.
     fn follow_fetching(&mut self) {
-        let Some((done, beside)) = self.fetching.take_if(|(f, _)| f.is_done()) else {
+        let Some((done, then)) = self.fetching.take_if(|(f, _)| f.is_done()) else {
             return;
         };
-        let opened = done.finish().and_then(|paths| self.open(&paths, beside));
+        let opened = done.finish();
+        let opened = opened.and_then(|paths| self.follow_on(then, &paths));
         if let Err(e) = opened {
             self.notice = Some((format!("not fetched: {e}"), NOTICE_SECONDS));
         }
@@ -1048,20 +1206,20 @@ impl View {
         self.picture = Some(Picture::start(self, &self.folder, sheet, scale));
     }
 
-    /// Opens the file dialog, unless it is open, for files to be opened `beside` what is shown or in
-    /// its place.
-    fn start_choosing(&mut self, beside: bool) {
+    /// Opens the file dialog, unless it is open, for `then` to be done with the files chosen.
+    fn start_choosing(&mut self, then: Then) {
         if self.choosing.is_none() {
-            self.choosing = Some((Choosing::start(&self.folder, beside), beside));
+            let beside = matches!(then, Then::Beside);
+            self.choosing = Some((Choosing::start(&self.folder, beside), then));
         }
     }
 
-    /// Opens the files chosen once the dialog closes; says why, if they cannot be.
+    /// Opens the files chosen once the dialog closes, or saves in the one; says why, if it cannot.
     fn follow_choosing(&mut self) {
-        let Some((done, beside)) = self.choosing.take_if(|(c, _)| c.is_done()) else {
+        let Some((done, then)) = self.choosing.take_if(|(c, _)| c.is_done()) else {
             return;
         };
-        if let Some(Err(e)) = done.finish().map(|paths| self.open(&paths, beside)) {
+        if let Some(Err(e)) = done.finish().map(|paths| self.follow_on(then, &paths)) {
             self.notice = Some((format!("open: {e}"), NOTICE_SECONDS));
         }
     }
@@ -1226,11 +1384,13 @@ pub fn setup(
     font: FontId,
     sources: impl IntoIterator<Item = Source>,
 ) -> Result<(), String> {
-    let models = sources.into_iter().map(Model::new);
-    let mut models = models.collect::<Result<Vec<Model>, String>>()?.into_iter();
-    let first = models.next().ok_or("there is nothing to show")?;
-    let folder = folder_of(first.path());
-    let models = Models::new(first, models.collect());
+    setup_on(world, font, Models::read(sources)?);
+    Ok(())
+}
+
+/// The same with `models`.
+pub fn setup_on(world: &mut World, font: FontId, models: Models) {
+    let folder = folder_of(models.each()[0].path());
     let camera = world.spawn_bundle(CameraBundle {
         primary: true,
         ..Default::default()
@@ -1253,6 +1413,9 @@ pub fn setup(
     let mut view = View {
         models,
         history: History::default(),
+        document: 0,
+        documents: 0,
+        saved: BTreeMap::new(),
         trajectory: Arc::new(Trajectory::single("", Vec::new(), Vec::new())),
         bonds: Vec::new(),
         polymer: Polymer::default(),
@@ -1305,7 +1468,6 @@ pub fn setup(
     refresh(world, &mut view);
     world.insert_resource(view);
     sync_transforms(world);
-    Ok(())
 }
 
 /// One frame: a reloaded file, the keys, the mouse, the playback, then the drawing.
@@ -1435,7 +1597,10 @@ fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_menu: bool)
     let selected = view.selected().map_or("", |found| found.of.text());
     match menu::update(world, several, selected, |a| view.is_on(a, panels)) {
         Some(Asked::Do(action)) => view.perform(world, action),
-        Some(Asked::Fetch { entries, beside }) => view.start_fetching(entries, beside),
+        Some(Asked::Fetch { entries, beside }) => {
+            let then = if beside { Then::Beside } else { Then::Open };
+            view.start_fetching(entries, then);
+        }
         Some(Asked::Select(text)) => {
             if let Err(error) = view.select(&text) {
                 view.notice = Some((error, NOTICE_SECONDS));
@@ -1450,6 +1615,21 @@ fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_menu: bool)
         }
         None => {}
     }
+}
+
+/// Draws what the view asks for before the next frame, waiting for a surface if it has to be made
+/// first: for a picture, which no one watches being drawn.
+pub fn make_ready(world: &mut World) {
+    let Some(mut view) = world.remove_resource::<View>() else {
+        return;
+    };
+    refresh(world, &mut view);
+    while view.is_behind() {
+        view.wait_for_surface();
+        refresh(world, &mut view);
+    }
+    world.insert_resource(view);
+    sync_transforms(world);
 }
 
 /// Brings the drawing, the camera and the text up to the view.

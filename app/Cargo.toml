@@ -16,6 +16,8 @@ rfd = { workspace = true }
 ureq = { workspace = true }
 dirs = { workspace = true }
 serde_json = { workspace = true }
+serde = { workspace = true }
+toml = { workspace = true }
 tracing = "0.1"
 
 [build-dependencies]

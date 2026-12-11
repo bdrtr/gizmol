@@ -1,5 +1,5 @@
 //! O and D: files chosen in the platform's file dialog, to be opened in place of what is shown, or
-//! beside it ([`crate::view::View::open`]).
+//! beside it ([`crate::view::View::open`]); and one chosen there to save a session in.
 //!
 //! The dialog is the platform's own (`rfd`: the desktop portal on Linux, Windows' and macOS's
 //! own), shown from a thread of its own so the window goes on drawing while it is open; on macOS
@@ -11,6 +11,8 @@ use std::thread::JoinHandle;
 
 use gizmol_core::formats::FORMATS;
 
+use crate::session;
+
 /// A file dialog, open on a thread of its own.
 pub struct Choosing {
     choosing: JoinHandle<Option<Vec<PathBuf>>>,
@@ -19,17 +21,25 @@ pub struct Choosing {
 impl Choosing {
     /// Opens the dialog, in `folder`; it says whether what is chosen is shown `beside` the rest.
     pub fn start(folder: &Path, beside: bool) -> Choosing {
-        let folder = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
-        let choosing = std::thread::spawn(move || {
-            rfd::FileDialog::new()
-                .set_title(match beside {
-                    true => "Add structures to what is shown",
-                    false => "Open structures or trajectories",
-                })
-                .set_directory(folder)
-                .add_filter("Structures and trajectories", &extensions())
-                .pick_files()
-        });
+        let dialog = match beside {
+            true => dialog(folder, "Add structures to what is shown")
+                .add_filter("Structures and trajectories", &extensions(&[])),
+            false => dialog(folder, "Open structures, trajectories or a session").add_filter(
+                "Structures, trajectories and sessions",
+                &extensions(&[session::EXTENSION]),
+            ),
+        };
+        let choosing = std::thread::spawn(move || dialog.pick_files());
+        Choosing { choosing }
+    }
+
+    /// Opens the dialog, in `folder`, for a file to save a session in, `name` unless another is
+    /// given.
+    pub fn to_save(folder: &Path, name: &str) -> Choosing {
+        let dialog = dialog(folder, "Save what is shown as a session")
+            .set_file_name(format!("{name}.{}", session::EXTENSION))
+            .add_filter("gizmol's sessions", &[session::EXTENSION]);
+        let choosing = std::thread::spawn(move || Some(vec![dialog.save_file()?]));
         Choosing { choosing }
     }
 
@@ -45,13 +55,21 @@ impl Choosing {
     }
 }
 
-/// The extensions the dialog lists: every format's, and `gz`, each in lower and upper case (a
-/// desktop portal matches them as written).
-pub fn extensions() -> Vec<String> {
+fn dialog(folder: &Path, title: &str) -> rfd::FileDialog {
+    let folder = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
+    rfd::FileDialog::new()
+        .set_title(title)
+        .set_directory(folder)
+}
+
+/// The extensions the dialog lists: every format's, `gz` and `more`, each in lower and upper case
+/// (a desktop portal matches them as written).
+fn extensions(more: &[&'static str]) -> Vec<String> {
     let names = FORMATS
         .iter()
         .flat_map(|f| f.extensions.iter().copied())
-        .chain(["gz"]);
+        .chain(["gz"])
+        .chain(more.iter().copied());
     names
         .flat_map(|e| [e.to_string(), e.to_ascii_uppercase()])
         .collect()
@@ -63,13 +81,14 @@ mod tests {
 
     #[test]
     fn the_dialog_lists_what_gizmol_reads() {
-        let listed = extensions();
+        let listed = extensions(&[session::EXTENSION]);
         for name in [
             "1crn.pdb",
             "1AON.CIF",
             "run.xyz",
             "pdb1crn.ent.gz",
             "4hhb.cif.GZ",
+            "figure.gizmol",
         ] {
             let extension = Path::new(name).extension().and_then(|e| e.to_str());
             assert!(

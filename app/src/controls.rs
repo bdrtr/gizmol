@@ -88,6 +88,10 @@ pub enum Action {
     Colour(Colouring),
     /// Colours by the next colouring.
     NextColouring,
+    /// Writes what is shown into the session's file, or if it has none yet into one to be chosen.
+    Save,
+    /// The same, into a file to be chosen.
+    SaveAs,
     /// Draws what is shown into a picture file.
     Picture,
     /// The same with nothing behind the molecule: the picture is transparent there.
@@ -158,6 +162,8 @@ impl Action {
             Action::Colour(Colouring::Structure) => "each structure, of several",
             Action::Colour(colouring) => colouring.name(),
             Action::NextColouring => "the next of these",
+            Action::Save => "save the session",
+            Action::SaveAs => "save the session as…",
             Action::Picture => "picture",
             Action::CutOut => "picture, transparent",
             Action::Background(background) => background.name(),
@@ -274,6 +280,18 @@ pub const BINDINGS: &[Binding] = &[
         Action::Redo,
         ["Cmd+Y", "Ctrl+Y"],
     ),
+    bind_with(
+        Held::Command,
+        KeyCode::KeyS,
+        Action::Save,
+        ["Cmd+S", "Ctrl+S"],
+    ),
+    bind_with(
+        Held::CommandShift,
+        KeyCode::KeyS,
+        Action::SaveAs,
+        ["Cmd+Shift+S", "Ctrl+Shift+S"],
+    ),
     bind(KeyCode::Digit1, Action::Style(Style::ALL[0]), "1"),
     bind(KeyCode::Digit2, Action::Style(Style::ALL[1]), "2"),
     bind(KeyCode::Digit3, Action::Style(Style::ALL[2]), "3"),
@@ -328,6 +346,8 @@ pub fn menus() -> Vec<Menu> {
                 Action::Add,
                 Action::Fetch,
                 Action::FetchBeside,
+                Action::Save,
+                Action::SaveAs,
                 Action::Picture,
                 Action::CutOut,
             ],

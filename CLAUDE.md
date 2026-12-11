@@ -63,9 +63,11 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   yeri, `marks.rs` tıklanan atomların haleleri (her şeyin üstünde) ve numaraları, seçilenlerin noktaları, `notes.rs` molekülün üstündeki yazılar ve kesik çizgiler (resimlerde de var: `View::letters` boyu,
   `View::inked_for` saydam resmin mürekkebi), `history.rs` geri alma ve yeniden yapma: `View::state` her kare öncekiyle
   karşılaştırılır, çizilen değiştiyse adımdır, yani yeni bir özelliğin burada bir şey yapması gerekmez (kapanan dosyanın
-  yalnız yolu tutulur, geri gelirken yeniden okunur), `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
+  yalnız yolu tutulur, geri gelirken yeniden okunur), `session.rs` aynı durum TOML dosyası olarak
+  (`serde` ile okunur, sırası ve açıklamaları belli olsun diye elle yazılır; kamera sayıları bire bir, resim piksel piksel aynı:
+  `still.rs`'teki `a_session_is_drawn_as_it_was`; yeni bir anahtar ya da başka anlam `VERSION`'ı artırır), `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
   üstteki çubuk (menüler + kimlik ve seçim alanları; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold), `hud.rs`, `orbit.rs`,
-  `selftest.rs` (`--test`, 68 denetim; yeni konular `selftest/` altında kendi dosyasında, `several.rs` gibi; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
+  `selftest.rs` (`--test`, 71 denetim; yeni konular `selftest/` altında kendi dosyasında, `several.rs` gibi; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
   `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son altısı yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Renk doğruluğu (`app/src/background.rs`): ton eğrisi kapalı (`TonemapCurve::None`), parıltı, kenar karartması, gren ve
@@ -98,7 +100,7 @@ Işık `Generic`: gölge yok, bilerek (derinliği SSAO veriyor).
 
 ```bash
 cargo test --release --workspace   # çekirdek
-./target/release/gizmol --test     # görüntüleyici, 68 denetim
+./target/release/gizmol --test     # görüntüleyici, 71 denetim
 cargo fmt --all                    # biçim (rustfmt varsayılanı, 100 sütun)
 cargo clippy --workspace --all-targets -- -D warnings
 ```

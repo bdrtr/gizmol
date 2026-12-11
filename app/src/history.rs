@@ -20,6 +20,8 @@ pub struct State {
     pub pose: Pose,
     /// What is selected.
     pub chosen: Chosen,
+    /// Which of the things opened one in place of another it is ([`crate::view::View::session`]).
+    pub document: u64,
 }
 
 impl State {
@@ -117,6 +119,7 @@ mod tests {
             arranged: Arranged::default(),
             pose,
             chosen: Chosen::default(),
+            document: 0,
         }
     }
 

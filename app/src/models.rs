@@ -287,6 +287,24 @@ pub struct Models {
 }
 
 impl Models {
+    /// What `sources` name, in their order; or why one cannot be read.
+    pub fn read(sources: impl IntoIterator<Item = Source>) -> Result<Models, String> {
+        let models = sources.into_iter().map(Model::new);
+        let mut models = models.collect::<Result<Vec<Model>, String>>()?.into_iter();
+        let first = models.next().ok_or("there is nothing to show")?;
+        Ok(Models::new(first, models.collect()))
+    }
+
+    /// What `arranged` says; or why one of them cannot be read.
+    pub fn of(arranged: &Arranged) -> Result<Models, String> {
+        let mut models = Models {
+            each: Vec::new(),
+            superposed: false,
+        };
+        models.arrange(arranged)?;
+        Ok(models)
+    }
+
     /// `first`, and what is shown beside it.
     pub fn new(first: Model, others: Vec<Model>) -> Models {
         let mut models = Models {
@@ -436,7 +454,8 @@ fn is_too_large(assembly: &Assembly) -> bool {
     assembly.atom_count() > MOST_ATOMS
 }
 
-fn file_name(path: &Path) -> String {
+/// What the file at `path` is called.
+pub fn file_name(path: &Path) -> String {
     path.file_name().map_or_else(
         || path.display().to_string(),
         |n| n.to_string_lossy().into_owned(),

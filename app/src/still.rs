@@ -20,8 +20,8 @@ use std::thread::JoinHandle;
 use gizmo::simple::GpuFrames;
 
 use crate::background::{cut_out, Background};
-use crate::models::Source;
-use crate::view::{self, View};
+use crate::models::Models;
+use crate::view::{self, First, View};
 
 /// Frames drawn before the one written: whole rounds of the eight the anti-aliasing smooths edges
 /// over, so that a picture on another background is of the same one of them.
@@ -46,27 +46,21 @@ pub struct Sheet {
     pub interface: bool,
 }
 
-/// Draws `sources` as the viewer first shows them, or as `look` asks, on `sheet`, and writes it to
-/// `out` as PNG.
-pub fn write(
-    sources: Vec<Source>,
-    look: view::Look,
-    out: &Path,
-    sheet: Sheet,
-) -> Result<(), String> {
+/// Draws `models` as `first` says, on `sheet`, and writes it to `out` as PNG.
+pub fn write(models: Models, first: First, out: &Path, sheet: Sheet) -> Result<(), String> {
     let adjust = |view: &mut View| {
         if !sheet.interface {
             view.letters = sheet.size.1 as f32 / WINDOW_HEIGHT;
         }
-        view.show(look)
+        view.begin(first)
     };
-    let picture = draw(sources, adjust, sheet)?;
+    let picture = draw(models, adjust, sheet)?;
     save(&picture, out)
 }
 
-/// Draws `sources` on `sheet`, once `adjust` has set their view up.
+/// Draws `models` on `sheet`, once `adjust` has set their view up.
 fn draw(
-    sources: Vec<Source>,
+    models: Models,
     adjust: impl FnOnce(&mut View) -> Result<(), String>,
     sheet: Sheet,
 ) -> Result<image::RgbaImage, String> {
@@ -78,22 +72,20 @@ fn draw(
         if let Some(misgiving) = crate::misgiving(scene.renderer) {
             eprintln!("gizmol: {misgiving}");
         }
-        match view::setup(scene.world, font, sources) {
-            Ok(()) => {
-                if let Some(mut view) = scene.world.get_resource_mut::<View>() {
-                    failed = adjust(&mut view).err();
-                    view.text = sheet.interface;
-                    // Drawn on black and on white, it has to be written in the same ink on both:
-                    // the one for paper.
-                    view.inked_for = sheet.transparent.then_some(Background::White);
-                }
-                if sheet.interface {
-                    crate::sequence::setup(scene.world, font);
-                    crate::parts::setup(scene.world, font);
-                    crate::menu::setup(scene.world, font);
-                }
-            }
-            Err(e) => failed = Some(e),
+        view::setup_on(scene.world, font, models);
+        if let Some(mut view) = scene.world.get_resource_mut::<View>() {
+            failed = adjust(&mut view).err();
+            view.text = sheet.interface;
+            // Drawn on black and on white, it has to be written in the same ink on both: the one
+            // for paper.
+            view.inked_for = sheet.transparent.then_some(Background::White);
+        }
+        // Before the first frame: what was drawn before would stay in the smoothed edges.
+        view::make_ready(scene.world);
+        if sheet.interface {
+            crate::sequence::setup(scene.world, font);
+            crate::parts::setup(scene.world, font);
+            crate::menu::setup(scene.world, font);
         }
     })
     .map_err(|_| {
@@ -105,15 +97,6 @@ fn draw(
     }
     if sheet.interface {
         run = run.add_plugin(gizmo::ui::UiPlugin);
-    }
-    // A surface is made on a thread of its own: until it is, the frames do not show it. Waited for
-    // between frames, not through them: edges are smoothed over frames, a little differently in
-    // each, so a picture is the same every time only after the same number of them.
-    while run.world.get_resource::<View>().is_some_and(|v| {
-        v.wait_for_surface();
-        v.is_behind()
-    }) {
-        run.frame(1.0 / 60.0, view::update);
     }
     let mut drawn_on = |background: Option<Background>| {
         if let Some((background, mut view)) = background.zip(run.world.get_resource_mut::<View>()) {
@@ -156,7 +139,7 @@ impl Picture {
                 view.letters = scale;
                 Ok(())
             };
-            let drawn = draw(vec![source], adjust, sheet);
+            let drawn = Models::read([source]).and_then(|models| draw(models, adjust, sheet));
             drawn.and_then(|picture| save(&picture, &out)).map(|()| out)
         });
         Picture { drawing }
@@ -198,6 +181,11 @@ pub fn free_path(folder: &Path, shown: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::models::Source;
+    use gizmol_core::colour::Colouring;
+    use gizmol_core::notes::{Measured, Naming};
+    use gizmol_core::scene::{Part, Role};
+    use gizmol_core::select::Selection;
     use gizmol_core::style::Style;
 
     fn small(transparent: bool) -> Sheet {
@@ -218,7 +206,7 @@ mod tests {
         if cfg!(windows) && crate::selftest::draws_by_processor() {
             return Err("there is no graphics driver here".into());
         }
-        draw(vec![source], adjust, sheet)
+        draw(Models::read([source])?, adjust, sheet)
     }
 
     /// An oxygen far from the camera, seen from above and from below: the light goes with the
@@ -257,7 +245,7 @@ mod tests {
             let source = Source::Memory("oxygen".into(), Box::new(oxygen.clone()));
             let look = view::Look {
                 style: Some(Style::SpaceFilling),
-                background,
+                background: Some(background),
                 ..Default::default()
             };
             draw_rightly(source, |view| view.show(look), small(transparent))
@@ -284,6 +272,47 @@ mod tests {
         // Between the two, an edge: partly there.
         let edges = cut.pixels().filter(|p| (30..225).contains(&p.0[3])).count();
         assert!(edges > 50, "{edges} pixels of edge");
+    }
+
+    /// A session's picture is the one its view would have drawn, to the last pixel. Needs a GPU, and
+    /// passes without one, saying so.
+    #[test]
+    fn a_session_is_drawn_as_it_was() {
+        let folder = std::env::temp_dir().join(format!("gizmol-drawn-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a temporary folder");
+        let (file, path) = (folder.join("1crn.pdb"), folder.join("a.gizmol"));
+        let crambin = include_str!("../../core/tests/data/1crn.pdb");
+        std::fs::write(&file, crambin).expect("written");
+        let residues = Selection::parse("3-10").expect("residues");
+        let look = view::Look {
+            parts: vec![
+                Part::read("3-10 as licorice", Colouring::Chain).expect("a part"),
+                Part::read("20-30 as see-through surface", Colouring::Chain).expect("a part"),
+                Part::new(residues, Role::Named(Naming::Residues), 0),
+            ],
+            measures: vec![Measured::read("#1 to #300").expect("two atoms")],
+            background: Some(Background::White),
+            ..Default::default()
+        };
+        let first = |view: &mut View| {
+            view.show(look)?;
+            (view.orbit.yaw, view.orbit.pitch) = (0.7, -0.4);
+            view.orbit.distance *= 0.83;
+            view.session().save(&path)
+        };
+        let first = draw_rightly(Source::File(file), first, small(false));
+        let again = |view: &mut View| view.open(std::slice::from_ref(&path), false);
+        let other = gizmol_core::samples::benzene();
+        let other = Source::Memory("benzene".into(), Box::new(other));
+        let again = draw_rightly(other, again, small(false));
+        std::fs::remove_dir_all(&folder).ok();
+        match (first, again) {
+            (Ok(first), Ok(again)) => assert!(first == again, "another picture"),
+            (Err(e), _) | (_, Err(e)) => {
+                assert!(e.contains("driver"), "{e}");
+                eprintln!("skipped: {e}");
+            }
+        }
     }
 
     #[test]

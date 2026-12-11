@@ -1,0 +1,623 @@
+//! Sessions: what is shown, as a text file that opens as it was saved. It is TOML, to be read and
+//! changed by hand or by a script, and holds no atoms: a structure is named by its file or, if it
+//! came from an archive, by its entry there, and everything drawn of it by its selection.
+//!
+//! The file's first line says which version of this format it is in ([`VERSION`]). A key added, or
+//! one that means something else, is a new version, which an older gizmol then refuses by name
+//! instead of drawing half of it.
+
+use std::fmt::Write;
+use std::path::{Path, PathBuf};
+
+use gizmol_core::notes::Measured;
+use gizmol_core::scene::{Part, Role, Scene};
+use gizmol_core::select::Selection;
+use serde::Deserialize;
+
+use crate::background::Background;
+use crate::fetch::{self, Entry};
+use crate::history::State;
+use crate::models::{Arranged, Origin, Shown};
+use crate::orbit::Orbit;
+use crate::selected::Chosen;
+use crate::view::Pose;
+
+/// The format's version, written in every file and the only one read.
+const VERSION: i64 = 1;
+
+/// What a session's file is called, after the dot.
+pub const EXTENSION: &str = "gizmol";
+
+/// What was shown.
+#[derive(Clone)]
+pub struct Session {
+    /// All but the atoms picked, which are numbers there.
+    pub state: State,
+    /// The atoms picked, each a selection of one.
+    pub picked: Vec<Selection>,
+}
+
+/// Whether `path` is a session's, by its name.
+pub fn is_one(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case(EXTENSION))
+}
+
+/// The session among `paths`, if there is one. It is all there is to show, so it is opened alone.
+pub fn among(paths: &[PathBuf]) -> Result<Option<&Path>, String> {
+    let session = paths.iter().find(|path| is_one(path));
+    match session {
+        Some(path) if paths.len() > 1 => Err(format!(
+            "{}: a session is opened by itself, not with other files",
+            path.display()
+        )),
+        session => Ok(session.map(PathBuf::as_path)),
+    }
+}
+
+/// The file to save a session in where `path` was chosen: named as one. A file of that name that
+/// whoever chose was not asked about is not written over.
+pub fn named(path: PathBuf) -> Result<PathBuf, String> {
+    if is_one(&path) {
+        return Ok(path);
+    }
+    let mut name = path.into_os_string();
+    name.push(format!(".{EXTENSION}"));
+    let path = PathBuf::from(name);
+    match path.exists() {
+        true => Err(format!(
+            "{} is there already: choose it by its whole name",
+            path.display()
+        )),
+        false => Ok(path),
+    }
+}
+
+impl Session {
+    /// Reads the session at `path`.
+    pub fn open(path: &Path) -> Result<Session, String> {
+        let said = |e: String| format!("{}: {e}", path.display());
+        let text = std::fs::read_to_string(path).map_err(|e| said(e.to_string()))?;
+        Session::read(&text, &folder_of(path)?).map_err(said)
+    }
+
+    /// Writes it to `path`, whole or not at all.
+    pub fn save(&self, path: &Path) -> Result<(), String> {
+        let said = |e: std::io::Error| format!("{}: {e}", path.display());
+        let text = self.text(&folder_of(path)?)?;
+        let part = path.with_extension(format!("{EXTENSION}-{}", std::process::id()));
+        let written = std::fs::write(&part, text).and_then(|()| std::fs::rename(&part, path));
+        written.map_err(|e| {
+            std::fs::remove_file(&part).ok();
+            said(e)
+        })
+    }
+
+    /// The entries of it that have to be fetched before it can be shown.
+    pub fn missing(&self) -> Vec<Entry> {
+        let files = self.state.arranged.each.iter();
+        let files = files.filter_map(|shown| match &shown.from {
+            Origin::File(path) if !path.exists() => fetch::entry_at(path),
+            _ => None,
+        });
+        files.collect()
+    }
+
+    /// Its file's text, where that is in `folder`; or why there can be none.
+    fn text(&self, folder: &Path) -> Result<String, String> {
+        let State { arranged, pose, .. } = &self.state;
+        let mut text = format!(
+            "# What gizmol showed, to be opened with it again.\n\
+             gizmol = {VERSION} # this format's version\n\n\
+             background = {}\n\
+             frame = {}\n",
+            quoted(pose.background.name()),
+            pose.frame + 1,
+        );
+        let mut line = |args: std::fmt::Arguments| {
+            text.write_fmt(args).expect("in memory");
+            text.push('\n');
+        };
+        if arranged.superposed {
+            line(format_args!("superpose = true"));
+        }
+        if !self.picked.is_empty() {
+            line(format_args!("picked = {}", list(&self.picked)));
+        }
+        if let Some((of, frame)) = &self.state.chosen.said {
+            line(format_args!("\n[selected]\nof = {}", quoted(of.text())));
+            if *frame > 0 {
+                line(format_args!("frame = {}", frame + 1));
+            }
+        }
+        let Orbit {
+            yaw,
+            pitch,
+            distance,
+        } = pose.orbit;
+        line(format_args!(
+            "\n[view]\n\
+             turned = [{yaw:?}, {pitch:?}] # about the vertical and over the horizon, radians\n\
+             distance = {distance:?} # Å, to the point looked at\n\
+             centre = {:?}",
+            pose.centre
+        ));
+        for shown in &arranged.each {
+            line(format_args!("\n[[structure]]"));
+            line(format_args!("{}", place(shown, folder)?));
+            line(format_args!("called = {}", quoted(&shown.called)));
+            if let Some(k) = shown.assembly {
+                line(format_args!("assembly = {}", k + 1));
+            }
+        }
+        if pose.scene.parts.is_empty() {
+            line(format_args!("\n# Nothing is drawn."));
+        }
+        for part in &pose.scene.parts {
+            line(format_args!("\n[[part]]\nof = {}", quoted(part.of.text())));
+            line(format_args!("as = {}", quoted(&part.role.text())));
+            if part.frame > 0 {
+                line(format_args!("frame = {}", part.frame + 1));
+            }
+            if !part.on {
+                line(format_args!("on = false"));
+            }
+        }
+        for measured in &pose.scene.measures {
+            line(format_args!("\n[[measurement]]"));
+            line(format_args!("between = {}", list(&measured.between)));
+            if !measured.on {
+                line(format_args!("on = false"));
+            }
+        }
+        Ok(text)
+    }
+
+    /// The session `text` is of, its files looked for from `folder`; or what is wrong with it.
+    fn read(text: &str, folder: &Path) -> Result<Session, String> {
+        let at_line = |e: toml::de::Error| {
+            let before = e.span().map(|span| &text[..span.start]);
+            let line = before.map_or(1, |before| before.matches('\n').count() + 1);
+            format!("line {line}: {}", e.message())
+        };
+        // Its version before anything else: the rest of a newer one means nothing here.
+        let version = toml::from_str::<Versioned>(text).map_err(at_line)?.gizmol;
+        match version {
+            None => return Err("not a session: it has no line `gizmol = 1`".into()),
+            Some(VERSION) => {}
+            Some(other) => {
+                return Err(format!(
+                    "a session of format {other}, and this gizmol reads {VERSION}: a newer one wrote it"
+                ))
+            }
+        }
+        let file: File = toml::from_str(text).map_err(at_line)?;
+
+        let each = file.structure.into_iter().map(|s| s.shown(folder));
+        let each: Vec<Shown> = each.collect::<Result<_, _>>()?;
+        if each.is_empty() {
+            return Err("it has no [[structure]]".into());
+        }
+        let parts = file.part.into_iter().map(PartOf::part);
+        let measures = file.measurement.into_iter().map(|m| {
+            let between = m.between.iter().map(|of| selection(of));
+            let between: Vec<Selection> = between.collect::<Result<_, _>>()?;
+            match between.len() {
+                2..=4 => Ok(Measured { between, on: m.on }),
+                n => Err(format!(
+                    "a measurement is between two to four atoms, not {n}"
+                )),
+            }
+        });
+        let scene = Scene {
+            parts: parts.collect::<Result<_, _>>()?,
+            measures: measures.collect::<Result<_, String>>()?,
+        };
+        let background = Background::ALL
+            .into_iter()
+            .find(|b| b.name() == file.background);
+        let [yaw, pitch] = file.view.turned;
+        let pose = Pose {
+            scene,
+            background: background.ok_or_else(|| format!("no background {}", file.background))?,
+            frame: from_one(file.frame)?,
+            orbit: Orbit {
+                yaw,
+                pitch,
+                distance: file.view.distance,
+            },
+            centre: file.view.centre,
+        };
+        let said = file.selected.map(|said| {
+            let frame = from_one(said.frame)?;
+            Ok::<_, String>((selection(&said.of)?, frame))
+        });
+        let picked = file.picked.iter().map(|of| selection(of));
+        Ok(Session {
+            state: State {
+                arranged: Arranged {
+                    each,
+                    superposed: file.superpose,
+                },
+                pose,
+                chosen: Chosen {
+                    said: said.transpose()?,
+                    ..Chosen::default()
+                },
+                document: 0,
+            },
+            picked: picked.collect::<Result<_, _>>()?,
+        })
+    }
+}
+
+#[derive(Deserialize)]
+struct Versioned {
+    gizmol: Option<i64>,
+}
+
+/// The file, as it is written.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct File {
+    #[allow(dead_code)]
+    gizmol: i64,
+    background: String,
+    #[serde(default = "one")]
+    frame: usize,
+    #[serde(default)]
+    superpose: bool,
+    #[serde(default)]
+    picked: Vec<String>,
+    selected: Option<Said>,
+    view: Seen,
+    #[serde(default)]
+    structure: Vec<Structure>,
+    #[serde(default)]
+    part: Vec<PartOf>,
+    #[serde(default)]
+    measurement: Vec<Measurement>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Said {
+    of: String,
+    #[serde(default = "one")]
+    frame: usize,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Seen {
+    turned: [f32; 2],
+    distance: f32,
+    centre: [f64; 3],
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Structure {
+    file: Option<String>,
+    entry: Option<String>,
+    called: String,
+    assembly: Option<usize>,
+}
+
+impl Structure {
+    fn shown(self, folder: &Path) -> Result<Shown, String> {
+        let path = match (&self.file, &self.entry) {
+            (Some(file), None) => find(file, folder),
+            (None, Some(entry)) => {
+                let found = Entry::parse(entry);
+                fetch::path_of(&found.ok_or_else(|| format!("no entry is called {entry}"))?)
+            }
+            _ => {
+                let called = &self.called;
+                return Err(format!("{called}: give its `file`, or its `entry`"));
+            }
+        };
+        Ok(Shown {
+            name: crate::models::file_name(&path),
+            called: self.called,
+            from: Origin::File(path),
+            assembly: self.assembly.map(from_one).transpose()?,
+        })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PartOf {
+    of: String,
+    #[serde(rename = "as")]
+    role: String,
+    #[serde(default = "one")]
+    frame: usize,
+    #[serde(default = "yes")]
+    on: bool,
+}
+
+impl PartOf {
+    fn part(self) -> Result<Part, String> {
+        let role = Role::read(&self.role).map_err(|e| format!("{}: {e}", self.of))?;
+        let part = Part::new(selection(&self.of)?, role, from_one(self.frame)?);
+        Ok(Part {
+            on: self.on,
+            ..part
+        })
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Measurement {
+    between: Vec<String>,
+    #[serde(default = "yes")]
+    on: bool,
+}
+
+fn one() -> usize {
+    1
+}
+
+fn yes() -> bool {
+    true
+}
+
+/// A number counted from one in the file, from 0 here.
+fn from_one(number: usize) -> Result<usize, String> {
+    let error = || "frames and assemblies are counted from 1".to_string();
+    number.checked_sub(1).ok_or_else(error)
+}
+
+fn selection(text: &str) -> Result<Selection, String> {
+    Selection::parse(text).map_err(|e| format!("{text}: {e}"))
+}
+
+/// Where `shown` is from, as a line: an archive's entry by its name; a file in `folder`, or in one
+/// in it, from there, so that they can be moved together; and another by its whole path.
+fn place(shown: &Shown, folder: &Path) -> Result<String, String> {
+    let Origin::File(path) = &shown.from else {
+        return Err(format!(
+            "{} is in no file, and a session only names files: open one first",
+            shown.name
+        ));
+    };
+    if let Some(entry) = fetch::entry_at(path) {
+        return Ok(format!("entry = {}", quoted(entry.id())));
+    }
+    let whole = std::path::absolute(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let odd = || format!("{}: its name is not text", path.display());
+    let file = match whole.strip_prefix(folder) {
+        Ok(within) => {
+            let steps = within.iter().map(|step| step.to_str());
+            let steps: Option<Vec<&str>> = steps.collect();
+            steps.ok_or_else(odd)?.join("/")
+        }
+        Err(_) => whole.to_str().ok_or_else(odd)?.into(),
+    };
+    Ok(format!("file = {}", quoted(&file)))
+}
+
+/// The file a session in `folder` calls `file`: there, or, if it is not where it was, beside the
+/// session, where someone who was sent both has it.
+fn find(file: &str, folder: &Path) -> PathBuf {
+    let path = folder.join(file);
+    // Of a path as any system writes it.
+    let name = file.rsplit(['/', '\\']).next().unwrap_or(file);
+    let beside = folder.join(name);
+    if !path.exists() && beside.exists() {
+        beside
+    } else {
+        path
+    }
+}
+
+/// The folder the file at `path` is in, its whole path.
+fn folder_of(path: &Path) -> Result<PathBuf, String> {
+    let whole = std::path::absolute(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    Ok(whole.parent().unwrap_or(&whole).to_path_buf())
+}
+
+/// `text` as TOML has it.
+fn quoted(text: &str) -> String {
+    let mut out = String::from('"');
+    for c in text.chars() {
+        match c {
+            '"' | '\\' => out.extend(['\\', c]),
+            c if c.is_control() => out += &format!("\\u{:04X}", c as u32),
+            c => out.push(c),
+        }
+    }
+    out + "\""
+}
+
+fn list(selections: &[Selection]) -> String {
+    let each = selections.iter().map(|of| quoted(of.text()));
+    format!("[{}]", each.collect::<Vec<_>>().join(", "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gizmol_core::colour::Colouring;
+    use gizmol_core::notes::Naming;
+    use gizmol_core::style::Style;
+
+    fn parsed(text: &str) -> Selection {
+        Selection::parse(text).expect(text)
+    }
+
+    /// Two structures, one fetched and one in `folder`, and one of everything that is drawn.
+    fn session(folder: &Path) -> Session {
+        let shown = |called: &str, path: PathBuf, assembly| Shown {
+            name: crate::models::file_name(&path),
+            called: called.into(),
+            from: Origin::File(path),
+            assembly,
+        };
+        let fetched = fetch::path_of(&Entry::parse("4hhb").expect("an entry"));
+        let drawn = |style, colouring| Role::Drawn(style, colouring);
+        let part = |of: &str, role, frame| Part::new(parsed(of), role, frame);
+        Session {
+            state: State {
+                arranged: Arranged {
+                    each: vec![
+                        shown("4hhb", fetched, Some(0)),
+                        shown("run \"2\"", folder.join("md").join("run.pdb"), None),
+                    ],
+                    superposed: true,
+                },
+                pose: Pose {
+                    scene: Scene {
+                        parts: vec![
+                            part("all", drawn(Style::Cartoon, Colouring::Standard), 0),
+                            Part {
+                                on: false,
+                                ..part("ligand", drawn(Style::SeeThrough, Colouring::BFactor), 0)
+                            },
+                            part("water and within 5 of ligand", Role::Hidden, 11),
+                            part("residues within 5 of ligand", Role::Site, 0),
+                            part("chain \"A B\"", Role::Named(Naming::Residues), 0),
+                            part("#3", Role::Named(Naming::Atoms), 0),
+                        ],
+                        measures: vec![
+                            Measured {
+                                between: vec![parsed("#1"), parsed("87 and atom NE2")],
+                                on: true,
+                            },
+                            Measured {
+                                between: vec![parsed("#1"), parsed("#2"), parsed("#3")],
+                                on: false,
+                            },
+                        ],
+                    },
+                    background: Background::White,
+                    frame: 6,
+                    orbit: Orbit {
+                        yaw: 0.1 + 0.2,
+                        pitch: -1.0 / 3.0,
+                        distance: 1.0e-7,
+                    },
+                    centre: [1.0, -2.0 / 3.0, 1.0e21],
+                },
+                chosen: Chosen {
+                    said: Some((parsed("ligand"), 3)),
+                    ..Chosen::default()
+                },
+                document: 0,
+            },
+            picked: vec![parsed("#7"), parsed("chain A and 4 and atom N")],
+        }
+    }
+
+    fn folder(name: &str) -> PathBuf {
+        let folder = std::env::temp_dir().join(format!("gizmol-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        folder
+    }
+
+    #[test]
+    fn what_is_written_is_read_the_same() {
+        let folder = folder("session");
+        let session = session(&folder);
+        let path = folder.join("figure.gizmol");
+        session.save(&path).expect("it is written");
+        let read = Session::open(&path).expect("it is read");
+        assert_eq!(read.state.pose, session.state.pose);
+        assert!(read.state.arranged == session.state.arranged);
+        assert_eq!(read.state.chosen.said, session.state.chosen.said);
+        assert_eq!(read.picked, session.picked);
+        let alone = std::fs::read_dir(&folder).expect("the folder").count();
+        assert_eq!(alone, 1, "nothing is left beside it");
+        let text = std::fs::read_to_string(&path).expect("it is there");
+        for line in [
+            "entry = \"4HHB\"",
+            "file = \"md/run.pdb\"",
+            "as = \"see-through surface, B factor\"",
+            "as = \"atom names\"",
+            "frame = 12",
+        ] {
+            assert!(text.lines().any(|l| l == line), "{line}:\n{text}");
+        }
+        std::fs::remove_dir_all(&folder).ok();
+    }
+
+    #[test]
+    fn a_file_moved_with_its_session_is_found() {
+        let (was, is) = (folder("was"), folder("is"));
+        let mut session = session(&was);
+        session.state.arranged.each.remove(0);
+        let path = is.join("figure.gizmol");
+        let file = |path: &Path| {
+            let read = Session::open(path).expect("it is read");
+            match &read.state.arranged.each[0].from {
+                Origin::File(file) => file.clone(),
+                Origin::Memory(_) => panic!("it is of a file"),
+            }
+        };
+        // In another folder: by its whole path, and by its name once that is nowhere.
+        session.save(&path).expect("it is written");
+        assert_eq!(file(&path), was.join("md").join("run.pdb"));
+        std::fs::write(is.join("run.pdb"), "").expect("it is written");
+        assert_eq!(file(&path), is.join("run.pdb"));
+        for folder in [was, is] {
+            std::fs::remove_dir_all(folder).ok();
+        }
+        assert_eq!(
+            find("C:\\data\\no.pdb", Path::new("/nowhere")),
+            Path::new("/nowhere").join("C:\\data\\no.pdb")
+        );
+    }
+
+    #[test]
+    fn what_is_wrong_with_a_session_is_said() {
+        let folder = std::env::temp_dir();
+        let session = session(&folder);
+        let text = session.text(&folder).expect("it is written");
+        let read = |text: &str| Session::read(text, &folder).map(|_| ());
+        assert_eq!(read(&text), Ok(()));
+        for (from, to, says) in [
+            ("gizmol = 1", "gizmol = 2", "format 2"),
+            ("gizmol = 1", "", "not a session"),
+            ("gizmol = 1", "gizmol = ", "line 2"),
+            ("frame = 7", "frame = 0", "counted from 1"),
+            ("frame = 7", "frames = 7", "line 5: unknown field `frames`"),
+            ("\"white\"", "\"pink\"", "no background pink"),
+            ("as = \"hidden\"", "as = \"gone\"", "no style `gone`"),
+            ("of = \"ligand\"", "of = \"chain\"", "chain: "),
+            ("entry = \"4HHB\"", "entry = \"haemoglobin\"", "no entry"),
+            ("entry = \"4HHB\"", "", "its `file`, or its `entry`"),
+            ("\"#1\", \"87 and atom NE2\"", "\"#1\"", "not 1"),
+        ] {
+            assert!(text.contains(from), "{from}");
+            let error = read(&text.replacen(from, to, 1)).expect_err(to);
+            assert!(error.contains(says), "{to}: {error}");
+        }
+    }
+
+    #[test]
+    fn a_session_is_saved_under_a_name_of_its_own() {
+        let folder = folder("named");
+        assert_eq!(named("a.GIZMOL".into()), Ok("a.GIZMOL".into()));
+        let pocket = folder.join("pocket.v2");
+        let whole = folder.join("pocket.v2.gizmol");
+        assert_eq!(named(pocket.clone()), Ok(whole.clone()));
+        std::fs::write(&whole, "").expect("it is written");
+        assert!(named(pocket).is_err());
+        assert_eq!(named(whole.clone()), Ok(whole));
+        std::fs::remove_dir_all(&folder).ok();
+    }
+
+    #[test]
+    fn a_session_is_opened_alone() {
+        let paths = |names: &[&str]| names.iter().map(PathBuf::from).collect::<Vec<_>>();
+        assert_eq!(among(&paths(&["a.pdb", "4hhb"])), Ok(None));
+        assert_eq!(
+            among(&paths(&["a.GIZMOL"])),
+            Ok(Some(Path::new("a.GIZMOL")))
+        );
+        assert!(among(&paths(&["a.gizmol", "a.pdb"])).is_err());
+    }
+}

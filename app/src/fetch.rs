@@ -32,6 +32,13 @@ impl Entry {
         is_accession(protein).then(|| Entry::AlphaFold(protein.to_string()))
     }
 
+    /// What it is called there: `4HHB`, `P69905`.
+    pub fn id(&self) -> &str {
+        match self {
+            Entry::Pdb(id) | Entry::AlphaFold(id) => id,
+        }
+    }
+
     /// Its name, and whose it is: `4HHB from the PDB`.
     pub fn describe(&self) -> String {
         match self {
@@ -97,6 +104,18 @@ pub fn folder() -> PathBuf {
     dirs::cache_dir()
         .unwrap_or_else(std::env::temp_dir)
         .join("gizmol")
+}
+
+/// The file `entry` is kept in once it is fetched.
+pub fn path_of(entry: &Entry) -> PathBuf {
+    folder().join(entry.file_name())
+}
+
+/// The entry kept in the file at `path`, if it is one of those fetched.
+pub fn entry_at(path: &Path) -> Option<Entry> {
+    let name = path.file_name()?.to_str()?;
+    let entry = Entry::parse(name.split('.').next()?)?;
+    (path_of(&entry) == path).then_some(entry)
 }
 
 /// The file of `entry`, fetched unless it is kept already; or why there is none.
@@ -238,6 +257,17 @@ mod tests {
         ] {
             assert_eq!(Entry::parse(text), want, "{text}");
         }
+    }
+
+    #[test]
+    fn a_file_kept_is_known_for_its_entry() {
+        for id in ["4HHB", "P69905"] {
+            let entry = Entry::parse(id).expect(id);
+            assert_eq!(entry.id(), id);
+            assert_eq!(entry_at(&path_of(&entry)), Some(entry));
+        }
+        assert_eq!(entry_at(Path::new("4hhb.cif.gz")), None, "someone's own");
+        assert_eq!(entry_at(&folder().join("notes.txt")), None);
     }
 
     /// A server on this machine that answers each path with the status and body given for it, 404
