@@ -79,7 +79,7 @@ program.
 
 **Done when** a paper's figures and its supplementary film come from gizmol alone.
 
-- [ ] Outlines, depth cueing, and shading meant for print.
+- [x] Outlines, depth cueing, and shading meant for print.
 - [ ] A picture's size in millimetres and dots per inch; a key to its colours.
 - [ ] Views that are saved and moved between; a film of them, of a full turn, or of a trajectory.
 

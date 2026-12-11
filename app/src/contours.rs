@@ -13,6 +13,7 @@ use gizmol_core::map::{Cut, Map, Near};
 use gizmol_core::style::Stick;
 
 use crate::draw::{self, mesh_data, opaque, stick_transform};
+use crate::finish::Light;
 use crate::maps::Which;
 
 /// The most triangles a surface has, and the most lines a mesh of them: a map that has more is drawn
@@ -89,12 +90,27 @@ struct Side {
 #[derive(Default)]
 pub struct Contours {
     sides: Vec<((Which, bool), Side)>,
+    /// The light their surfaces' material is for.
+    light: Light,
 }
 
 impl Contours {
-    /// Draws `wanted`, about what is drawn at `centre`, with lines `thick` Å across; what is not made
-    /// yet, once it is. Call it each frame.
-    pub fn show(&mut self, world: &mut World, wanted: &[Wanted], centre: [f64; 3], thick: f32) {
+    /// Draws `wanted` in `light`, about what is drawn at `centre`, with lines `thick` Å across; what is
+    /// not made yet, once it is. Call it each frame.
+    pub fn show(
+        &mut self,
+        world: &mut World,
+        wanted: &[Wanted],
+        light: Light,
+        centre: [f64; 3],
+        thick: f32,
+    ) {
+        if self.light != light {
+            self.light = light;
+            self.sides
+                .iter_mut()
+                .for_each(|(_, side)| side.shown = None);
+        }
         self.sides.retain(|(which, side)| {
             let is_shown = wanted.iter().any(|w| w.which == *which);
             if !is_shown {
@@ -110,7 +126,7 @@ impl Contours {
                 sides.push((want.which.clone(), Side::new(world)));
                 sides.len() - 1
             });
-            sides[at].1.show(world, want, centre, thick);
+            sides[at].1.show(world, want, light, centre, thick);
         }
     }
 
@@ -167,7 +183,14 @@ impl Side {
         }
     }
 
-    fn show(&mut self, world: &mut World, want: &Wanted, centre: [f64; 3], thick: f32) {
+    fn show(
+        &mut self,
+        world: &mut World,
+        want: &Wanted,
+        light: Light,
+        centre: [f64; 3],
+        thick: f32,
+    ) {
         if let Some((of, thread)) = self.making.take_if(|(_, thread)| thread.is_finished()) {
             // Should making it panic, which says why on stderr, there is nothing to show of it: not
             // the same tried again each frame.
@@ -216,7 +239,7 @@ impl Side {
                     false => world.add_component(node, IsHidden),
                 };
             }
-            world.add_component(self.surface, draw::surface_material(shown.2));
+            world.add_component(self.surface, draw::surface_material(shown.2, light));
         }
     }
 
@@ -259,7 +282,7 @@ fn make(want: &Wanted, origin: [f64; 3]) -> Made {
         }
         Shape::Surface | Shape::SeeThrough => {
             let shown = want.map.surface(&cut);
-            let data = mesh_data(&shown.drawn, &[want.colour; 2]).prepared();
+            let data = mesh_data(&shown.drawn, &[want.colour; 2], None).prepared();
             (Drawn::Mesh(data), shown.every)
         }
     };

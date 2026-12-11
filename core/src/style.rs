@@ -429,6 +429,36 @@ impl Stick {
     pub fn length(&self) -> f32 {
         distance(self.from.map(f64::from), self.to.map(f64::from)) as f32
     }
+
+    /// A ball at its middle, as thick as it.
+    pub fn middle(&self) -> Ball {
+        Ball {
+            atom: self.atom,
+            centre: [0, 1, 2].map(|k| (self.from[k] + self.to[k]) / 2.0),
+            radius: self.radius,
+        }
+    }
+
+    /// Balls in its place, as thick as it and side by side: what stands for it where only balls are
+    /// looked at.
+    pub fn beads(&self) -> impl Iterator<Item = Ball> {
+        let Stick {
+            atom,
+            from,
+            to,
+            radius,
+        } = *self;
+        let count = (self.length() / (2.0 * radius).max(0.4)).ceil().max(1.0) as usize;
+        (0..count).map(move |k| {
+            let along = (k as f32 + 0.5) / count as f32;
+            let centre = [0, 1, 2].map(|i| from[i] + (to[i] - from[i]) * along);
+            Ball {
+                atom,
+                centre,
+                radius,
+            }
+        })
+    }
 }
 
 /// What one frame draws as balls and sticks.

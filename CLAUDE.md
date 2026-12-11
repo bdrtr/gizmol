@@ -88,12 +88,18 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   `still.rs`'teki `a_session_is_drawn_as_it_was`; yeni bir anahtar ya da başka anlam `VERSION`'ı artırır), `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
   üstteki çubuk (menüler + kimlik ve seçim alanları; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold), `hud.rs`, `orbit.rs` (kamera; alttaki paneller pencerenin
   ne kadarını örtüyorsa `eye_over` molekülü kalanın ortasına alır: `View::covered`),
-  `selftest.rs` (`--test`, 102 denetim; yeni konular `selftest/` altında kendi dosyasında, `several.rs` gibi; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
+  `selftest.rs` (`--test`, 104 denetim; yeni konular `selftest/` altında kendi dosyasında, `several.rs` gibi; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
   `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son altısı yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Renk doğruluğu (`app/src/background.rs`): ton eğrisi kapalı (`TonemapCurve::None`), parıltı, kenar karartması, gren ve
   güneş huzmesi yok; ışığa bakan yüzey paletteki renginde, beyaz zemin tam 255. Saydam resim aynı karenin siyah ve
   beyazdaki farkından (`cut_out`): `SETTLE` TAA'nın sekizli turunun katı olmalı, yoksa iki resim aynı karede değildir.
+- Işık, çizgiler, uzağın solması (`app/src/finish.rs`; 9, 7, 8): `finish::set` her kareden önce motorun ayarlarını
+  görünümden kurar (pencerede `RenderWorld::with_settings`, resimde `GpuFrames::with_settings`). Yumuşak ışığın derinliği
+  motorun değil çekirdeğin işi (`core/src/sky.rs`: çizilenin 16–32 eksenden derinlik haritası): her topun, çubuğun ve
+  köşenin rengi onunla çarpılır, bu yüzden ışık değişince yeniden çizilir (`Placed::light`). Yüzeyi yalnız kendi atomları
+  gölgeler; yarı saydam yüzey kimseyi gölgelemez. Düz ışıkta renk paletinkidir; koyu kanallar G-buffer'ın 8 bitinde birkaç
+  basamak oynar (13 → 6). Çizgi siyahtır, siyah zeminde yalnız üst üste binenleri ayırır.
 - `Trajectory::confidence` yalnız dosya pLDDT olduğunu söylüyorsa doğrudur (başlık ya da `_ma_qa_metric`): B ile güvenin
   renk yönü ters, sayılardan tahmin edilmez.
 - Biyolojik birim (`core/src/assembly.rs`): okuyucular `Trajectory::assemblies`'e atom aralığı + işlem yazar (mmCIF'te

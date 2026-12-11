@@ -33,6 +33,7 @@
 //! - [`notes`]: the names written beside residues and atoms, and the measurements that stay.
 //! - [`contacts`]: hydrogen bonds, salt bridges and hydrophobic contacts, by published criteria.
 //! - [`site`]: the residues within reach of picked ones — a ligand's binding pocket.
+//! - [`sky`]: how much of the light from all around reaches each place of a drawing.
 //! - [`samples`]: small molecules built from textbook geometry.
 //!
 //! Coordinates are Cartesian, in ångström, as `f64`: a trajectory's numbers are kept as the
@@ -71,6 +72,7 @@ pub mod secondary;
 pub mod select;
 pub mod sequence;
 pub mod site;
+pub mod sky;
 pub mod smooth;
 pub mod style;
 pub mod superpose;

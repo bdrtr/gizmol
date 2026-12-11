@@ -93,6 +93,7 @@ fn draw(
     if let Some(e) = failed {
         return Err(e);
     }
+    run = run.with_settings(crate::finish::set);
     if sheet.interface {
         run = run.add_plugin(gizmo::ui::UiPlugin);
         // The plots of a run are drawn once it is measured.
@@ -188,6 +189,7 @@ pub fn free_path(folder: &Path, shown: &str) -> PathBuf {
 mod tests {
     use super::*;
     use crate::controls::Action;
+    use crate::finish::Light;
     use crate::models::Source;
     use gizmol_core::colour::Colouring;
     use gizmol_core::notes::{Measured, Naming};
@@ -280,6 +282,77 @@ mod tests {
         // Between the two, an edge: partly there.
         let edges = cut.pixels().filter(|p| (30..225).contains(&p.0[3])).count();
         assert!(edges > 50, "{edges} pixels of edge");
+    }
+
+    /// An oxygen before a carbon to its left, without light: each in its colour from edge to edge. With
+    /// lines, black beside them and nothing else another; faded, the far one partly gone. Needs a GPU,
+    /// and passes without one, saying so.
+    #[test]
+    fn a_flat_light_shows_the_colours_lines_run_round_and_what_is_far_fades() {
+        let two = "2\n\nO 3 0 6\nC -3 0 -6\n";
+        let two = gizmol_core::formats::xyz::parse(two).expect("two atoms");
+        let drawn = |outlined, faded, transparent| {
+            let source = Source::Memory("two".into(), Box::new(two.clone()));
+            let look = view::Look {
+                style: Some(Style::SpaceFilling),
+                background: Some(Background::White),
+                light: Some(Light::Flat),
+                outlined,
+                faded,
+                ..Default::default()
+            };
+            let from_the_front = |view: &mut View| {
+                view.show(look)?;
+                (view.orbit.yaw, view.orbit.pitch, view.orbit.distance) = (0.0, 0.0, 40.0);
+                Ok(())
+            };
+            draw_rightly(source, from_the_front, small(transparent))
+        };
+        let pictures = [
+            drawn(false, false, false),
+            drawn(true, false, false),
+            drawn(false, true, true),
+        ];
+        let [plain, lined, faded] = match pictures {
+            [Ok(plain), Ok(lined), Ok(faded)] => [plain, lined, faded],
+            [Err(e), ..] | [_, Err(e), _] | [_, _, Err(e)] => return eprintln!("skipped: {e}"),
+        };
+        let colours = ["O", "C"].map(|symbol| {
+            let element = gizmol_core::Element::parse(symbol).expect("an element");
+            element.color().map(|c| (c * 255.0).round() as u8)
+        });
+        // Each atom's pixels, along the row through both.
+        let of = |picture: &image::RgbaImage, colour: [u8; 3]| {
+            let near = |x: &u32| {
+                let seen = picture.get_pixel(*x, 120).0;
+                // (a step of what the engine keeps of a colour, where it is dark)
+                (0..3).all(|k| seen[k].abs_diff(colour[k]) <= 8)
+            };
+            (0..320).filter(near).collect::<Vec<u32>>()
+        };
+        for colour in colours {
+            let (bare, inked) = (of(&plain, colour), of(&lined, colour));
+            assert!(bare.len() > 12, "{colour:?}: {bare:?}");
+            // (what the smoothing of its edge mixes in is another line's)
+            assert!(inked.len() + 2 >= bare.len(), "{inked:?} of {bare:?}");
+            let (left, right) = (bare[0], bare[bare.len() - 1]);
+            for beside in [left - 4..left + 1, right..right + 5] {
+                let darkest = |picture: &image::RgbaImage| {
+                    let at = beside.clone().map(|x| picture.get_pixel(x, 120).0);
+                    at.map(|p| f32::from(p[0])).fold(255.0, f32::min)
+                };
+                let (without, with) = (darkest(&plain), darkest(&lined));
+                assert!(with < 0.8 * without, "{with} of {without}");
+            }
+        }
+        let opacity = [colours[0], colours[1]].map(|colour| {
+            let at = of(&plain, colour);
+            faded.get_pixel(at[at.len() / 2], 120).0[3]
+        });
+        assert!(
+            opacity[0] > 235 && (60..180).contains(&opacity[1]),
+            "{opacity:?}"
+        );
     }
 
     /// A session's picture is the one its view would have drawn, to the last pixel. Needs a GPU, and
@@ -408,7 +481,14 @@ mod tests {
                 }
                 println!("and measured {:.1?} later", begun.elapsed());
             }
-            for (said, playing) in [("standing still", false), ("played", true)] {
+            for (said, playing, light) in [
+                ("standing still", false, Light::Standard),
+                ("played in soft light", true, Light::Soft),
+                ("played", true, Light::Standard),
+            ] {
+                let mut view = run.world.get_resource_mut::<View>().expect("the view");
+                view.finish.light = light;
+                drop(view);
                 let [cpu, gpu] = timed(&mut run, playing);
                 println!("{name}, {said}: {cpu:.1} + {gpu:.1} ms");
             }

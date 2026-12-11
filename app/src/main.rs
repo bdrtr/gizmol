@@ -58,6 +58,7 @@ mod contours;
 mod controls;
 mod draw;
 mod fetch;
+mod finish;
 mod history;
 mod hud;
 mod maps;
@@ -103,7 +104,7 @@ use crate::session::Session;
 use crate::view::First;
 
 const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose] [--style STYLE] [--colour COLOURING] \
-[--background BACKGROUND] \
+[--background BACKGROUND] [--light LIGHT] [--outlines] [--depth-cue] \
 [--assembly NUMBER] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--plot SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--level 'LEVEL as SHAPE around SELECTION'] [--scale NUMBER] \
 [--label SELECTION] [--label-atoms SELECTION] [--contacts SELECTION] [--polar-contacts SELECTION] [--measure 'ATOM to ATOM...'] \
@@ -117,6 +118,7 @@ const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
   COLOURING: standard, chain, rainbow, b-factor, confidence, charge, potential, structure (each of several a colour)
   BACKGROUND: grey, white, black, transparent (with --image)
+  LIGHT: standard (a lamp's), soft (from all around: dark where it is deep), flat (none: plain colours)
   SELECTION: which atoms, as in chain A and 40-60, ligand, HEM, within 5 of ligand
   ATOM: a selection of one, as in chain A and 87 and atom NE2, or #657
   FRAMES: how many each frame of a run is drawn the mean of, 3, 5, 7…: it, and as many before as after
@@ -224,6 +226,9 @@ fn parse(args: &[String]) -> Result<Command, String> {
                     look.background = Some(background);
                 }
             }
+            "--light" => look.light = Some(finish::Light::named(value("--light")?)?),
+            "--outlines" => look.outlined = true,
+            "--depth-cue" => look.faded = true,
             option if option.starts_with('-') => return Err(format!("no option {option}")),
             path => files.push(PathBuf::from(path)),
         }
@@ -342,10 +347,10 @@ fn opened(files: Vec<PathBuf>, look: view::Look) -> Result<(Models, First), Stri
         let maps = view::Mapped::of(maps, shown);
         return Ok((models, First::Look(Box::new(look), maps)));
     };
-    let background = look.background;
-    if look.of_background_alone() != look {
+    if look.of_finish_alone() != look {
         return Err(format!(
-            "{}: a session says how it is drawn; of those options only --background goes with it",
+            "{}: a session says how it is drawn; of those options only --background, --light, \
+             --outlines and --depth-cue go with it",
             path.display()
         ));
     }
@@ -354,9 +359,11 @@ fn opened(files: Vec<PathBuf>, look: view::Look) -> Result<(Models, First), Stri
         eprintln!("gizmol: {}", entry.describe());
         fetch::fetch(&entry)?;
     }
-    if let Some(background) = background {
-        session.state.pose.background = background;
-    }
+    let pose = &mut session.state.pose;
+    pose.background = look.background.unwrap_or(pose.background);
+    pose.finish.light = look.light.unwrap_or(pose.finish.light);
+    pose.finish.outlined |= look.outlined;
+    pose.finish.faded |= look.faded;
     let models = Models::of(&session.state.arranged)?;
     Ok((models, First::Session(Box::new(session), path.into())))
 }
@@ -423,6 +430,7 @@ fn main() {
             }
         })
         .replace_update(view::update)
+        .set_render_stage(RenderWorld::new().with_settings(finish::set))
         .run()
         .expect("the window could not be opened");
 }
@@ -510,6 +518,18 @@ mod tests {
                     style: Some(Style::BallAndStick),
                     colouring: Colouring::Rainbow,
                     background: Some(Background::White),
+                    ..plain.clone()
+                }
+            ))
+        );
+        assert_eq!(
+            parsed("a.pdb --light soft --outlines --depth-cue"),
+            Ok(Command::View(
+                vec!["a.pdb".into()],
+                view::Look {
+                    light: Some(finish::Light::Soft),
+                    outlined: true,
+                    faded: true,
                     ..plain.clone()
                 }
             ))
@@ -622,6 +642,7 @@ mod tests {
             ("--colour red", "no colouring red"),
             ("--background pink", "no background pink"),
             ("--background transparent", "for --image"),
+            ("--light dim", "no light dim: standard, soft or flat"),
             ("--interface", "for --image"),
             (
                 "--image o.png --interface --background transparent",

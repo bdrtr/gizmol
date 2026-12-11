@@ -4,6 +4,7 @@
 
 mod chemistry;
 mod conformations;
+mod finish;
 mod history;
 mod maps;
 mod notes;
@@ -1656,6 +1657,7 @@ pub fn run() -> bool {
     timeline::check(&dir, &mut checks);
     chemistry::check(&dir, &mut checks);
     conformations::check(&dir, &mut checks);
+    finish::check(&dir, &mut checks);
     maps::check(&dir, &mut checks);
     menu_bar(&dir, &mut checks);
     molecular_surface(&dir, &mut checks);

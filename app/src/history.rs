@@ -31,6 +31,7 @@ impl State {
         self.arranged == other.arranged
             && self.pose.scene == other.pose.scene
             && self.pose.background == other.pose.background
+            && self.pose.finish == other.pose.finish
             && self.pose.boxed == other.pose.boxed
             && self.pose.maps == other.pose.maps
     }
@@ -123,6 +124,7 @@ impl History {
 mod tests {
     use super::*;
     use crate::background::Background;
+    use crate::finish::Finish;
     use crate::maps::{Shown, Which};
     use crate::orbit::Orbit;
     use gizmol_core::contour::{Contour, Shape};
@@ -131,6 +133,7 @@ mod tests {
         let pose = Pose {
             scene: Scene::default(),
             background,
+            finish: Finish::default(),
             boxed: false,
             maps: Vec::new(),
             frame: 0,

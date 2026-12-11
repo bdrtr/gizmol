@@ -18,6 +18,7 @@ use serde::Deserialize;
 
 use crate::background::Background;
 use crate::fetch::{self, Entry};
+use crate::finish::{Finish, Light};
 use crate::history::State;
 use crate::maps::{Shown, Which};
 use crate::models::{self, Arranged, Files, Onto, Origin};
@@ -126,6 +127,20 @@ impl Session {
         }
         if pose.boxed {
             line(format_args!("box = true"));
+        }
+        let Finish {
+            light,
+            outlined,
+            faded,
+        } = pose.finish;
+        if light != Light::default() {
+            line(format_args!("light = {}", quoted(light.name())));
+        }
+        if outlined {
+            line(format_args!("outlines = true"));
+        }
+        if faded {
+            line(format_args!("depth-cue = true"));
         }
         if !self.picked.is_empty() {
             line(format_args!("picked = {}", list(&self.picked)));
@@ -274,6 +289,14 @@ impl Session {
         let pose = Pose {
             scene,
             background: background.ok_or_else(|| format!("no background {}", file.background))?,
+            finish: Finish {
+                light: file
+                    .light
+                    .as_deref()
+                    .map_or(Ok(Light::default()), Light::named)?,
+                outlined: file.outlines,
+                faded: file.depth_cue,
+            },
             boxed: file.boxed,
             maps: maps.collect::<Result<_, _>>()?,
             frame: from_one(file.frame)?,
@@ -325,6 +348,11 @@ struct File {
     superpose: bool,
     #[serde(default, rename = "box")]
     boxed: bool,
+    light: Option<String>,
+    #[serde(default)]
+    outlines: bool,
+    #[serde(default, rename = "depth-cue")]
+    depth_cue: bool,
     #[serde(default)]
     picked: Vec<String>,
     selected: Option<Said>,
@@ -664,6 +692,11 @@ mod tests {
                         ],
                     },
                     background: Background::White,
+                    finish: Finish {
+                        light: Light::Soft,
+                        outlined: true,
+                        faded: true,
+                    },
                     boxed: true,
                     maps: vec![
                         Shown {

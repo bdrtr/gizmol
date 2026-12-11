@@ -10,6 +10,7 @@ use gizmol_core::select::Selection;
 use gizmol_core::site;
 
 use crate::background::Background;
+use crate::finish::Light;
 
 /// What the menu selects: what most files have, or what is selected changed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -101,6 +102,14 @@ pub enum Action {
     Background(Background),
     /// Draws on the next background.
     NextBackground,
+    /// Draws in a light.
+    Light(Light),
+    /// Draws in the next light.
+    NextLight,
+    /// Draws lines round what stands in front of something else, or none.
+    Outlines,
+    /// Has what is far fade into the background, or not.
+    Fade,
     /// Narrows the drawing to the residues around what is selected, or widens it again.
     Site,
     /// Opens other files, chosen in the platform's dialog.
@@ -231,6 +240,10 @@ impl Action {
             Action::CutOut => "picture, transparent",
             Action::Background(background) => background.name(),
             Action::NextBackground => "the next of these",
+            Action::Light(light) => light.describe(),
+            Action::NextLight => "the next of these",
+            Action::Outlines => "outlines",
+            Action::Fade => "what is far fades",
             Action::Site => "only around what is selected",
             Action::Open => "open files…",
             Action::Add => "add files to what is shown…",
@@ -389,6 +402,9 @@ pub const BINDINGS: &[Binding] = &[
     bind(KeyCode::KeyA, Action::NextAssembly, "A"),
     bind(KeyCode::Digit0, Action::Conformations, "0"),
     bind(KeyCode::KeyB, Action::NextBackground, "B"),
+    bind(KeyCode::Digit7, Action::Outlines, "7"),
+    bind(KeyCode::Digit8, Action::Fade, "8"),
+    bind(KeyCode::Digit9, Action::NextLight, "9"),
     bind(KeyCode::KeyP, Action::Picture, "P"),
     bind(KeyCode::KeyT, Action::CutOut, "T"),
     bind(KeyCode::KeyO, Action::Open, "O"),
@@ -430,6 +446,7 @@ pub fn menus() -> Vec<Menu> {
     let styles = Style::ALL.into_iter().map(Action::Style);
     let colours = Colouring::ALL.into_iter().map(Action::Colour);
     let backgrounds = Background::ALL.into_iter().map(Action::Background);
+    let lights = Light::ALL.into_iter().map(Action::Light);
     let shapes = Shape::ALL.into_iter().map(Action::Shape);
     vec![
         Menu {
@@ -489,6 +506,12 @@ pub fn menus() -> Vec<Menu> {
             actions: backgrounds.chain([Action::NextBackground]).collect(),
         },
         Menu {
+            title: "Light",
+            actions: lights
+                .chain([Action::NextLight, Action::Outlines, Action::Fade])
+                .collect(),
+        },
+        Menu {
             title: "Map",
             actions: [Action::Higher, Action::Lower]
                 .into_iter()
@@ -545,6 +568,9 @@ mod tests {
         }
         for colouring in Colouring::ALL {
             assert!(listed.contains(&Action::Colour(colouring)));
+        }
+        for light in Light::ALL {
+            assert!(listed.contains(&Action::Light(light)));
         }
         for background in Background::ALL {
             assert!(listed.contains(&Action::Background(background)));

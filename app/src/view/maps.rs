@@ -365,8 +365,9 @@ impl View {
         let away = self.orbit.away(self.covered);
         let steps = (away.ln() / COARSER.ln()).round();
         let thick = THIN * COARSER.powf(steps);
-        let centre = self.on_screen().centre;
-        self.mapped.contours.show(world, &wanted, centre, thick);
+        let on = self.on_screen();
+        let contours = &mut self.mapped.contours;
+        contours.show(world, &wanted, on.light, on.centre, thick);
     }
 
     /// Finds the atoms each map is shown near, if what is drawn or asked for changed.

@@ -20,8 +20,10 @@ use gizmo::prelude::*;
 use gizmo::renderer::Vertex;
 use gizmol_core::cartoon::Resolution;
 use gizmol_core::mesh::TriMesh;
+use gizmol_core::sky::Sky;
 use gizmol_core::style::{Ball, Shapes, Stick};
 
+use crate::finish::{self, Light};
 use crate::skin::Skin;
 
 /// The two sets that draw what is balls and sticks, in the [`Shapes`]' order — `balls` copy `i` is
@@ -33,6 +35,8 @@ pub struct Drawing {
     ribbons: Entity,
     /// One for each surface drawn at once so far, and one at least.
     surfaces: Vec<Surface>,
+    /// The light their materials are for.
+    light: Light,
     /// What the sets' meshes are made with.
     detail: Detail,
     /// The atoms' colours as they were last given, and as a copy takes them: a run that plays moves
@@ -56,15 +60,29 @@ const VEIL: f32 = 0.4;
 ///
 /// See-through, its nearest layer alone is drawn over what is inside: its far side and its inner
 /// walls would cover that up again, and the triangles of one mesh come in no order to blend.
-pub fn surface_material(see_through: bool) -> MaterialDesc {
+pub fn surface_material(see_through: bool, light: Light) -> MaterialDesc {
     let opacity = if see_through { VEIL } else { 1.0 };
     MaterialDesc {
         is_transparent: see_through,
-        ..MaterialDesc::new()
-            .with_pbr(Vec4::new(1.0, 1.0, 1.0, opacity), 0.5, 0.0)
-            .with_single_layer(see_through)
+        albedo: Vec4::new(1.0, 1.0, 1.0, opacity),
+        ..solid(0.5, light).with_single_layer(see_through)
     }
 }
+
+/// A white solid's material, `roughness` rough in a lamp's light. In the others it does not shine: a
+/// highlight is a lamp's.
+fn solid(roughness: f32, light: Light) -> MaterialDesc {
+    let white = MaterialDesc::new();
+    match light {
+        Light::Standard => white.with_pbr(Vec4::ONE, roughness, 0.0),
+        Light::Soft | Light::Flat => white
+            .with_pbr(Vec4::ONE, 1.0, 0.0)
+            .with_specular_tint(Vec3::ZERO),
+    }
+}
+
+/// How rough balls and sticks are.
+const ROUGHNESS: f32 = 0.45;
 
 impl Drawing {
     /// Spawns the two sets, empty.
@@ -76,7 +94,7 @@ impl Drawing {
                 GlobalTransform::default(),
                 MeshSource(mesh),
                 // White: each copy's colour multiplies it.
-                MaterialDesc::new().with_pbr(Vec4::ONE, 0.45, 0.0),
+                solid(ROUGHNESS, Light::default()),
                 MeshRenderer::new(),
                 MeshInstances::default(),
             ))
@@ -87,6 +105,7 @@ impl Drawing {
             sticks,
             ribbons: new_mesh(world),
             surfaces: vec![Surface::new(world)],
+            light: Light::default(),
             detail,
             colours: Default::default(),
         }
@@ -103,9 +122,30 @@ impl Drawing {
         self.surfaces.iter().map(|s| s.entity).collect()
     }
 
-    /// Draws the cartoon's `mesh` ([`mesh_data`]), or, with `None` or one of no triangles, none.
-    pub fn show_ribbons(&self, world: &mut World, mesh: Option<MeshData>) {
-        show_mesh(world, self.ribbons, mesh);
+    /// Has all that is drawn from now on lit by `light`.
+    pub fn set_light(&mut self, world: &mut World, light: Light) {
+        if self.light == light {
+            return;
+        }
+        self.light = light;
+        for set in [self.balls, self.sticks] {
+            world.add_component(set, solid(ROUGHNESS, light));
+        }
+        world.add_component(self.ribbons, surface_material(false, light));
+    }
+
+    /// Draws the cartoon's `mesh`, if it has triangles, each of its vertices in its owner's colour of
+    /// `colours` (sRGB), and as dark as it lies deep under `sky`, if there is one.
+    pub fn show_ribbons(
+        &self,
+        world: &mut World,
+        mesh: &TriMesh,
+        colours: &[[f32; 3]],
+        sky: Option<&Sky>,
+    ) {
+        let open = sky.map(|sky| sky.of_mesh(mesh));
+        let data = (!mesh.is_empty()).then(|| mesh_data(mesh, colours, open.as_deref()));
+        show_mesh(world, self.ribbons, data);
     }
 
     /// Draws `skins`, and no other surface; each that is see-through, over what is inside it.
@@ -113,13 +153,14 @@ impl Drawing {
         // Each in the mesh that has it already, if one has; the rest in those left over.
         let mut free: Vec<usize> = (0..self.surfaces.len()).collect();
         let mut left = Vec::new();
+        let light = self.light;
         for (skin, see_through) in skins.iter().filter(|(s, _)| !s.data.is_empty()) {
             let has = |&k: &usize| {
                 let given = self.surfaces[k].given.as_ref();
                 given.is_some_and(|mesh| Arc::ptr_eq(mesh, &skin.mesh))
             };
             match free.iter().position(has) {
-                Some(at) => self.surfaces[free.remove(at)].show(world, *see_through),
+                Some(at) => self.surfaces[free.remove(at)].show(world, *see_through, light),
                 None => left.push((skin, *see_through)),
             }
         }
@@ -133,7 +174,7 @@ impl Drawing {
             let surface = &mut self.surfaces[k];
             world.add_component(surface.entity, skin.data.clone());
             surface.given = Some(skin.mesh.clone());
-            surface.show(world, see_through);
+            surface.show(world, see_through, light);
         }
         for k in free {
             world.add_component(self.surfaces[k].entity, IsHidden);
@@ -150,9 +191,15 @@ impl Drawing {
         self.sticks
     }
 
-    /// Draws `shapes`, each in the colour of its atom in `colours` (sRGB), with meshes as fine as
-    /// their number allows.
-    pub fn show(&mut self, world: &mut World, shapes: &Shapes, colours: &[[f32; 3]]) {
+    /// Draws `shapes`, each in the colour of its atom in `colours` (sRGB), and as dark as it lies deep
+    /// under `sky`, if there is one; with meshes as fine as their number allows.
+    pub fn show(
+        &mut self,
+        world: &mut World,
+        shapes: &Shapes,
+        colours: &[[f32; 3]],
+        sky: Option<&Sky>,
+    ) {
         let detail = Detail::for_counts(shapes.balls.len(), shapes.sticks.len());
         if detail != self.detail {
             // A `MeshSource` is made into a mesh where there is none.
@@ -171,17 +218,28 @@ impl Drawing {
                 colours.iter().copied().map(opaque).collect(),
             );
         }
-        let colour = |atom: u32| self.colours.1[atom as usize];
-        let balls: Vec<_> = shapes
-            .balls
-            .iter()
-            .map(|ball| MeshInstance::new(ball_transform(ball)).with_color(colour(ball.atom)))
-            .collect();
-        let sticks: Vec<_> = shapes
-            .sticks
-            .iter()
-            .map(|stick| MeshInstance::new(stick_transform(stick)).with_color(colour(stick.atom)))
-            .collect();
+        let open_balls = sky.map(|sky| sky.of_balls(&shapes.balls));
+        let open_sticks = sky.map(|sky| {
+            let middles: Vec<Ball> = shapes.sticks.iter().map(Stick::middle).collect();
+            sky.of_balls(&middles)
+        });
+        let colour = |atom: u32, open: &Option<Vec<f32>>, k: usize| {
+            let light = open
+                .as_ref()
+                .map_or(1.0, |open| finish::shade_of_ball(open[k]));
+            let colour = self.colours.1[atom as usize];
+            (colour.truncate() * light).extend(colour.w)
+        };
+        let balls = shapes.balls.iter().enumerate().map(|(k, ball)| {
+            let colour = colour(ball.atom, &open_balls, k);
+            MeshInstance::new(ball_transform(ball)).with_color(colour)
+        });
+        let balls: Vec<_> = balls.collect();
+        let sticks = shapes.sticks.iter().enumerate().map(|(k, stick)| {
+            let colour = colour(stick.atom, &open_sticks, k);
+            MeshInstance::new(stick_transform(stick)).with_color(colour)
+        });
+        let sticks: Vec<_> = sticks.collect();
         world.add_component(self.balls, MeshInstances::new(balls));
         world.add_component(self.sticks, MeshInstances::new(sticks));
     }
@@ -195,8 +253,8 @@ impl Surface {
         }
     }
 
-    fn show(&self, world: &mut World, see_through: bool) {
-        world.add_component(self.entity, surface_material(see_through));
+    fn show(&self, world: &mut World, see_through: bool, light: Light) {
+        world.add_component(self.entity, surface_material(see_through, light));
         world.remove_component::<IsHidden>(self.entity);
     }
 }
@@ -206,7 +264,7 @@ pub fn new_mesh(world: &mut World) -> Entity {
     world.spawn_bundle((
         Transform::new(Vec3::ZERO),
         GlobalTransform::default(),
-        surface_material(false),
+        surface_material(false, Light::default()),
         MeshRenderer::new(),
     ))
 }
@@ -354,29 +412,31 @@ pub fn spacing_for(atoms: usize) -> f64 {
 }
 
 /// `mesh` as the engine takes it: its vertices, each in its owner's colour of `colours` (sRGB, in
-/// the order [`TriMesh::owner`] numbers them), and its triangles as places among them.
+/// the order [`TriMesh::owner`] numbers them), and its triangles as places among them. Each is the
+/// darker the less of the light from all around reaches it, where `open` says how much does.
 ///
 /// Uploaded as it is (`MeshData::changing`), each vertex once: the analysis the engine gives a
 /// lasting mesh — a coarser copy for the distance, whether it closes — took 0.55 s for 1AON's
 /// 516 000 triangles and would be redone whenever a trajectory's frame changes. Nor is it a flat
 /// list of triangles, with six of each vertex: that took three times as long to upload.
-pub fn mesh_data(mesh: &TriMesh, colours: &[[f32; 3]]) -> MeshData {
+pub fn mesh_data(mesh: &TriMesh, colours: &[[f32; 3]], open: Option<&[f32]>) -> MeshData {
     // Converted once for each owner, not for each of its vertices.
     let colours: Vec<[f32; 3]> = colours.iter().map(|c| c.map(linear)).collect();
-    coloured(mesh, |v| colours[mesh.owner[v] as usize])
+    coloured(mesh, open, |v| colours[mesh.owner[v] as usize])
 }
 
 /// The same, each vertex in its own of `colours` (sRGB), which blend between them.
-pub fn blended_mesh_data(mesh: &TriMesh, colours: &[[f32; 3]]) -> MeshData {
-    coloured(mesh, |v| colours[v].map(linear))
+pub fn blended_mesh_data(mesh: &TriMesh, colours: &[[f32; 3]], open: Option<&[f32]>) -> MeshData {
+    coloured(mesh, open, |v| colours[v].map(linear))
 }
 
-/// A mesh for the engine, each vertex in what `colour` says, linear.
-fn coloured(mesh: &TriMesh, colour: impl Fn(usize) -> [f32; 3]) -> MeshData {
+/// A mesh for the engine, each vertex in what `colour` says, linear, and as dark as `open` has it.
+fn coloured(mesh: &TriMesh, open: Option<&[f32]>, colour: impl Fn(usize) -> [f32; 3]) -> MeshData {
     // Made in place: a list of known length, shared as it is, not copied into an `Arc` after.
     let vertices: Arc<[Vertex]> = (0..mesh.positions.len())
         .map(|v| {
-            let [red, green, blue] = colour(v);
+            let light = open.map_or(1.0, |open| finish::shade_of_place(open[v]));
+            let [red, green, blue] = colour(v).map(|c| c * light);
             Vertex {
                 position: mesh.positions[v],
                 normal: mesh.normals[v],

@@ -36,7 +36,8 @@ use gizmol_core::scene::{Part, Plan, Role, Scene};
 use gizmol_core::secondary::{self, Secondary};
 use gizmol_core::select::{self, SelectError, Selection};
 use gizmol_core::site;
-use gizmol_core::style::{Ball, Style};
+use gizmol_core::sky::Sky;
+use gizmol_core::style::{Ball, Shapes, Stick, Style};
 use gizmol_core::whole::Unmade;
 use gizmol_core::{bonds, cartoon, surface, Trajectory};
 
@@ -44,6 +45,7 @@ use crate::background::{Background, EXPOSURE};
 use crate::controls::{Action, Choice, Held, BINDINGS};
 use crate::draw::{self, Drawing};
 use crate::fetch::{Entry, Fetching};
+use crate::finish::{Finish, Light};
 use crate::history::{History, State, Way};
 use crate::hud;
 use crate::marks::Marks;
@@ -126,13 +128,22 @@ pub struct Look {
     pub selected: Option<Selection>,
     /// What is behind it, if not the usual.
     pub background: Option<Background>,
+    /// What light it is seen in, if not the usual.
+    pub light: Option<Light>,
+    /// Whether there are lines round what stands in front of something else.
+    pub outlined: bool,
+    /// Whether what is far fades.
+    pub faded: bool,
 }
 
 impl Look {
-    /// It with nothing said but what is behind the molecule.
-    pub fn of_background_alone(&self) -> Look {
+    /// It with nothing said but what is behind the molecule, and how its drawing is finished.
+    pub fn of_finish_alone(&self) -> Look {
         Look {
             background: self.background,
+            light: self.light,
+            outlined: self.outlined,
+            faded: self.faded,
             ..Look::default()
         }
     }
@@ -158,6 +169,9 @@ impl Default for Look {
             scale: None,
             selected: None,
             background: None,
+            light: None,
+            outlined: false,
+            faded: false,
         }
     }
 }
@@ -191,6 +205,8 @@ pub struct Pose {
     pub scene: Scene,
     /// What is behind it.
     pub background: Background,
+    /// Its light, its lines, and whether what is far fades.
+    pub finish: Finish,
     /// Whether the box is drawn.
     pub boxed: bool,
     /// Which maps are, and how.
@@ -258,6 +274,11 @@ pub struct View {
     drawn: u64,
     /// What is behind it.
     pub background: Background,
+    /// Its light, its lines, and whether what is far fades.
+    pub finish: Finish,
+    /// How far from the eye what is held begins and ends, along the way it looks: what is far fades
+    /// between them.
+    pub depths: (f32, f32),
     /// Whether the box of the frame shown is drawn, if it has one.
     pub boxed: bool,
     /// What the plots are of and the frame its distances are measured in, while they are shown.
@@ -314,8 +335,8 @@ pub struct View {
     stale: bool,
     /// What the drawing shows; none before the first.
     placed: Option<Placed>,
-    /// The light, turned with the camera so the side in view is always lit.
-    light: Entity,
+    /// The lamp, turned with the camera so the side in view is always lit.
+    lamp: Entity,
     hud: Entity,
     /// Whether the text is shown: not in an image (`--image`).
     pub text: bool,
@@ -356,6 +377,8 @@ struct Placed {
     frame: usize,
     /// What is drawn at the origin.
     centre: [f64; 3],
+    /// The light its colours are for.
+    light: Light,
 }
 
 impl View {
@@ -458,6 +481,7 @@ impl View {
         self.document = state.document;
         self.scene = state.pose.scene.clone();
         self.background = state.pose.background;
+        self.finish = state.pose.finish;
         self.boxed = state.pose.boxed;
         self.mapped.restore(&state.pose.maps);
         self.replan();
@@ -1080,6 +1104,10 @@ impl View {
             | Action::NextShape
             | Action::BothSides
             | Action::Near => self.act_on_map(action),
+            Action::Light(light) => self.finish.light = light,
+            Action::NextLight => self.finish.light = self.finish.light.next(),
+            Action::Outlines => self.finish.outlined ^= true,
+            Action::Fade => self.finish.faded ^= true,
             Action::Background(background) => self.background = background,
             Action::NextBackground => self.background = self.background.next(),
             // Done by `perform`, as they need the world.
@@ -1171,6 +1199,9 @@ impl View {
             Action::Style(style) => self.look().0 == style,
             Action::Colour(colouring) => self.look().1 == colouring,
             Action::Background(background) => self.background == background,
+            Action::Light(light) => self.finish.light == light,
+            Action::Outlines => self.finish.outlined,
+            Action::Fade => self.finish.faded,
             Action::Site => self.plan.site.is_some(),
             Action::Conformations => self.models.has_every_conformation() == Some(true),
             Action::Superpose => self.models.are_superposed(),
@@ -1228,6 +1259,11 @@ impl View {
             }
         }
         self.background = look.background.unwrap_or_default();
+        self.finish = Finish {
+            light: look.light.unwrap_or_default(),
+            outlined: look.outlined,
+            faded: look.faded,
+        };
         self.boxed = look.boxed;
         let mut amiss = Vec::new();
         if let Some(by) = look.fit {
@@ -1275,6 +1311,7 @@ impl View {
         Pose {
             scene: self.scene.clone(),
             background: self.background,
+            finish: self.finish,
             boxed: self.boxed,
             maps: self.mapped.shown().to_vec(),
             frame: self.frame,
@@ -1288,6 +1325,7 @@ impl View {
     pub fn set_pose(&mut self, pose: Pose) {
         self.scene = pose.scene;
         self.background = pose.background;
+        self.finish = pose.finish;
         self.boxed = pose.boxed;
         self.mapped.restore(&pose.maps);
         self.frame = pose.frame.min(self.trajectory.frames.count() - 1);
@@ -1571,7 +1609,8 @@ impl View {
 
     /// Whether the atoms on the screen, and what is drawn of them, are not yet what it asks for.
     pub fn is_stale(&self) -> bool {
-        self.stale || self.placed.as_ref().is_none_or(|p| p.frame != self.frame)
+        let is_there = |p: &Placed| p.frame == self.frame && p.light == self.finish.light;
+        self.stale || !self.placed.as_ref().is_some_and(is_there)
     }
 
     /// Waits for the surface being made, if one is: the next frame shows it. For where no one
@@ -1587,7 +1626,15 @@ impl View {
             plan: self.plan.clone(),
             frame: self.frame,
             centre: self.centre,
+            light: self.finish.light,
         }
+    }
+
+    /// The light what is on the screen was drawn for: what is asked for now, but for the moments that
+    /// takes to be drawn.
+    pub fn light_drawn(&self) -> Light {
+        let placed = self.placed.as_ref();
+        placed.map_or(self.finish.light, |placed| placed.light)
     }
 
     /// What is on the screen: as drawn, its frame one the trajectory has, should it have been read
@@ -1650,6 +1697,7 @@ impl View {
                 colouring: plan.look(skin.part).1,
                 potential: by(plan.look(skin.part).1),
                 shown: skin.shown.clone(),
+                shaded: self.finish.light == Light::Soft,
                 centre: self.centre,
             },
         });
@@ -1679,16 +1727,16 @@ impl View {
         self.plan.ribbons.iter().any(Option::is_some)
     }
 
-    /// The cartoon's ribbons and tubes of this frame, about what is drawn at the origin, coloured;
-    /// notes their helices and strands, which the HUD names.
-    fn ribbons_drawn(&mut self) -> MeshData {
+    /// The cartoon's ribbons and tubes of this frame, about what is drawn at the origin; notes their
+    /// helices and strands, which the HUD names.
+    fn ribbons_drawn(&mut self) -> TriMesh {
         let (t, polymer) = (&self.trajectory, &self.polymer);
         self.structure = secondary::assign(t, polymer, self.frame);
         // A nucleotide counted twice: its stretch of tube, and its rung, which is at most as
         // many triangles again.
         let monomers = polymer.residue_count() + 2 * polymer.nucleotide_count();
         let drawn: Vec<bool> = self.plan.ribbons.iter().map(Option::is_some).collect();
-        let ribbons = cartoon::ribbons(
+        cartoon::ribbons(
             t,
             polymer,
             &self.structure,
@@ -1696,9 +1744,23 @@ impl View {
             self.frame,
             self.centre,
             draw::resolution_for(monomers),
-        );
-        let colours = self.plan.residue_colours(t, polymer, &self.structure);
-        draw::mesh_data(&ribbons, &colours)
+        )
+    }
+
+    /// What is in the way of the light all round it: what is drawn, but for a surface that is seen
+    /// through. One that is not stands there as its atoms.
+    fn sky(&self, shapes: &Shapes, ribbons: &TriMesh) -> Sky {
+        let mut balls = shapes.balls.clone();
+        balls.extend(shapes.sticks.iter().flat_map(Stick::beads));
+        let skins = self.plan.surfaces.iter();
+        let solid = skins.filter(|skin| self.plan.look(skin.part).0 != Style::SeeThrough);
+        for skin in solid {
+            let shown = |atom: u32| skin.shown.as_ref().is_none_or(|s| s[atom as usize]);
+            let spheres = surface::spheres(&self.trajectory, &skin.round, self.frame);
+            let spheres = spheres.into_iter().filter(|sphere| shown(sphere.atom));
+            balls.extend(spheres.map(|sphere| sphere.about(self.centre)));
+        }
+        Sky::over(&balls, ribbons)
     }
 
     /// Takes in how far the frame shown reaches: of a run read as it is played, what the camera holds
@@ -1752,10 +1814,10 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
     // Not the engine's sun: a molecule is read better without cast shadows, which darken the atoms
     // behind others without saying anything about where they are (the engine's ambient occlusion
     // does that). A `Generic` light casts none, so the shadow passes are not drawn at all.
-    let light = world.spawn_bundle((
+    let lamp = world.spawn_bundle((
         Transform::new(Vec3::ZERO),
         GlobalTransform::default(),
-        DirectionalLight::new(Vec3::ONE, 3.0, LightRole::Generic),
+        DirectionalLight::new(Vec3::ONE, Light::default().lamp(), LightRole::Generic),
     ));
     let hud = world.spawn_bundle((Text::pinned(
         "",
@@ -1785,6 +1847,8 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         dotted: (0, 0),
         drawn: 0,
         background: Background::default(),
+        finish: Finish::default(),
+        depths: (0.0, 1.0),
         boxed: false,
         plotted: None,
         legend: Vec::new(),
@@ -1810,7 +1874,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         extent: ([0.0; 3], 0.0),
         stale: true,
         placed: None,
-        light,
+        lamp,
         hud,
         text: true,
         folder,
@@ -2115,10 +2179,23 @@ fn redraw(world: &mut World, view: &mut View) {
     legend.sort();
     legend.dedup();
     view.legend = legend;
-    view.drawing.show(world, &shapes, &colours);
     view.structure.clear();
-    let ribbons = view.has_ribbons().then(|| view.ribbons_drawn());
-    view.drawing.show_ribbons(world, ribbons);
+    let ribbons = match view.has_ribbons() {
+        true => view.ribbons_drawn(),
+        false => TriMesh::default(),
+    };
+    let sky = (wanted.light == Light::Soft).then(|| view.sky(&shapes, &ribbons));
+    view.drawing.set_light(world, wanted.light);
+    view.drawing.show(world, &shapes, &colours, sky.as_ref());
+    let of_residues = match ribbons.is_empty() {
+        true => Vec::new(),
+        false => {
+            let (t, polymer) = (&view.trajectory, &view.polymer);
+            view.plan.residue_colours(t, polymer, &view.structure)
+        }
+    };
+    view.drawing
+        .show_ribbons(world, &ribbons, &of_residues, sky.as_ref());
     view.drawing.show_surfaces(world, &surfaces);
     view.reach_out();
     let meshes = surfaces.into_iter().map(|(skin, see)| (skin.mesh, see));
@@ -2148,7 +2225,7 @@ fn pointed(world: &World, view: &View) -> Option<u32> {
 
 /// Puts the camera on its orbit, and the light just above and beside it: what faces the viewer
 /// is lit, however the system is turned.
-fn aim(world: &mut World, view: &View) {
+fn aim(world: &mut World, view: &mut View) {
     let rotation = view.orbit.rotation();
     // About the point the view is centred on, wherever that is in the drawing on the screen.
     let drawn = view.on_screen().centre;
@@ -2159,8 +2236,12 @@ fn aim(world: &mut World, view: &View) {
             t.position = about + view.orbit.eye_over(view.covered);
             t.rotation = rotation;
         }
-        if let Some(mut t) = transforms.get_mut(view.light) {
+        if let Some(mut t) = transforms.get_mut(view.lamp) {
             t.rotation = rotation * Quat::from_rotation_y(0.35) * Quat::from_rotation_x(-0.45);
+        }
+        let mut lights = world.query_mut::<&mut DirectionalLight>();
+        if let Some(mut light) = lights.get_mut(view.lamp) {
+            light.intensity = view.light_drawn().lamp();
         }
     }
     // The near plane just before what is held — a site, else everything — so a site deep in a
@@ -2179,10 +2260,12 @@ fn aim(world: &mut World, view: &View) {
         .map_or(view.extent, |s| (s.centre, s.radius as f32));
     let near = (depth(held) - reach - CLIP_MARGIN).max(NEAREST);
     let far = depth(view.extent.0) + view.extent.1 + CLIP_MARGIN;
+    let depths = (near + CLIP_MARGIN, depth(held) + reach);
     if let Some(mut camera) = world.query_mut::<&mut Camera>().get_mut(view.camera) {
         camera.near = near;
         camera.far = far.max(near + 1.0);
         camera.exposure = EXPOSURE;
         camera.clear_color = Some(view.background.clear());
     }
+    view.depths = depths;
 }

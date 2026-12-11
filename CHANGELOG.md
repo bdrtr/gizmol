@@ -15,6 +15,10 @@ any of them may change how something works.
 - X draws the hydrogen bonds, salt bridges and hydrophobic contacts of what is selected, or of the
   ligands, by published criteria that the corner names, with hydrogens placed where the file has none;
   `--contacts` and `--polar-contacts` on the command line.
+- Figures for print: 9 steps the light from a lamp's to a soft one from all around, dark where the molecule
+  is deep, and to none, with every colour exactly as it is; 7 draws lines round what stands in front of
+  something else; and 8 has what is far fade into the background. `--light`, `--outlines` and
+  `--depth-cue` on the command line.
 - Residues in several conformations: 0 shows all of them, and not the first of each alone; an atom
   picked says which it is of and how much of the crystal is so. `alt B` and `occupancy < 1` as
   selections, `--all-conformations` on the command line.

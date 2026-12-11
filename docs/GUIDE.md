@@ -317,7 +317,7 @@ brings everything back.
 ## Undo
 
 **Ctrl+Z** (Cmd+Z on a Mac) undoes the last change to what is drawn: a style or a colour, a part
-hidden, moved or taken away, names, measurements, the background, a structure added, closed or
+hidden, moved or taken away, names, measurements, the background, the light, a structure added, closed or
 opened in place of another. What was selected then is selected again. **Ctrl+Shift+Z** or Ctrl+Y does
 it again. The last 200 changes are kept.
 
@@ -495,7 +495,8 @@ measured is not smoothed. Distances and angles, helices and strands, selections 
 ## Sessions
 
 **Ctrl+S** (Cmd+S on a Mac) saves what is shown as a session: the structures, every part and how it
-is drawn, names, measurements, maps, what is selected, the background, the frame and the camera.
+is drawn, names, measurements, maps, what is selected, the background and the light, the frame and the
+camera.
 **Ctrl+Shift+S** saves it under another name. O, or `gizmol pocket.gizmol`, opens it as it was, and
 `gizmol pocket.gizmol --image pocket.png` draws the same figure again without a window, so a figure
 can be kept as the few lines that make it.
@@ -511,6 +512,9 @@ It is a text file, in [TOML](https://toml.io), to read, change or write from a s
 gizmol = 1 # this format's version
 
 background = "white"
+# light = "soft" # or "flat"
+# outlines = true
+# depth-cue = true
 
 [view]
 turned = [0.6, 0.25] # about the vertical and over the horizon, radians
@@ -569,13 +573,36 @@ folder gizmol was started from in a terminal. The text in the corner says where.
 **B** steps the background through dark grey, white and black. White is the paper's, 255 of 255, and
 colours are the ones the palette names: no film curve, glow or vignette shifts them.
 
+Three keys finish a figure; the Light menu has them too, and pictures and sessions keep them.
+
+**9** steps the light:
+
+- *standard*: a lamp just above the eye. Round things are round, and shine a little.
+- *soft*: from all around, as on an overcast day. What stands out is light, and what lies deep is dark:
+  clefts and pockets show in a surface or in space-filling atoms, and the shading stays as it is
+  however the molecule is turned. Nothing shines.
+- *flat*: none. Every place is exactly the colour its atom has, as a key beside the figure would show it.
+
+**7** draws a thin black line round whatever ends in front of something at least 1.5 Å farther, as an
+illustrator would. It grows with the picture, so a large one for print has the same line as the window.
+With the flat light, that is a drawing.
+
+**8** has what is far fade into the background, from near the front of what is in view to its back: depth
+cueing. In a transparent picture the far parts are part transparent, and fade into any page. Around a
+site (N) it runs from the front of the site to its back.
+
+```bash
+gizmol 4hhb --colour chain --light soft --outlines --depth-cue --background white --image 4hhb.png
+```
+
 ## The command line
 
 ```text
 gizmol [FILE or IDENTIFIER [RUN]...]... [MAP]... [options]
                                                     RUN: the XTC, TRR or DCD of the one before it
                                                     MAP: a CCP4, MRC, Gaussian cube or OpenDX
-gizmol SESSION.gizmol [--background BACKGROUND] [--image OUT.png ...]
+gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--depth-cue]
+                      [--image OUT.png ...]
 
 --superpose                                         of several files, the others over the first
 --box                                               the box of a simulation, or a unit cell
@@ -587,6 +614,9 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--image OUT.png ...]
 --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
 --colour standard | chain | rainbow | b-factor | confidence | charge | potential | structure
 --background grey | white | black | transparent     transparent with --image
+--light standard | soft | flat                      a lamp's, from all around, none
+--outlines                                          lines round what is in front of something else
+--depth-cue                                         what is far fades into the background
 --assembly 2 | none                                 the second the file states; the atoms as listed
 --all-conformations                                 of the residues that have several, not the first alone
 --draw "SELECTION as STYLE, COLOURING"              some of it another way, as often as you like;

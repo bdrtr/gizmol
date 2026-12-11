@@ -27,6 +27,7 @@ use crate::cells::Cells;
 use crate::mesh::TriMesh;
 use crate::net;
 use crate::parallel::{in_parallel, threads};
+use crate::style::Ball;
 use crate::vector::{add, any_across, cross, dot, length, scale, sub};
 use crate::Trajectory;
 
@@ -48,6 +49,17 @@ pub struct Sphere {
     pub centre: [f64; 3],
     /// Its van der Waals radius, Å.
     pub radius: f64,
+}
+
+impl Sphere {
+    /// It as a ball drawn about `centre`.
+    pub fn about(&self, centre: [f64; 3]) -> Ball {
+        Ball {
+            atom: self.atom,
+            centre: [0, 1, 2].map(|k| (self.centre[k] - centre[k]) as f32),
+            radius: self.radius as f32,
+        }
+    }
 }
 
 /// The spheres of the atoms `round` marks that frame `frame` has, where they are in it. The others are as if

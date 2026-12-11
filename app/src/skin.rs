@@ -12,6 +12,7 @@ use gizmol_core::borders;
 use gizmol_core::colour::{by_potential, Colouring};
 use gizmol_core::map::Map;
 use gizmol_core::mesh::TriMesh;
+use gizmol_core::sky::Sky;
 use gizmol_core::surface::{self, Sphere};
 
 use crate::draw;
@@ -55,6 +56,8 @@ pub struct Paint {
     pub potential: Option<Potential>,
     /// Whether each atom's part of it is drawn; `None`, all of it.
     pub shown: Option<Vec<bool>>,
+    /// Whether each place is as dark as it lies deep ([`gizmol_core::sky`]).
+    pub shaded: bool,
     /// What is drawn at the origin.
     pub centre: [f64; 3],
 }
@@ -99,12 +102,19 @@ impl Bare {
         let reach = surface::reach(&self.spheres, self.origin);
         let by = [0, 1, 2].map(|k| self.origin[k] - paint.centre[k]);
         let mesh = borders::cut(&self.mesh, alike, reach).part(shown, by);
+        let open = paint.shaded.then(|| {
+            // Its atoms alone are in the way: what else is drawn is seldom deep in it.
+            let seen = self.spheres.iter().filter(|sphere| shown(sphere.atom));
+            let balls: Vec<_> = seen.map(|sphere| sphere.about(paint.centre)).collect();
+            Sky::over(&balls, &TriMesh::default()).of_mesh(&mesh)
+        });
+        let open = open.as_deref();
         let (data, is_beyond) = match by_place {
             Some(Potential { map, ends }) => {
                 let (colours, is_beyond) = by_potential(&mesh, paint.centre, map, *ends);
-                (draw::blended_mesh_data(&mesh, &colours), is_beyond)
+                (draw::blended_mesh_data(&mesh, &colours, open), is_beyond)
             }
-            None => (draw::mesh_data(&mesh, colours), false),
+            None => (draw::mesh_data(&mesh, colours, open), false),
         };
         Skin {
             data: data.prepared(),
@@ -290,7 +300,7 @@ impl Place {
 fn no_atoms() -> Skin {
     let mesh = TriMesh::default();
     Skin {
-        data: draw::mesh_data(&mesh, &[]),
+        data: draw::mesh_data(&mesh, &[], None),
         mesh: Arc::new(mesh),
         is_beyond: false,
     }
@@ -312,6 +322,7 @@ mod tests {
         colouring: Colouring::Standard,
         potential: None,
         shown: None,
+        shaded: false,
         centre: [0.0; 3],
     };
 
