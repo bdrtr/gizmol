@@ -1486,10 +1486,12 @@ mod tests {
 
     #[test]
     fn the_scripts_in_the_documents_can_be_read() {
+        // (git may write them with Windows's ends of lines there)
         let documents = [
             include_str!("../../docs/FIRST-STEPS.md"),
             include_str!("../../docs/GUIDE.md"),
-        ];
+        ]
+        .map(|text| text.replace('\r', ""));
         let blocks = documents
             .iter()
             .flat_map(|text| text.split("```text\n").skip(1));
