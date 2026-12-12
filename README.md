@@ -41,7 +41,7 @@ Metal, as those of the last ten years do.
   start.
 - **macOS**: move `gizmol.app` to Applications and open it. It is not registered with Apple, so the
   first time macOS refuses: allow it in *System Settings → Privacy & Security → Open Anyway*.
-- **Linux** (Ubuntu 22.04, Debian 12, Fedora 36 or later): start `gizmol`. To have it among your
+- **Linux** (Ubuntu 22.04, Debian 12, Fedora 35, RHEL 9 or later): start `gizmol`. To have it among your
   applications:
 
   ```bash
@@ -50,6 +50,7 @@ Metal, as those of the last ten years do.
   install -Dm644 gizmol.png -t ~/.local/share/icons/hicolor/256x256/apps
   ```
 
+With Python, `pip install gizmol` installs the program too, and [a module](python/README.md) that drives it.
 Or build it, with [Rust](https://rustup.rs) 1.96 or later:
 
 ```bash

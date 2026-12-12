@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Linux: an old one, so that the program runs on every one since (glibc 2.35).
+        # Linux: an old one, so that the program runs on every one since (it calls nothing newer than glibc 2.34).
         os: [ubuntu-22.04, macos-latest, windows-latest]
     steps:
       - uses: actions/checkout@v7
