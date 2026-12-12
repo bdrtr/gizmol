@@ -263,7 +263,7 @@ fn plotted(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let dragged = view(&run).frame() == 100 && text(&run, panel.said[1]).starts_with("RMSD 4.89 Å");
     click(&mut run, at(residues, 9.0 / 45.0));
     let tenth = view(&run).polymer.backbones[0].residues[9].ca;
-    let picked = view(&run).picks.atoms() == [tenth];
+    let picked = view(&run).picks().atoms() == [tenth];
     let named = text(&run, panel.said[2]).ends_with("Å · ARG 10 CA, chain A");
     checks.push((
         "a click on the RMSD goes to its frame, a drag along it on; one on the RMSF picks its residue",

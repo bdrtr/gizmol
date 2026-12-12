@@ -56,7 +56,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let atom = labels.iter().position(|l| l.alternate == Some('B'));
     click_atom(&mut run, atom.expect("there is one") as u32);
     let said = hud(&run);
-    let picked = view(&run).picks.atoms().first().copied();
+    let picked = view(&run).picks().atoms().first().copied();
     let is_said = picked.is_some_and(|i| {
         let label = &labels[i as usize];
         let part = view(&run).trajectory.occupancies[i as usize];

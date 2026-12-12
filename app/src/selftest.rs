@@ -275,7 +275,7 @@ fn picked(run: &HeadlessFrames) -> (Vec<u32>, usize, Vec<String>) {
     let (atoms, halos, numbers) = {
         let v = view(run);
         let numbers = v.marks.numbers().to_vec();
-        (v.picks.atoms().to_vec(), v.marks.halos(), numbers)
+        (v.picks().atoms().to_vec(), v.marks.halos(), numbers)
     };
     let numbers = numbers.into_iter().map(|e| text(run, e)).collect();
     (atoms, copies(run, halos).len(), numbers)
@@ -357,7 +357,7 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     // A click on the ribbon where it passes an alpha carbon picks one.
     let ca = view(&run).polymer.backbones[0].residues[9].ca;
     click_atom(&mut run, ca);
-    let picked = view(&run).picks.atoms().to_vec();
+    let picked = view(&run).picks().atoms().to_vec();
     let name = |a: &u32| view(&run).trajectory.labels[*a as usize].name;
     checks.push((
         "a click on the ribbon picks an alpha carbon",
@@ -518,7 +518,7 @@ fn dna(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         && hud(&run).contains("cartoon: 24 nucleotides in 2 chains\n");
     let c4 = view(&run).polymer.nucleic[0].nucleotides[5].c4;
     click_atom(&mut run, c4);
-    let picked = view(&run).picks.atoms().to_vec();
+    let picked = view(&run).picks().atoms().to_vec();
     let name = |a: u32| view(&run).trajectory.labels[a as usize].name;
     checks.push((
         "DNA opens as a cartoon, its water hidden; a click on the tube picks a C4'",
@@ -530,7 +530,7 @@ fn dna(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let both = ribbon_vertices(&run);
     press(&mut run, KeyCode::KeyH);
     let one = ribbon_vertices(&run);
-    let hid = hud(&run).contains("hidden: chain A ·") && view(&run).picks.atoms().is_empty();
+    let hid = hud(&run).contains("hidden: chain A ·") && view(&run).picks().atoms().is_empty();
     press(&mut run, KeyCode::KeyH);
     checks.push((
         "H hides the picked atom's chain; with nothing picked, shows it again",
@@ -546,7 +546,7 @@ fn dna(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let crambin = dir.join("crambin.pdb");
     let opened = open(&mut run, &crambin, false).is_ok()
         && view(&run).models().names() == "crambin.pdb"
-        && view(&run).picks.atoms().is_empty()
+        && view(&run).picks().atoms().is_empty()
         && view(&run).polymer.nucleic.is_empty()
         && hud(&run).contains(
             "cartoon: 46 amino acids in 1 chain · helices and strands from hydrogen bonds",
@@ -673,14 +673,14 @@ fn sequence_panel(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let tyrosine = view(&run).polymer.backbones[0].residues[28].ca;
     let letter = node_centre(&run, cells[28]);
     click(&mut run, letter);
-    let picked = view(&run).picks.atoms() == [tyrosine];
+    let picked = view(&run).picks().atoms() == [tyrosine];
     let marked =
         node_colours(&run, cells[28]).0.w > 0.3 && node_colours(&run, cells[27]).0.w == 0.0;
     let named = hud(&run).contains("sequence: TYR 29, chain A");
     let (corner, size) = node_place(&run, root);
     let beside = corner + Vec2::new(size.x - 4.0, 4.0);
     click(&mut run, beside);
-    let kept = view(&run).picks.atoms() == [tyrosine];
+    let kept = view(&run).picks().atoms() == [tyrosine];
     let distance = view(&run).eye.orbit.distance;
     run.input.on_mouse_scroll(3.0);
     run.frame(1.0 / 60.0, view::update);
@@ -710,7 +710,7 @@ fn sequence_panel(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         seconds(run, 0.05);
     };
     drag(&mut run, &[3, 9, 7]);
-    let first = (selected(&run), dots(&run), view(&run).picks.atoms().len());
+    let first = (selected(&run), dots(&run), view(&run).picks().atoms().len());
     let lit = |run: &HeadlessFrames, k: usize| node_colours(run, cells[k]).0.w > 0.3;
     let marks = [2, 3, 7, 8].map(|k| lit(&run, k));
     run.input.on_key_pressed(KeyCode::ControlLeft as u32);
@@ -759,7 +759,7 @@ fn sequence_panel(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let strand_b = chosen == 1 && cells.len() == 12 && chain_of(&run, 0) == "B";
     let c4 = view(&run).polymer.nucleic[0].nucleotides[5].c4;
     if let Some(mut v) = run.world.get_resource_mut::<View>() {
-        v.picks.click(Some(c4));
+        v.pick(Some(c4));
     }
     seconds(&mut run, 0.05);
     let sequence::Shown { chosen, cells, .. } = panel(&run);
@@ -830,7 +830,7 @@ REMARK 350   BIOMT3   2  0.000000  0.000000  1.000000        0.00000";
             .expect("46 of them")
     };
     click_atom(&mut run, ca);
-    let picked = view(&run).picks.atoms().to_vec();
+    let picked = view(&run).picks().atoms().to_vec();
     let number = picked.first().map_or(0, |a| a % 327 + 1);
     let said = hud(&run);
     write(
@@ -845,7 +845,7 @@ REMARK 350   BIOMT3   2  0.000000  0.000000  1.000000        0.00000";
             && picked[0] >= 327
             && said.contains(&format!(" A-2  #{number} "))
             && view(&run).loaded == 2
-            && view(&run).picks.atoms() == picked,
+            && view(&run).picks().atoms() == picked,
     ));
 
     // A: the atoms as listed, framed afresh from the same side, the pick gone; A again: both.
@@ -854,7 +854,7 @@ REMARK 350   BIOMT3   2  0.000000  0.000000  1.000000        0.00000";
     let listed = {
         let v = view(&run);
         v.trajectory.elements.len() == 327
-            && v.picks.atoms().is_empty()
+            && v.picks().atoms().is_empty()
             && v.eye.orbit.distance < before.distance
             && v.eye.orbit.yaw == before.yaw
     };
@@ -910,7 +910,7 @@ fn menu_bar(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     // turned, picked or let go.
     let ca = view(&run).polymer.backbones[0].residues[9].ca;
     click_atom(&mut run, ca);
-    let picked = view(&run).picks.atoms().to_vec();
+    let picked = view(&run).picks().atoms().to_vec();
     let before = view(&run).eye.orbit;
     let at = title(&run, "Style");
     click(&mut run, at);
@@ -926,7 +926,7 @@ fn menu_bar(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
             && !menu::is_open(&run.world)
             && picked.len() == 1
             && view(&run).eye.orbit == before
-            && view(&run).picks.atoms() == picked
+            && view(&run).picks().atoms() == picked
             && look(&run).0 == Style::Cartoon,
     ));
 
@@ -945,7 +945,7 @@ fn menu_bar(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     press(&mut run, KeyCode::Escape);
     checks.push((
         "passing over a title opens its menu in the other's place; Escape closes it alone",
-        white && !menu::is_open(&run.world) && view(&run).picks.atoms() == picked,
+        white && !menu::is_open(&run.world) && view(&run).picks().atoms() == picked,
     ));
 
     by_keys(&mut run, checks);
@@ -970,7 +970,7 @@ fn menu_bar(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let said = hud(&run).contains("1cb: not an identifier; one is like 4HHB");
     press(&mut run, KeyCode::KeyF);
     press(&mut run, KeyCode::Escape);
-    let kept = view(&run).picks.atoms() == picked;
+    let kept = view(&run).picks().atoms() == picked;
     press(&mut run, KeyCode::Digit1);
     checks.push((
         "an identifier's letters are not keys while it is typed; what is none is said to be",
@@ -1002,7 +1002,7 @@ fn menu_bar(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     say(&mut run, "element S");
     let sulphurs = selected(&run) == Some(("element S".into(), 6))
         && field(&run) == "element S"
-        && view(&run).picks.atoms().is_empty()
+        && view(&run).picks().atoms().is_empty()
         && !menu::is_typing(&run.world);
     press(&mut run, KeyCode::Digit2);
     let filled = view(&run)
@@ -1221,7 +1221,7 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     click(&mut run, at);
     checks.push((
         "5 draws crambin's surface once it is made; a click on it picks the atom there",
-        drawn && view(&run).picks.atoms() == [atom],
+        drawn && view(&run).picks().atoms() == [atom],
     ));
     press(&mut run, KeyCode::Escape);
 
@@ -1286,11 +1286,11 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     press(&mut run, KeyCode::Escape);
     let (at, nearest) = front_of_ribbons(&run);
     click(&mut run, at);
-    let inside = view(&run).picks.atoms() == [nearest];
+    let inside = view(&run).picks().atoms() == [nearest];
     press(&mut run, KeyCode::Escape);
     let (at, atom) = front_of_surface(&run, true);
     click(&mut run, at);
-    let beside = view(&run).picks.atoms() == [atom];
+    let beside = view(&run).picks().atoms() == [atom];
     // N: the site's part of the surface, its atoms inside, no ribbon before them.
     press(&mut run, KeyCode::KeyN);
     settle(&mut run);
@@ -1329,7 +1329,7 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let whole_view = place(&run);
     press(&mut run, KeyCode::Digit5);
     if let Some(mut v) = run.world.get_resource_mut::<View>() {
-        v.picks.click(Some(c4));
+        v.pick(Some(c4));
     }
     press(&mut run, KeyCode::KeyN);
     // The tube on the screen passes the C4' where the view says it is.
@@ -1381,7 +1381,7 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     press(&mut run, KeyCode::End);
     settle(&mut run);
     if let Some(mut v) = run.world.get_resource_mut::<View>() {
-        v.picks.click(Some(1));
+        v.pick(Some(1));
     }
     write(&moving, xyz::write(&samples::water_stretch(4)), 1);
     let mut shorter = false;
@@ -1707,7 +1707,7 @@ pub fn run() -> bool {
 /// The menus and the camera, with nothing but keys.
 fn by_keys(run: &mut HeadlessFrames, checks: &mut Vec<(&'static str, bool)>) {
     let style = |run: &HeadlessFrames| view(run).look().0;
-    let picked = view(run).picks.atoms().to_vec();
+    let picked = view(run).picks().atoms().to_vec();
     let before = (view(run).frame(), style(run));
     // To Style, the third, and in it down to the second of its items, up past the first to the last,
     // and on to the first again.
@@ -1741,7 +1741,7 @@ fn by_keys(run: &mut HeadlessFrames, checks: &mut Vec<(&'static str, bool)>) {
             && last
             && closed
             && before == (view(run).frame(), style(run))
-            && view(run).picks.atoms() == picked,
+            && view(run).picks().atoms() == picked,
     ));
 
     let held = |run: &mut HeadlessFrames, keys: &[KeyCode]| {

@@ -103,7 +103,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let nitrogen = 327 + 2;
     click_atom(&mut run, nitrogen);
     let halo = |run: &HeadlessFrames| copies(run, view(run).marks.halos()).len();
-    let (picked, marked) = (view(&run).picks.atoms().to_vec(), halo(&run));
+    let (picked, marked) = (view(&run).picks().atoms().to_vec(), halo(&run));
     press(&mut run, KeyCode::ArrowRight);
     let (gone, said) = (halo(&run), hud(&run).contains("not in this frame"));
     press(&mut run, KeyCode::ArrowLeft);

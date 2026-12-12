@@ -63,7 +63,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let refused = dashes(&run) == 0 && hud(&run).contains("pick two to four atoms first");
     let pick = |run: &mut HeadlessFrames, atoms: &[u32]| {
         if let Some(mut v) = run.world.get_resource_mut::<View>() {
-            atoms.iter().for_each(|&atom| v.picks.click(Some(atom)));
+            atoms.iter().for_each(|&atom| v.pick(Some(atom)));
         }
         press(run, KeyCode::KeyK);
     };
@@ -96,7 +96,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
             && one > 0
             && both > one
             && listed
-            && view(&run).picks.atoms().is_empty()
+            && view(&run).picks().atoms().is_empty()
             && off
             && written(&run) == [values[1].clone()]
             && parts::measure(&run.world, 1).is_none(),

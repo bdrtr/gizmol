@@ -490,7 +490,7 @@ impl Panel {
             let marked = match plot.which {
                 Which::Frames => Some(frame).filter(|&k| k < motion.rmsd.len()),
                 Which::Residues => {
-                    let picked = view.picks.atoms().last();
+                    let picked = view.picks().atoms().last();
                     picked.and_then(|&atom| place_of(atom, motion, system, start))
                 }
             };

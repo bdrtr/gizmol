@@ -21,6 +21,9 @@ const DOT: (f32, f32, f32) = (0.5, 0.2, 0.35);
 /// And on a residue drawn as a ribbon or under a surface, Å.
 const TRACE_DOT: f32 = 0.6;
 
+/// How long after a click on an atom another on it makes the two a double click, seconds.
+const DOUBLE_CLICK: f32 = 0.4;
+
 /// A selection, and what it is of the trajectory.
 #[derive(Clone, Debug)]
 pub struct Found {
@@ -62,6 +65,10 @@ pub struct Chosen {
 
 /// What is selected, worked out again when that, or how it is drawn, may have changed.
 pub struct Selected {
+    /// The atoms picked, to be described and measured.
+    picks: Picks,
+    /// The last click, while another can make it a double click.
+    last_click: Option<LastClick>,
     /// What was said or gathered, and the frame its distances are measured in; without, the atoms
     /// picked say it.
     said: Option<(Selection, usize)>,
@@ -74,10 +81,22 @@ pub struct Selected {
     version: u64,
 }
 
+/// A click on an atom, while another can make it a double click.
+struct LastClick {
+    atom: u32,
+    /// Seconds since.
+    ago: f32,
+    /// What was picked before it, and what was said to be selected.
+    picks: Picks,
+    said: Option<(Selection, usize)>,
+}
+
 impl Default for Selected {
     /// Nothing.
     fn default() -> Self {
         Self {
+            picks: Picks::default(),
+            last_click: None,
             said: None,
             of: None,
             found: None,
@@ -90,15 +109,89 @@ impl Default for Selected {
 
 impl Selected {
     /// Selects `said`, its distances measured in a frame, in place of what the atoms picked say;
-    /// or, with none, what they say.
+    /// or, with none, what they say. They stay picked.
     pub fn say(&mut self, said: Option<(Selection, usize)>) {
         (self.said, self.of, self.part) = (said, None, None);
     }
 
-    /// Selects part `k` of the scene: `said`, or with none everything, as that part draws it.
-    pub fn say_part(&mut self, k: usize, said: Option<(Selection, usize)>) {
+    /// Selects `said` and lets go of the atoms picked; with none, nothing is selected.
+    pub fn say_only(&mut self, said: Option<(Selection, usize)>) {
+        self.picks.clear();
         self.say(said);
+    }
+
+    /// Selects part `k` of the scene: `said`, or with none everything, as that part draws it. The
+    /// atoms picked are let go.
+    pub fn say_part(&mut self, k: usize, said: Option<(Selection, usize)>) {
+        self.say_only(said);
         self.part = Some(k);
+    }
+
+    /// The atoms picked.
+    pub fn picks(&self) -> &Picks {
+        &self.picks
+    }
+
+    /// Picks `atom` or lets it go, or with none lets them all go ([`Picks::click`]): a click, but
+    /// never a double one.
+    pub fn pick(&mut self, atom: Option<u32>) {
+        self.picks.click(atom);
+    }
+
+    /// A click on `atom`, or on nothing: picks the atom or lets it go, or lets them all go
+    /// ([`Picks::click`]), and what was said is no longer selected. The second of a double click on
+    /// an atom leaves picked and selected what was before the first, and gives the atom, for the
+    /// camera to turn about.
+    pub fn click(&mut self, atom: Option<u32>) -> Option<u32> {
+        let first = self.last_click.take();
+        if let Some(first) = first.filter(|c| Some(c.atom) == atom && c.ago < DOUBLE_CLICK) {
+            self.picks = first.picks;
+            self.say(first.said);
+            return Some(first.atom);
+        }
+        self.last_click = atom.map(|atom| LastClick {
+            atom,
+            ago: 0.0,
+            picks: self.picks.clone(),
+            said: self.said.clone(),
+        });
+        self.say(None);
+        self.picks.click(atom);
+        None
+    }
+
+    /// Lets `seconds` pass since the last click.
+    pub fn wait(&mut self, seconds: f32) {
+        if let Some(last) = &mut self.last_click {
+            last.ago += seconds;
+        }
+    }
+
+    /// Forgets the last click: the atoms it was on are about to be others.
+    pub fn forget_click(&mut self) {
+        self.last_click = None;
+    }
+
+    /// Lets go of the atoms picked, and forgets the last click: they are about to be others.
+    pub fn forget_picks(&mut self) {
+        self.picks.clear();
+        self.last_click = None;
+    }
+
+    /// What is chosen, as it can be chosen again.
+    pub fn chosen(&self) -> Chosen {
+        Chosen {
+            picks: self.picks.clone(),
+            said: self.said.clone(),
+            part: self.part,
+        }
+    }
+
+    /// Chooses what `chosen` is again, in a system of `atoms` atoms.
+    pub fn choose(&mut self, chosen: &Chosen, atoms: usize) {
+        self.picks = chosen.picks.clone().within(atoms);
+        self.say(chosen.said.clone());
+        self.part = chosen.part;
     }
 
     /// The part of the scene selected, if its row was.
@@ -131,15 +224,15 @@ impl Selected {
         self.version
     }
 
-    /// Works it out for `picks` in frame `frame` and how `plan` draws it; `scene`, what that is of.
+    /// Works it out in frame `frame` and for how `plan` draws it; `scene`, what that is of.
     pub fn update(
         &mut self,
         (trajectory, polymer): (&Trajectory, &Polymer),
-        picks: &Picks,
         plan: &Arc<Plan>,
         frame: usize,
         scene: &Scene,
     ) {
+        let picks = &self.picks;
         let same = |(p, k): &(Picks, Arc<Plan>)| p == picks && Arc::ptr_eq(k, plan);
         if self.of.as_ref().is_some_and(same) {
             return;

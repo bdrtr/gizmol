@@ -82,7 +82,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   açılır; satır seçiliyken biçim tuşları o parçayı yerinde değiştirir: `Selected::part`), `maps.rs` + `view/maps.rs` + `contours.rs` + `parts/maps.rs` haritalar: dosyaları, hangileri nasıl gösteriliyor, varlıkları (`redraw`'dan ayrı; yenisi kendi iş parçacığında hazır olana dek eskisi durur ki sürüklenen seviye izlensin), listedeki satırı; yalnız haritadan oluşan görünüm atomsuz bir yapıdır, `widgets.rs` çubuğun ve listenin
   ortak kutuları, `selected.rs` seçili olan
   (tıklanan atomların kalıntıları, ya da sözle/Ctrl'le/dizide sürüklemeyle söylenen: hep bir `Selection`) ve noktalarının
-  yeri, `marks.rs` tıklanan atomların haleleri (her şeyin üstünde) ve numaraları, seçilenlerin noktaları, `notes.rs` molekülün üstündeki yazılar ve kesik çizgiler (resimlerde de var: `View::letters` boyu,
+  yeri; tıklanan atomlar ve çift tıklama da `Selected`'da (`click`, `say_only`: söyleneni seç, tıklananları bırak), `marks.rs` tıklanan atomların haleleri (her şeyin üstünde) ve numaraları, seçilenlerin noktaları, `notes.rs` molekülün üstündeki yazılar ve kesik çizgiler (resimlerde de var: `View::letters` boyu,
   `View::inked_for` saydam resmin mürekkebi), `history.rs` geri alma ve yeniden yapma: `View::state` her kare öncekiyle
   karşılaştırılır, çizilen değiştiyse adımdır, yani yeni bir özelliğin burada bir şey yapması gerekmez (kapanan dosyanın
   yalnız yolu tutulur, geri gelirken yeniden okunur), `session.rs` aynı durum TOML dosyası olarak

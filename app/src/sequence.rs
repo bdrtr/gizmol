@@ -458,7 +458,7 @@ impl Panel {
     /// A pick new since the last frame, of a residue of another chain, shows that chain; either
     /// way its letter is scrolled into view.
     fn follow_picks(&mut self, world: &mut World, view: &View) {
-        let picks = view.picks.atoms();
+        let picks = view.picks().atoms();
         let Some(&newest) = picks.last() else {
             return;
         };
@@ -518,7 +518,7 @@ impl Panel {
 
     /// The letters of residues with an atom selected marked, the one under the pointer lit.
     fn mark(&mut self, world: &mut World, view: &View) {
-        self.picks = view.picks.atoms().to_vec();
+        self.picks = view.picks().atoms().to_vec();
         let Some(chain) = self.chains.get(self.chosen) else {
             return;
         };

@@ -162,6 +162,7 @@ The code names things in plain words. Where those are not the words of the field
 | `Orbit` | The camera, circling a point. |
 | `Eye` | The viewpoint: the camera on its orbit, the point it turns about, what the whole view frames, the clipping planes. |
 | `Playback` | Where a run is: the frame shown, whether it plays, how fast. |
+| `Picks`, `Selected`, `Chosen` | The atoms picked with the pointer; what is selected (the picked atoms' residues, or a selection said in words or taken from the sequence or the list), which styles, colours and labels act on; the same as saved. |
 | `Frames::at`, `made`, `ahead` | A frame asked for (where it cannot be read, the first, and `fault` says why); frames made from frames (made whole, fitted, smoothed), each one they are made from read without being kept; the next frame read meanwhile. |
 | `Name` | A text many atoms share, kept once (`name.rs`). |
 | `Stored` | A binary trajectory file, read a piece at a time. |

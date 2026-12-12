@@ -72,7 +72,7 @@ use crate::plots;
 use crate::prompt::{self, Log};
 use crate::record::{self, Record};
 use crate::script::{self, Outcome, Said, Script};
-use crate::selected::{self, Chosen, Found, Selected};
+use crate::selected::{self, Found, Selected};
 use crate::sequence;
 use crate::session::{self, Session};
 use crate::settings;
@@ -92,9 +92,6 @@ const CLICK_TRAVEL: f32 = 4.0;
 
 /// Why nothing was done that is done to what is selected.
 const NOTHING_SELECTED: &str = "nothing is selected yet: click an atom, or say it in words with W";
-
-/// How long after a click on an atom another on it makes the two a double click, seconds.
-const DOUBLE_CLICK: f32 = 0.4;
 
 /// How long the HUD says where a picture went, seconds.
 const NOTICE_SECONDS: f32 = 8.0;
@@ -349,8 +346,6 @@ pub struct View {
     keyed: Option<KeyedFor>,
     /// The instance sets drawing them.
     pub drawing: Drawing,
-    /// The atoms picked, to be described and measured.
-    pub picks: Picks,
     /// How many times a trajectory has been loaded: what the sequence panel watches to read its
     /// chains again.
     pub loaded: u64,
@@ -417,18 +412,6 @@ pub struct View {
     moved: f32,
     /// Where the cursor was in the last frame of a drag that moves the view, window pixels.
     grip: Option<(f32, f32)>,
-    /// The last click, while another can make it a double click.
-    last_click: Option<LastClick>,
-}
-
-/// A click on an atom, kept to tell whether the next is the second of a double click.
-struct LastClick {
-    atom: u32,
-    /// Seconds since.
-    ago: f32,
-    /// What was picked before it, and what was said to be selected.
-    picks: Picks,
-    said: Option<(Selection, usize)>,
 }
 
 /// What the drawing on the screen shows: what the view asks for, but for the moments a surface is
@@ -455,11 +438,7 @@ impl View {
         State {
             arranged: self.models.arranged(),
             pose: self.pose(),
-            chosen: Chosen {
-                picks: self.picks.clone(),
-                said: self.selected.said().cloned(),
-                part: self.selected.part(),
-            },
+            chosen: self.selected.chosen(),
             stops: self.stops.clone(),
             document: self.document,
         }
@@ -467,7 +446,7 @@ impl View {
 
     /// What is shown, to be saved.
     pub fn session(&self) -> Session {
-        let picked = self.picks.atoms().iter();
+        let picked = self.picks().atoms().iter();
         let picked = picked.map(|&a| select::of_atom(&self.trajectory, &self.polymer, a));
         Session {
             picked: picked.collect(),
@@ -482,7 +461,7 @@ impl View {
         for of in &session.picked {
             let atoms = of.atoms(&self.trajectory, &self.polymer, 0);
             let atom = atoms.ok().and_then(|atoms| atoms.iter().position(|&a| a));
-            self.picks.click(atom.map(|a| a as u32));
+            self.selected.pick(atom.map(|a| a as u32));
         }
         self.new_document();
         // (one that was kept by itself is in no file of someone's)
@@ -570,7 +549,7 @@ impl View {
             self.folder = folder_of(self.models.each()[0].path());
             self.surfaces.clear();
             self.playback.set_playing(false);
-            self.last_click = None;
+            self.selected.forget_click();
             self.read();
         }
         self.document = state.document;
@@ -589,12 +568,8 @@ impl View {
                 .show(state.pose.frame, self.trajectory.frames.count());
             (self.eye.orbit, self.eye.centre) = (state.pose.orbit, state.pose.centre);
         }
-        let chosen = state.chosen.clone();
-        self.picks = chosen.picks.within(self.trajectory.elements.len());
-        match chosen.part {
-            Some(k) => self.selected.say_part(k, chosen.said),
-            None => self.selected.say(chosen.said),
-        }
+        let atoms = self.trajectory.elements.len();
+        self.selected.choose(&state.chosen, atoms);
         Ok(())
     }
 
@@ -676,8 +651,7 @@ impl View {
         };
         let shown = self.models.show_every_conformation(!has_every);
         // (an atom has another place among them now)
-        self.picks.clear();
-        self.last_click = None;
+        self.selected.forget_picks();
         self.surfaces.clear();
         self.read();
         shown
@@ -790,7 +764,7 @@ impl View {
         let had: Vec<bool> = self.plan.found.iter().map(some).collect();
         self.models.remove(k);
         self.select_nothing();
-        self.last_click = None;
+        self.selected.forget_click();
         self.surfaces.clear();
         self.read();
         let has = self.plan.found.iter().map(some);
@@ -814,7 +788,7 @@ impl View {
     /// Lets go of all that was of the atoms shown: they are about to be others.
     fn let_go(&mut self) {
         self.select_nothing();
-        self.last_click = None;
+        self.selected.forget_click();
         self.scene.let_go(Role::Site);
         self.scene.let_go(Role::Hidden);
         // A surface still on the screen is of atoms that are gone: nothing to click.
@@ -828,8 +802,7 @@ impl View {
         // Atoms picked are numbers, which are of others where not the same ones come first: a run opened
         // over an assembly is of the atoms the file lists.
         if !trajectory.elements.starts_with(&self.trajectory.elements) {
-            self.picks.clear();
-            self.last_click = None;
+            self.selected.forget_picks();
         }
         self.bonds = bonds::of(&trajectory);
         self.is_of_several = trajectory.is_of_several();
@@ -881,8 +854,8 @@ impl View {
     /// Takes in other atoms picked, something else said, or drawn another way: what is selected.
     pub fn follow_selection(&mut self) {
         let (system, plan) = ((&*self.trajectory, &self.polymer), &self.plan);
-        self.selected
-            .update(system, &self.picks, plan, self.frame(), &self.scene);
+        let frame = self.playback.frame();
+        self.selected.update(system, plan, frame, &self.scene);
     }
 
     /// What is selected, if something is: what the keys and menus of styles and colours act on.
@@ -910,8 +883,7 @@ impl View {
         let text = text.trim();
         let of = Selection::parse(text).map_err(|e| format!("{text}: {e}"))?;
         let found = Found::new(of, &self.trajectory, &self.polymer, self.frame())?;
-        self.picks.clear();
-        self.selected.say(Some((found.of, found.frame)));
+        self.selected.say_only(Some((found.of, found.frame)));
         Ok(())
     }
 
@@ -933,14 +905,23 @@ impl View {
         let frame = before.map_or(self.frame(), |found| found.frame);
         let selected = before.map(|found| (&found.of, found.set.atoms.as_slice()));
         let changed = select::changed(&self.trajectory, selected, atoms, add);
-        self.picks.clear();
-        self.selected.say(changed.map(|of| (of, frame)));
+        self.selected.say_only(changed.map(|of| (of, frame)));
     }
 
     /// Lets go of what is selected and of the atoms picked.
     fn select_nothing(&mut self) {
-        self.picks.clear();
-        self.selected.say(None);
+        self.selected.say_only(None);
+    }
+
+    /// The atoms picked, to be described and measured.
+    pub fn picks(&self) -> &Picks {
+        self.selected.picks()
+    }
+
+    /// Picks `atom` or lets it go, or with none lets them all go, as a click does, but never a
+    /// double one.
+    pub fn pick(&mut self, atom: Option<u32>) {
+        self.selected.pick(atom);
     }
 
     /// Selects one of the menu's choices.
@@ -960,7 +941,6 @@ impl View {
         if self.selected.part() == Some(k) {
             return self.select_nothing();
         }
-        self.picks.clear();
         let part = &self.scene.parts[k];
         let said = (!part.of.is_all()).then(|| (part.of.clone(), part.frame));
         self.selected.say_part(k, said);
@@ -1072,8 +1052,7 @@ impl View {
             return self.select_nothing();
         }
         let of = self.scene.measures[k].of();
-        self.picks.clear();
-        self.selected.say(Some((of, 0)));
+        self.selected.say_only(Some((of, 0)));
     }
 
     /// Which measurement's atoms are what is selected.
@@ -1134,7 +1113,7 @@ impl View {
             // What is selected hidden too, of atoms picked their whole chains, and let go; with
             // nothing, all that is hidden shown again.
             Action::Hide => {
-                let chains = select::of_chains(&self.trajectory, self.picks.atoms());
+                let chains = select::of_chains(&self.trajectory, self.picks().atoms());
                 let chains = chains.and_then(|text| Selection::parse(&text).ok());
                 let found = self.selected.found();
                 match (chains, found) {
@@ -1169,7 +1148,7 @@ impl View {
                 self.replan();
             }
             Action::Keep => {
-                let picked = self.picks.atoms();
+                let picked = self.picks().atoms();
                 let measured = Measured::new(&self.trajectory, &self.polymer, picked);
                 let nothing = "pick two to four atoms first: K keeps what is measured there";
                 self.scene.measures.push(measured.ok_or(nothing)?);
@@ -1270,22 +1249,10 @@ impl View {
     /// ([`Picks::click`]). The second of a double click on an atom turns the camera about it
     /// instead, and leaves picked what was before the first.
     pub fn click(&mut self, atom: Option<u32>) {
-        let first = self.last_click.take();
-        if let Some(first) = first.filter(|c| Some(c.atom) == atom && c.ago < DOUBLE_CLICK) {
-            self.picks = first.picks;
-            self.selected.say(first.said);
+        if let Some(atom) = self.selected.click(atom) {
             let now = self.trajectory.frames.at(self.on_screen().frame);
-            self.eye.centre = now.positions[first.atom as usize];
-            return;
+            self.eye.centre = now.positions[atom as usize];
         }
-        self.last_click = atom.map(|atom| LastClick {
-            atom,
-            ago: 0.0,
-            picks: self.picks.clone(),
-            said: self.selected.said().cloned(),
-        });
-        self.selected.say(None);
-        self.picks.click(atom);
     }
 
     /// Does `action`, or says why not.
@@ -1572,8 +1539,7 @@ impl View {
         if self.chosen_structure() == Some(k) {
             return self.select_nothing();
         }
-        self.picks.clear();
-        self.selected.say(Some((of, 0)));
+        self.selected.say_only(Some((of, 0)));
     }
 
     /// Which structure, of several, is what is selected.
@@ -2063,7 +2029,6 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         is_beyond: false,
         keyed: None,
         drawing: Drawing::new(world),
-        picks: Picks::default(),
         loaded: 0,
         room: Room::of(widgets::window(world), 0.0, None, None, 1.0, [0.0; 2]),
         on_panel: false,
@@ -2097,7 +2062,6 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         notice: None,
         moved: 0.0,
         grip: None,
-        last_click: None,
     };
     view.read();
     view.scene = Scene::of_all(Style::default_for(&view.polymer), Colouring::default());
@@ -2194,9 +2158,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     }
     // A press let go about where it began is a click: it picks the atom under the cursor, or,
     // on nothing, lets the picked ones go; two quick ones turn the camera about the atom.
-    if let Some(last) = &mut view.last_click {
-        last.ago += dt;
-    }
+    view.selected.wait(dt);
     let released = input.is_mouse_button_just_released(mouse::LEFT);
     if released && !view.on_panel && view.moved < CLICK_TRAVEL {
         match pointed(world, &view) {
@@ -2398,7 +2360,7 @@ fn refresh(world: &mut World, view: &mut View) {
     view.show_maps(world);
     view.arrange(world);
     eye::aim(world, view);
-    let picked: Vec<Option<Ball>> = view.picks.atoms().iter().map(|&a| view.ball(a)).collect();
+    let picked: Vec<Option<Ball>> = view.picks().atoms().iter().map(|&a| view.ball(a)).collect();
     let ink = view.background.ink();
     view.marks
         .show(world, &picked, view.eye.orbit.rotation() * Vec3::X, ink);

@@ -114,14 +114,14 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     if let Some(mut v) = run.world.get_resource_mut::<View>() {
         v.click(Some(5));
     }
-    let picks = view(&run).picks.atoms().to_vec();
+    let picks = view(&run).picks().atoms().to_vec();
     press(&mut run, KeyCode::Escape);
     seconds(&mut run, 0.05);
     let closed = !prompt::is_shown(&run.world)
         && prompt::height(&run.world) == 0.0
         && !prompt::is_typing(&run.world)
         && !picks.is_empty()
-        && view(&run).picks.atoms() == picks;
+        && view(&run).picks().atoms() == picks;
     press(&mut run, KeyCode::KeyB);
     let keys_again = view(&run).background != before.1;
     run.input.on_key_pressed(KeyCode::ControlLeft as u32);

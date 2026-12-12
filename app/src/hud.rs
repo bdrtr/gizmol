@@ -229,7 +229,7 @@ fn asked(world: &World, view: &View) -> Vec<String> {
         lines.push(notice);
     }
     // The atoms picked, numbered as their marks are, and what is measured between them.
-    let picked = view.picks.atoms();
+    let picked = view.picks().atoms();
     for (k, &atom) in picked.iter().enumerate() {
         lines.push(format!(
             "{}  {}",
