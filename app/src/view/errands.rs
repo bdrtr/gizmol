@@ -214,4 +214,24 @@ impl View {
             self.end(table.finish());
         }
     }
+
+    /// Starts a picture of what is shown, at twice the window's size, unless one is being drawn;
+    /// `cut_out`, with nothing behind it.
+    pub(super) fn start_picture(&mut self, world: &World, cut_out: bool) -> Result<(), String> {
+        let [wide, high] = widgets::window(world);
+        let scale = widgets::scale(world);
+        let size = match self.page.paper {
+            Some(paper) => paper.pixels(),
+            None => still::picture_size((wide * scale, high * scale)),
+        };
+        let sheet = Sheet {
+            size,
+            paper: self.page.paper,
+            transparent: cut_out,
+            interface: false,
+            text: settings::USUAL,
+        };
+        let out = still::free_path(&self.folder, &self.models.names(), "png");
+        self.draw_picture(out, sheet, page::USUAL / high.max(1.0))
+    }
 }

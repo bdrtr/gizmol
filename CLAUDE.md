@@ -64,7 +64,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   (krambin, APBS): PQR yüklerinin Coulomb toplamıyla r = 0,97, eksenler yer değiştirince 0,05. `notes.rs`: adlar (`Role::Named`, listede bir parça; yalnız çizilen adlandırılır, en çok 500) ve kalan ölçümler
   (`Scene::measures`; atomlar numarayla değil seçimle tutulur, `select::of_atom`, dosya yeniden okununca da bulunsun diye);
   `Spread` yazıları birbirinden kaçırır, dönerken yer değiştirmesinler diye son yerlerini korur. `vector.rs` ortak vektör işlemleri, `samples.rs`. `formats::read` `.gz`'yi açar (flate2, saf Rust; Gizmo'da zaten vardı).
-- `app/` (`gizmol`): `view.rs` durum ve kare döngüsü, `models.rs` gösterilen yapılar (`Model`: izlenen dosyası, birimi, nereye
+- `app/` (`gizmol`): `view.rs` durum ve kare döngüsü (yöntemleri konularına göre `view/`'da: `sessions`, `system`, `files`, `selection`, `lists`, `actions`, `pose`, `drawn`, `eye`, `commands`…), `models.rs` gösterilen yapılar (`Model`: izlenen dosyası, birimi, nereye
   yatırıldığı; `Models::system` hepsini tek `Trajectory` yapar; adlar burada tekilleşir, kapatınca değişmesin diye), `outline.rs` kutunun çizgileri (U; J `Model::whole`; bellekteki bir model — resim için alınan kopya — olduğu gibi kalır; G `Model::onto`: `moving` bütünlenmiş, `drawn` bir de yatırılmış hâli), `plots.rs` V'nin iki grafiği
   (arayüzde çizgi yok: her piksel sütunu bir kutu; `View::plotted` neyin ölçüldüğü), `measuring.rs` onların ölçümü (kendi iş parçacığında, işlemcinin dörtte
   biriyle, oynatılırken sekizde biriyle: bu dizüstünde 6+ iş parçacığı dolunca saat 4,7'den 0,95 GHz'e düşüyor, hepsiyle ölçmek daha yavaş), `timeline.rs`

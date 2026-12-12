@@ -153,6 +153,50 @@ impl View {
             self.eye.orbit.turn(-right * SPIN * dt, -up * SPIN * dt);
         }
     }
+
+    /// Has the camera hold everything drawn, from the side it is on; on a site, it stays there.
+    pub(super) fn hold_all(&mut self) {
+        self.frame_drawn();
+        if self.plan.site.is_none() {
+            self.eye.hold_all();
+        }
+    }
+
+    /// Has the whole view frame what is drawn now. A view centred elsewhere, on a site or by hand,
+    /// stays there.
+    pub(super) fn frame_drawn(&mut self) {
+        let bounds = self.bounds();
+        self.eye.reframe(bounds, self.plan.site.is_some());
+    }
+
+    /// The middle and the radius of what is drawn now, and of everything there is.
+    pub(super) fn bounds(&self) -> [([f64; 3], f32); 2] {
+        let drawn = self.plan.drawn(&self.polymer);
+        let no_atoms = self.trajectory.elements.is_empty();
+        let maps = self.mapped.corners(no_atoms);
+        let of_map = || self.mapped.bounds().filter(|_| no_atoms);
+        let (centre, radius) = match drawn.contains(&true) {
+            true => self.trajectory.bounds_of(&drawn),
+            false => of_map().unwrap_or_else(|| self.trajectory.bounds()),
+        };
+        let whole = of_map().unwrap_or_else(|| self.trajectory.bounds());
+        // The box's corners too, which may be far from a crystal's atoms.
+        let cell = self.trajectory.frames.first().cell.filter(|_| self.boxed);
+        let corners: Vec<[f64; 3]> = cell.map_or(Vec::new(), |c| c.outline().concat());
+        let (centre, radius) = with_points((centre, radius), &corners);
+        let (middle, reach) = with_points(whole, &[corners, maps].concat());
+        [(centre, radius as f32), (middle, reach as f32)]
+    }
+
+    /// Takes in how far the frame shown reaches: of a run read as it is played, what the camera holds
+    /// was found in the first.
+    pub(super) fn reach_out(&mut self) {
+        let now = self.trajectory.frames.at(self.frame());
+        let cell = now.cell.filter(|_| self.boxed);
+        let corners = cell.map_or(Vec::new(), |cell| cell.outline().concat());
+        self.eye
+            .reach(now.positions.iter().chain(&corners).copied());
+    }
 }
 
 /// Puts the camera on its orbit, and the light just above and beside it: what faces the viewer
@@ -198,4 +242,21 @@ pub(super) fn aim(world: &mut World, view: &mut View) {
         camera.clear_color = Some(view.background.clear());
     }
     view.eye.depths = depths;
+}
+
+/// The sphere `(centre, radius)`, or where it does not hold all of `points`, one that does.
+fn with_points((centre, radius): ([f64; 3], f64), points: &[[f64; 3]]) -> ([f64; 3], f64) {
+    let farthest = |from: [f64; 3]| {
+        let apart = points.iter().map(|p| distance(*p, from));
+        apart.fold(0.0, f64::max)
+    };
+    if farthest(centre) <= radius {
+        return (centre, radius);
+    }
+    let sum = points
+        .iter()
+        .fold([0.0; 3], |sum, p| [0, 1, 2].map(|k| sum[k] + p[k]));
+    let middle = sum.map(|v| v / points.len() as f64);
+    let reach = farthest(middle).max(distance(middle, centre) + radius);
+    (middle, reach)
 }

@@ -1,0 +1,184 @@
+//! The system shown, one trajectory of every structure: taken in, and read again when a file
+//! changes; its assemblies and conformations; laid over the first, whole or in its box; its frames
+//! fit and smoothed.
+
+use super::*;
+
+/// The symbols of the elements of `t`'s atoms that the table has no radius or colour of.
+fn unknown_in(t: &Trajectory) -> Vec<&'static str> {
+    let atoms = t.elements.iter().enumerate();
+    let unknown = atoms.filter(|&(i, element)| !element.has_data() && !t.is_massless(i));
+    let mut unknown: Vec<&str> = unknown.map(|(_, element)| element.symbol()).collect();
+    unknown.sort_unstable();
+    unknown.dedup();
+    unknown
+}
+
+impl View {
+    /// Takes in what the structures shown are now, as one system.
+    pub(super) fn read(&mut self) {
+        let system = self.models.system();
+        self.load(system);
+    }
+
+    /// The same once a file was read again. The picks stay if the atoms are the same, as a running
+    /// simulation's are, so its measurements are followed; other atoms let them go.
+    pub(super) fn read_again(&mut self) {
+        let system = self.models.system();
+        if system.elements != self.trajectory.elements {
+            self.let_go();
+        }
+        // At the last frame, stay at the last: a simulation appending frames is followed.
+        let following = self.frame() + 1 == self.trajectory.frames.count();
+        self.load(system);
+        if following {
+            let count = self.trajectory.frames.count();
+            self.playback.show(count - 1, count);
+        }
+        self.history.take_in(self.state());
+    }
+
+    /// Which structure's assemblies A goes through: the one of what is selected, else the first
+    /// that has several.
+    pub fn assembled(&self) -> usize {
+        let found = self.selected.found();
+        let atom = found.and_then(|found| found.set.atoms.iter().position(|&a| a));
+        let selected = atom.map(|atom| self.trajectory.structure_of(atom));
+        let models = self.models.each();
+        let has_several = || models.iter().position(|m| m.next_assembly().is_ok());
+        selected.or_else(has_several).unwrap_or(0)
+    }
+
+    /// Shows the next of the assemblies a file states, and after the last the atoms as it lists them,
+    /// from the same side ([`assembled`](Self::assembled) says of which).
+    pub(super) fn next_assembly(&mut self) -> Result<(), String> {
+        let k = self.assembled();
+        let which = self.models.each()[k].next_assembly()?;
+        self.show_assembly(k..k + 1, which);
+        Ok(())
+    }
+
+    /// Shows assembly `which` of the structures in places `of`, or their atoms as their files list them.
+    pub(super) fn show_assembly(&mut self, of: std::ops::Range<usize>, which: Option<usize>) {
+        of.for_each(|k| self.models.get_mut(k).show_assembly(which));
+        self.let_go();
+        self.read();
+        self.hold_all();
+    }
+
+    /// Shows every conformation of the residues that have several, or the first of each: what is
+    /// drawn another way stays so, and the camera where it is.
+    pub(super) fn toggle_conformations(&mut self) -> Result<(), String> {
+        let Some(has_every) = self.models.has_every_conformation() else {
+            let has_run = |m: &Model| m.files().is_some_and(|files| !files.run.is_empty());
+            let said = match self.models.each().iter().any(has_run) {
+                true => "a run is of one conformation of each residue",
+                false => "the file has one conformation of each residue",
+            };
+            return Err(said.into());
+        };
+        let shown = self.models.show_every_conformation(!has_every);
+        // (an atom has another place among them now)
+        self.selected.forget_picks();
+        self.surfaces.clear();
+        self.read();
+        shown
+    }
+
+    /// Lays the structures over the first, or back where their files have them.
+    pub(super) fn superpose(&mut self) -> Result<(), String> {
+        if self.models.each().len() < 2 {
+            return Err(
+                "one structure is shown: add another with D, to lay it over this one".into(),
+            );
+        }
+        self.models.superpose(!self.models.are_superposed());
+        self.read();
+        self.hold_all();
+        Ok(())
+    }
+
+    /// Draws the box, with the camera far enough to hold it, or takes it away.
+    pub(super) fn toggle_box(&mut self) -> Result<(), String> {
+        if !self.boxed && self.trajectory.frames.at(self.frame()).cell.is_none() {
+            return Err("the file states no box, nor a unit cell".into());
+        }
+        self.boxed = !self.boxed;
+        if self.boxed {
+            self.hold_all();
+        }
+        Ok(())
+    }
+
+    /// Has the molecules of every simulation shown whole, or as their files have them.
+    pub(super) fn toggle_whole(&mut self) -> Result<(), String> {
+        let are_whole = self.models.are_whole().ok_or(Unmade::NoBox.to_string())?;
+        self.models.show_whole(!are_whole);
+        self.surfaces.clear();
+        self.read();
+        self.hold_all();
+        Ok(())
+    }
+
+    /// Lays every frame over the one shown, by what is selected or, with nothing, by everything that
+    /// stands for a protein, DNA or RNA; or leaves them as they move.
+    pub(super) fn toggle_fit(&mut self) -> Result<(), String> {
+        let by = (!self.models.are_fitted()).then(|| self.said_or_all().0);
+        self.fit(by)
+    }
+
+    /// Lays every frame over the one shown `by` this, or leaves them as they move.
+    pub(super) fn fit(&mut self, by: Option<Selection>) -> Result<(), String> {
+        let frame = self.frame();
+        let onto = by.map(|by| Onto { frame, by });
+        let laid = self.models.lay_frames(onto.as_ref());
+        laid.map_err(|why| format!("not laid over one another: {why}"))?;
+        self.surfaces.clear();
+        self.read();
+        Ok(())
+    }
+
+    /// Draws each frame as the mean of it and of `beside` on either side.
+    pub(super) fn smooth(&mut self, beside: usize) -> Result<(), String> {
+        if let Some(why) = self.models.no_run().filter(|_| beside > 0) {
+            return Err(format!("not smoothed: {why}"));
+        }
+        self.models.smooth(beside);
+        self.surfaces.clear();
+        self.read();
+        Ok(())
+    }
+
+    /// Lets go of all that was of the atoms shown: they are about to be others.
+    pub(super) fn let_go(&mut self) {
+        self.select_nothing();
+        self.selected.forget_click();
+        self.scene.let_go(Role::Site);
+        self.scene.let_go(Role::Hidden);
+        // A surface still on the screen is of atoms that are gone: nothing to click.
+        self.surfaces.clear();
+        self.eye.centre = self.eye.framed.0;
+    }
+
+    /// Takes `trajectory` in: its bonds and bounds, and the drawing made again. The frame is
+    /// kept if the new trajectory has it.
+    fn load(&mut self, trajectory: Arc<Trajectory>) {
+        // Atoms picked are numbers, which are of others where not the same ones come first: a run opened
+        // over an assembly is of the atoms the file lists.
+        if !trajectory.elements.starts_with(&self.trajectory.elements) {
+            self.selected.forget_picks();
+        }
+        self.bonds = bonds::of(&trajectory);
+        self.is_of_several = trajectory.is_of_several();
+        self.polymer = Polymer::of(&trajectory);
+        self.chemistry = None;
+        self.playback.show(self.frame(), trajectory.frames.count());
+        self.unknown = unknown_in(&trajectory);
+        self.trajectory = trajectory;
+        // The helices and strands drawn last were the other atoms'.
+        self.structure.clear();
+        self.loaded += 1;
+        self.replan();
+        self.frame_drawn();
+    }
+}

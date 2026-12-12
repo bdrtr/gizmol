@@ -67,13 +67,17 @@ the camera, the panels. Three things keep it manageable:
 Slow work never holds the window: surfaces, map contours, the plots' measuring, tables, pictures and films run
 on threads of their own, and a script's next line waits for them (`View::is_busy`, `view/errands.rs`).
 
-`View` is large (`view.rs`, `command.rs` and `selftest.rs` are the biggest files), and changes there collide
-most. Parts of its state are types of their own, each with what changes it: `Eye` (the camera, `view/eye.rs`),
-`Playback` (the frame shown and playing, `pace.rs`), `Selected` (the atoms picked and what is selected,
-`selected.rs`), `Gesture` (the mouse over the molecule, `view/pointer.rs`) and `Errands` (what it waits for
-on threads of its own: the file dialog, entries fetched, a picture, a film, a table; `view/errands.rs`) and
-`Documents` (what was opened in place of what was shown, each with its session file; `view/documents.rs`). Add a feature to the module it is
-about (`view/maps.rs`, `view/tour.rs`) rather than to `view.rs`, and give state that belongs together a type.
+`View` has the most state, and changes there collide most. Its methods are in modules of what they are about,
+under `view/`: `sessions.rs` (undo, sessions, what is kept for the next time), `system.rs` (the trajectory
+shown), `files.rs`, `selection.rs`, `lists.rs` (the panels' rows), `actions.rs` (keys and menus), `pose.rs` (how
+it shows it), `drawn.rs` (what is drawn, and the drawing made again) and `commands.rs`; `view.rs` keeps the
+struct, how it is made and the frame (`update`). Parts of its state are types of their own, each with what
+changes it: `Eye` (the camera, `view/eye.rs`), `Playback` (the frame shown and playing, `pace.rs`), `Selected`
+(the atoms picked and what is selected, `selected.rs`), `Gesture` (the mouse over the molecule,
+`view/pointer.rs`), `Errands` (what it waits for on threads of its own: the file dialog, entries fetched, a
+picture, a film, a table; `view/errands.rs`) and `Documents` (what was opened in place of what was shown, each
+with its session file; `view/documents.rs`). Add a feature to the module it is about (`view/maps.rs`,
+`view/tour.rs`) rather than to `view.rs`, and give state that belongs together a type.
 
 ## Where things are
 
@@ -96,7 +100,7 @@ a folder read and made into shapes), `spoiled` (real files damaged thousands of 
 
 | Area | Modules |
 |---|---|
-| The state | `view.rs`, `view/commands.rs`, `models.rs`, `history.rs`, `session.rs`, `last.rs` (what is shown, kept every few seconds), `settings.rs` |
+| The state | `view.rs` + `view/`, `models.rs`, `history.rs`, `session.rs`, `last.rs` (what is shown, kept every few seconds), `settings.rs` |
 | Commands | `command.rs`, `script.rs`, `prompt.rs`, `record.rs`, `controls.rs` (every action, its key and its menu, in one table), `menu.rs` |
 | Drawing | `draw.rs`, `copies.rs`, `skin.rs`, `contours.rs`, `maps.rs` + `view/maps.rs`, `outline.rs`, `background.rs`, `finish.rs` (light, outlines, depth cueing), `marks.rs`, `notes.rs`, `hud.rs`, `key.rs`, `page.rs` |
 | Panels | `parts.rs` + `parts/`, `sequence.rs`, `timeline.rs`, `slider.rs`, `plots.rs`, `measuring.rs`, `tabling.rs`, `widgets.rs` |

@@ -1,0 +1,346 @@
+//! What the keys and the menus ask for, done: an [`Action`] that needs the view alone, or the
+//! window too; and which of them are so now, for their menus to mark.
+
+use super::*;
+
+/// Which of the panels are shown, for their menu to mark.
+#[derive(Clone, Copy)]
+pub(super) struct Panels {
+    sequence: bool,
+    parts: bool,
+    corner: bool,
+}
+
+impl Panels {
+    pub(super) fn of(world: &World) -> Panels {
+        Panels {
+            sequence: sequence::is_shown(world),
+            parts: parts::is_shown(world),
+            corner: !settings::is_brief(world),
+        }
+    }
+}
+
+/// The keys and the menus: what they ask for done.
+pub(super) fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_menu: bool) {
+    // While an identifier or a selection is typed, its letters are not keys.
+    let typing = menu::is_typing(world) || prompt::is_typing(world);
+    let open = menu::is_open(world);
+    if open && !on_menu && input.is_mouse_button_just_pressed(mouse::LEFT) {
+        menu::close(world);
+    }
+    let held = Held::now(commanding(input), shifting(input));
+    let steered = match typing {
+        true => menu::Key::Free,
+        false => menu::steer(world, input),
+    };
+    let is_free = !typing && matches!(steered, menu::Key::Free);
+    if let menu::Key::Does(action) = steered {
+        view.perform(world, action);
+    }
+    let turns = |key: KeyCode| controls::TURNING.iter().any(|(turning, _)| *turning == key);
+    for binding in BINDINGS.iter().filter(|_| is_free) {
+        if !input.is_key_just_pressed(binding.key as u32) || !binding.is_with(held) {
+            continue;
+        }
+        // (with Shift, an arrow has turned the camera)
+        if shifting(input) && turns(binding.key) {
+            continue;
+        }
+        // A menu is closed by any key, and by Escape alone nothing more.
+        menu::close(world);
+        if !(open && binding.key == KeyCode::Escape) {
+            view.perform(world, binding.action);
+        }
+    }
+    let panels = Panels::of(world);
+    let several = view.trajectory.frames.count() > 1;
+    let has_map = !view.mapped.shown().is_empty();
+    let is_for = |action: Action| match action {
+        action if action.needs_frames() => several,
+        action if action.needs_a_map() => has_map,
+        _ => true,
+    };
+    view.follow_selection();
+    let selected = view.selected().map_or("", |found| found.of.text());
+    match menu::update(world, is_for, selected, |a| view.is_on(a, panels)) {
+        Some(Asked::Do(action)) => view.perform(world, action),
+        Some(Asked::Fetch { entries, beside }) => {
+            let then = if beside { Then::Beside } else { Then::Open };
+            view.errands.fetch(entries, then);
+        }
+        Some(Asked::Paper(text)) => match text.as_str() {
+            "" => view.page.paper = None,
+            text => match Paper::read(text) {
+                Ok(paper) => view.page.paper = Some(paper),
+                Err(error) => {
+                    view.notice = Some((error, NOTICE_SECONDS));
+                    menu::type_paper(world, text.into());
+                }
+            },
+        },
+        Some(Asked::Select(text)) => {
+            if let Err(error) = view.select(&text) {
+                view.notice = Some((error, NOTICE_SECONDS));
+                menu::type_selection(world, Some(text));
+            }
+        }
+        Some(Asked::Unknown(typed)) => {
+            let text = format!(
+                "{typed}: not an identifier; one is like 4HHB (the PDB) or P69905 (UniProt)"
+            );
+            view.notice = Some((text, NOTICE_SECONDS));
+        }
+        None => {}
+    }
+}
+
+impl View {
+    /// Does `action`, if it needs the view alone, or says why not; [`perform`](Self::perform) does the
+    /// others.
+    pub fn act(&mut self, action: Action) {
+        if let Err(why) = self.attempt(action) {
+            self.say(why);
+        }
+    }
+
+    /// Does `action`, or not, and why.
+    fn attempt(&mut self, action: Action) -> Result<(), String> {
+        self.follow_selection();
+        let count = self.trajectory.frames.count();
+        if action.needs_frames() && count == 1 {
+            return Err(NO_RUN.into());
+        }
+        let frame = self.frame();
+        match action {
+            Action::TogglePlay => {
+                // (from view to view, it is that which stops)
+                let playing = self.playback.is_playing();
+                self.playback.set_playing(!playing && self.trip.is_none());
+                self.trip = None;
+            }
+            Action::Next => self.playback.show(frame + 1, count),
+            Action::Previous => self.playback.show(frame.saturating_sub(1), count),
+            Action::First => self.playback.show(0, count),
+            Action::Last => self.playback.show(count - 1, count),
+            Action::ResetView => {
+                if self.plan.site.is_some() {
+                    self.scene.let_go(Role::Site);
+                    self.selected.move_part(|_| None);
+                    self.replan();
+                }
+                self.frame_drawn();
+                self.eye.frame_all();
+            }
+            // What is selected hidden too, of atoms picked their whole chains, and let go; with
+            // nothing, all that is hidden shown again.
+            Action::Hide => {
+                let chains = select::of_chains(&self.trajectory, self.picks().atoms());
+                let chains = chains.and_then(|text| Selection::parse(&text).ok());
+                let found = self.selected.found();
+                match (chains, found) {
+                    (Some(chains), _) => self.scene.hide(chains, self.frame()),
+                    (None, Some(found)) => self.scene.hide(found.of.clone(), found.frame),
+                    (None, None) => self.scene.let_go(Role::Hidden),
+                }
+                self.select_nothing();
+                self.replan();
+            }
+            Action::Site => {
+                if self.plan.site.is_some() {
+                    self.scene.let_go(Role::Site);
+                } else if let Some(found) = self.selected.found() {
+                    self.scene.narrow(site::around(&found.of), found.frame);
+                } else {
+                    let ligands = self.ligands().ok_or(NOTHING_SELECTED)?;
+                    self.scene.narrow(site::around(&ligands), self.frame());
+                }
+                self.selected.move_part(|_| None);
+                self.replan();
+                self.turn_about_site();
+            }
+            Action::Undo => self.go(Way::Back)?,
+            Action::Redo => self.go(Way::On)?,
+            Action::Name => {
+                self.name()?;
+                self.replan();
+            }
+            Action::Contacts => {
+                self.join();
+                self.replan();
+            }
+            Action::Keep => {
+                let picked = self.picks().atoms();
+                let measured = Measured::new(&self.trajectory, &self.polymer, picked);
+                let nothing = "pick two to four atoms first: K keeps what is measured there";
+                self.scene.measures.push(measured.ok_or(nothing)?);
+                self.select_nothing();
+                self.replan();
+            }
+            Action::Style(style) => self.restyle((style, self.look().1)),
+            Action::ClearPicks => {
+                self.trip = None;
+                self.select_nothing();
+            }
+            Action::Select(choice) => self.choose(choice)?,
+            Action::Centre => {
+                let found = self.selected.found();
+                let found = found.map(|found| (found.set.centre, found.set.radius as f32));
+                self.eye.turn_about(found.unwrap_or(self.eye.framed));
+            }
+            Action::Colour(colouring) => self.restyle((self.look().0, colouring)),
+            Action::NextColouring => {
+                let (style, colouring) = self.look();
+                self.restyle((style, colouring.next(|c| self.suits(c))));
+            }
+            Action::NextAssembly => self.next_assembly()?,
+            Action::Conformations => self.toggle_conformations()?,
+            Action::Superpose => self.superpose()?,
+            Action::Box => self.toggle_box()?,
+            Action::Whole => self.toggle_whole()?,
+            Action::Fit => self.toggle_fit()?,
+            Action::Faster => self.playback.pace.change(true),
+            Action::Slower => self.playback.pace.change(false),
+            Action::Smoother | Action::LessSmooth => {
+                let now = self.models.beside();
+                let next = match action {
+                    Action::Smoother => BESIDE.iter().find(|b| **b > now),
+                    _ => BESIDE.iter().rev().find(|b| **b < now),
+                };
+                if let Some(&beside) = next {
+                    self.smooth(beside)?;
+                }
+            }
+            Action::Plots => {
+                self.plotted = match self.plotted {
+                    Some(_) => None,
+                    None => Some(self.said_or_all()),
+                }
+            }
+            Action::Higher
+            | Action::Lower
+            | Action::Shape(_)
+            | Action::NextShape
+            | Action::BothSides
+            | Action::Near => self.act_on_map(action)?,
+            Action::Light(light) => self.finish.light = light,
+            Action::NextLight => self.finish.light = self.finish.light.next(),
+            Action::Outlines => self.finish.outlined ^= true,
+            Action::Fade => self.finish.faded ^= true,
+            Action::Key => self.set_page(Page {
+                keyed: !self.page.keyed,
+                ..self.page
+            }),
+            Action::Background(background) => self.background = background,
+            Action::NextBackground => self.background = self.background.next(),
+            Action::KeepView => self.keep(false),
+            Action::KeepInPlace => self.keep(true),
+            Action::NextView => self.go_to_next_stop()?,
+            Action::PlayViews => self.play_stops()?,
+            Action::StopFilm => self.stop_film()?,
+            // Done by `perform`, as they need the world.
+            Action::Save
+            | Action::SaveAs
+            | Action::Resume
+            | Action::SaveScript
+            | Action::Picture
+            | Action::CutOut
+            | Action::Film(_)
+            | Action::Paper
+            | Action::Open
+            | Action::Add
+            | Action::Fetch
+            | Action::FetchBeside
+            | Action::Command
+            | Action::Words
+            | Action::Parts
+            | Action::Sequence
+            | Action::Corner
+            | Action::Text(_) => {}
+        }
+        if action.goes_to_a_frame() {
+            self.playback.set_playing(false);
+        }
+        if action.goes_to_a_frame() || action.moves_the_view() {
+            self.trip = None;
+        }
+        Ok(())
+    }
+
+    /// A click on `atom`, or on nothing: picks the atom or lets it go, or lets them all go
+    /// ([`Picks::click`]). The second of a double click on an atom turns the camera about it
+    /// instead, and leaves picked what was before the first.
+    pub fn click(&mut self, atom: Option<u32>) {
+        if let Some(atom) = self.selected.click(atom) {
+            let now = self.trajectory.frames.at(self.on_screen().frame);
+            self.eye.centre = now.positions[atom as usize];
+        }
+    }
+
+    /// Does `action`, or says why not.
+    fn perform(&mut self, world: &mut World, action: Action) {
+        if let Err(why) = self.attempt_in(world, action) {
+            self.say(why);
+        }
+    }
+
+    /// Does `action`, or not, and why.
+    pub(super) fn attempt_in(&mut self, world: &mut World, action: Action) -> Result<(), String> {
+        match action {
+            Action::Save => self.save(false)?,
+            Action::SaveAs => self.save(true)?,
+            Action::Resume => self.resume()?,
+            Action::SaveScript => self.save_as_script(),
+            Action::Picture => self.start_picture(world, false)?,
+            Action::CutOut => self.start_picture(world, true)?,
+            Action::Film(what) => self.start_film(world, what)?,
+            Action::Open => self.start_choosing(Then::Open),
+            Action::Add => self.start_choosing(Then::Beside),
+            Action::Fetch => menu::type_identifier(world, false),
+            Action::FetchBeside => menu::type_identifier(world, true),
+            Action::Command => prompt::open(world),
+            Action::Words => menu::type_selection(world, None),
+            Action::Paper => {
+                let now = self.page.paper.map(|paper| paper.to_string());
+                menu::type_paper(world, now.unwrap_or_default());
+            }
+            Action::Sequence => sequence::toggle(world),
+            Action::Parts => parts::toggle(world),
+            Action::Corner => {
+                if let Some(why) = settings::turn_corner(world) {
+                    self.say(why);
+                }
+            }
+            Action::Text(text) => self.say(settings::resize(world, text)),
+            action => self.attempt(action)?,
+        }
+        Ok(())
+    }
+
+    /// Whether what `action` does is so now, for its menu to mark.
+    pub(super) fn is_on(&self, action: Action, panels: Panels) -> bool {
+        match action {
+            Action::Style(style) => self.look().0 == style,
+            Action::Colour(colouring) => self.look().1 == colouring,
+            Action::Background(background) => self.background == background,
+            Action::Light(light) => self.finish.light == light,
+            Action::Outlines => self.finish.outlined,
+            Action::Fade => self.finish.faded,
+            Action::Paper => self.page.paper.is_some(),
+            Action::Key => self.page.keyed,
+            Action::Site => self.plan.site.is_some(),
+            Action::Conformations => self.models.has_every_conformation() == Some(true),
+            Action::Superpose => self.models.are_superposed(),
+            Action::Box => self.boxed,
+            Action::Whole => self.models.are_whole() == Some(true),
+            Action::Fit => self.models.are_fitted(),
+            Action::Plots => self.plotted.is_some(),
+            Action::Sequence => panels.sequence,
+            Action::Parts => panels.parts,
+            Action::Corner => panels.corner,
+            Action::TogglePlay => self.playback.is_playing(),
+            action if action.needs_a_map() => self.is_map_drawn(action),
+            _ => false,
+        }
+    }
+}

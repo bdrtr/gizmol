@@ -1,0 +1,291 @@
+//! What is drawn: what the view asks for, and what is on the screen, which is behind it while a
+//! surface is made; the balls, sticks, ribbons, surfaces and sky of a frame; and the drawing made
+//! again.
+
+use super::*;
+
+/// What the drawing on the screen shows: what the view asks for, but for the moments a surface is
+/// being made, when the last drawing stays ([`View::is_behind`]). The camera, the picked atoms'
+/// marks and a click go by this, so all on the screen is of one frame and one scene.
+#[derive(Clone, Debug)]
+pub(super) struct Placed {
+    pub(super) plan: Arc<Plan>,
+    pub(super) frame: usize,
+    /// What is drawn at the origin.
+    pub(super) centre: [f64; 3],
+    /// The light its colours are for.
+    pub(super) light: Light,
+}
+
+/// Draws what the view asks for before the next frame, waiting for a surface if it has to be made
+/// first: for a picture, which no one watches being drawn.
+pub fn make_ready(world: &mut World) {
+    let Some(mut view) = world.remove_resource::<View>() else {
+        return;
+    };
+    refresh(world, &mut view);
+    while view.is_behind() {
+        view.wait_for_surface();
+        refresh(world, &mut view);
+    }
+    world.insert_resource(view);
+    sync_transforms(world);
+}
+
+/// Brings the drawing, the camera and the text up to the view.
+pub(super) fn refresh(world: &mut World, view: &mut View) {
+    view.follow_selection();
+    view.follow_potential();
+    if view.is_stale() {
+        redraw(world, view);
+    }
+    view.show_maps(world);
+    view.arrange(world);
+    eye::aim(world, view);
+    let picked: Vec<Option<Ball>> = view.picks().atoms().iter().map(|&a| view.ball(a)).collect();
+    let ink = view.background.ink();
+    view.marks
+        .show(world, &picked, view.eye.orbit.rotation() * Vec3::X, ink);
+    let background = view.inked_for.unwrap_or(view.background);
+    let noted = (view.drawn, view.boxed, background);
+    if view.noted != noted {
+        view.noted = noted;
+        let on = view.on_screen();
+        view.find_contacts(&on);
+        let measures = view.scene.measures.iter().map(|m| m.on);
+        let (system, at) = ((&*view.trajectory, &*on.plan), (on.frame, on.centre));
+        let lines = (measures, &view.contacts[..]);
+        view.notes
+            .take_in(world, system, lines, at, background.ink());
+        let cell = view.trajectory.frames.at(on.frame).cell;
+        let cell = cell.filter(|_| view.boxed);
+        view.outline
+            .show(world, cell.as_ref(), on.centre, background.ink());
+    }
+    view.notes.show(world, background.ink(), view.room.scale);
+    let dotted = (view.selected.version(), view.drawn);
+    if view.dotted != dotted {
+        view.dotted = dotted;
+        let plan = view.on_screen().plan;
+        let found = view.selected.found();
+        let dots = found.map(|f| selected::dots(f, &plan, &view.polymer, |atom| view.ball(atom)));
+        view.marks.show_selected(world, &dots.unwrap_or_default());
+    }
+    let text = if view.text {
+        hud::text(world, view, settings::is_brief(world))
+    } else {
+        String::new()
+    };
+    hud::show(world, view.hud, text, ink);
+}
+
+/// Draws what the view asks for in place of what is on the screen. A surface not made yet leaves
+/// that as it is, all of it, until it is.
+fn redraw(world: &mut World, view: &mut View) {
+    let Some(surfaces) = view.surfaces_drawn() else {
+        return;
+    };
+    let wanted = view.wanted();
+    let shapes = view.shapes(&wanted);
+    let (t, plan) = (&view.trajectory, &view.plan);
+    let colours = plan.atom_colours(t, &view.polymer);
+    let legends = plan.drawing().into_iter().map(|part| plan.look(part).1);
+    let is_beyond = surfaces.iter().any(|(skin, _)| skin.is_beyond);
+    view.is_beyond = is_beyond;
+    let legends = legends.filter_map(|c| match c {
+        Colouring::Potential => Some(view.potential_said(is_beyond)),
+        c => c.legend(t),
+    });
+    let mut legend: Vec<String> = legends.collect();
+    legend.sort();
+    legend.dedup();
+    view.legend = legend;
+    view.structure.clear();
+    let ribbons = match view.has_ribbons() {
+        true => view.ribbons_drawn(),
+        false => TriMesh::default(),
+    };
+    let sky = (wanted.light == Light::Soft).then(|| view.sky(&shapes, &ribbons));
+    view.drawing.set_light(world, wanted.light);
+    view.drawing.show(world, &shapes, &colours, sky.as_ref());
+    let of_residues = match ribbons.is_empty() {
+        true => Vec::new(),
+        false => {
+            let (t, polymer) = (&view.trajectory, &view.polymer);
+            view.plan.residue_colours(t, polymer, &view.structure)
+        }
+    };
+    view.drawing
+        .show_ribbons(world, &ribbons, &of_residues, sky.as_ref());
+    view.make_key();
+    view.drawing.show_surfaces(world, &surfaces);
+    view.reach_out();
+    let meshes = surfaces.into_iter().map(|(skin, see)| (skin.mesh, see));
+    view.surfaces = meshes.collect();
+    (view.stale, view.placed) = (false, Some(wanted));
+    view.drawn += 1;
+}
+
+impl View {
+    /// Whether what is on the screen is not yet what the view asks for: a surface, or a map's, is
+    /// being made.
+    pub fn is_behind(&self) -> bool {
+        self.is_stale() || self.mapped.is_behind()
+    }
+
+    /// Whether the atoms on the screen, and what is drawn of them, are not yet what it asks for.
+    pub fn is_stale(&self) -> bool {
+        let is_there = |p: &Placed| p.frame == self.frame() && p.light == self.finish.light;
+        self.stale || !self.placed.as_ref().is_some_and(is_there)
+    }
+
+    /// Waits for the surface being made, if one is: the next frame shows it. For where no one
+    /// watches meanwhile, and how many frames pass must not hang on how long it takes.
+    pub fn wait_for_surface(&self) {
+        self.skins.wait();
+        self.mapped.wait();
+    }
+
+    /// What the view asks to be drawn.
+    fn wanted(&self) -> Placed {
+        Placed {
+            plan: self.plan.clone(),
+            frame: self.frame(),
+            centre: self.eye.centre,
+            light: self.finish.light,
+        }
+    }
+
+    /// The light what is on the screen was drawn for: what is asked for now, but for the moments that
+    /// takes to be drawn.
+    pub fn light_drawn(&self) -> Light {
+        let placed = self.placed.as_ref();
+        placed.map_or(self.finish.light, |placed| placed.light)
+    }
+
+    /// What is on the screen: as drawn, its frame one the trajectory has, should it have been read
+    /// again with fewer since; and its plan one of this trajectory's, should its atoms be others.
+    pub(super) fn on_screen(&self) -> Placed {
+        let mut drawn = self.placed.clone().unwrap_or(self.wanted());
+        drawn.frame = drawn.frame.min(self.trajectory.frames.count() - 1);
+        if drawn.plan.hidden.len() != self.trajectory.elements.len() {
+            drawn.plan = self.plan.clone();
+        }
+        drawn
+    }
+
+    /// Finds the contacts drawn of what is `on` the screen.
+    fn find_contacts(&mut self, on: &Placed) {
+        self.contacts.clear();
+        if !on.plan.has_contacts() {
+            return;
+        }
+        let trajectory = &self.trajectory;
+        let chemistry = self
+            .chemistry
+            .get_or_insert_with(|| Chemistry::of(trajectory, &self.polymer, &self.bonds));
+        let now = trajectory.frames.at(on.frame);
+        self.contacts = on.plan.contacts(chemistry, now.exact());
+    }
+
+    /// Atom `atom`'s ball where it is on the screen; none where that frame does not have it.
+    pub fn ball(&self, atom: u32) -> Option<Ball> {
+        let on = self.on_screen();
+        let ball = on.plan.ball(&self.trajectory, on.frame, on.centre, atom);
+        ball.centre.iter().all(|v| v.is_finite()).then_some(ball)
+    }
+
+    /// What is drawn as `placed` says as balls and sticks, and the atoms that lets be picked.
+    pub(super) fn shapes(&self, placed: &Placed) -> gizmol_core::style::Shapes {
+        let (t, polymer) = (&self.trajectory, &self.polymer);
+        placed
+            .plan
+            .shapes(t, &self.bonds, polymer, placed.frame, placed.centre)
+    }
+
+    /// The molecular surfaces of this frame, about what is drawn at the origin, and whether each is
+    /// seen through. None while one is being made, which this begins.
+    fn surfaces_drawn(&mut self) -> Option<Vec<(Skin, bool)>> {
+        let plan = &self.plan;
+        let potential = self.mapped.painted();
+        let by = |colouring| {
+            potential
+                .clone()
+                .filter(|_| colouring == Colouring::Potential)
+        };
+        let wanted = plan.surfaces.iter().map(|skin| Wanted {
+            of: Of {
+                loaded: self.loaded,
+                frame: self.frame(),
+                round: skin.round.clone(),
+            },
+            paint: Paint {
+                colouring: plan.look(skin.part).1,
+                potential: by(plan.look(skin.part).1),
+                shown: skin.shown.clone(),
+                shaded: self.finish.light == Light::Soft,
+                centre: self.eye.centre,
+            },
+        });
+        let wanted: Vec<Wanted> = wanted.collect();
+        if wanted.is_empty() {
+            return Some(Vec::new());
+        }
+        let (t, polymer) = (&self.trajectory, &self.polymer);
+        let skins = self.skins.get(
+            &wanted,
+            |of| surface::spheres(t, &of.round, of.frame),
+            |paint| paint.colouring.atoms(t, polymer),
+            draw::spacing_for(t.elements.len()),
+        )?;
+        let see_through = |part: usize| plan.look(part).0 == Style::SeeThrough;
+        let parts = plan.surfaces.iter().map(|skin| see_through(skin.part));
+        Some(skins.into_iter().zip(parts).collect())
+    }
+
+    /// Whether a file is shown, not the molecule built in.
+    pub fn shows_a_file(&self) -> bool {
+        self.models.are_files()
+    }
+
+    /// Whether it draws proteins, DNA and RNA as ribbons.
+    pub fn has_ribbons(&self) -> bool {
+        self.plan.ribbons.iter().any(Option::is_some)
+    }
+
+    /// The cartoon's ribbons and tubes of this frame, about what is drawn at the origin; notes their
+    /// helices and strands, which the HUD names.
+    fn ribbons_drawn(&mut self) -> TriMesh {
+        let (t, polymer) = (&self.trajectory, &self.polymer);
+        self.structure = secondary::assign(t, polymer, self.frame());
+        // A nucleotide counted twice: its stretch of tube, and its rung, which is at most as
+        // many triangles again.
+        let monomers = polymer.residue_count() + 2 * polymer.nucleotide_count();
+        let drawn: Vec<bool> = self.plan.ribbons.iter().map(Option::is_some).collect();
+        cartoon::ribbons(
+            t,
+            polymer,
+            &self.structure,
+            &drawn,
+            self.frame(),
+            self.eye.centre,
+            draw::resolution_for(monomers),
+        )
+    }
+
+    /// What is in the way of the light all round it: what is drawn, but for a surface that is seen
+    /// through. One that is not stands there as its atoms.
+    fn sky(&self, shapes: &Shapes, ribbons: &TriMesh) -> Sky {
+        let mut balls = shapes.balls.clone();
+        balls.extend(shapes.sticks.iter().flat_map(Stick::beads));
+        let skins = self.plan.surfaces.iter();
+        let solid = skins.filter(|skin| self.plan.look(skin.part).0 != Style::SeeThrough);
+        for skin in solid {
+            let shown = |atom: u32| skin.shown.as_ref().is_none_or(|s| s[atom as usize]);
+            let spheres = surface::spheres(&self.trajectory, &skin.round, self.frame());
+            let spheres = spheres.into_iter().filter(|sphere| shown(sphere.atom));
+            balls.extend(spheres.map(|sphere| sphere.about(self.eye.centre)));
+        }
+        Sky::over(&balls, ribbons)
+    }
+}

@@ -19,6 +19,7 @@ use crate::script;
 use crate::tabling::{Bare, Source, Table};
 
 use super::*;
+use actions::Panels;
 
 impl View {
     /// Does `command`; or does not, and says why. What it has to say otherwise is a line, or several, or
