@@ -194,7 +194,7 @@ burada `CARGO_BUILD_JOBS=4` ile derle. Depo github.com/bdrtr/gizmol; ilk sürüm
 
 ## Sürüm
 
-`packaging/pack.sh` bu sistemin paketini `dist/`'e yapar; `release.yml` etikette (`v0.3.0`) üç sistemde yapıp çalıştırır
+`packaging/pack.sh` bu sistemin paketini `dist/`'e yapar; `release.yml` etikette (`v0.3.1`) üç sistemde yapıp çalıştırır
 ve **taslak** sürüm açar: yayımlamadan önce çalışmanın `window-*` resimlerine bak. `packaging/licences.py` programın
 içindeki kitaplıkların lisanslarını kaynaklarından toplar, listede olmayan bir lisansta durur. Simge `packaging/icon.xyz`
 (N₃P₃ halkası), gizmol'e çizdirildi. Windows: `console.rs` çift tıklamada açılan konsolu kapatır, terminal yoksa okunamayan

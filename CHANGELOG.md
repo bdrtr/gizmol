@@ -3,6 +3,18 @@
 What changed for someone who uses gizmol. Versions are [semantic](https://semver.org); before 1.0
 any of them may change how something works.
 
+## [0.3.1] — 2026-12-13
+
+What gizmol does is as it was in 0.3.0. What is new is that it can be cited by a DOI: Zenodo keeps this
+release, and each after it, and gives it one; [CITATION.cff](CITATION.cff) says how to cite it, and GitHub
+shows that as *Cite this repository*.
+
+Its engine is a release of Gizmo, 0.14.0: the same code as 0.3.0's, which was built on the commit that
+became it. For whoever reads gizmol's own code, the largest files are split by what they are about, none
+over 1000 lines; [ARCHITECTURE.md](ARCHITECTURE.md) says where things are.
+
+[0.3.1]: https://github.com/bdrtr/gizmol/releases/tag/v0.3.1
+
 ## [0.3.0] — 2026-12-13
 
 Faster on the graphics card, sturdier against damaged files, and on PyPI: `pip install gizmol` has the

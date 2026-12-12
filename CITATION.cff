@@ -1,17 +1,19 @@
-# How to cite gizmol; GitHub shows it as "Cite this repository". The version and its date are the last release's.
+# How to cite gizmol; GitHub shows it as "Cite this repository", and Zenodo makes of it the record of each
+# release, with its DOI. The version and its date are the last release's. gizmol is MIT OR Apache-2.0
+# (LICENSE-MIT, LICENSE-APACHE); Zenodo takes one license here and refuses a list, so this names the first.
 cff-version: 1.2.0
 message: If gizmol was of use in your research, please cite the version you used.
 title: "gizmol: a molecular viewer for researchers"
 type: software
 authors:
-  - given-names: Bedir
+  - given-names: Bedir Tuğra
+    family-names: Karaabalı
     alias: bdrtr
+    orcid: https://orcid.org/0009-0006-0534-4904
     website: https://github.com/bdrtr
-version: 0.3.0
+version: 0.3.1
 date-released: 2026-12-13
-license:
-  - MIT
-  - Apache-2.0
+license: MIT
 repository-code: https://github.com/bdrtr/gizmol
 abstract: >-
   A viewer for proteins, nucleic acids, small molecules, densities and simulations, for Linux, Windows and
