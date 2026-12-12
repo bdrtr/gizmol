@@ -1,0 +1,57 @@
+# The files in this repository spoiled on purpose, twenty thousand new cases of each every week
+# (core/examples/spoiled.rs): what the readers and the drawing are not to do with a broken file is
+# panic, hang, run out of memory or draw a place that is no number. A case that does fails the run;
+# its line names the file and the case, and `spoiled --show CASE FILE OUT` writes that file.
+name: Spoiled
+
+on:
+  schedule:
+    - cron: "17 4 * * 1" # Mondays, 04:17 UTC
+  workflow_dispatch:
+    inputs:
+      from:
+        description: "The first case of each file (empty: this week's)"
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  spoiled:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: cargo build --locked --release -p gizmol-core --example spoiled
+      - name: Spoil
+        env:
+          FROM: ${{ inputs.from }}
+        run: |
+          # Each week since 1970 its own cases, far past the first ones tried by hand (0–3999). A
+          # thousand take a second or two of a small file.
+          cases=20000
+          from=${FROM:-$(( $(date -u +%s) / 604800 * cases ))}
+          echo "Cases $from to $(( from + cases - 1 )) of each file." | tee -a "$GITHUB_STEP_SUMMARY"
+          mkdir -p spoiled
+          # A case that asks for more memory than this ends its process, and is said to have.
+          ulimit -v 4000000
+          git ls-files core/tests/data packaging/icon.xyz | grep -v README |
+            xargs -P "$(nproc)" -I{} sh -c \
+              'target/release/examples/spoiled --from "$1" --cases "$2" "$3" > "spoiled/$(basename "$3").txt" 2>&1' \
+              sh "$from" "$cases" {} && status=0 || status=$?
+          for out in spoiled/*.txt; do
+            echo "- $(basename "$out" .txt): $(tail -n 1 "$out")"
+            grep -E '^(PANIC|SLOW|ENDED|ODD)' "$out" | sed 's/^/  - /'
+          done | tee -a "$GITHUB_STEP_SUMMARY"
+          exit "$status"
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: spoiled
+          path: spoiled/

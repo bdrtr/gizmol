@@ -4,16 +4,17 @@
 //!
 //! ```text
 //! cargo build --release -p gizmol-core --example spoiled
-//! (ulimit -v 4000000; target/release/examples/spoiled [--cases N] FILE...)
+//! (ulimit -v 4000000; target/release/examples/spoiled [--from N] [--cases N] FILE...)
 //! target/release/examples/spoiled --show CASE FILE OUT
 //! ```
 //!
 //! Each case changes a file in one to three places: a character or a byte, a number made 0, −1,
 //! huge or not one, a run of it cut out or repeated, lines swapped or dropped, the end cut off.
-//! A case is the same every time, so `--show` writes the file of one to look at. What goes wrong is
-//! said a line each: `PANIC`, `SLOW` (a case over ten seconds), `ENDED` (the reading process died:
-//! under `ulimit -v`, an allocation of more than there is), and `ODD` (read, but a place that is
-//! not a number would be drawn).
+//! A case is the same every time, so `--show` writes the file of one to look at, and `--from` goes
+//! on where an earlier run stopped (CI tries twenty thousand new ones of each file every week).
+//! What goes wrong is said a line each: `PANIC`, `SLOW` (a case over ten seconds), `ENDED` (the
+//! reading process died: under `ulimit -v`, an allocation of more than there is), and `ODD` (read,
+//! but a place that is not a number would be drawn); then the program ends with 1.
 //!
 //! The cases are tried in a process of their own, which says which it begins; where one ends that
 //! process, the next goes on in another.
@@ -66,14 +67,15 @@ fn main() {
         return try_alone(&file, from, cases);
     }
     if args.is_empty() {
-        eprintln!("usage: spoiled [--cases N] FILE...");
+        eprintln!("usage: spoiled [--from N] [--cases N] FILE...");
         std::process::exit(2);
     }
     let (mut tried, mut refused, mut wrong) = (0, 0, 0);
+    let end = from + cases;
     for file in &args {
-        let mut next = 0;
-        while next < cases {
-            let ended = watch(file, next, cases - next);
+        let mut next = from;
+        while next < end {
+            let ended = watch(file, next, end - next);
             tried += ended.tried;
             refused += ended.refused;
             wrong += ended.wrong;
@@ -88,6 +90,9 @@ fn main() {
         }
     }
     println!("{tried} cases, {refused} refused, {wrong} wrong");
+    if wrong > 0 {
+        std::process::exit(1);
+    }
 }
 
 /// What a process trying cases came to.
