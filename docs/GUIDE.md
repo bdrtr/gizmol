@@ -1016,6 +1016,7 @@ On a laptop with an RTX 3050, in a window of 1920 × 1080, GroEL–GroES (1AON, 
 
 The HIV-1 capsid (3J3Q, 2.4 million atoms) opens as a cartoon in 6 s and uses 1.2 GB of memory, and 1 GB of the
 graphics card's; as balls and sticks in 8 s, 1.4 GB and 1 GB. Its surface takes 45 s to make, 4.4 GB while it
-is made, and 1.3 GB of the card's. It turns at 59 frames a second as a cartoon, at
-53 in licorice, at 51 in balls and sticks and at 42 space-filling. Every ball and stick is round, however
-near: each is drawn as the sphere or the cylinder it stands for, not as triangles.
+is made, and 1.3 GB of the card's. It turns at 62 frames a second space-filling, at 59 as a cartoon, at
+53 in licorice and at 51 in balls and sticks. Every ball and stick is round, however near: each is drawn as
+the sphere or the cylinder it stands for, not as triangles; space-filling, the graphics card draws only the
+atoms that show, of the 2.4 million.

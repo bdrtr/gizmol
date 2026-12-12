@@ -152,8 +152,12 @@ Toplar ve çubuklar impostor (Gizmo'nun `MeshInstances::with_impostor`'ı, 139d6
 küreden ya da silindirden hesaplanır; mesh (`"sphere"`, `"cylinder"`) yalnız impostor'un çizilemediği yerde (gölge,
 forward-only) kullanılır, gizmol'de öyle bir yer yok. Ayrıntı kademesi yok: her top her uzaklıkta yuvarlak.
 200 bin kopyadan sonra (`copies.rs`) her biri Morton sırasında 8192'lik parçalar olur: görünmeyeni motor eler.
+Kalabalık toplar (ortalama yarıçap ≥ 1 Å, yani space-filling: `draw.rs`'teki `crowded`) `with_occlusion_culling` ister
+(Gizmo 5cabc0b8): GPU her kopyayı çizilmiş derinliğe karşı sınar, arkada kalanı çizmez; parçalar o zaman 131 072'lik. Top-çubukta
+ve licorice'te çoğu atom görünür, orada eleme kazandırdığından pahalı (3J3Q 10,2 → 17 ms), o yüzden kapalı.
 Ölçüm: `GIZMOL_TURNED=dosya cargo test --release -p gizmol how_fast_it -- --ignored --nocapture` (geçiş geçiş GPU süreleri de
-yazar). 3J3Q top-çubuk 10,2 ms/kare GPU (2026-12-12; mesh'lerle 46,9, ön geçişle 77,5), space-filling 14,6, licorice 9,1.
+yazar). 3J3Q top-çubuk 10,2 ms/kare GPU (2026-12-12; mesh'lerle 46,9, ön geçişle 77,5), space-filling 7,8 (elemesiz 14,6),
+licorice 9,1.
 Vulkan'da impostor'un dörtgeni şeklin en yakın noktasının derinliğinde çizilir ve erken derinlik testi arkada kalan topu
 gölgelendirmeden atar (`SHADER_EARLY_DEPTH_TEST`; Windows da Vulkan'ı seçer; Metal'de yok). Köşeler yalnız kopyanın numarasını
 taşır, piksel onu kendisi okur: küçük kopyalarda en pahalısı köşelerin taşıdığı veriydi. Ölçümde her biçim açılıştaki açıdan

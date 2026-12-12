@@ -217,9 +217,22 @@ impl Drawing {
             stick_copy(stick).with_color(colour)
         });
         let sticks: Vec<_> = sticks.collect();
-        self.balls.show(world, balls);
-        self.sticks.show(world, sticks);
+        self.balls.show(world, balls, crowded(&shapes.balls));
+        self.sticks.show(world, sticks, false);
     }
+}
+
+/// Balls this big on average (Å) or more hide most of one another: atoms drawn space-filling are,
+/// at van der Waals' radii of 1.2 to 2 — not those of balls and sticks, a quarter as big, or
+/// licorice's, as thick as a stick, which show between one another, as sticks do.
+const CROWDED: f32 = 1.0;
+
+/// Whether `balls` are so big that most hide behind others: then the graphics card is asked to
+/// leave out those that are hidden, as it can find them (`Copies::show`), which costs it more than
+/// it spares where most show.
+fn crowded(balls: &[Ball]) -> bool {
+    let sum: f32 = balls.iter().map(|ball| ball.radius).sum();
+    !balls.is_empty() && sum >= CROWDED * balls.len() as f32
 }
 
 impl Surface {
@@ -391,6 +404,33 @@ pub(crate) fn translucent([r, g, b, a]: [f32; 4]) -> Vec4 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn atoms_space_filling_are_crowded_and_balls_and_sticks_are_not() {
+        use gizmol_core::element::Element;
+        use gizmol_core::style::Style;
+        let balls = |style: Style, atoms: &[Element]| -> Vec<Ball> {
+            let ball = |(k, &atom): (usize, &Element)| {
+                style.ball(atom, [k as f64, 0.0, 0.0], [0.0; 3], k as u32)
+            };
+            atoms.iter().enumerate().map(ball).collect()
+        };
+        let protein = [
+            Element::H,
+            Element::C,
+            Element::N,
+            Element::O,
+            Element::H,
+            Element::C,
+        ];
+        assert!(crowded(&balls(Style::SpaceFilling, &protein)));
+        // Hydrogens alone, the smallest there are.
+        assert!(crowded(&balls(Style::SpaceFilling, &[Element::H; 4])));
+        for style in [Style::BallAndStick, Style::Licorice, Style::Cartoon] {
+            assert!(!crowded(&balls(style, &protein)), "{style:?}");
+        }
+        assert!(!crowded(&[]));
+    }
 
     #[test]
     fn a_stick_s_copy_puts_the_cylinder_s_ends_on_its_own() {

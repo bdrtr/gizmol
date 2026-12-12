@@ -2,7 +2,8 @@
 //! round shape it stands for ([`Impostor`]): a quad, each of whose pixels is the shape where that pixel's ray
 //! meets it — round however near it is, and four corners however many copies there are. One set for all of
 //! them, or, where there are hundreds of thousands, one for each [part](PART) of the space they fill, so that
-//! the engine leaves out what is out of view.
+//! the engine leaves out what is out of view. Copies most of which are hidden behind others are tested
+//! against the depth on the graphics card, and only those that show drawn (`crowded`).
 
 use gizmo::prelude::*;
 
@@ -17,6 +18,9 @@ pub enum Form {
 const WHOLE: usize = 200_000;
 /// How many copies a part has.
 const PART: usize = 8192;
+/// How many a part has whose copies are culled one by one on the graphics card, out of view and hidden
+/// alike: each part costs the engine a few commands a frame more than one that is not.
+const CULLED_PART: usize = 131_072;
 
 impl Form {
     /// What the engine draws each copy as.
@@ -72,14 +76,21 @@ impl Copies {
         self.material = material;
     }
 
-    /// Draws `copies` and no others.
-    pub fn show(&mut self, world: &mut World, copies: Vec<CompactInstance>) {
+    /// Draws `copies` and no others: if they are `crowded`, most of them hidden behind others, those
+    /// that show alone (`MeshInstances::with_occlusion_culling`), as the graphics card finds them.
+    pub fn show(&mut self, world: &mut World, copies: Vec<CompactInstance>, crowded: bool) {
         let impostor = self.form.impostor();
-        let drawn =
-            |copies: Vec<CompactInstance>| MeshInstances::compact(copies).with_impostor(impostor);
+        let drawn = |copies: Vec<CompactInstance>| {
+            let set = MeshInstances::compact(copies).with_impostor(impostor);
+            match crowded {
+                true => set.with_occlusion_culling(),
+                false => set,
+            }
+        };
+        let size = if crowded { CULLED_PART } else { PART };
         let count = match copies.len() {
             0..=WHOLE => 1,
-            many => many.div_ceil(PART),
+            many => many.div_ceil(size),
         };
         for part in self.parts.drain(count.min(self.parts.len())..) {
             world.despawn(part);
@@ -96,9 +107,9 @@ impl Copies {
         while self.parts.len() < count {
             self.parts.push(part(world, self.form, &self.material));
         }
-        for (&part, which) in self.parts.iter().zip(self.order.chunks(PART)) {
+        for (&set, which) in self.parts.iter().zip(self.order.chunks(size)) {
             let its: Vec<_> = which.iter().map(|&k| copies[k as usize]).collect();
-            world.add_component(part, drawn(its));
+            world.add_component(set, drawn(its));
         }
     }
 }
@@ -167,19 +178,19 @@ mod tests {
         let mut world = World::new();
         let mut copies = Copies::new(&mut world, Form::Ball, MaterialDesc::new());
         let first = copies.first();
-        copies.show(&mut world, block(20));
+        copies.show(&mut world, block(20), false);
         let one = sets(&world, &copies);
         assert_eq!((one.len(), one[0].len()), (1, 8000));
         assert_eq!(one[0].impostor(), Some(Impostor::Sphere));
 
         // 216 000 of them, 180 across: every one in a part, as balls, and near those that are.
-        copies.show(&mut world, block(60));
+        copies.show(&mut world, block(60), false);
         let parts = sets(&world, &copies);
         let count: usize = parts.iter().map(MeshInstances::len).sum();
         assert_eq!((parts.len(), count), (27, 216_000));
         assert!(parts
             .iter()
-            .all(|part| part.impostor() == Some(Impostor::Sphere)));
+            .all(|part| part.impostor() == Some(Impostor::Sphere) && !part.occlusion_culling()));
         let across = |part: &MeshInstances| {
             let places = part.compact_instances().expect("compact").iter();
             let (low, high) = places.map(CompactInstance::translation).fold(
@@ -194,8 +205,15 @@ mod tests {
         order.sort_unstable();
         assert!(order.into_iter().eq(0..216_000));
 
+        // Crowded, most of them hidden: every part asks the graphics card to leave those out, and the
+        // parts are as big as that makes worth it.
+        copies.show(&mut world, block(60), true);
+        let parts = sets(&world, &copies);
+        assert_eq!(parts.len(), 216_000_usize.div_ceil(CULLED_PART));
+        assert!(parts.iter().all(MeshInstances::occlusion_culling));
+
         // Few again: the one set there was, and no other left in the world.
-        copies.show(&mut world, block(3));
+        copies.show(&mut world, block(3), false);
         assert_eq!((copies.parts.len(), copies.first()), (1, first));
         assert_eq!(world.query::<&MeshInstances>().iter().count(), 1);
     }

@@ -5,6 +5,12 @@ any of them may change how something works.
 
 ## Unreleased
 
+- Space filling twice as fast: the graphics card tests each atom against what is drawn before it draws it,
+  and leaves out those hidden behind others. The HIV-1 capsid, from the side it opens on: 14.6 → 7.8 ms of
+  the graphics card's a frame. Balls and sticks and licorice, where most atoms show, are drawn as they were:
+  there the test would cost more than it spares. A picture is the same every time it is drawn, to the
+  byte; next to one drawn before, at most 0.02 % of the pixels differ, where two atoms lie at the same
+  depth.
 - Balls and sticks are round however near they are, and drawn four times as fast: each is drawn as the
   sphere or cylinder it stands for, four corners and each pixel within them worked out, where it was a mesh
   of triangles that had to grow coarser the more atoms there were — as coarse as an octahedron for a virus.
