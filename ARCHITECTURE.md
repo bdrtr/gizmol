@@ -101,7 +101,7 @@ a folder read and made into shapes), `spoiled` (real files damaged thousands of 
 
 | Area | Modules |
 |---|---|
-| The state | `view.rs` + `view/`, `models.rs`, `history.rs`, `session.rs`, `last.rs` (what is shown, kept every few seconds), `settings.rs` |
+| The state | `view.rs` + `view/`, `models.rs`, `history.rs`, `session.rs` + `session/` (the file read, the file written), `last.rs` (what is shown, kept every few seconds), `settings.rs` |
 | Commands | `command.rs` + `command/` (the table, reading, writing), `script.rs`, `prompt.rs`, `record.rs`, `controls.rs` (every action, its key and its menu, in one table), `menu.rs` |
 | Drawing | `draw.rs`, `copies.rs`, `skin.rs`, `contours.rs`, `maps.rs` + `view/maps.rs`, `outline.rs`, `background.rs`, `finish.rs` (light, outlines, depth cueing), `marks.rs`, `notes.rs`, `hud.rs`, `key.rs`, `page.rs` |
 | Panels | `parts.rs` + `parts/`, `sequence.rs`, `timeline.rs`, `slider.rs`, `plots.rs`, `measuring.rs`, `tabling.rs`, `widgets.rs` |
