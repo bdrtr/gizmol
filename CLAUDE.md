@@ -85,7 +85,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   yeri; tıklanan atomlar ve çift tıklama da `Selected`'da (`click`, `say_only`: söyleneni seç, tıklananları bırak), `marks.rs` tıklanan atomların haleleri (her şeyin üstünde) ve numaraları, seçilenlerin noktaları, `notes.rs` molekülün üstündeki yazılar ve kesik çizgiler (resimlerde de var: `View::letters` boyu,
   `View::inked_for` saydam resmin mürekkebi), `history.rs` geri alma ve yeniden yapma: `View::state` her kare öncekiyle
   karşılaştırılır, çizilen değiştiyse adımdır, yani yeni bir özelliğin burada bir şey yapması gerekmez (kapanan dosyanın
-  yalnız yolu tutulur, geri gelirken yeniden okunur), `session.rs` aynı durum TOML dosyası olarak
+  yalnız yolu tutulur, geri gelirken yeniden okunur; her yerine açılan bir belge, `view/documents.rs`: numarası, oturum dosyası, açılırken kameranın yeri), `session.rs` aynı durum TOML dosyası olarak
   (`serde` ile okunur, sırası ve açıklamaları belli olsun diye elle yazılır; kamera sayıları bire bir, resim piksel piksel aynı:
   `still.rs`'teki `a_session_is_drawn_as_it_was`; yeni bir anahtar ya da başka anlam `VERSION`'ı artırır), `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
   üstteki çubuk (menüler + kimlik ve seçim alanları; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold; önce BinaryCIF, yoksa metin: dosyanın adı indikten sonra belli olur, `found`), `hud.rs`, `view/pointer.rs` (fare molekülün üstünde: sürükleme, tıklama, tekerlek; `Gesture` basış bir panelde mi başladı, ne kadar gitti), `view/eye.rs` (`Eye`: kamera ve lamba varlıkları, döndüğü nokta, bütün görünümün çerçevesi, kırpma düzlemleri; tuşla yönlendirme, `aim`), `orbit.rs` (kamera; `eye_for` molekülü pencerenin

@@ -13,6 +13,7 @@
 //! do too ([`menu`]). What it has of maps is in [`maps`].
 
 mod commands;
+mod documents;
 mod errands;
 mod eye;
 mod maps;
@@ -85,6 +86,7 @@ use crate::timeline;
 use crate::tour::{Stop, Trip};
 use crate::widgets;
 
+use documents::Documents;
 use errands::{Errands, Then};
 pub use eye::Eye;
 pub use maps::Mapped;
@@ -271,12 +273,9 @@ pub struct View {
     models: Models,
     /// The steps made, for undo and redo.
     history: History,
-    /// Which of the things opened one in place of another this is, how many there were, and the
-    /// files their sessions are in: going back to one before, Ctrl+S must not write it over the
-    /// session of the next.
-    document: u64,
-    documents: u64,
-    saved: BTreeMap<u64, PathBuf>,
+    /// Which of the things opened one in place of another this is, the files their sessions are in,
+    /// and where the camera was when the files of each were opened.
+    documents: Documents,
     /// What keeps it all for the next time, in a window.
     pub last: Option<Last>,
     /// What is drawn: all of them, as one system.
@@ -372,10 +371,8 @@ pub struct View {
     stop: Option<usize>,
     /// The way being gone from one to another.
     trip: Option<Trip>,
-    /// What was drawn into files and saved, for a script to do it again; and where the camera was when
-    /// the files of each document were opened.
+    /// What was drawn into files and saved, for a script to do it again.
     record: Record,
-    opened: BTreeMap<u64, (Vec<PathBuf>, record::Camera)>,
     /// What was typed into the command line, and what came of that.
     pub log: Log,
     /// The commands to be done, and how what one of them began ended.
@@ -412,7 +409,7 @@ impl View {
             pose: self.pose(),
             chosen: self.selected.chosen(),
             stops: self.stops.clone(),
-            document: self.document,
+            document: self.documents.shown(),
         }
     }
 
@@ -438,7 +435,7 @@ impl View {
         self.new_document();
         // (one that was kept by itself is in no file of someone's)
         if !self.last.as_ref().is_some_and(|last| last.is_before(path)) {
-            self.saved.insert(self.document, path.into());
+            self.documents.save_in(path.into());
         }
         Ok(())
     }
@@ -465,8 +462,7 @@ impl View {
 
     /// Takes in that something else was opened in place of what was shown.
     fn new_document(&mut self) {
-        self.documents += 1;
-        self.document = self.documents;
+        self.documents.begin();
     }
 
     /// Saves what is shown in its session's file; or, if it has none or `anew`, in one to be chosen.
@@ -496,7 +492,7 @@ impl View {
 
     /// The file its session is in, if it was saved in one or opened from it.
     pub fn saved_in(&self) -> Option<&Path> {
-        self.saved.get(&self.document).map(PathBuf::as_path)
+        self.documents.saved_in()
     }
 
     /// Saves what is shown in the session at `path`, and from then on there.
@@ -505,7 +501,7 @@ impl View {
         saved.map_err(|e| format!("not saved: {e}"))?;
         self.say(format!("saved: {}", path.display()));
         self.note_done(Command::Save(path.clone()));
-        self.saved.insert(self.document, path);
+        self.documents.save_in(path);
         Ok(())
     }
 
@@ -521,7 +517,7 @@ impl View {
             self.selected.forget_click();
             self.read();
         }
-        self.document = state.document;
+        self.documents.go_to(state.document);
         self.stops = state.stops.clone();
         self.trip = None;
         self.scene = state.pose.scene.clone();
@@ -1894,9 +1890,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
     let mut view = View {
         models,
         history: History::default(),
-        document: 0,
-        documents: 0,
-        saved: BTreeMap::new(),
+        documents: Documents::default(),
         last: None,
         trajectory: Arc::new(Trajectory::single("", Vec::new(), Vec::new())),
         unknown: Vec::new(),
@@ -1944,7 +1938,6 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         stop: None,
         trip: None,
         record: Record::default(),
-        opened: BTreeMap::new(),
         log: Log::default(),
         script: Script::default(),
         notice: None,

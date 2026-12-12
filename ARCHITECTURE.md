@@ -71,7 +71,8 @@ on threads of their own, and a script's next line waits for them (`View::is_busy
 most. Parts of its state are types of their own, each with what changes it: `Eye` (the camera, `view/eye.rs`),
 `Playback` (the frame shown and playing, `pace.rs`), `Selected` (the atoms picked and what is selected,
 `selected.rs`), `Gesture` (the mouse over the molecule, `view/pointer.rs`) and `Errands` (what it waits for
-on threads of its own: the file dialog, entries fetched, a picture, a film, a table; `view/errands.rs`). Add a feature to the module it is
+on threads of its own: the file dialog, entries fetched, a picture, a film, a table; `view/errands.rs`) and
+`Documents` (what was opened in place of what was shown, each with its session file; `view/documents.rs`). Add a feature to the module it is
 about (`view/maps.rs`, `view/tour.rs`) rather than to `view.rs`, and give state that belongs together a type.
 
 ## Where things are
@@ -160,6 +161,9 @@ The code names things in plain words. Where those are not the words of the field
 | `Pose` | All a picture shows: what is drawn and how, the frame, the camera. |
 | `Placed` | What is on the screen, which can be behind what is asked for while a surface is made. |
 | `Said::Answer`, `Said::Note` | What a command answers (to standard output) and what it reports doing (to standard error). |
+| `Errands`, `Then` | What the view waits for, each on a thread of its own (the file dialog, entries fetched, a picture, a film, a table), and what is done with files once they are chosen or fetched. |
+| `Gesture` | A press of the mouse's buttons over the molecule, to its release: a drag or a click. |
+| `Documents` | What was opened in place of what was shown before, each numbered, with the session file it is in: undo goes back to one, and saving must not write it over the next one's. |
 | `Moment`, `Replay` | The state a recorded script must reach, and the copy of the viewer that replays it to check. |
 | `Stop`, `Tour` | A saved view, and the camera's way from one to the next (for films). |
 | `Orbit` | The camera, circling a point. |

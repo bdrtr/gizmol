@@ -488,7 +488,7 @@ impl View {
         let camera = (self.eye.orbit, self.eye.centre);
         // (with a box drawn it is as far as holds that)
         if !self.boxed {
-            self.opened.insert(self.document, (files, camera));
+            self.documents.note_opened(files, camera);
         }
     }
 
@@ -518,14 +518,13 @@ impl View {
             }
         }
         let maps = self.mapped.as_opened(&crate::maps::among(&all, true));
-        let opened = self.opened.get(&self.document);
-        let opened = opened.filter(|(of, _)| *of == files);
+        let opened = self.documents.opened_with(&files);
         let [(centre, radius), _] = self.bounds();
         Moment {
             own,
             usual: Style::default_for(&self.polymer),
             maps,
-            opened: opened.map(|(_, camera)| *camera),
+            opened,
             // (which map is chosen in the window says how far one by itself reaches)
             framed: (self.chosen_map().is_none()).then(|| (Orbit::framing(radius), centre)),
             state,
