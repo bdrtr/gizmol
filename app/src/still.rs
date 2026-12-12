@@ -613,10 +613,14 @@ mod tests {
         run.frame(1.0 / 60.0, view::update);
         let _ = run.capture();
         println!("opened in {:.1?}", begun.elapsed());
+        // Each style seen from where the first is, and turned as far: what a frame takes depends on
+        // the side the structure is seen from, so a style run alone is timed as it is among the rest.
+        let opened = run.world.get_resource::<View>().expect("the view").pose();
         for style in Style::ALL.into_iter().filter(is_asked) {
             let begun = Instant::now();
             let mut view = run.world.get_resource_mut::<View>().expect("the view");
             let mut pose = view.pose();
+            (pose.orbit, pose.centre) = (opened.orbit, opened.centre);
             pose.scene = gizmol_core::scene::Scene::of_all(style, Colouring::Standard);
             view.set_pose(pose);
             drop(view);

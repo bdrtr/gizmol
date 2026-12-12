@@ -153,11 +153,12 @@ küreden ya da silindirden hesaplanır; mesh (`"sphere"`, `"cylinder"`) yalnız 
 forward-only) kullanılır, gizmol'de öyle bir yer yok. Ayrıntı kademesi yok: her top her uzaklıkta yuvarlak.
 200 bin kopyadan sonra (`copies.rs`) her biri Morton sırasında 8192'lik parçalar olur: görünmeyeni motor eler.
 Ölçüm: `GIZMOL_TURNED=dosya cargo test --release -p gizmol how_fast_it -- --ignored --nocapture` (geçiş geçiş GPU süreleri de
-yazar). 3J3Q top-çubuk 10,0 ms/kare GPU (2026-12-12; mesh'lerle 46,9, ön geçişle 77,5), space-filling 10,1, licorice 9,1.
+yazar). 3J3Q top-çubuk 10,2 ms/kare GPU (2026-12-12; mesh'lerle 46,9, ön geçişle 77,5), space-filling 14,6, licorice 9,1.
 Vulkan'da impostor'un dörtgeni şeklin en yakın noktasının derinliğinde çizilir ve erken derinlik testi arkada kalan topu
 gölgelendirmeden atar (`SHADER_EARLY_DEPTH_TEST`; Windows da Vulkan'ı seçer; Metal'de yok). Köşeler yalnız kopyanın numarasını
-taşır, piksel onu kendisi okur: küçük kopyalarda en pahalısı köşelerin taşıdığı veriydi. Ölçümde her biçim kamerayı 1,2 rad
-döndürür: biçimleri hep aynı sırayla (hepsi birden) karşılaştır, tek başına koşan biçim başka açıdan ölçülür. 1AON (59 bin atom): açılış ~1,7 s (önce ~20 s: varlık başına CPU işi).
+taşır, piksel onu kendisi okur: küçük kopyalarda en pahalısı köşelerin taşıdığı veriydi. Ölçümde her biçim açılıştaki açıdan
+başlar. 2026-12-12'ye dek her biçim bir öncekinin bıraktığı açıdan başlıyordu; o günkü space-filling 10,1 bu yüzden başka
+bir açıdan ölçülmüştü. 1AON (59 bin atom): açılış ~1,7 s (önce ~20 s: varlık başına CPU işi).
 Işık `Generic`: gölge yok, bilerek (derinliği SSAO veriyor).
 
 ## Testler
