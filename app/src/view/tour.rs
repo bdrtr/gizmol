@@ -57,7 +57,7 @@ impl View {
     fn add_stop(&mut self, name: String) {
         let k = self.chosen_stop().map_or(self.stops.len(), |at| at + 1);
         let before = k.checked_sub(1).map(|before| self.stops[before].pose.frame);
-        let stop = Stop::new(self.pose(), name, before, self.pace.speed());
+        let stop = Stop::new(self.pose(), name, before, self.playback.pace.speed());
         let said = format!("{} is kept · Tab: from one to the next", stop.called);
         Arc::make_mut(&mut self.stops).insert(k, stop);
         self.stop = Some(k);
@@ -85,7 +85,8 @@ impl View {
     pub fn go_to_stop(&mut self, k: usize) {
         if let Some(stop) = self.stops.get(k) {
             self.trip = Some(Trip::new(Tour::to(self.seen(), stop)));
-            (self.playing, self.stop) = (false, Some(k));
+            self.playback.set_playing(false);
+            self.stop = Some(k);
         }
     }
 
@@ -101,7 +102,8 @@ impl View {
     /// Goes from view to view as their film would.
     pub(super) fn play_stops(&mut self) -> Result<(), String> {
         self.trip = Some(Trip::new(self.tour(Of::Views, None)?));
-        (self.playing, self.stop) = (false, None);
+        self.playback.set_playing(false);
+        self.stop = None;
         Ok(())
     }
 
@@ -138,7 +140,7 @@ impl View {
         Seen {
             orbit: self.orbit,
             centre: self.centre,
-            frame: self.frame,
+            frame: self.frame(),
         }
     }
 
@@ -174,7 +176,8 @@ impl View {
             }
         }
         (self.orbit, self.centre) = (seen.orbit, seen.centre);
-        self.frame = seen.frame.min(self.trajectory.frames.count() - 1);
+        self.playback
+            .show(seen.frame, self.trajectory.frames.count());
         Ok(())
     }
 
@@ -199,7 +202,11 @@ impl View {
             }
             Of::Views => Tour::of(&self.stops),
             // A picture each, or as many as its pace leaves.
-            Of::Run => Tour::through(self.seen(), frames, frames as f32 / self.pace.speed()),
+            Of::Run => Tour::through(
+                self.seen(),
+                frames,
+                frames as f32 / self.playback.pace.speed(),
+            ),
             Of::Turn => Tour::around(self.seen(), TURN),
         };
         match seconds {

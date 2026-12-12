@@ -1396,7 +1396,7 @@ fn molecular_surface(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
             && on_atoms
             && seen.len() > 5
             && shorter
-            && view(&run).frame == 3
+            && view(&run).frame() == 3
             && picked(&run).0 == [1]
             && surface_lies_on(&run, |_| true),
     ));
@@ -1443,17 +1443,17 @@ pub fn run() -> bool {
     // Space plays at PLAY_FPS: half a second is ~15 frames on, and the bond follows the frame.
     press(&mut run, KeyCode::Space);
     seconds(&mut run, 0.5);
-    let (frame, playing) = (view(&run).frame, view(&run).playing);
+    let (frame, playing) = (view(&run).frame(), view(&run).playback.is_playing());
     checks.push(("space plays", playing && (13..=17).contains(&frame)));
     checks.push((
         "the bond follows the frame",
         (stick_length(&run, 0) - distance(&stretch, frame, 0, 1)).abs() < KEPT,
     ));
     press(&mut run, KeyCode::Space);
-    let paused_at = view(&run).frame;
+    let paused_at = view(&run).frame();
     press(&mut run, KeyCode::ArrowRight);
     press(&mut run, KeyCode::End);
-    let stepped = (view(&run).playing, view(&run).frame);
+    let stepped = (view(&run).playback.is_playing(), view(&run).frame());
     checks.push((
         "space pauses, right steps, End goes last",
         stepped == (false, 23) && paused_at < 23,
@@ -1537,7 +1537,7 @@ pub fn run() -> bool {
     ));
 
     // A click picks the atom under the cursor: a halo, its number, its line in the HUD.
-    let last = view(&run).frame;
+    let last = view(&run).frame();
     click_atom(&mut run, 1);
     let numbered = |n: usize| -> Vec<String> {
         (1..=4)
@@ -1708,7 +1708,7 @@ pub fn run() -> bool {
 fn by_keys(run: &mut HeadlessFrames, checks: &mut Vec<(&'static str, bool)>) {
     let style = |run: &HeadlessFrames| view(run).look().0;
     let picked = view(run).picks.atoms().to_vec();
-    let before = (view(run).frame, style(run));
+    let before = (view(run).frame(), style(run));
     // To Style, the third, and in it down to the second of its items, up past the first to the last,
     // and on to the first again.
     press(run, KeyCode::F10);
@@ -1740,7 +1740,7 @@ fn by_keys(run: &mut HeadlessFrames, checks: &mut Vec<(&'static str, bool)>) {
             && first
             && last
             && closed
-            && before == (view(run).frame, style(run))
+            && before == (view(run).frame(), style(run))
             && view(run).picks.atoms() == picked,
     ));
 
@@ -1773,7 +1773,7 @@ fn by_keys(run: &mut HeadlessFrames, checks: &mut Vec<(&'static str, bool)>) {
     press(run, KeyCode::KeyR);
     checks.push((
         "Shift and the arrows turn the view, Ctrl and the arrows move it, + and − go nearer and farther",
-        turned && zoomed && moved && view(run).frame == before.0,
+        turned && zoomed && moved && view(run).frame() == before.0,
     ));
 
     // Ctrl+I: what was asked for last, and what is picked; then all of it again.

@@ -72,11 +72,11 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         && between.distance < first.0.distance
         && between.distance > second.0.distance;
     seconds(&mut run, 0.6);
-    let there = is_at(view(&run).orbit, first.0) && view(&run).frame == 0;
+    let there = is_at(view(&run).orbit, first.0) && view(&run).frame() == 0;
     press(&mut run, KeyCode::Tab);
     seconds(&mut run, 1.0);
     let back =
-        is_at(view(&run).orbit, second.0) && (look(&run), view(&run).frame) == (second.1, 23);
+        is_at(view(&run).orbit, second.0) && (look(&run), view(&run).frame()) == (second.1, 23);
     checks.push((
         "views are kept, and Tab goes from one to the next: the camera, the frame and what is drawn",
         none && named && on_the_way && there && back,
@@ -96,7 +96,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     seconds(&mut run, 1.0);
     checks.push((
         "the wheel and another frame end the way to a view, where it is",
-        stays && view(&run).frame == 23 && !is_at(view(&run).orbit, second.0),
+        stays && view(&run).frame() == 23 && !is_at(view(&run).orbit, second.0),
     ));
 
     // The list: a row goes there, its buttons change the way and the order and take it away, and
@@ -134,11 +134,11 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         && (view(&run).stops()[0].pose.orbit.yaw - first.0.yaw + 1.0).abs() < 1e-3;
     with(&mut run, |view| view.act(Action::PlayViews));
     seconds(&mut run, 0.9);
-    let waits = view(&run).frame == 0 && look(&run) == first.1;
+    let waits = view(&run).frame() == 0 && look(&run) == first.1;
     seconds(&mut run, 0.6);
-    let goes = (1..23).contains(&view(&run).frame) && look(&run) == second.1;
+    let goes = (1..23).contains(&view(&run).frame()) && look(&run) == second.1;
     seconds(&mut run, 0.6);
-    let arrives = is_at(view(&run).orbit, second.0) && view(&run).frame == 23;
+    let arrives = is_at(view(&run).orbit, second.0) && view(&run).frame() == 23;
     checks.push((
         "a view is kept in place of another, and the views are gone through as in their film",
         replaced && waits && goes && arrives,

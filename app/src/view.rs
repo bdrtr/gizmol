@@ -64,7 +64,7 @@ use crate::notes::Notes;
 use crate::open::Choosing;
 use crate::orbit::Orbit;
 use crate::outline::Outline;
-use crate::pace::Pace;
+use crate::pace::Playback;
 use crate::page::{self, Page, Room};
 use crate::parts;
 use crate::plots;
@@ -388,12 +388,8 @@ pub struct View {
     pub inked_for: Option<Background>,
     /// How many times as large as in a window they are written: larger in a picture for print.
     pub letters: f32,
-    /// The frame shown, from 0.
-    pub frame: usize,
-    /// Whether the frames advance by themselves.
-    pub playing: bool,
-    /// How fast they do.
-    pub pace: Pace,
+    /// The frame shown, whether the frames advance by themselves, and how fast.
+    pub playback: Playback,
     /// The camera's place.
     pub orbit: Orbit,
     /// The camera.
@@ -598,7 +594,8 @@ impl View {
             self.models.arrange(&state.arranged)?;
             self.folder = folder_of(self.models.each()[0].path());
             self.surfaces.clear();
-            (self.playing, self.last_click) = (false, None);
+            self.playback.set_playing(false);
+            self.last_click = None;
             self.read();
         }
         self.document = state.document;
@@ -613,7 +610,8 @@ impl View {
         self.replan();
         if seen {
             self.frame_drawn();
-            self.frame = state.pose.frame.min(self.trajectory.frames.count() - 1);
+            self.playback
+                .show(state.pose.frame, self.trajectory.frames.count());
             (self.orbit, self.centre) = (state.pose.orbit, state.pose.centre);
         }
         let chosen = state.chosen.clone();
@@ -653,10 +651,11 @@ impl View {
             self.let_go();
         }
         // At the last frame, stay at the last: a simulation appending frames is followed.
-        let following = self.frame + 1 == self.trajectory.frames.count();
+        let following = self.frame() + 1 == self.trajectory.frames.count();
         self.load(system);
         if following {
-            self.frame = self.trajectory.frames.count() - 1;
+            let count = self.trajectory.frames.count();
+            self.playback.show(count - 1, count);
         }
         self.history.take_in(self.state());
     }
@@ -724,7 +723,7 @@ impl View {
 
     /// Draws the box, with the camera far enough to hold it, or takes it away.
     fn toggle_box(&mut self) -> Result<(), String> {
-        if !self.boxed && self.trajectory.frames.at(self.frame).cell.is_none() {
+        if !self.boxed && self.trajectory.frames.at(self.frame()).cell.is_none() {
             return Err("the file states no box, nor a unit cell".into());
         }
         self.boxed = !self.boxed;
@@ -753,7 +752,7 @@ impl View {
 
     /// Lays every frame over the one shown `by` this, or leaves them as they move.
     fn fit(&mut self, by: Option<Selection>) -> Result<(), String> {
-        let frame = self.frame;
+        let frame = self.frame();
         let onto = by.map(|by| Onto { frame, by });
         let laid = self.models.lay_frames(onto.as_ref());
         laid.map_err(|why| format!("not laid over one another: {why}"))?;
@@ -776,13 +775,21 @@ impl View {
     /// What is selected and the frame its distances are measured in; with nothing, everything.
     pub fn said_or_all(&self) -> (Selection, usize) {
         let found = self.selected.found();
-        found.map_or((Selection::all(), self.frame), |f| (f.of.clone(), f.frame))
+        found.map_or((Selection::all(), self.frame()), |f| {
+            (f.of.clone(), f.frame)
+        })
     }
 
     /// Goes to frame `k`, and stays there.
     pub fn go_to(&mut self, k: usize) {
-        self.frame = k.min(self.trajectory.frames.count() - 1);
-        (self.playing, self.trip) = (false, None);
+        self.playback.show(k, self.trajectory.frames.count());
+        self.playback.set_playing(false);
+        self.trip = None;
+    }
+
+    /// The frame shown, from 0.
+    pub fn frame(&self) -> usize {
+        self.playback.frame()
     }
 
     /// The folder pictures and tables are written to.
@@ -854,7 +861,7 @@ impl View {
         self.is_of_several = trajectory.is_of_several();
         self.polymer = Polymer::of(&trajectory);
         self.chemistry = None;
-        self.frame = self.frame.min(trajectory.frames.count() - 1);
+        self.playback.show(self.frame(), trajectory.frames.count());
         self.unknown = unknown_in(&trajectory);
         self.trajectory = trajectory;
         // The helices and strands drawn last were the other atoms'.
@@ -904,7 +911,7 @@ impl View {
     pub fn follow_selection(&mut self) {
         let (system, plan) = ((&*self.trajectory, &self.polymer), &self.plan);
         self.selected
-            .update(system, &self.picks, plan, self.frame, &self.scene);
+            .update(system, &self.picks, plan, self.frame(), &self.scene);
     }
 
     /// What is selected, if something is: what the keys and menus of styles and colours act on.
@@ -931,7 +938,7 @@ impl View {
         }
         let text = text.trim();
         let of = Selection::parse(text).map_err(|e| format!("{text}: {e}"))?;
-        let found = Found::new(of, &self.trajectory, &self.polymer, self.frame)?;
+        let found = Found::new(of, &self.trajectory, &self.polymer, self.frame())?;
         self.picks.clear();
         self.selected.say(Some((found.of, found.frame)));
         Ok(())
@@ -952,7 +959,7 @@ impl View {
     }
 
     fn change_selection(&mut self, before: Option<&Found>, atoms: &[u32], add: bool) {
-        let frame = before.map_or(self.frame, |found| found.frame);
+        let frame = before.map_or(self.frame(), |found| found.frame);
         let selected = before.map(|found| (&found.of, found.set.atoms.as_slice()));
         let changed = select::changed(&self.trajectory, selected, atoms, add);
         self.picks.clear();
@@ -1060,7 +1067,7 @@ impl View {
     /// What is looked at where nothing is selected: the ligands, if there are any beside something else.
     fn ligands(&self) -> Option<Selection> {
         let ligands = Selection::parse("ligand").expect("a word of the language");
-        let found = ligands.atoms(&self.trajectory, &self.polymer, self.frame);
+        let found = ligands.atoms(&self.trajectory, &self.polymer, self.frame());
         let has_both = found.is_ok_and(|of| of.contains(&true) && of.contains(&false));
         has_both.then_some(ligands)
     }
@@ -1075,7 +1082,7 @@ impl View {
                 if self.scene.contacts(&of).is_none() && self.scene.join_nothing() {
                     return;
                 }
-                (of, self.frame)
+                (of, self.frame())
             }
         };
         let next = match self.scene.contacts(&of) {
@@ -1128,21 +1135,22 @@ impl View {
     /// Does `action`, or not, and why.
     fn attempt(&mut self, action: Action) -> Result<(), String> {
         self.follow_selection();
-        let last = self.trajectory.frames.count() - 1;
-        if action.needs_frames() && last == 0 {
+        let count = self.trajectory.frames.count();
+        if action.needs_frames() && count == 1 {
             return Err(NO_RUN.into());
         }
+        let frame = self.frame();
         match action {
             Action::TogglePlay => {
                 // (from view to view, it is that which stops)
-                self.playing = !self.playing && self.trip.is_none();
+                let playing = self.playback.is_playing();
+                self.playback.set_playing(!playing && self.trip.is_none());
                 self.trip = None;
-                self.pace.begin();
             }
-            Action::Next => self.frame = (self.frame + 1).min(last),
-            Action::Previous => self.frame = self.frame.saturating_sub(1),
-            Action::First => self.frame = 0,
-            Action::Last => self.frame = last,
+            Action::Next => self.playback.show(frame + 1, count),
+            Action::Previous => self.playback.show(frame.saturating_sub(1), count),
+            Action::First => self.playback.show(0, count),
+            Action::Last => self.playback.show(count - 1, count),
             Action::ResetView => {
                 if self.plan.site.is_some() {
                     self.scene.let_go(Role::Site);
@@ -1160,7 +1168,7 @@ impl View {
                 let chains = chains.and_then(|text| Selection::parse(&text).ok());
                 let found = self.selected.found();
                 match (chains, found) {
-                    (Some(chains), _) => self.scene.hide(chains, self.frame),
+                    (Some(chains), _) => self.scene.hide(chains, self.frame()),
                     (None, Some(found)) => self.scene.hide(found.of.clone(), found.frame),
                     (None, None) => self.scene.let_go(Role::Hidden),
                 }
@@ -1174,7 +1182,7 @@ impl View {
                     self.scene.narrow(site::around(&found.of), found.frame);
                 } else {
                     let ligands = self.ligands().ok_or(NOTHING_SELECTED)?;
-                    self.scene.narrow(site::around(&ligands), self.frame);
+                    self.scene.narrow(site::around(&ligands), self.frame());
                 }
                 self.selected.move_part(|_| None);
                 self.replan();
@@ -1220,8 +1228,8 @@ impl View {
             Action::Box => self.toggle_box()?,
             Action::Whole => self.toggle_whole()?,
             Action::Fit => self.toggle_fit()?,
-            Action::Faster => self.pace.change(true),
-            Action::Slower => self.pace.change(false),
+            Action::Faster => self.playback.pace.change(true),
+            Action::Slower => self.playback.pace.change(false),
             Action::Smoother | Action::LessSmooth => {
                 let now = self.models.beside();
                 let next = match action {
@@ -1280,7 +1288,7 @@ impl View {
             | Action::Text(_) => {}
         }
         if action.goes_to_a_frame() {
-            self.playing = false;
+            self.playback.set_playing(false);
         }
         if action.goes_to_a_frame() || action.moves_the_view() {
             self.trip = None;
@@ -1425,7 +1433,7 @@ impl View {
             Action::Sequence => panels.sequence,
             Action::Parts => panels.parts,
             Action::Corner => panels.corner,
-            Action::TogglePlay => self.playing,
+            Action::TogglePlay => self.playback.is_playing(),
             action if action.needs_a_map() => self.is_map_drawn(action),
             _ => false,
         }
@@ -1588,7 +1596,7 @@ impl View {
             page: self.page,
             boxed: self.boxed,
             maps: self.mapped.shown().to_vec(),
-            frame: self.frame,
+            frame: self.frame(),
             orbit: self.orbit,
             centre: self.centre,
         }
@@ -1603,7 +1611,8 @@ impl View {
         self.page = pose.page;
         self.boxed = pose.boxed;
         self.mapped.restore(&pose.maps);
-        self.frame = pose.frame.min(self.trajectory.frames.count() - 1);
+        self.playback
+            .show(pose.frame, self.trajectory.frames.count());
         self.orbit = pose.orbit;
         self.centre = pose.centre;
         self.replan();
@@ -1618,7 +1627,9 @@ impl View {
         let near = pose.maps.iter().filter_map(|m| m.contour.near.as_ref());
         let found_in = pose.scene.parts.iter().map(|part| part.frame);
         let found_in = found_in.chain(near.map(|(_, frame)| *frame));
-        let found_in = found_in.chain([0, self.frame]).map(|frame| frame.min(last));
+        let found_in = found_in
+            .chain([0, self.frame()])
+            .map(|frame| frame.min(last));
         let mut kept: Vec<usize> = found_in.collect();
         kept.sort_unstable();
         kept.dedup();
@@ -1628,7 +1639,7 @@ impl View {
         }
         let near = pose.maps.iter_mut().filter_map(|m| m.contour.near.as_mut());
         near.for_each(|(_, frame)| *frame = place(*frame));
-        pose.frame = place(self.frame);
+        pose.frame = place(self.frame());
         let copy = self.trajectory.with_frames(&kept);
         (Source::Memory(self.models.names(), Box::new(copy)), pose)
     }
@@ -1707,7 +1718,7 @@ impl View {
         self.models = Models::new(first, read.collect());
         self.mapped.clear();
         self.mapped.open(&opened)?;
-        (self.playing, self.frame) = (false, 0);
+        self.playback.rewind();
         self.plotted = self.plotted.take().map(|_| (Selection::all(), 0));
         self.let_go();
         (self.stops, self.stop, self.trip) = (Arc::default(), None, None);
@@ -1738,7 +1749,7 @@ impl View {
         let name = self.models.each()[k].name.clone();
         self.surfaces.clear();
         if !after {
-            (self.playing, self.frame) = (false, 0);
+            self.playback.rewind();
         }
         self.read();
         self.hold_all();
@@ -1903,7 +1914,7 @@ impl View {
 
     /// Whether the atoms on the screen, and what is drawn of them, are not yet what it asks for.
     pub fn is_stale(&self) -> bool {
-        let is_there = |p: &Placed| p.frame == self.frame && p.light == self.finish.light;
+        let is_there = |p: &Placed| p.frame == self.frame() && p.light == self.finish.light;
         self.stale || !self.placed.as_ref().is_some_and(is_there)
     }
 
@@ -1918,7 +1929,7 @@ impl View {
     fn wanted(&self) -> Placed {
         Placed {
             plan: self.plan.clone(),
-            frame: self.frame,
+            frame: self.frame(),
             centre: self.centre,
             light: self.finish.light,
         }
@@ -1984,7 +1995,7 @@ impl View {
         let wanted = plan.surfaces.iter().map(|skin| Wanted {
             of: Of {
                 loaded: self.loaded,
-                frame: self.frame,
+                frame: self.frame(),
                 round: skin.round.clone(),
             },
             paint: Paint {
@@ -2025,7 +2036,7 @@ impl View {
     /// helices and strands, which the HUD names.
     fn ribbons_drawn(&mut self) -> TriMesh {
         let (t, polymer) = (&self.trajectory, &self.polymer);
-        self.structure = secondary::assign(t, polymer, self.frame);
+        self.structure = secondary::assign(t, polymer, self.frame());
         // A nucleotide counted twice: its stretch of tube, and its rung, which is at most as
         // many triangles again.
         let monomers = polymer.residue_count() + 2 * polymer.nucleotide_count();
@@ -2035,7 +2046,7 @@ impl View {
             polymer,
             &self.structure,
             &drawn,
-            self.frame,
+            self.frame(),
             self.centre,
             draw::resolution_for(monomers),
         )
@@ -2050,7 +2061,7 @@ impl View {
         let solid = skins.filter(|skin| self.plan.look(skin.part).0 != Style::SeeThrough);
         for skin in solid {
             let shown = |atom: u32| skin.shown.as_ref().is_none_or(|s| s[atom as usize]);
-            let spheres = surface::spheres(&self.trajectory, &skin.round, self.frame);
+            let spheres = surface::spheres(&self.trajectory, &skin.round, self.frame());
             let spheres = spheres.into_iter().filter(|sphere| shown(sphere.atom));
             balls.extend(spheres.map(|sphere| sphere.about(self.centre)));
         }
@@ -2060,7 +2071,7 @@ impl View {
     /// Takes in how far the frame shown reaches: of a run read as it is played, what the camera holds
     /// was found in the first.
     fn reach_out(&mut self) {
-        let now = self.trajectory.frames.at(self.frame);
+        let now = self.trajectory.frames.at(self.frame());
         let (middle, reach) = &mut self.extent;
         let cell = now.cell.filter(|_| self.boxed);
         let corners = cell.map_or(Vec::new(), |cell| cell.outline().concat());
@@ -2075,15 +2086,10 @@ impl View {
     }
 
     fn play(&mut self, dt: f32) {
-        if !self.playing {
-            return;
-        }
         // Where each frame's surface takes longer to make than the frame lasts, the frames that
-        // pass meanwhile are left out: played at its pace, and none drawn half.
-        let steps = self.pace.pass(dt, !self.is_behind());
-        let frames = &self.trajectory.frames;
-        self.frame = (self.frame + steps) % frames.count();
-        frames.ahead((self.frame + self.pace.next()) % frames.count());
+        // pass meanwhile are left out.
+        let drawn = !self.is_behind();
+        self.playback.advance(dt, drawn, &self.trajectory.frames);
     }
 }
 
@@ -2166,9 +2172,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         outline: Outline::new(world),
         inked_for: None,
         letters: 1.0,
-        frame: 0,
-        playing: false,
-        pace: Pace::default(),
+        playback: Playback::default(),
         orbit: Orbit::framing(0.0),
         camera,
         centre: [0.0; 3],

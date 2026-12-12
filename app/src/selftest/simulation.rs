@@ -54,7 +54,7 @@ pub fn dcd_of(
 
 /// How far along x the first atom is, in the frame shown, from where it is in `places`, Å.
 fn moved(run: &HeadlessFrames, places: &[[f64; 3]]) -> f64 {
-    let now = view(run).trajectory.frames.at(view(run).frame);
+    let now = view(run).trajectory.frames.at(view(run).frame());
     now.positions[0][0] - places[0][0]
 }
 
@@ -251,7 +251,7 @@ fn plotted(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let at = |(corner, size): (Vec2, Vec2), along: f32| corner + size * Vec2::new(along, 0.5);
     let turned = view(&run).orbit;
     click(&mut run, at(frames, 0.5));
-    let gone = view(&run).frame == 50 && text(&run, panel.said[1]).contains("frame 51 · 50 ps");
+    let gone = view(&run).frame() == 50 && text(&run, panel.said[1]).contains("frame 51 · 50 ps");
     let (from, to) = (at(frames, 0.5), at(frames, 1.1));
     point(&mut run, from);
     run.input.on_mouse_button_pressed(mouse::LEFT);
@@ -260,7 +260,7 @@ fn plotted(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     run.frame(1.0 / 60.0, view::update);
     run.input.on_mouse_button_released(mouse::LEFT);
     run.frame(1.0 / 60.0, view::update);
-    let dragged = view(&run).frame == 100 && text(&run, panel.said[1]).starts_with("RMSD 4.89 Å");
+    let dragged = view(&run).frame() == 100 && text(&run, panel.said[1]).starts_with("RMSD 4.89 Å");
     click(&mut run, at(residues, 9.0 / 45.0));
     let tenth = view(&run).polymer.backbones[0].residues[9].ca;
     let picked = view(&run).picks.atoms() == [tenth];
@@ -345,13 +345,13 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     // A simulation still running: what it writes is followed from the last frame.
     write(&first, dcd(&places, 0, 9), 1);
     seconds(&mut run, 2.0);
-    let followed = view(&run).frame == 8 && (moved(&run, &places) - 0.8).abs() < 1e-5;
+    let followed = view(&run).frame() == 8 && (moved(&run, &places) - 0.8).abs() < 1e-5;
     let cut = dcd(&places, 0, 10);
     write(&first, &cut[..cut.len() - 100], 2);
     seconds(&mut run, 2.0);
     checks.push((
         "a run is followed as it grows, and a frame half written is waited for",
-        followed && view(&run).trajectory.frames.count() == 9 && view(&run).frame == 8,
+        followed && view(&run).trajectory.frames.count() == 9 && view(&run).frame() == 8,
     ));
 
     // Its next part after it, taken back again; and one of other atoms, which changes nothing.

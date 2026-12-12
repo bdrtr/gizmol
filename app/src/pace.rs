@@ -1,4 +1,7 @@
-//! How fast a run is played: which frame is next, and which will be after it, to be read meanwhile.
+//! A run played: the frame shown, whether the frames go on by themselves, how fast, and which will be
+//! next, to be read meanwhile.
+
+use gizmol_core::frames::Frames;
 
 /// The paces there are, in frames of the run a second. Faster than the window draws, some are passed
 /// over: a hundred thousand are gone through in twenty seconds.
@@ -74,6 +77,60 @@ impl Pace {
     /// How many frames after the one shown the next is likely to be.
     pub fn next(&self) -> usize {
         self.next
+    }
+}
+
+/// Where a run is, and whether it goes on by itself. The frame changes only here, so that it is
+/// always one the run has.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Playback {
+    /// The frame shown, from 0.
+    frame: usize,
+    /// Whether the frames advance by themselves.
+    playing: bool,
+    /// How fast they do.
+    pub pace: Pace,
+}
+
+impl Playback {
+    /// The frame shown, from 0.
+    pub fn frame(&self) -> usize {
+        self.frame
+    }
+
+    /// Whether the frames advance by themselves.
+    pub fn is_playing(&self) -> bool {
+        self.playing
+    }
+
+    /// Shows frame `k` of a run of `count`, or its last.
+    pub fn show(&mut self, k: usize, count: usize) {
+        self.frame = k.min(count - 1);
+    }
+
+    /// Back to the first frame, and stopped there: for another run.
+    pub fn rewind(&mut self) {
+        (self.frame, self.playing) = (0, false);
+    }
+
+    /// Starts the frames going by themselves, from the one shown, or stops them.
+    pub fn set_playing(&mut self, playing: bool) {
+        if playing && !self.playing {
+            self.pace.begin();
+        }
+        self.playing = playing;
+    }
+
+    /// Lets `seconds` pass while playing, and reads ahead the frame likely to be next. With `drawn`
+    /// false the last is not drawn yet, and the frames that pass meanwhile are left out: played at
+    /// its pace, and none drawn half, where a frame takes longer to draw than it lasts.
+    pub fn advance(&mut self, seconds: f32, drawn: bool, frames: &Frames) {
+        if !self.playing {
+            return;
+        }
+        let steps = self.pace.pass(seconds, drawn);
+        self.frame = (self.frame + steps) % frames.count();
+        frames.ahead((self.frame + self.pace.next()) % frames.count());
     }
 }
 

@@ -14,7 +14,7 @@ const DRIFT: f64 = 0.6;
 /// and how far it is from there by itself.
 fn out(run: &HeadlessFrames) -> (f64, f64) {
     let v = view(run);
-    let now = v.trajectory.frames.at(v.frame);
+    let now = v.trajectory.frames.at(v.frame());
     let apart = |at: &[[f64; 3]]| gizmol_core::model::distance(at[5], at[200]);
     (apart(&now.positions), apart(now.exact()))
 }
@@ -91,13 +91,13 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         (foot(bar) - 800.0).abs() < 0.01 && (foot(over) - bar.0.y).abs() < 0.01
     };
     click(&mut run, on(0.5));
-    let gone = (view(&run).frame, text(&run, bar.said[0]));
+    let gone = (view(&run).frame(), text(&run, bar.said[0]));
     run.input.on_mouse_button_pressed(mouse::LEFT);
     run.frame(1.0 / 60.0, view::update);
     let end = on(1.2);
     point(&mut run, end - Vec2::new(0.0, 300.0));
     run.frame(1.0 / 60.0, view::update);
-    let dragged = (view(&run).frame, text(&run, bar.said[0]));
+    let dragged = (view(&run).frame(), text(&run, bar.said[0]));
     run.input.on_mouse_button_released(mouse::LEFT);
     run.frame(1.0 / 60.0, view::update);
     let knob = node_centre(&run, bar.knob).x;
@@ -133,15 +133,15 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     press(&mut run, KeyCode::Home);
     let play = node_centre(&run, bar.play);
     click(&mut run, play);
-    let begun = view(&run).frame;
+    let begun = view(&run).frame();
     seconds(&mut run, 0.5);
-    let at_thirty = view(&run).frame - begun;
+    let at_thirty = view(&run).frame() - begun;
     let [slower, faster, less, more] = bar.steps.map(|node| node_centre(&run, node));
     click(&mut run, faster);
-    let begun = view(&run).frame;
+    let begun = view(&run).frame();
     let says = [text(&run, bar.play), text(&run, bar.said[1])];
     seconds(&mut run, 0.5);
-    let at_sixty = view(&run).frame - begun;
+    let at_sixty = view(&run).frame() - begun;
     press(&mut run, KeyCode::ArrowDown);
     click(&mut run, slower);
     let slow = text(&run, bar.said[1]);
@@ -152,7 +152,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
             && (29..=31).contains(&at_sixty)
             && says == ["Pause", "60 fps"]
             && slow == "20 fps"
-            && !view(&run).playing
+            && !view(&run).playback.is_playing()
             && text(&run, bar.play) == "Play",
     ));
 
@@ -180,7 +180,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let fewer = text(&run, bar.said[2]);
     checks.push((
         "E smooths a run over more frames and Q over fewer: drawn at the mean, measured as it is",
-        view(&run).frame == 50
+        view(&run).frame() == 50
             && three == "smooth 3"
             && [most, undone, fewer] == ["smooth 31", "smooth 21", "smooth 7"]
             && (drawn - expected).abs() < 1e-3

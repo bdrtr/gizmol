@@ -54,7 +54,7 @@ fn shown(view: &View) -> Vec<String> {
     let mut lines = Vec::new();
 
     let (style, colouring) = view.scene.look();
-    let now = t.frames.at(view.frame);
+    let now = t.frames.at(view.frame());
     // Of a library's molecules, one a frame, those of this one.
     let (atoms, bonds) = match view.is_of_several {
         true => (
@@ -76,8 +76,12 @@ fn shown(view: &View) -> Vec<String> {
         );
     }
     if n > 1 {
-        let playing = if view.playing { " (playing)" } else { "" };
-        head += &format!(" · frame {}/{n}{playing}", view.frame + 1);
+        let playing = if view.playback.is_playing() {
+            " (playing)"
+        } else {
+            ""
+        };
+        head += &format!(" · frame {}/{n}{playing}", view.frame() + 1);
     }
     lines.push(head);
     if let Some(paper) = view.page.paper {
@@ -214,7 +218,7 @@ fn shown(view: &View) -> Vec<String> {
 /// What was asked for last, what is picked, measured and selected, and what is amiss.
 fn asked(world: &World, view: &View) -> Vec<String> {
     let t = &view.trajectory;
-    let now = t.frames.at(view.frame);
+    let now = t.frames.at(view.frame());
     let models = view.models().each();
     let mut lines = Vec::new();
     if let Some(why) = t.frames.fault() {
@@ -230,7 +234,7 @@ fn asked(world: &World, view: &View) -> Vec<String> {
         lines.push(format!(
             "{}  {}",
             k + 1,
-            measure::describe(t, view.frame, atom)
+            measure::describe(t, view.frame(), atom)
         ));
     }
     let points: Vec<[f64; 3]> = picked.iter().map(|&a| now.exact()[a as usize]).collect();

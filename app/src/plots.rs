@@ -378,7 +378,7 @@ impl Panel {
             self.ask(view, what);
         }
         if let Some(course) = &self.course {
-            course.make_room(view.playing);
+            course.make_room(view.playback.is_playing());
         }
         match self.course.as_ref().and_then(Course::latest) {
             Some(Ok(motion)) => (self.motion, self.wrong) = (Some(motion), None),
@@ -475,7 +475,7 @@ impl Panel {
         write(world, self.said, &said, ink);
         let system = &view.trajectory;
         let start = start_of(system, self.model);
-        let frame = view.frame;
+        let frame = view.frame();
         for plot in &mut self.plots {
             let over = self.over.filter(|(which, _)| *which == plot.which);
             let over = over.map(|(_, k)| k);

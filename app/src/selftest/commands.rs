@@ -242,7 +242,7 @@ fn in_a_window(dir: &Path, moving: &Path, checks: &mut Vec<(&'static str, bool)>
         let view = view(&run);
         let kept = &view.stops()[0].pose;
         view.script.is_done()
-            && view.frame == 0
+            && view.frame() == 0
             && view.background == Background::White
             && (view.orbit.yaw - kept.orbit.yaw).abs() < 1e-3
             && view.pose().scene.look().0 == Style::Licorice

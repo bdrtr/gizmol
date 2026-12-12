@@ -403,7 +403,7 @@ pub fn update(world: &mut World, view: &mut View, pointer: Pointer) {
             row.show(world, map, &shown.contour);
         }
     }
-    let now = view.trajectory.frames.at(view.frame);
+    let now = view.trajectory.frames.at(view.frame());
     let positions = now.exact();
     let mut texts = world.query_mut::<&mut Text>();
     for (row, atoms) in panel.measures.iter().zip(&view.plan.measures) {

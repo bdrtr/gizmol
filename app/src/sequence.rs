@@ -494,7 +494,7 @@ impl Panel {
         }
         let t = &view.trajectory;
         let structure = if view.structure.is_empty() {
-            secondary::assign(t, &view.polymer, view.frame)
+            secondary::assign(t, &view.polymer, view.frame())
         } else {
             view.structure.clone()
         };

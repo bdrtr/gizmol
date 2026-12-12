@@ -222,7 +222,7 @@ impl Bar {
     fn show(&self, world: &mut World, view: &View, over: Option<usize>) {
         let count = view.trajectory.frames.count();
         self.line
-            .show(world, view.frame as f64 / (count - 1) as f64);
+            .show(world, view.frame() as f64 / (count - 1) as f64);
         for node in [self.play]
             .into_iter()
             .chain(self.steps.map(|(node, _)| node))
@@ -231,14 +231,18 @@ impl Bar {
             widgets::fill(world, node, if lit { LIT } else { BUTTON });
         }
         let write = widgets::write;
-        let playing = if view.playing { "Pause" } else { "Play" };
+        let playing = if view.playback.is_playing() {
+            "Pause"
+        } else {
+            "Play"
+        };
         write(world, self.play, playing, LABEL);
         // (when another frame is, its file would have to say)
-        let (frame, ink, time) = match over.filter(|&k| k != view.frame) {
+        let (frame, ink, time) = match over.filter(|&k| k != view.frame()) {
             Some(k) => (k, QUIET, None),
             None => {
-                let now = view.trajectory.frames.at(view.frame);
-                (view.frame, LABEL, now.time.map(when))
+                let now = view.trajectory.frames.at(view.frame());
+                (view.frame(), LABEL, now.time.map(when))
             }
         };
         let time = time.map_or(String::new(), |time| format!(" · {time}"));
@@ -247,7 +251,7 @@ impl Bar {
         write(
             world,
             self.speed,
-            &format!("{} fps", view.pace.speed()),
+            &format!("{} fps", view.playback.pace.speed()),
             LABEL,
         );
         let (smooth, ink) = match view.models().beside() {

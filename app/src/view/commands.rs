@@ -11,6 +11,7 @@ use crate::film::{self, Film};
 use crate::measuring::Of;
 use crate::models::file_name;
 use crate::orbit;
+use crate::pace::Pace;
 use crate::page;
 use crate::prompt;
 use crate::record::{self, Moment, Own, Record};
@@ -156,7 +157,7 @@ impl View {
             }
             Command::Fit(by) => self.fit(by.clone())?,
             Command::Smooth(beside) => self.smooth(*beside)?,
-            Command::Pace(speed) => self.pace.set(*speed),
+            Command::Pace(speed) => self.playback.pace.set(*speed),
             Command::Select(of) => self.select(of.text())?,
             Command::Draw(of, style, colouring) => {
                 self.find(of)?;
@@ -208,7 +209,8 @@ impl View {
                 self.select_nothing();
                 (self.background, self.finish) = (Background::default(), Finish::default());
                 (self.page, self.boxed) = (Page::default(), false);
-                (self.playing, self.pace) = (false, Pace::default());
+                self.playback.set_playing(false);
+                self.playback.pace = Pace::default();
                 self.record = Record::default();
                 self.run_it(world, &Command::Clear)?;
             }
@@ -229,7 +231,7 @@ impl View {
                 self.replan();
             }
             Command::Level(map, asked) => {
-                let frame = self.frame;
+                let frame = self.frame();
                 self.change_map(*map, |_, contour| ask(contour, asked, frame))?;
             }
             Command::BothSides(map, both) => {
@@ -237,7 +239,7 @@ impl View {
             }
             Command::Near(map, of) => {
                 of.iter().try_for_each(|of| self.find(of).map(drop))?;
-                let near = of.clone().map(|of| (of, self.frame));
+                let near = of.clone().map(|of| (of, self.frame()));
                 self.change_map(*map, |_, contour| contour.near = near)?;
             }
             Command::Scale(map, scale) => {
@@ -290,7 +292,7 @@ impl View {
                 if self.trajectory.frames.count() < 2 {
                     return Err(NO_RUN.into());
                 }
-                self.plotted = Some((self.find(of)?.of, self.frame));
+                self.plotted = Some((self.find(of)?.of, self.frame()));
             }
             Command::Picture {
                 out,
@@ -327,7 +329,7 @@ impl View {
             }
             Command::Area(of) => {
                 let (_, open) = self.open_of(of)?;
-                let area = open.whole(&self.trajectory, self.frame);
+                let area = open.whole(&self.trajectory, self.frame());
                 return Ok(format!("{area:.1} Å²"));
             }
             Command::List => return Ok(self.listed()),
@@ -338,12 +340,13 @@ impl View {
 
     /// What `of` is of what is shown, in this frame; or why it is nothing.
     fn find(&self, of: &Selection) -> Result<Found, String> {
-        Found::new(of.clone(), &self.trajectory, &self.polymer, self.frame)
+        Found::new(of.clone(), &self.trajectory, &self.polymer, self.frame())
     }
 
     /// Changes the scene, its parts found in the frame given.
     fn change_scene(&mut self, change: impl FnOnce(&mut Scene, usize)) {
-        change(&mut self.scene, self.frame);
+        let frame = self.frame();
+        change(&mut self.scene, frame);
         self.selected.move_part(|_| None);
         self.replan();
     }
@@ -663,7 +666,7 @@ impl View {
 
     /// What is between `atoms` in this frame.
     fn measured(&self, atoms: &[u32]) -> String {
-        let frame = self.trajectory.frames.at(self.frame);
+        let frame = self.trajectory.frames.at(self.frame());
         let places: Vec<[f64; 3]> = atoms.iter().map(|&a| frame.exact()[a as usize]).collect();
         let measure = Measure::of(&places);
         measure.map_or("nothing here".into(), |measure| measure.value())
@@ -672,7 +675,7 @@ impl View {
     /// What `table` is of, in what is shown.
     fn source_of(&self, table: &Table) -> Result<Source, String> {
         let run = |of: &Selection| {
-            let what = (self.find(of)?.of, self.frame);
+            let what = (self.find(of)?.of, self.frame());
             let k = self.run_with_some_of(&what).ok_or(NO_RUN)?;
             let model = &self.models.each()[k];
             Ok::<_, String>((Of::new(model, what), model.moving().clone()))
@@ -689,11 +692,11 @@ impl View {
             }
             Table::Atoms(of) => {
                 let atoms = self.find(of)?.set.atoms;
-                Source::Atoms(self.trajectory.clone(), atoms, self.frame)
+                Source::Atoms(self.trajectory.clone(), atoms, self.frame())
             }
             Table::Areas(of) => {
                 let (atoms, open) = self.open_of(of)?;
-                Source::Areas(self.trajectory.clone(), atoms, open, self.frame)
+                Source::Areas(self.trajectory.clone(), atoms, open, self.frame())
             }
             Table::AreaFollowed(of) => {
                 Source::AreaFollowed(self.trajectory.clone(), self.open_of(of)?.1)
@@ -736,7 +739,7 @@ impl View {
             ));
         }
         let count = self.trajectory.frames.count();
-        lines.push(format!("frame {} of {count}", self.frame + 1));
+        lines.push(format!("frame {} of {count}", self.frame() + 1));
         let on = |on: bool| if on { "" } else { " (off)" };
         for (k, part) in self.scene.parts.iter().enumerate() {
             let (of, role) = (part.of.text(), part.role.text());

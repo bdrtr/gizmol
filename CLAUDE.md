@@ -68,7 +68,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   yatırıldığı; `Models::system` hepsini tek `Trajectory` yapar; adlar burada tekilleşir, kapatınca değişmesin diye), `outline.rs` kutunun çizgileri (U; J `Model::whole`; bellekteki bir model — resim için alınan kopya — olduğu gibi kalır; G `Model::onto`: `moving` bütünlenmiş, `drawn` bir de yatırılmış hâli), `plots.rs` V'nin iki grafiği
   (arayüzde çizgi yok: her piksel sütunu bir kutu; `View::plotted` neyin ölçüldüğü), `measuring.rs` onların ölçümü (kendi iş parçacığında, işlemcinin dörtte
   biriyle, oynatılırken sekizde biriyle: bu dizüstünde 6+ iş parçacığı dolunca saat 4,7'den 0,95 GHz'e düşüyor, hepsiyle ölçmek daha yavaş), `timeline.rs`
-  alttaki zaman çizgisi (koşu varsa hep görünür; sıra alttan: o, dizi, grafikler: `widgets::raise`), `pace.rs` hangi kare sırada (↑/↓, saniyede 1–5000), `draw.rs` şekiller → varlıklar, şerit ve yüzey (iki ayrı varlık;
+  alttaki zaman çizgisi (koşu varsa hep görünür; sıra alttan: o, dizi, grafikler: `widgets::raise`), `pace.rs` oynatma (`Playback`: gösterilen kare, oynuyor mu, hız; kare yalnız onun yöntemleriyle değişir, hep koşunun bir karesidir) ve hangi kare sırada (↑/↓, saniyede 1–5000), `draw.rs` şekiller → varlıklar, şerit ve yüzey (iki ayrı varlık;
   yüzeyin malzemesi 6'da saydam + `with_single_layer`: yalnız en yakın katman) → `MeshData::changing`
   (analizsiz: 1AON'da açılışa 0,55 s kazandırıyor), `still.rs` resimler (pencere açmadan PNG, `GpuFrames`: `--image` ve P; P
   `View::snapshot` ile ilk kare + gösterilen kare ve `Pose`'u kendi iş parçacığına alır, pencere donmaz), `open.rs` (O:

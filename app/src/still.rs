@@ -717,7 +717,7 @@ mod tests {
             let timed = |run: &mut GpuFrames, playing: bool| {
                 const FRAMES: u32 = 90;
                 let mut view = run.world.get_resource_mut::<View>().expect("the view");
-                view.playing = playing;
+                view.playback.set_playing(playing);
                 drop(view);
                 // (as long as a frame of the run is shown, so that each is another)
                 let frames = (0..FRAMES).map(|_| run.frame(1.0 / 30.0, view::update));
@@ -772,7 +772,7 @@ mod tests {
                     run.frame(1.0 / 60.0, view::update);
                     let took = begun.elapsed();
                     let view = run.world.get_resource::<View>().expect("the view");
-                    let (over, pace) = (2 * view.models().beside() + 1, view.pace.speed());
+                    let (over, pace) = (2 * view.models().beside() + 1, view.playback.pace.speed());
                     drop(view);
                     let [cpu, gpu] = timed(&mut run, true);
                     println!(
