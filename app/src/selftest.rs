@@ -425,20 +425,20 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     press(&mut run, KeyCode::Escape);
     let tyr = view(&run).polymer.backbones[0].residues[28].ca;
     click_atom(&mut run, tyr);
-    let before = (view(&run).orbit.distance, balls(&run));
+    let before = (view(&run).eye.orbit.distance, balls(&run));
     press(&mut run, KeyCode::KeyN);
     let (atoms, residues) = near(&run, tyr);
     let atoms = atoms.iter().filter(|&&a| a).count();
     let narrowed = (
         balls(&run),
         ribbon_vertices(&run) > 0,
-        view(&run).orbit.distance,
+        view(&run).eye.orbit.distance,
     );
     let said = hud(&run).contains(&format!(
         "site: {residues} residues, residues within 5 of (chain A and 29) ·"
     ));
     press(&mut run, KeyCode::KeyN);
-    let after = (view(&run).orbit.distance, balls(&run));
+    let after = (view(&run).eye.orbit.distance, balls(&run));
     checks.push((
         "N shows the residues around the picked one over the cartoon, nearer; N again, all",
         atoms == narrowed.0 && narrowed.1 && narrowed.2 < before.0 && said && after == before,
@@ -448,7 +448,7 @@ fn protein(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     // P, the view turned: a picture of it beside the file, twice the window's size, and the HUD
     // says where. Without a graphics driver (a CI machine) the HUD says why there is none.
     if let Some(mut v) = run.world.get_resource_mut::<View>() {
-        v.orbit.yaw += 1.0;
+        v.eye.orbit.yaw += 1.0;
     }
     if draws_by_processor() {
         println!("[test] --   P: not tried, a picture that large takes the processor minutes");
@@ -681,12 +681,12 @@ fn sequence_panel(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let beside = corner + Vec2::new(size.x - 4.0, 4.0);
     click(&mut run, beside);
     let kept = view(&run).picks.atoms() == [tyrosine];
-    let distance = view(&run).orbit.distance;
+    let distance = view(&run).eye.orbit.distance;
     run.input.on_mouse_scroll(3.0);
     run.frame(1.0 / 60.0, view::update);
     checks.push((
         "a click on a letter picks its residue, marked and named; the panel is no click on nothing",
-        picked && marked && named && kept && view(&run).orbit.distance == distance,
+        picked && marked && named && kept && view(&run).eye.orbit.distance == distance,
     ));
 
     // A drag along the letters, from Cys 4 to Arg 10 and back to Val 8, selects what it is over, and
@@ -823,7 +823,7 @@ REMARK 350   BIOMT3   2  0.000000  0.000000  1.000000        0.00000";
     // second copy. The file read again keeps the assembly and the pick.
     let ca = {
         let v = view(&run);
-        let eye = position(&run, v.camera);
+        let eye = position(&run, v.eye.camera());
         let away = |ca: &u32| centre_of(&v, *ca).distance(eye);
         let copy = v.polymer.backbones[1].residues.iter().map(|r| r.ca);
         copy.min_by(|a, b| away(a).total_cmp(&away(b)))
@@ -849,18 +849,18 @@ REMARK 350   BIOMT3   2  0.000000  0.000000  1.000000        0.00000";
     ));
 
     // A: the atoms as listed, framed afresh from the same side, the pick gone; A again: both.
-    let before = view(&run).orbit;
+    let before = view(&run).eye.orbit;
     press(&mut run, KeyCode::KeyA);
     let listed = {
         let v = view(&run);
         v.trajectory.elements.len() == 327
             && v.picks.atoms().is_empty()
-            && v.orbit.distance < before.distance
-            && v.orbit.yaw == before.yaw
+            && v.eye.orbit.distance < before.distance
+            && v.eye.orbit.yaw == before.yaw
     };
     let said = hud(&run).contains("the atoms as the file lists them · A: the assembly it states");
     press(&mut run, KeyCode::KeyA);
-    let again = view(&run).trajectory.elements.len() == 654 && view(&run).orbit == before;
+    let again = view(&run).trajectory.elements.len() == 654 && view(&run).eye.orbit == before;
     checks.push((
         "A goes between the assembly and the atoms as the file lists them",
         listed && said && again,
@@ -911,7 +911,7 @@ fn menu_bar(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let ca = view(&run).polymer.backbones[0].residues[9].ca;
     click_atom(&mut run, ca);
     let picked = view(&run).picks.atoms().to_vec();
-    let before = view(&run).orbit;
+    let before = view(&run).eye.orbit;
     let at = title(&run, "Style");
     click(&mut run, at);
     seconds(&mut run, 0.1);
@@ -925,7 +925,7 @@ fn menu_bar(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
             && view(&run).look().0 == Style::Licorice
             && !menu::is_open(&run.world)
             && picked.len() == 1
-            && view(&run).orbit == before
+            && view(&run).eye.orbit == before
             && view(&run).picks.atoms() == picked
             && look(&run).0 == Style::Cartoon,
     ));
@@ -1108,7 +1108,7 @@ fn menu_bar(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
 fn front_of_surface(run: &HeadlessFrames, beside: bool) -> (Vec2, u32) {
     let v = view(run);
     let surface = surface(run).expect("a surface");
-    let eye = v.orbit.eye();
+    let eye = v.eye.orbit.eye();
     let carbons: Vec<Vec3> = v
         .polymer
         .monomers()
@@ -1136,7 +1136,7 @@ fn front_of_surface(run: &HeadlessFrames, beside: bool) -> (Vec2, u32) {
 fn front_of_ribbons(run: &HeadlessFrames) -> (Vec2, u32) {
     let v = view(run);
     let surface = surface(run).expect("a surface");
-    let eye = v.orbit.eye();
+    let eye = v.eye.orbit.eye();
     let to = |atom: u32| centre_of(&v, atom) - eye;
     let mut carbons: Vec<u32> = v.polymer.monomers().map(|(_, trace)| trace).collect();
     carbons.sort_by(|&a, &b| to(a).length().total_cmp(&to(b).length()));
@@ -1425,7 +1425,7 @@ pub fn run() -> bool {
     let mut checks: Vec<(&str, bool)> = Vec::new();
 
     // Loaded: 3 balls, 2 bonds of 2 halves, each drawn as long as the bond is.
-    let framed = view(&run).orbit;
+    let framed = view(&run).eye.orbit;
     let stick = copies(&run, sets(&run).1).first().copied();
     checks.push(("3 atoms, 2 bonds, 4 sticks", counts(&run) == (3, 2, 4)));
     let oh = distance(&stretch, 0, 0, 1);
@@ -1460,13 +1460,13 @@ pub fn run() -> bool {
     ));
 
     // A drag turns the camera about the centre at the same distance; the wheel brings it nearer.
-    let before = view(&run).orbit;
+    let before = view(&run).eye.orbit;
     run.input.on_mouse_button_pressed(mouse::LEFT);
     run.input.on_mouse_delta(40.0, -25.0);
     run.frame(1.0 / 60.0, view::update);
     run.input.on_mouse_button_released(mouse::LEFT);
-    let turned = view(&run).orbit;
-    let eye = position(&run, view(&run).camera);
+    let turned = view(&run).eye.orbit;
+    let eye = position(&run, view(&run).eye.camera());
     checks.push((
         "a drag turns the camera, distance kept",
         turned.yaw != before.yaw
@@ -1491,7 +1491,7 @@ pub fn run() -> bool {
         copied
             && view(&copy).trajectory.frames.count() == 2
             && there == view::Pose { frame: 1, ..here }
-            && position(&copy, view(&copy).camera).distance(eye) < 1e-4
+            && position(&copy, view(&copy).eye.camera()).distance(eye) < 1e-4
             && (stick_length(&copy, 0) - stick_length(&run, 0)).abs() < 1e-6,
     ));
     run.input.on_mouse_scroll(2.0);
@@ -1500,12 +1500,12 @@ pub fn run() -> bool {
     expected.zoom(2.0);
     checks.push((
         "the wheel zooms",
-        view(&run).orbit.distance == expected.distance && expected.distance < turned.distance,
+        view(&run).eye.orbit.distance == expected.distance && expected.distance < turned.distance,
     ));
     // A drag of the right button moves the view: what was in the middle stays under the cursor,
     // the camera as far from what it turns about, and turned as it was.
     press(&mut run, KeyCode::KeyR);
-    let (reframed, at_first) = (view(&run).orbit == framed, seen_at(&run, 0));
+    let (reframed, at_first) = (view(&run).eye.orbit == framed, seen_at(&run, 0));
     let middle = Vec3::ZERO;
     let (from, to) = (Vec2::new(640.0, 400.0), Vec2::new(790.0, 330.0));
     point(&mut run, from);
@@ -1519,7 +1519,7 @@ pub fn run() -> bool {
     let under = seen(&run, middle);
     checks.push((
         "a drag of the right button moves the view with the cursor",
-        under.is_some_and(|at| at.distance(to) < 0.1) && view(&run).orbit == framed,
+        under.is_some_and(|at| at.distance(to) < 0.1) && view(&run).eye.orbit == framed,
     ));
     // The file read again with the same atoms, as while a simulation writes it: the view stays.
     write(&path, xyz::write(&stretch), 1);
@@ -1533,7 +1533,7 @@ pub fn run() -> bool {
     let back = seen_at(&run, 0).distance(at_first) < 0.1;
     checks.push((
         "R reframes, turned, zoomed or moved",
-        reframed && view(&run).orbit == framed && back,
+        reframed && view(&run).eye.orbit == framed && back,
     ));
 
     // A click picks the atom under the cursor: a halo, its number, its line in the HUD.
@@ -1573,13 +1573,13 @@ pub fn run() -> bool {
     // Two quick clicks on an atom: it is in the middle of the window, the camera as far away, and
     // what was picked still is, in the order it was.
     seconds(&mut run, 0.5);
-    let before = view(&run).orbit;
+    let before = view(&run).eye.orbit;
     click_atom(&mut run, 1);
     click_atom(&mut run, 1);
     checks.push((
         "a double click centres on the atom, the picks as they were",
         seen_at(&run, 1).distance(Vec2::new(640.0, 400.0)) < 0.1
-            && view(&run).orbit == before
+            && view(&run).eye.orbit == before
             && picked(&run).0 == [1, 0],
     ));
     press(&mut run, KeyCode::KeyR);
@@ -1626,7 +1626,7 @@ pub fn run() -> bool {
         press(&mut run, KeyCode::KeyB);
         let v = view(&run);
         let cameras = run.world.query::<&Camera>();
-        let behind = cameras.get(v.camera).and_then(|c| c.clear_color);
+        let behind = cameras.get(v.eye.camera()).and_then(|c| c.clear_color);
         let behind = behind.map(|c| c.x * EXPOSURE);
         let texts = run.world.query::<&Text>();
         let ink = texts.get(v.hud()).map(|t| t.color.x);
@@ -1751,20 +1751,20 @@ fn by_keys(run: &mut HeadlessFrames, checks: &mut Vec<(&'static str, bool)>) {
         keys.for_each(|key| run.input.on_key_released(key));
         seconds(run, 0.05);
     };
-    let orbit = view(run).orbit;
+    let orbit = view(run).eye.orbit;
     held(run, &[KeyCode::ShiftLeft, KeyCode::ArrowRight]);
-    let right = view(run).orbit;
+    let right = view(run).eye.orbit;
     held(run, &[KeyCode::ShiftLeft, KeyCode::ArrowUp]);
-    let up = view(run).orbit;
+    let up = view(run).eye.orbit;
     let turned = right.pitch == orbit.pitch
         && (0.5..1.1).contains(&(orbit.yaw - right.yaw))
         && up.yaw == right.yaw
         && up.pitch < right.pitch;
     held(run, &[KeyCode::NumpadAdd]);
-    let nearer = view(run).orbit.distance;
+    let nearer = view(run).eye.orbit.distance;
     held(run, &[KeyCode::NumpadSubtract]);
     let zoomed = nearer < 0.9 * orbit.distance
-        && (view(run).orbit.distance / orbit.distance - 1.0).abs() < 0.05;
+        && (view(run).eye.orbit.distance / orbit.distance - 1.0).abs() < 0.05;
     // What is drawn goes the way the arrow points.
     let from = seen_at(run, picked[0]);
     held(run, &[KeyCode::ControlLeft, KeyCode::ArrowRight]);

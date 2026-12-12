@@ -138,8 +138,8 @@ impl View {
     /// Where it is seen from, and which frame.
     fn seen(&self) -> Seen {
         Seen {
-            orbit: self.orbit,
-            centre: self.centre,
+            orbit: self.eye.orbit,
+            centre: self.eye.centre,
             frame: self.frame(),
         }
     }
@@ -175,7 +175,7 @@ impl View {
                 self.replan();
             }
         }
-        (self.orbit, self.centre) = (seen.orbit, seen.centre);
+        (self.eye.orbit, self.eye.centre) = (seen.orbit, seen.centre);
         self.playback
             .show(seen.frame, self.trajectory.frames.count());
         Ok(())

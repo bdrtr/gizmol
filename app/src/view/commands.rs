@@ -263,20 +263,21 @@ impl View {
                 self.go_to(*k);
             }
             Command::Camera(orbit, centre) => {
-                (self.orbit, self.centre, self.trip) = (*orbit, *centre, None);
+                (self.eye.orbit, self.eye.centre, self.trip) = (*orbit, *centre, None);
             }
             Command::Orbit(about, up) => {
-                self.orbit.turn(about.to_radians(), up.to_radians());
+                self.eye.orbit.turn(about.to_radians(), up.to_radians());
                 self.trip = None;
             }
             Command::Zoom(times) => {
-                let away = self.orbit.distance / times;
-                self.orbit.distance = away.clamp(orbit::NEAREST, orbit::FARTHEST);
+                let away = self.eye.orbit.distance / times;
+                self.eye.orbit.distance = away.clamp(orbit::NEAREST, orbit::FARTHEST);
                 self.trip = None;
             }
             Command::Centre(of) => {
                 let found = self.find(of)?;
-                self.turn_about((found.set.centre, found.set.radius as f32));
+                self.eye
+                    .turn_about((found.set.centre, found.set.radius as f32));
                 self.trip = None;
             }
             Command::Keep(name) => self.keep_as(name)?,
@@ -512,7 +513,7 @@ impl View {
     /// Takes in where the camera is as the files shown are opened.
     pub(super) fn note_opened(&mut self) {
         let files = record::files_of(&self.state());
-        let camera = (self.orbit, self.centre);
+        let camera = (self.eye.orbit, self.eye.centre);
         // (with a box drawn it is as far as holds that)
         if !self.boxed {
             self.opened.insert(self.document, (files, camera));
@@ -650,9 +651,9 @@ impl View {
         let before = self.unfound();
         let named = |view: &mut View, name: &str| {
             view.models.get_mut(k).call(name.into());
-            let seen = (view.centre, view.framed);
+            let seen = (view.eye.centre, view.eye.framed);
             view.read();
-            (view.centre, view.framed) = seen;
+            (view.eye.centre, view.eye.framed) = seen;
         };
         named(self, new);
         if self.unfound() > before {

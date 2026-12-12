@@ -55,28 +55,28 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     press(&mut run, KeyCode::Tab);
     let none = hud(&run).contains("no view is kept") && kept(&run).is_empty();
     with(&mut run, |view| view.act(Action::KeepView));
-    let first = (view(&run).orbit, look(&run));
+    let first = (view(&run).eye.orbit, look(&run));
     with(&mut run, |view| {
-        (view.orbit.yaw, view.orbit.distance) = (first.0.yaw + 1.0, first.0.distance / 2.0);
+        (view.eye.orbit.yaw, view.eye.orbit.distance) = (first.0.yaw + 1.0, first.0.distance / 2.0);
         view.act(Action::Style(Style::Licorice));
     });
     press(&mut run, KeyCode::End);
     with(&mut run, |view| view.act(Action::KeepView));
-    let second = (view(&run).orbit, look(&run));
+    let second = (view(&run).eye.orbit, look(&run));
     let named = kept(&run) == [("view 1".into(), 2.0), ("view 2".into(), 2.0)];
     press(&mut run, KeyCode::Tab);
     seconds(&mut run, 0.4);
-    let between = view(&run).orbit;
+    let between = view(&run).eye.orbit;
     let on_the_way = look(&run) == first.1
         && (0.1..0.9).contains(&(between.yaw - first.0.yaw))
         && between.distance < first.0.distance
         && between.distance > second.0.distance;
     seconds(&mut run, 0.6);
-    let there = is_at(view(&run).orbit, first.0) && view(&run).frame() == 0;
+    let there = is_at(view(&run).eye.orbit, first.0) && view(&run).frame() == 0;
     press(&mut run, KeyCode::Tab);
     seconds(&mut run, 1.0);
     let back =
-        is_at(view(&run).orbit, second.0) && (look(&run), view(&run).frame()) == (second.1, 23);
+        is_at(view(&run).eye.orbit, second.0) && (look(&run), view(&run).frame()) == (second.1, 23);
     checks.push((
         "views are kept, and Tab goes from one to the next: the camera, the frame and what is drawn",
         none && named && on_the_way && there && back,
@@ -87,23 +87,23 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     seconds(&mut run, 0.2);
     run.input.on_mouse_scroll(-1.0);
     run.frame(1.0 / 60.0, view::update);
-    let held = view(&run).orbit;
+    let held = view(&run).eye.orbit;
     seconds(&mut run, 1.0);
-    let stays = view(&run).orbit == held && !is_at(held, first.0);
+    let stays = view(&run).eye.orbit == held && !is_at(held, first.0);
     press(&mut run, KeyCode::Tab);
     seconds(&mut run, 0.2);
     press(&mut run, KeyCode::End);
     seconds(&mut run, 1.0);
     checks.push((
         "the wheel and another frame end the way to a view, where it is",
-        stays && view(&run).frame() == 23 && !is_at(view(&run).orbit, second.0),
+        stays && view(&run).frame() == 23 && !is_at(view(&run).eye.orbit, second.0),
     ));
 
     // The list: a row goes there, its buttons change the way and the order and take it away, and
     // all of that can be undone.
     click_view(&mut run, 0, None);
     seconds(&mut run, 1.0);
-    let went = is_at(view(&run).orbit, first.0) && view(&run).chosen_stop() == Some(0);
+    let went = is_at(view(&run).eye.orbit, first.0) && view(&run).chosen_stop() == Some(0);
     click_view(&mut run, 1, Some(DoesToView::Later));
     let later = kept(&run)[1].1 == 3.0;
     click_view(&mut run, 1, Some(DoesToView::Sooner));
@@ -127,7 +127,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     click_view(&mut run, 0, None);
     seconds(&mut run, 1.0);
     with(&mut run, |view| {
-        view.orbit.yaw -= 1.0;
+        view.eye.orbit.yaw -= 1.0;
         view.act(Action::KeepInPlace);
     });
     let replaced = kept(&run).len() == 2
@@ -138,7 +138,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     seconds(&mut run, 0.6);
     let goes = (1..23).contains(&view(&run).frame()) && look(&run) == second.1;
     seconds(&mut run, 0.6);
-    let arrives = is_at(view(&run).orbit, second.0) && view(&run).frame() == 23;
+    let arrives = is_at(view(&run).eye.orbit, second.0) && view(&run).frame() == 23;
     checks.push((
         "a view is kept in place of another, and the views are gone through as in their film",
         replaced && waits && goes && arrives,

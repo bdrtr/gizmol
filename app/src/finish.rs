@@ -120,7 +120,7 @@ pub fn set(world: &World, renderer: &mut Renderer) {
     };
     let line = view.room.line * widgets::scale(world);
     renderer.outline = outlined.then(|| Outline::new(line.max(1.0), STEP));
-    let (front, back) = view.depths;
+    let (front, back) = view.eye.depths;
     renderer.fog = Some(match faded {
         true => {
             let (from, farthest) = FADES;

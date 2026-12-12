@@ -52,7 +52,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     // Ctrl+P and a size: no key of it does anything else, and the molecule is in the middle of a
     // frame of that shape, with the letters as large in it as on paper.
     let page = |run: &HeadlessFrames| view(run).page;
-    let before = (look(&run), view(&run).orbit);
+    let before = (look(&run), view(&run).eye.orbit);
     size(&mut run, "85x60 mm 600dpi");
     let framed = {
         let paper = page(&run).paper;
@@ -66,7 +66,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
             && middle.is_some_and(|m| (m.x - at[0]).abs() < 0.5 && (m.y - at[1]).abs() < 0.5)
             && (room.scale * 18.0 / tall - 7.0 / 72.0 * 25.4 / 60.0).abs() < 1e-4
     };
-    let untouched = before == (look(&run), view(&run).orbit);
+    let untouched = before == (look(&run), view(&run).eye.orbit);
     size(&mut run, "85 by 60");
     let refused = hud(&run).contains("85 by 60: give a width and a height, as 85x60mm")
         && page(&run).paper.is_some()

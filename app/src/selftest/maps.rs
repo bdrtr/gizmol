@@ -169,7 +169,7 @@ fn density_about_atoms(
     let atoms = view(run).trajectory.frames.first().positions.clone();
     let path = dir.join("1crn.ccp4");
     write(&path, density(&atoms), 0);
-    let before = view(run).orbit;
+    let before = view(run).eye.orbit;
     let there = opened(run, &path);
     let (_, lines) = drawn(run, 0, false).unwrap_or_default();
     let reach = farthest(run, &lines, |_| true);
@@ -179,7 +179,7 @@ fn density_about_atoms(
             && !had_menu
             && node_shown(run, menu)
             && view(run).trajectory.elements.len() == 327
-            && view(run).orbit == before
+            && view(run).eye.orbit == before
             && lines.len() > 5000
             && (0.3..2.001).contains(&reach)
             && drawn(run, 0, true).is_none()
@@ -239,7 +239,7 @@ fn levels(run: &mut HeadlessFrames, checks: &mut Vec<(&'static str, bool)>) {
     press(run, KeyCode::PageUp);
     press(run, KeyCode::PageUp);
     let by_keys = level(run, 0);
-    let before = view(run).orbit;
+    let before = view(run).eye.orbit;
     run.input.on_key_pressed(KeyCode::ControlLeft as u32);
     point(run, Vec2::new(300.0, 400.0));
     run.input.on_mouse_scroll(-1.0);
@@ -247,7 +247,7 @@ fn levels(run: &mut HeadlessFrames, checks: &mut Vec<(&'static str, bool)>) {
     run.input.on_key_released(KeyCode::ControlLeft as u32);
     run.frame(1.0 / 60.0, view::update);
     let by_wheel = level(run, 0);
-    let kept = view(run).orbit == before;
+    let kept = view(run).eye.orbit == before;
 
     let ([_, _, said, _], (from, length)) = parts::map(&run.world, 0).expect("a row");
     let drag = |run: &mut HeadlessFrames, along: f32| {
@@ -265,7 +265,7 @@ fn levels(run: &mut HeadlessFrames, checks: &mut Vec<(&'static str, bool)>) {
     let dragged = level(run, 0);
     let fewer = count(run);
     let written = text(run, said);
-    let turned = view(run).orbit != before;
+    let turned = view(run).eye.orbit != before;
     with(run, |view| view.act(Action::Undo));
     settle(run);
     checks.push((

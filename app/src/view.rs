@@ -13,6 +13,7 @@
 //! do too ([`menu`]). What it has of maps is in [`maps`].
 
 mod commands;
+mod eye;
 mod maps;
 mod tour;
 
@@ -62,7 +63,7 @@ use crate::menu::{self, Asked};
 use crate::models::{folder_of, Files, Model, Models, Onto, Source};
 use crate::notes::Notes;
 use crate::open::Choosing;
-use crate::orbit::Orbit;
+use crate::orbit::{Orbit, Place};
 use crate::outline::Outline;
 use crate::pace::Playback;
 use crate::page::{self, Page, Room};
@@ -82,6 +83,7 @@ use crate::timeline;
 use crate::tour::{Stop, Trip};
 use crate::widgets;
 
+pub use eye::Eye;
 pub use maps::Mapped;
 
 /// How far, in pixels, the mouse may move between a press and its release for them to be a click
@@ -97,24 +99,12 @@ const DOUBLE_CLICK: f32 = 0.4;
 /// How long the HUD says where a picture went, seconds.
 const NOTICE_SECONDS: f32 = 8.0;
 
-/// How fast the keys held turn the camera, radians a second; move it, of the window's height; and take it
-/// nearer, notches of the wheel.
-const SPIN: f32 = 1.6;
-const SLIDE: f32 = 0.5;
-const NOTCHES: f32 = 8.0;
-
 /// What is said where something needs several frames.
 const NO_RUN: &str = "there is one frame here, and no run";
-
-/// The nearest the camera's near plane comes, Å: the engine's default.
-const NEAREST: f32 = 0.1;
 
 /// How many frames on either side there may be in the mean a frame is drawn as: none, for each as it
 /// is.
 const BESIDE: [usize; 7] = [0, 1, 2, 3, 5, 10, 15];
-
-/// Room left before and behind what the camera holds, Å: a ball's radius, and some.
-const CLIP_MARGIN: f32 = 2.5;
 
 /// How a system is first shown, where the command line says: which of its assemblies, a style in
 /// place of the one chosen for it, a colouring and a background.
@@ -345,9 +335,6 @@ pub struct View {
     pub finish: Finish,
     /// A picture's size in print, and whether the key to the colours is there.
     pub page: Page,
-    /// How far from the eye what is held begins and ends, along the way it looks: what is far fades
-    /// between them.
-    pub depths: (f32, f32),
     /// Whether the box of the frame shown is drawn, if it has one.
     pub boxed: bool,
     /// What the plots are of and the frame its distances are measured in, while they are shown.
@@ -390,24 +377,12 @@ pub struct View {
     pub letters: f32,
     /// The frame shown, whether the frames advance by themselves, and how fast.
     pub playback: Playback,
-    /// The camera's place.
-    pub orbit: Orbit,
-    /// The camera.
-    pub camera: Entity,
-    /// What the camera turns about, and is drawn at the origin when the drawing is next made: the
-    /// middle of what was drawn first, until the view is moved or centred on something.
-    centre: [f64; 3],
-    /// What the whole view frames: the middle of what was drawn when the atoms were read or R was
-    /// last pressed, and the radius about it that holds that, Å.
-    framed: ([f64; 3], f32),
-    /// The middle of every atom, drawn or not, and the radius that holds them all, Å.
-    extent: ([f64; 3], f32),
+    /// Where it is seen from: the camera, what it turns about and what the whole view frames.
+    pub eye: Eye,
     /// Whether the drawing must be made again: new atoms, bonds or style.
     stale: bool,
     /// What the drawing shows; none before the first.
     placed: Option<Placed>,
-    /// The lamp, turned with the camera so the side in view is always lit.
-    lamp: Entity,
     hud: Entity,
     /// Whether the text is shown: not in an image (`--image`).
     pub text: bool,
@@ -612,7 +587,7 @@ impl View {
             self.frame_drawn();
             self.playback
                 .show(state.pose.frame, self.trajectory.frames.count());
-            (self.orbit, self.centre) = (state.pose.orbit, state.pose.centre);
+            (self.eye.orbit, self.eye.centre) = (state.pose.orbit, state.pose.centre);
         }
         let chosen = state.chosen.clone();
         self.picks = chosen.picks.within(self.trajectory.elements.len());
@@ -832,8 +807,7 @@ impl View {
     fn hold_all(&mut self) {
         self.frame_drawn();
         if self.plan.site.is_none() {
-            self.centre = self.framed.0;
-            self.orbit.distance = Orbit::framing(self.framed.1).distance;
+            self.eye.hold_all();
         }
     }
 
@@ -845,7 +819,7 @@ impl View {
         self.scene.let_go(Role::Hidden);
         // A surface still on the screen is of atoms that are gone: nothing to click.
         self.surfaces.clear();
-        self.centre = self.framed.0;
+        self.eye.centre = self.eye.framed.0;
     }
 
     /// Takes `trajectory` in: its bonds and bounds, and the drawing made again. The frame is
@@ -874,11 +848,8 @@ impl View {
     /// Has the whole view frame what is drawn now. A view centred elsewhere, on a site or by hand,
     /// stays there.
     fn frame_drawn(&mut self) {
-        let [framed, extent] = self.bounds();
-        if self.plan.site.is_none() && self.centre == self.framed.0 {
-            self.centre = framed.0;
-        }
-        (self.framed, self.extent) = (framed, extent);
+        let bounds = self.bounds();
+        self.eye.reframe(bounds, self.plan.site.is_some());
     }
 
     /// The middle and the radius of what is drawn now, and of everything there is.
@@ -1158,8 +1129,7 @@ impl View {
                     self.replan();
                 }
                 self.frame_drawn();
-                self.centre = self.framed.0;
-                self.orbit = Orbit::framing(self.framed.1);
+                self.eye.frame_all();
             }
             // What is selected hidden too, of atoms picked their whole chains, and let go; with
             // nothing, all that is hidden shown again.
@@ -1215,7 +1185,7 @@ impl View {
             Action::Centre => {
                 let found = self.selected.found();
                 let found = found.map(|found| (found.set.centre, found.set.radius as f32));
-                self.turn_about(found.unwrap_or(self.framed));
+                self.eye.turn_about(found.unwrap_or(self.eye.framed));
             }
             Action::Colour(colouring) => self.restyle((self.look().0, colouring)),
             Action::NextColouring => {
@@ -1296,21 +1266,6 @@ impl View {
         Ok(())
     }
 
-    /// Turns the camera about the site, near enough to hold it; with none, about everything.
-    fn turn_about_site(&mut self) {
-        let (centre, radius) = match &self.plan.site {
-            Some(site) => (site.centre, site.radius as f32),
-            None => self.framed,
-        };
-        self.turn_about((centre, radius));
-    }
-
-    /// Turns the camera about the middle of a sphere, near enough to hold it.
-    fn turn_about(&mut self, (centre, radius): ([f64; 3], f32)) {
-        self.centre = centre;
-        self.orbit.distance = Orbit::framing(radius).distance;
-    }
-
     /// A click on `atom`, or on nothing: picks the atom or lets it go, or lets them all go
     /// ([`Picks::click`]). The second of a double click on an atom turns the camera about it
     /// instead, and leaves picked what was before the first.
@@ -1319,8 +1274,8 @@ impl View {
         if let Some(first) = first.filter(|c| Some(c.atom) == atom && c.ago < DOUBLE_CLICK) {
             self.picks = first.picks;
             self.selected.say(first.said);
-            self.centre =
-                self.trajectory.frames.at(self.on_screen().frame).positions[first.atom as usize];
+            let now = self.trajectory.frames.at(self.on_screen().frame);
+            self.eye.centre = now.positions[first.atom as usize];
             return;
         }
         self.last_click = atom.map(|atom| LastClick {
@@ -1331,45 +1286,6 @@ impl View {
         });
         self.selected.say(None);
         self.picks.click(atom);
-    }
-
-    /// Moves the view with a drag of the cursor from `from` to `to`, window pixels: what is as far
-    /// away as the point turned about stays under it.
-    fn slide(&mut self, world: &World, from: (f32, f32), to: (f32, f32)) {
-        let forward = self.orbit.rotation() * Vec3::NEG_Z;
-        let held = |at| {
-            let along = Vec3::from(gizmo::pointer::screen_ray(world, at)?.direction);
-            Some(along * (self.orbit.away(self.room.place) / along.dot(forward)))
-        };
-        let Some((from, to)) = held(from).zip(held(to)) else {
-            return;
-        };
-        let moved = (to - from).to_array();
-        self.centre = [0, 1, 2].map(|k| self.centre[k] - f64::from(moved[k]));
-    }
-
-    /// Turns the camera, moves it and takes it nearer and farther for `dt` seconds, by the keys held.
-    fn steer(&mut self, world: &World, input: &Input, dt: f32) {
-        let is_held = |key: KeyCode| input.is_key_pressed(key as u32);
-        let (command, shift) = (commanding(input), shifting(input));
-        let zoom = controls::ZOOMING.into_iter().filter(|_| !command);
-        let zoom = zoom.filter(|&(key, _)| is_held(key));
-        let nearer: f32 = zoom.map(|(_, nearer)| nearer).sum();
-        let ways = controls::TURNING.into_iter().filter(|_| command || shift);
-        let ways = ways.filter(|&(key, _)| is_held(key)).map(|(_, way)| way);
-        let [right, up] = ways.fold([0.0; 2], |sum, way| [0, 1].map(|k| sum[k] + way[k]));
-        if [nearer, right, up] == [0.0; 3] {
-            return;
-        }
-        self.trip = None;
-        self.orbit.zoom(nearer * NOTCHES * dt);
-        if command {
-            let [wide, high] = window_pixels(world);
-            let (from, by) = ((wide / 2.0, high / 2.0), SLIDE * high * dt);
-            self.slide(world, from, (from.0 + right * by, from.1 - up * by));
-        } else {
-            self.orbit.turn(-right * SPIN * dt, -up * SPIN * dt);
-        }
     }
 
     /// Does `action`, or says why not.
@@ -1597,8 +1513,8 @@ impl View {
             boxed: self.boxed,
             maps: self.mapped.shown().to_vec(),
             frame: self.frame(),
-            orbit: self.orbit,
-            centre: self.centre,
+            orbit: self.eye.orbit,
+            centre: self.eye.centre,
         }
     }
 
@@ -1613,8 +1529,8 @@ impl View {
         self.mapped.restore(&pose.maps);
         self.playback
             .show(pose.frame, self.trajectory.frames.count());
-        self.orbit = pose.orbit;
-        self.centre = pose.centre;
+        self.eye.orbit = pose.orbit;
+        self.eye.centre = pose.centre;
         self.replan();
     }
 
@@ -1729,7 +1645,7 @@ impl View {
         self.scene = Scene::of_all(Style::default_for(&self.polymer), colouring);
         self.replan();
         self.frame_drawn();
-        self.orbit = Orbit::framing(self.framed.1);
+        self.eye.orbit = Orbit::framing(self.eye.framed.1);
         self.note_opened();
         Ok(())
     }
@@ -1930,7 +1846,7 @@ impl View {
         Placed {
             plan: self.plan.clone(),
             frame: self.frame(),
-            centre: self.centre,
+            centre: self.eye.centre,
             light: self.finish.light,
         }
     }
@@ -2003,7 +1919,7 @@ impl View {
                 potential: by(plan.look(skin.part).1),
                 shown: skin.shown.clone(),
                 shaded: self.finish.light == Light::Soft,
-                centre: self.centre,
+                centre: self.eye.centre,
             },
         });
         let wanted: Vec<Wanted> = wanted.collect();
@@ -2047,7 +1963,7 @@ impl View {
             &self.structure,
             &drawn,
             self.frame(),
-            self.centre,
+            self.eye.centre,
             draw::resolution_for(monomers),
         )
     }
@@ -2063,7 +1979,7 @@ impl View {
             let shown = |atom: u32| skin.shown.as_ref().is_none_or(|s| s[atom as usize]);
             let spheres = surface::spheres(&self.trajectory, &skin.round, self.frame());
             let spheres = spheres.into_iter().filter(|sphere| shown(sphere.atom));
-            balls.extend(spheres.map(|sphere| sphere.about(self.centre)));
+            balls.extend(spheres.map(|sphere| sphere.about(self.eye.centre)));
         }
         Sky::over(&balls, ribbons)
     }
@@ -2072,12 +1988,10 @@ impl View {
     /// was found in the first.
     fn reach_out(&mut self) {
         let now = self.trajectory.frames.at(self.frame());
-        let (middle, reach) = &mut self.extent;
         let cell = now.cell.filter(|_| self.boxed);
         let corners = cell.map_or(Vec::new(), |cell| cell.outline().concat());
-        let points = now.positions.iter().chain(&corners);
-        let farthest = points.map(|p| distance(*p, *middle)).fold(0.0, f64::max);
-        *reach = reach.max(farthest as f32);
+        self.eye
+            .reach(now.positions.iter().chain(&corners).copied());
     }
 
     /// The text in the corner.
@@ -2109,18 +2023,7 @@ pub fn setup(
 /// asked for by then.
 pub fn setup_on(world: &mut World, font: FontId, models: Models) {
     let folder = folder_of(models.each()[0].path());
-    let camera = world.spawn_bundle(CameraBundle {
-        primary: true,
-        ..Default::default()
-    });
-    // Not the engine's sun: a molecule is read better without cast shadows, which darken the atoms
-    // behind others without saying anything about where they are (the engine's ambient occlusion
-    // does that). A `Generic` light casts none, so the shadow passes are not drawn at all.
-    let lamp = world.spawn_bundle((
-        Transform::new(Vec3::ZERO),
-        GlobalTransform::default(),
-        DirectionalLight::new(Vec3::ONE, Light::default().lamp(), LightRole::Generic),
-    ));
+    let eye = Eye::new(world);
     let hud = world.spawn_bundle((Text::pinned(
         "",
         font,
@@ -2153,7 +2056,6 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         background: Background::default(),
         finish: Finish::default(),
         page: Page::default(),
-        depths: (0.0, 1.0),
         boxed: false,
         plotted: None,
         legend: Vec::new(),
@@ -2173,14 +2075,9 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         inked_for: None,
         letters: 1.0,
         playback: Playback::default(),
-        orbit: Orbit::framing(0.0),
-        camera,
-        centre: [0.0; 3],
-        framed: ([0.0; 3], 0.0),
-        extent: ([0.0; 3], 0.0),
+        eye,
         stale: true,
         placed: None,
-        lamp,
         hud,
         text: true,
         folder,
@@ -2206,7 +2103,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
     view.scene = Scene::of_all(Style::default_for(&view.polymer), Colouring::default());
     view.replan();
     view.frame_drawn();
-    view.orbit = Orbit::framing(view.framed.1);
+    view.eye.orbit = Orbit::framing(view.eye.framed.1);
     view.note_opened();
     world.insert_resource(view);
 }
@@ -2287,10 +2184,10 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
         view.trip = None;
         if right || middle || shift {
             let from = view.grip.replace(cursor).unwrap_or(cursor);
-            view.slide(world, from, cursor);
+            view.eye.slide(world, view.room.place, from, cursor);
         } else {
             view.grip = None;
-            view.orbit.drag(dx, dy);
+            view.eye.orbit.drag(dx, dy);
         }
     } else {
         view.grip = None;
@@ -2309,7 +2206,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     }
     let notches = input.mouse_scroll();
     if notches != 0.0 && !over_panel && !(commanding(input) && view.turn_level(notches)) {
-        view.orbit.zoom(notches);
+        view.eye.orbit.zoom(notches);
         view.trip = None;
     }
     view.follow_selection();
@@ -2500,11 +2397,11 @@ fn refresh(world: &mut World, view: &mut View) {
     }
     view.show_maps(world);
     view.arrange(world);
-    aim(world, view);
+    eye::aim(world, view);
     let picked: Vec<Option<Ball>> = view.picks.atoms().iter().map(|&a| view.ball(a)).collect();
     let ink = view.background.ink();
     view.marks
-        .show(world, &picked, view.orbit.rotation() * Vec3::X, ink);
+        .show(world, &picked, view.eye.orbit.rotation() * Vec3::X, ink);
     let background = view.inked_for.unwrap_or(view.background);
     let noted = (view.drawn, view.boxed, background);
     if view.noted != noted {
@@ -2602,53 +2499,6 @@ fn pointed(world: &World, view: &View) -> Option<u32> {
         (ball, skin) => ball.or(skin),
     };
     solid.or_else(|| nearest(true)).map(|hit| hit.atom)
-}
-
-/// Puts the camera on its orbit, and the light just above and beside it: what faces the viewer
-/// is lit, however the system is turned.
-fn aim(world: &mut World, view: &mut View) {
-    let rotation = view.orbit.rotation();
-    // About the point the view is centred on, wherever that is in the drawing on the screen.
-    let drawn = view.on_screen().centre;
-    let about = Vec3::from([0, 1, 2].map(|k| (view.centre[k] - drawn[k]) as f32));
-    {
-        let mut transforms = world.query_mut::<&mut Transform>();
-        if let Some(mut t) = transforms.get_mut(view.camera) {
-            t.position = about + view.orbit.eye_for(view.room.place);
-            t.rotation = rotation;
-        }
-        if let Some(mut t) = transforms.get_mut(view.lamp) {
-            t.rotation = rotation * Quat::from_rotation_y(0.35) * Quat::from_rotation_x(-0.45);
-        }
-        let mut lights = world.query_mut::<&mut DirectionalLight>();
-        if let Some(mut light) = lights.get_mut(view.lamp) {
-            light.intensity = view.light_drawn().lamp();
-        }
-    }
-    // The near plane just before what is held — a site, else everything — so a site deep in a
-    // protein is seen through the ribbons in front of it, as PyMOL's and Mol*'s clipping does;
-    // for everything nothing is in front, and depth is finer for it. The far plane behind it
-    // all, however far the camera is drawn back, and wherever the view was moved.
-    let forward = rotation * Vec3::NEG_Z;
-    let depth = |point: [f64; 3]| {
-        let from_centre = Vec3::from([0, 1, 2].map(|k| (point[k] - view.centre[k]) as f32));
-        view.orbit.away(view.room.place) + from_centre.dot(forward)
-    };
-    let (held, reach) = view
-        .plan
-        .site
-        .as_ref()
-        .map_or(view.extent, |s| (s.centre, s.radius as f32));
-    let near = (depth(held) - reach - CLIP_MARGIN).max(NEAREST);
-    let far = depth(view.extent.0) + view.extent.1 + CLIP_MARGIN;
-    let depths = (near + CLIP_MARGIN, depth(held) + reach);
-    if let Some(mut camera) = world.query_mut::<&mut Camera>().get_mut(view.camera) {
-        camera.near = near;
-        camera.far = far.max(near + 1.0);
-        camera.exposure = EXPOSURE;
-        camera.clear_color = Some(view.background.clear());
-    }
-    view.depths = depths;
 }
 
 /// The window's width and height, pixels; a usual one's, where there is none yet.

@@ -125,9 +125,9 @@ fn boxed(run: &mut HeadlessFrames, dir: &Path, checks: &mut Vec<(&'static str, b
     ));
 
     let lines = |run: &HeadlessFrames| copies(run, view(run).outline.lines()).len();
-    let (before, far) = (lines(run), view(run).orbit.distance);
+    let (before, far) = (lines(run), view(run).eye.orbit.distance);
     press(run, KeyCode::KeyU);
-    let held = view(run).orbit.distance > far;
+    let held = view(run).eye.orbit.distance > far;
     let drawn = (lines(run), hud(run).contains("box 45 × 45 × 45 Å"));
     press(run, KeyCode::KeyU);
     checks.push((
@@ -249,7 +249,7 @@ fn plotted(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     // picks the residue there. The camera stays where it is.
     let [frames, residues] = panel.areas;
     let at = |(corner, size): (Vec2, Vec2), along: f32| corner + size * Vec2::new(along, 0.5);
-    let turned = view(&run).orbit;
+    let turned = view(&run).eye.orbit;
     click(&mut run, at(frames, 0.5));
     let gone = view(&run).frame() == 50 && text(&run, panel.said[1]).contains("frame 51 · 50 ps");
     let (from, to) = (at(frames, 0.5), at(frames, 1.1));
@@ -267,7 +267,7 @@ fn plotted(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let named = text(&run, panel.said[2]).ends_with("Å · ARG 10 CA, chain A");
     checks.push((
         "a click on the RMSD goes to its frame, a drag along it on; one on the RMSF picks its residue",
-        gone && dragged && picked && named && view(&run).orbit == turned,
+        gone && dragged && picked && named && view(&run).eye.orbit == turned,
     ));
 
     // What is selected then measured instead, and the numbers written as a table.

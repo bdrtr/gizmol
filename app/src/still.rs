@@ -337,7 +337,7 @@ mod tests {
                     style: Some(Style::SpaceFilling),
                     ..Default::default()
                 })?;
-                (view.orbit.pitch, view.orbit.distance) = (pitch, 60.0);
+                (view.eye.orbit.pitch, view.eye.orbit.distance) = (pitch, 60.0);
                 Ok(())
             };
             let picture = draw_rightly(source, adjust, small(false));
@@ -409,7 +409,11 @@ mod tests {
             };
             let from_the_front = |view: &mut View| {
                 view.show(look)?;
-                (view.orbit.yaw, view.orbit.pitch, view.orbit.distance) = (0.0, 0.0, 40.0);
+                (
+                    view.eye.orbit.yaw,
+                    view.eye.orbit.pitch,
+                    view.eye.orbit.distance,
+                ) = (0.0, 0.0, 40.0);
                 Ok(())
             };
             // So large that a line is more than two pixels wide: a thinner one is as dark as the
@@ -535,8 +539,8 @@ mod tests {
         };
         let first = |view: &mut View| {
             view.show(look)?;
-            (view.orbit.yaw, view.orbit.pitch) = (0.7, -0.4);
-            view.orbit.distance *= 0.83;
+            (view.eye.orbit.yaw, view.eye.orbit.pitch) = (0.7, -0.4);
+            view.eye.orbit.distance *= 0.83;
             view.session().save(&path)
         };
         let first = draw_rightly(Source::File(file.into()), first, small(false));
@@ -638,7 +642,7 @@ mod tests {
             let whole = Instant::now();
             for _ in 0..FRAMES {
                 let mut view = run.world.get_resource_mut::<View>().expect("the view");
-                view.orbit.turn(0.02, 0.0);
+                view.eye.orbit.turn(0.02, 0.0);
                 drop(view);
                 let t = run.frame(1.0 / 60.0, view::update);
                 if let Some(mut profiler) = run.world.get_resource_mut::<FrameProfiler>() {

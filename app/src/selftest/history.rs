@@ -111,9 +111,9 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let gone = drawn(&run) == now;
     select(&mut run, "20");
     press(&mut run, KeyCode::KeyZ);
-    let near = view(&run).orbit.distance;
+    let near = view(&run).eye.orbit.distance;
     undo(&mut run);
-    let stays = view(&run).orbit.distance == near && drawn(&run) == steps[4];
+    let stays = view(&run).eye.orbit.distance == near && drawn(&run) == steps[4];
     checks.push((
         "another step ends what could be done again; the camera stays where it is",
         gone && stays,

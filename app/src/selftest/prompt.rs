@@ -47,7 +47,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     seconds(&mut run, 0.1);
 
     // Enter opens it, on the window's foot; what is typed is done, and none of its letters is a key.
-    let before = (look(&run), view(&run).background, view(&run).orbit);
+    let before = (look(&run), view(&run).background, view(&run).eye.orbit);
     press(&mut run, KeyCode::Enter);
     seconds(&mut run, 0.05);
     let opened = prompt::is_typing(&run.world) && prompt::height(&run.world) > 20.0;
@@ -55,7 +55,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         run.input.on_text(letter);
         press(&mut run, key);
     }
-    let untouched = before == (look(&run), view(&run).background, view(&run).orbit);
+    let untouched = before == (look(&run), view(&run).background, view(&run).eye.orbit);
     press(&mut run, KeyCode::Backspace);
     press(&mut run, KeyCode::Backspace);
     say(&mut run, "style licorice");

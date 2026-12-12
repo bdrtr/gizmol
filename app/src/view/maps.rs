@@ -397,7 +397,7 @@ impl View {
                 });
             }
         }
-        let away = self.orbit.away(self.room.place);
+        let away = self.eye.orbit.away(self.room.place);
         let steps = (away.ln() / COARSER.ln()).round();
         let thick = THIN * COARSER.powf(steps);
         let on = self.on_screen();

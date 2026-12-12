@@ -96,7 +96,7 @@ a folder read and made into shapes), `spoiled` (real files damaged thousands of 
 | Commands | `command.rs`, `script.rs`, `prompt.rs`, `record.rs`, `controls.rs` (every action, its key and its menu, in one table), `menu.rs` |
 | Drawing | `draw.rs`, `copies.rs`, `skin.rs`, `contours.rs`, `maps.rs` + `view/maps.rs`, `outline.rs`, `background.rs`, `finish.rs` (light, outlines, depth cueing), `marks.rs`, `notes.rs`, `hud.rs`, `key.rs`, `page.rs` |
 | Panels | `parts.rs` + `parts/`, `sequence.rs`, `timeline.rs`, `slider.rs`, `plots.rs`, `measuring.rs`, `tabling.rs`, `widgets.rs` |
-| Camera and time | `orbit.rs`, `pace.rs`, `tour.rs` + `view/tour.rs` |
+| Camera and time | `view/eye.rs` (`Eye`: the camera, what it turns about, what the whole view frames), `orbit.rs`, `pace.rs` (`Playback`), `tour.rs` + `view/tour.rs` |
 | Out and in | `still.rs` (pictures), `film.rs`, `video.rs`, `mp4.rs`; `open.rs`, `fetch.rs`, `console.rs` |
 | Its own test | `selftest.rs` + `selftest/`: the viewer driven without a window, a check at a time |
 | Kept formats | `app/formats/`: scripts and sessions as each version of their format had them, which every later gizmol has to open the same; its README says when to add to them |
@@ -160,6 +160,8 @@ The code names things in plain words. Where those are not the words of the field
 | `Moment`, `Replay` | The state a recorded script must reach, and the copy of the viewer that replays it to check. |
 | `Stop`, `Tour` | A saved view, and the camera's way from one to the next (for films). |
 | `Orbit` | The camera, circling a point. |
+| `Eye` | The viewpoint: the camera on its orbit, the point it turns about, what the whole view frames, the clipping planes. |
+| `Playback` | Where a run is: the frame shown, whether it plays, how fast. |
 | `Frames::at`, `made`, `ahead` | A frame asked for (where it cannot be read, the first, and `fault` says why); frames made from frames (made whole, fitted, smoothed), each one they are made from read without being kept; the next frame read meanwhile. |
 | `Name` | A text many atoms share, kept once (`name.rs`). |
 | `Stored` | A binary trajectory file, read a piece at a time. |

@@ -91,8 +91,8 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         } && back == [lined, plain]
             && {
                 let view = view(&run);
-                let (front, back) = view.depths;
-                let middle = view.orbit.away(Place::default());
+                let (front, back) = view.eye.depths;
+                let middle = view.eye.orbit.away(Place::default());
                 front > 0.0 && (front..back).contains(&middle)
             },
     ));

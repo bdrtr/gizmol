@@ -244,7 +244,7 @@ fn in_a_window(dir: &Path, moving: &Path, checks: &mut Vec<(&'static str, bool)>
         view.script.is_done()
             && view.frame() == 0
             && view.background == Background::White
-            && (view.orbit.yaw - kept.orbit.yaw).abs() < 1e-3
+            && (view.eye.orbit.yaw - kept.orbit.yaw).abs() < 1e-3
             && view.pose().scene.look().0 == Style::Licorice
     };
     let undone = with(&mut run, |view| {

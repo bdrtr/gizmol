@@ -27,7 +27,7 @@ fn depths(run: &HeadlessFrames) -> ([f32; 2], [f32; 2]) {
         let transforms = run.world.query::<&Transform>();
         transforms.get(e).map(|t| (t.position, t.rotation))
     };
-    let (eye, turned) = at(v.camera).expect("a camera");
+    let (eye, turned) = at(v.eye.camera()).expect("a camera");
     let depth = |atom: u32| {
         let centre = centre_of(&v, atom);
         (centre - eye).dot(turned * Vec3::NEG_Z)
@@ -37,7 +37,7 @@ fn depths(run: &HeadlessFrames) -> ([f32; 2], [f32; 2]) {
         [least.min(d), most.max(d)]
     });
     let cameras = run.world.query::<&Camera>();
-    let planes = cameras.get(v.camera).map(|c| [c.near, c.far]);
+    let planes = cameras.get(v.eye.camera()).map(|c| [c.near, c.far]);
     (reach, planes.expect("a camera"))
 }
 
@@ -81,7 +81,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let bar = shown(&run);
     let (from, length) = bar.line;
     let on = |along: f32| from + Vec2::new(length * along, 0.0);
-    let turned = view(&run).orbit;
+    let turned = view(&run).eye.orbit;
     let stands = {
         let sequence = crate::sequence::shown(&run.world)
             .expect("the sequence")
@@ -110,15 +110,15 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
             && gone == (50, "51/101 · 50 ps".into())
             && dragged == (100, "101/101 · 100 ps".into())
             && (knob - (from.x + length - 7.0)).abs() <= 1.0
-            && view(&run).orbit == turned,
+            && view(&run).eye.orbit == turned,
     ));
 
     // Sixty ångström from where it began, and drawn whole.
     let mut kept = true;
     for yaw in [0.0, 1.57, 3.1, 4.7] {
         if let Some(mut view) = run.world.get_resource_mut::<View>() {
-            view.orbit.yaw = yaw;
-            view.orbit.distance = 120.0;
+            view.eye.orbit.yaw = yaw;
+            view.eye.orbit.distance = 120.0;
         }
         run.frame(1.0 / 60.0, view::update);
         let ([least, most], [near, far]) = depths(&run);
