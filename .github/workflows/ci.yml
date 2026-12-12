@@ -28,6 +28,22 @@ jobs:
         env:
           RUSTDOCFLAGS: -D warnings
 
+  # The oldest Rust the README says it builds with: Cargo.toml's rust-version.
+  msrv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: The oldest Rust
+        id: oldest
+        run: echo "version=$(sed -n 's/^rust-version = "\(.*\)"/\1/p' Cargo.toml)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.oldest.outputs.version }}
+      - uses: Swatinem/rust-cache@v2
+      - name: Built with it
+        run: cargo check --locked --workspace --all-targets
+
   test:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45

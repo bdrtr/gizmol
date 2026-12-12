@@ -89,6 +89,9 @@ struct Archives {
     /// AlphaFold's database's predictions, the accession after it: it answers with where their
     /// files are.
     alphafold: String,
+    /// Where AlphaFold's database keeps its files: an answer that names a file elsewhere is not
+    /// followed.
+    alphafold_files: String,
 }
 
 impl Default for Archives {
@@ -99,6 +102,7 @@ impl Default for Archives {
                 "https://files.rcsb.org/download/".into(),
             ],
             alphafold: "https://alphafold.ebi.ac.uk/api/prediction/".into(),
+            alphafold_files: "https://alphafold.ebi.ac.uk/files/".into(),
         }
     }
 }
@@ -163,7 +167,16 @@ fn fetch_into(folder: &Path, archives: &Archives, entry: &Entry) -> Result<PathB
             let answer = get(&format!("{}{protein}", archives.alphafold), entry)?
                 .read_to_string()
                 .map_err(|e| format!("{}: {e}", entry.describe()))?;
-            file_addresses(&answer)
+            let addresses = file_addresses(&answer);
+            let within = |address: &&String| address.starts_with(&archives.alphafold_files);
+            if let Some(elsewhere) = addresses.iter().flatten().find(|a| !within(a)) {
+                return Err(format!(
+                    "{}: its answer names a file outside {}, which is not fetched: {elsewhere}",
+                    entry.describe(),
+                    archives.alphafold_files
+                ));
+            }
+            addresses
         }
     };
     // Where the first is not to be had, the other; and why not, if neither is.
@@ -408,16 +421,28 @@ mod tests {
         let (api, _) = server(vec![
             ("/P01542", 200, answer.into_bytes()),
             ("/P01543", 200, b"[]".to_vec()),
+            (
+                "/P01545",
+                200,
+                br#"[{"cifUrl":"http://elsewhere.test/model.cif"}]"#.to_vec(),
+            ),
         ]);
         let folder = std::env::temp_dir().join(format!("gizmol-af-{}", std::process::id()));
         let archives = Archives {
             alphafold: api,
+            alphafold_files: files,
             ..Archives::default()
         };
         let fetch = |p: &str| fetch_into(&folder, &archives, &Entry::AlphaFold(p.into()));
         assert_eq!(fetch("P01542"), Ok(folder.join("AF-P01542-F1.cif")));
         assert!(fetch("P01543").is_err_and(|e| e.contains("names no file")));
         assert!(fetch("P01544").is_err_and(|e| e.contains("no such entry")));
+        // An answer that sends it elsewhere is not followed, and says where.
+        let error = fetch("P01545").expect_err("elsewhere");
+        assert!(
+            error.contains("outside") && error.contains("http://elsewhere.test/model.cif"),
+            "{error}"
+        );
         std::fs::remove_dir_all(&folder).ok();
     }
 }
