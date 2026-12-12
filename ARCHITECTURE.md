@@ -91,7 +91,7 @@ with its session file; `view/documents.rs`). Add a feature to the module it is a
 | Chemistry and structure | `bonds.rs`, `dictionary.rs` (bond orders of the standard residues, from the wwPDB's Chemical Component Dictionary), `chemistry.rs` (donors, acceptors, hydrogens), `polymer.rs`, `secondary.rs`, `sequence.rs`, `contacts.rs`, `area.rs` (SASA), `measure.rs`, `superpose.rs` |
 | Simulations | `whole.rs`, `motion.rs` (fitting, RMSD, RMSF), `smooth.rs`, `tables.rs`, `plot.rs` |
 | Maps | `map.rs`, `contour.rs`, `net.rs` |
-| What is drawn | `select.rs` + `select/` (the selection language: read, which atoms, atoms named), `scene.rs`, `site.rs`, `style.rs`, `colour.rs`, `cartoon.rs`, `surface.rs`, `borders.rs`, `mesh.rs`, `sky.rs`, `notes.rs`, `key.rs`, `paper.rs`, `sight.rs`, `pick.rs` |
+| What is drawn | `select.rs` + `select/` (the selection language: read, which atoms, atoms named), `scene.rs` + `scene/plan.rs` (which part draws what), `site.rs`, `style.rs`, `colour.rs`, `cartoon.rs`, `surface.rs`, `borders.rs`, `mesh.rs`, `sky.rs`, `notes.rs`, `key.rs`, `paper.rs`, `sight.rs`, `pick.rs` |
 | Helpers | `cells.rs` (neighbour search), `vector.rs`, `parallel.rs`, `samples.rs` |
 
 `core/examples/` are tools run against real files: `inspect` (what a file is read as), `archive` (every file of
