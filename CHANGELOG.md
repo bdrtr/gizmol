@@ -3,7 +3,7 @@
 What changed for someone who uses gizmol. Versions are [semantic](https://semver.org); before 1.0
 any of them may change how something works.
 
-## [0.3.0] — 2026-12-12
+## [0.3.0] — 2026-12-13
 
 Faster on the graphics card, sturdier against damaged files, and on PyPI: `pip install gizmol` has the
 program in it.
