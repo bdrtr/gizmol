@@ -57,9 +57,10 @@ the camera, the panels. Three things keep it manageable:
   shown with the frame before; a session (`session.rs`) writes the same state as TOML; the script recorder
   (`record.rs`) writes the commands that lead to it. A new feature that changes what is drawn gets undo for
   free, and has to be added to the session format and the command table to be saved and scripted.
-- **Everything is a command.** `command.rs` is the one table of the language (`WORDS`, `Action`): keys, menus,
-  scripts, the command line in the window and Python all end in `View::run` (`view/commands.rs`). A command's
-  written form reads back as the same command, which the script recorder relies on (it has a test).
+- **Everything is a command.** `command.rs` is the language, its words in one table (`WORDS` in
+  `command/table.rs`, and `Action`): keys, menus, scripts, the command line in the window and Python all end in
+  `View::run` (`view/commands.rs`). A command's written form reads back as the same command, which the script
+  recorder relies on (it has a test).
 - **What is on the screen is not always what is asked for.** While a surface is being made, the last drawing
   stays (`Placed`, `View::is_behind`); the camera, the marks of picked atoms and a click go by what is on the
   screen, so that all of it is of one frame and one scene.
@@ -101,7 +102,7 @@ a folder read and made into shapes), `spoiled` (real files damaged thousands of 
 | Area | Modules |
 |---|---|
 | The state | `view.rs` + `view/`, `models.rs`, `history.rs`, `session.rs`, `last.rs` (what is shown, kept every few seconds), `settings.rs` |
-| Commands | `command.rs`, `script.rs`, `prompt.rs`, `record.rs`, `controls.rs` (every action, its key and its menu, in one table), `menu.rs` |
+| Commands | `command.rs` + `command/` (the table, reading, writing), `script.rs`, `prompt.rs`, `record.rs`, `controls.rs` (every action, its key and its menu, in one table), `menu.rs` |
 | Drawing | `draw.rs`, `copies.rs`, `skin.rs`, `contours.rs`, `maps.rs` + `view/maps.rs`, `outline.rs`, `background.rs`, `finish.rs` (light, outlines, depth cueing), `marks.rs`, `notes.rs`, `hud.rs`, `key.rs`, `page.rs` |
 | Panels | `parts.rs` + `parts/`, `sequence.rs`, `timeline.rs`, `slider.rs`, `plots.rs`, `measuring.rs`, `tabling.rs`, `widgets.rs` |
 | Camera and time | `view/eye.rs` (`Eye`: the camera, what it turns about, what the whole view frames), `view/pointer.rs` (the mouse over the molecule: a drag, a click, the wheel), `orbit.rs`, `pace.rs` (`Playback`), `tour.rs` + `view/tour.rs` |

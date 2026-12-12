@@ -112,8 +112,8 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   motorun 8 karesi: TAA'nın bir turu), `video.rs` her saniyeyi ayrı iş parçacığında H.264'e kodlar, `mp4.rs` kabını yazar.
   Kodlayıcı `rusty_h264-encoder`, sürümü sabit (`=`): genç bir crate; yükseltince `video.rs`'in ffmpeg'li testini çalıştır
   (ffmpeg yoksa test sessizce geçer). Paketinde lisans metni yok, `packaging/licences/` ve `licences.py` verir.
-- Komutlar ve betikler (`--run`, `--no-window`, `--pipe`): `command.rs` dilin tek tablosu (`WORDS` + her `Action`'ın
-  `Action::command`'ı); `Display` yazdığını `read` aynen geri okur (testi var), çünkü betik kaydı buna dayanır.
+- Komutlar ve betikler (`--run`, `--no-window`, `--pipe`): `command.rs` dilin tek tablosu (`command/table.rs`'in `WORDS`'ü + her `Action`'ın
+  `Action::command`'ı; kelimeden sonrası `command/reading.rs`'te okunur, `command/writing.rs`'te yazılır); `Display` yazdığını `read` aynen geri okur (testi var), çünkü betik kaydı buna dayanır.
   `view/commands.rs` yapar (`View::run`), `script.rs` sırayla yürütür: resim, film, indirme, tablo ya da görünüme gidiş
   sürerken (`View::is_busy`; `view/errands.rs`'in `Errands`'ı: dosya diyaloğu, indirme, resim, film, tablo, her birinden bir tane, ve sonuncunun nasıl bittiği) sonraki satır bekler. Görünümün işlevleri yapamadığını `Result` ile söyler; HUD'a yazan
   `act`/`perform`. Sorulanın yanıtı (`Said::Answer`) stdout'a, yapılan (`Said::Note`) stderr'e gider. Pencere yokken

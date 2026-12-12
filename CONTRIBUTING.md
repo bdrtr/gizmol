@@ -83,12 +83,12 @@ those decisions into entities and input into actions.
 - **Element data.** `core/src/element.rs` lists its sources; a new value needs one too.
 - **A key.** One line in `BINDINGS` in `app/src/controls.rs`; the help text follows from it. A new action
   needs its command too, in `Action::command`.
-- **A command.** A line in `WORDS` in `app/src/command.rs`, how it is written again in its `Display`, what it
-  does in `View::run_it` in `app/src/view/commands.rs`, and its word in the table in `docs/GUIDE.md`. A test
-  has a line of each kind read, written and read again: add yours. What it changes of the view, `record.rs`
-  has to say when a script is saved; add a line of it to `LINES` in `app/src/selftest/record.rs`, whose
-  scripts by lot are done, saved, done again and compared: `GIZMOL_SCRIPTS=10000 gizmol --test` does that
-  many, in some minutes.
+- **A command.** A line in `WORDS` in `app/src/command/table.rs`, how it is written again in its `Display`
+  (`app/src/command/writing.rs`), what it does in `View::run_it` in `app/src/view/commands.rs`, and its word
+  in the table in `docs/GUIDE.md`. A test has a line of each kind read, written and read again: add yours.
+  What it changes of the view, `record.rs` has to say when a script is saved; add a line of it to `LINES` in
+  `app/src/selftest/record.rs`, whose scripts by lot are done, saved, done again and compared:
+  `GIZMOL_SCRIPTS=10000 gizmol --test` does that many, in some minutes.
 - **A measurement.** `Measure` in `core/src/measure.rs`: the geometry is there, tested against
   cases worked by hand; the HUD shows whatever `Measure::of` returns for the atoms picked.
 
