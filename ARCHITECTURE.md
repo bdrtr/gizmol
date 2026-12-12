@@ -67,9 +67,11 @@ the camera, the panels. Three things keep it manageable:
 Slow work never holds the window: surfaces, map contours, the plots' measuring, tables, pictures and films run
 on threads of their own, and a script's next line waits for them (`View::is_busy`).
 
-`View` has grown large (`view.rs`, `command.rs` and `selftest.rs` are the biggest files), and changes there
-collide most. It is being split into parts of its own (the camera, the selection, playing a run, the panels);
-until then, add to the module a feature is about (`view/maps.rs`, `view/tour.rs`) rather than to `view.rs`.
+`View` is large (`view.rs`, `command.rs` and `selftest.rs` are the biggest files), and changes there collide
+most. Parts of its state are types of their own, each with what changes it: `Eye` (the camera, `view/eye.rs`),
+`Playback` (the frame shown and playing, `pace.rs`), `Selected` (the atoms picked and what is selected,
+`selected.rs`) and `Gesture` (the mouse over the molecule, `view/pointer.rs`). Add a feature to the module it is
+about (`view/maps.rs`, `view/tour.rs`) rather than to `view.rs`, and give state that belongs together a type.
 
 ## Where things are
 
@@ -96,7 +98,7 @@ a folder read and made into shapes), `spoiled` (real files damaged thousands of 
 | Commands | `command.rs`, `script.rs`, `prompt.rs`, `record.rs`, `controls.rs` (every action, its key and its menu, in one table), `menu.rs` |
 | Drawing | `draw.rs`, `copies.rs`, `skin.rs`, `contours.rs`, `maps.rs` + `view/maps.rs`, `outline.rs`, `background.rs`, `finish.rs` (light, outlines, depth cueing), `marks.rs`, `notes.rs`, `hud.rs`, `key.rs`, `page.rs` |
 | Panels | `parts.rs` + `parts/`, `sequence.rs`, `timeline.rs`, `slider.rs`, `plots.rs`, `measuring.rs`, `tabling.rs`, `widgets.rs` |
-| Camera and time | `view/eye.rs` (`Eye`: the camera, what it turns about, what the whole view frames), `orbit.rs`, `pace.rs` (`Playback`), `tour.rs` + `view/tour.rs` |
+| Camera and time | `view/eye.rs` (`Eye`: the camera, what it turns about, what the whole view frames), `view/pointer.rs` (the mouse over the molecule: a drag, a click, the wheel), `orbit.rs`, `pace.rs` (`Playback`), `tour.rs` + `view/tour.rs` |
 | Out and in | `still.rs` (pictures), `film.rs`, `video.rs`, `mp4.rs`; `open.rs`, `fetch.rs`, `console.rs` |
 | Its own test | `selftest.rs` + `selftest/`: the viewer driven without a window, a check at a time |
 | Kept formats | `app/formats/`: scripts and sessions as each version of their format had them, which every later gizmol has to open the same; its README says when to add to them |

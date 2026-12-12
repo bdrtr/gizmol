@@ -15,6 +15,7 @@
 mod commands;
 mod eye;
 mod maps;
+mod pointer;
 mod tour;
 
 use std::collections::BTreeMap;
@@ -85,10 +86,7 @@ use crate::widgets;
 
 pub use eye::Eye;
 pub use maps::Mapped;
-
-/// How far, in pixels, the mouse may move between a press and its release for them to be a click
-/// rather than a drag.
-const CLICK_TRAVEL: f32 = 4.0;
+use pointer::Gesture;
 
 /// Why nothing was done that is done to what is selected.
 const NOTHING_SELECTED: &str = "nothing is selected yet: click an atom, or say it in words with W";
@@ -352,9 +350,6 @@ pub struct View {
     /// Where in the window the picture is, over the panels along its foot: the molecule is in the
     /// middle of that.
     pub room: Room,
-    /// Whether the button went down on the menus or the sequence panel: the gesture is theirs, and
-    /// turns and picks nothing here.
-    on_panel: bool,
     /// Their halos and numbers.
     pub marks: Marks,
     /// The names and the values written on the molecule.
@@ -408,10 +403,8 @@ pub struct View {
     fetching: Option<(Fetching, Then)>,
     /// What the HUD says of the last picture, or of a file refused, and for how many seconds more.
     notice: Option<(String, f32)>,
-    /// How far the mouse has moved since the left button went down, pixels.
-    moved: f32,
-    /// Where the cursor was in the last frame of a drag that moves the view, window pixels.
-    grip: Option<(f32, f32)>,
+    /// What the mouse's buttons are doing over the molecule.
+    gesture: Gesture,
 }
 
 /// What the drawing on the screen shows: what the view asks for, but for the moments a surface is
@@ -2031,7 +2024,6 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         drawing: Drawing::new(world),
         loaded: 0,
         room: Room::of(widgets::window(world), 0.0, None, None, 1.0, [0.0; 2]),
-        on_panel: false,
         marks: Marks::new(world, font),
         notes: Notes::new(world, font),
         mapped: Mapped::default(),
@@ -2060,8 +2052,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         choosing: None,
         fetching: None,
         notice: None,
-        moved: 0.0,
-        grip: None,
+        gesture: Gesture::default(),
     };
     view.read();
     view.scene = Scene::of_all(Style::default_for(&view.polymer), Colouring::default());
@@ -2131,46 +2122,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
         || plots::covers(world, at)
         || timeline::covers(world, at)
         || sequence::covers(world, at);
-    let buttons = [mouse::LEFT, mouse::RIGHT, mouse::MIDDLE];
-    if buttons.map(|b| input.is_mouse_button_just_pressed(b)) != [false; 3] {
-        view.moved = 0.0;
-        view.on_panel = over_panel;
-    }
-    // The right or the middle button moves the view, and so does the left with Shift, for a
-    // touchpad; the left alone turns it.
-    let [left, right, middle] = buttons.map(|b| input.is_mouse_button_pressed(b) && !view.on_panel);
-    let shift = shifting(input);
-    if left || right || middle {
-        // (how far the mouse went, whatever the screen's density)
-        let (dx, dy) = input.mouse_delta();
-        view.moved += dx.abs() + dy.abs();
-        // Whoever takes hold of it has it.
-        view.trip = None;
-        if right || middle || shift {
-            let from = view.grip.replace(cursor).unwrap_or(cursor);
-            view.eye.slide(world, view.room.place, from, cursor);
-        } else {
-            view.grip = None;
-            view.eye.orbit.drag(dx, dy);
-        }
-    } else {
-        view.grip = None;
-    }
-    // A press let go about where it began is a click: it picks the atom under the cursor, or,
-    // on nothing, lets the picked ones go; two quick ones turn the camera about the atom.
-    view.selected.wait(dt);
-    let released = input.is_mouse_button_just_released(mouse::LEFT);
-    if released && !view.on_panel && view.moved < CLICK_TRAVEL {
-        match pointed(world, &view) {
-            Some(atom) if commanding(input) => view.gather(atom),
-            atom => view.click(atom),
-        }
-    }
-    let notches = input.mouse_scroll();
-    if notches != 0.0 && !over_panel && !(commanding(input) && view.turn_level(notches)) {
-        view.eye.orbit.zoom(notches);
-        view.trip = None;
-    }
+    pointer::follow(world, &mut view, input, dt, over_panel);
     view.follow_selection();
     let pointer = sequence::Pointer {
         pressed: input
@@ -2442,25 +2394,6 @@ fn redraw(world: &mut World, view: &mut View) {
     view.surfaces = meshes.collect();
     (view.stale, view.placed) = (false, Some(wanted));
     view.drawn += 1;
-}
-
-/// The atom under the cursor, as drawn: the first ball the ray from the camera through it meets,
-/// or, in a cartoon, the alpha carbon its ribbon passes through there; on a surface, the atom
-/// whose surface it is there — on a see-through one, if there is nothing inside it there.
-fn pointed(world: &World, view: &View) -> Option<u32> {
-    let ray = gizmo::pointer::cursor_ray(world)?;
-    let (origin, direction) = (ray.origin.to_array(), ray.direction.to_array());
-    let ball = pick::first_hit(view.shapes(&view.on_screen()).pickable(), origin, direction);
-    let nearest = |see_through: bool| {
-        let surfaces = view.surfaces.iter().filter(|s| s.1 == see_through);
-        let hits = surfaces.filter_map(|(mesh, _)| mesh.first_hit(origin, direction));
-        hits.min_by(|a, b| a.distance.total_cmp(&b.distance))
-    };
-    let solid = match (ball, nearest(false)) {
-        (Some(ball), Some(skin)) if skin.distance < ball.distance => Some(skin),
-        (ball, skin) => ball.or(skin),
-    };
-    solid.or_else(|| nearest(true)).map(|hit| hit.atom)
 }
 
 /// The window's width and height, pixels; a usual one's, where there is none yet.
