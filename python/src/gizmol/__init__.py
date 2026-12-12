@@ -11,8 +11,9 @@ In a notebook a view at the end of a cell shows itself. Every command of gizmol'
 its `-` written `_`: `view.light("soft")`, `view.polar_contacts("ligand")`; `view.help()` lists them, and
 the guide says more: https://github.com/bdrtr/gizmol/blob/main/docs/GUIDE.md#scripts
 
-This module has no molecules in it: it drives the program, `gizmol --pipe`, which is looked for where the
-environment variable GIZMOL says, on the PATH, and where macOS keeps applications.
+This module has no molecules in it: it drives the program, `gizmol --pipe`, which comes with it from PyPI. It
+is looked for where the environment variable GIZMOL says, where pip put it with this module, on the PATH, and
+where macOS keeps applications.
 """
 
 from __future__ import annotations
@@ -26,6 +27,7 @@ import os
 import re
 import shutil
 import subprocess
+import sysconfig
 import tempfile
 import threading
 import weakref
@@ -53,19 +55,25 @@ class Error(Exception):
 
 
 def program() -> str:
-    """The gizmol that is driven: GIZMOL's, the PATH's, or the application of a Mac."""
+    """The gizmol that is driven: GIZMOL's, the one pip put with this module, the PATH's, or the application
+    of a Mac."""
     named = os.environ.get("GIZMOL")
     if named:
         # (with the .exe that Windows has at its end)
         return shutil.which(named) or named
+    # pip puts it where this Python's scripts are, or with --user where the user's are: there even where
+    # they are not on the PATH, as in a notebook's kernel.
+    called = "gizmol" + (sysconfig.get_config_var("EXE") or "")
+    schemes = [sysconfig.get_default_scheme(), sysconfig.get_preferred_scheme("user")]
+    installed = [Path(sysconfig.get_path("scripts", scheme)) / called for scheme in schemes]
     bundle = Path("Applications/gizmol.app/Contents/MacOS/gizmol")
-    places = [shutil.which("gizmol"), Path("/") / bundle, Path.home() / bundle]
+    places = [*installed, shutil.which("gizmol"), Path("/") / bundle, Path.home() / bundle]
     for place in places:
-        if place and os.path.exists(place):
+        if place and os.path.isfile(place):
             return str(place)
     raise Error(
-        "gizmol itself is not found: install it from https://github.com/bdrtr/gizmol, and have it "
-        "on the PATH or name it in the environment variable GIZMOL"
+        "gizmol itself is not found: `pip install gizmol` brings it, and so does a release of "
+        "https://github.com/bdrtr/gizmol; have that on the PATH or name it in the environment variable GIZMOL"
     )
 
 

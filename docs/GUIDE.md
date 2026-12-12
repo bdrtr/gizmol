@@ -830,8 +830,8 @@ identifier after `open`, and the same figure is of another entry.
 
 ### From Python
 
-A [package](../python/README.md) for Python has every command as a method, what is measured as numbers and
-tables, and in a notebook shows what a view shows:
+A [package](../python/README.md) for Python, `pip install gizmol`, has the program in it, every command as a
+method, what is measured as numbers and tables, and in a notebook shows what a view shows:
 
 ```python
 import gizmol

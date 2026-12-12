@@ -119,7 +119,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   klasöründen, `run -` ile komut satırına (Enter, `prompt.rs`) yazılanlar gizmol'un başladığı klasörden görülür.
 - Python paketi (`python/`): tek modül, bağımlılıksız; `gizmol --pipe`'ı sürer. Komutlar `help`'ten okunur, yeni bir komut
   kendiliğinden yöntem olur. Testi `GIZMOL=target/release/gizmol python3 -m unittest discover -s python/tests`.
-  PyPI'ye konmadı: sahibin hesabı gerekir, sor.
+  PyPI'de program içinde (maturin `bindings = "bin"`): pip onu betiklerin yerine koyar, `program()` önce orada arar.
 - Betik kaydı (`record.rs`): tuşları değil durumları yazar. Resim, film, tablo ve oturum kaydı o anki durumu (`Moment`)
   saklar; `Replay` kendi aynasını komut komut oraya götürür, bu yüzden denenip geri alınan betikte yoktur.
   Söylenemeyen `miss` ile betiğin başına yazılır. `selftest/record.rs` rastgele 60 betiği yapar, kaydeder, yeniden
@@ -194,4 +194,8 @@ ve **taslak** sürüm açar: yayımlamadan önce çalışmanın `window-*` resim
 içindeki kitaplıkların lisanslarını kaynaklarından toplar, listede olmayan bir lisansta durur. Simge `packaging/icon.xyz`
 (N₃P₃ halkası), gizmol'e çizdirildi. Windows: `console.rs` çift tıklamada açılan konsolu kapatır, terminal yoksa okunamayan
 dosyanın hatası pencerede çıkar; burada denemek için `x86_64-pc-windows-gnu` + Wine (öz-test geçiyor). macOS ve Windows
-paketleri imzasız: sertifika sahibin kararı. Özellikler `docs/GUIDE.md`'de, README yeni gelen için kısa kalsın.
+paketleri imzasız: sertifika sahibin kararı.
+`packaging/wheel.sh` aynı programla Python paketini (wheel) yapar; `release.yml` onu da yapar, boş bir venv'e kurup Python
+testlerini çalıştırır ve taslağa koyar. Taslak yayımlanınca `pypi.yml` wheel'leri sürüm sayfasından alıp PyPI'ye yükler:
+PyPI'de sahibin hesabında "trusted publisher" kayıtlı (2026-12-12; `bdrtr/gizmol`, `pypi.yml`, ortam `pypi`), token yok.
+Bu üç ad değişirse PyPI'deki kayıt da değişmeli. Özellikler `docs/GUIDE.md`'de, README yeni gelen için kısa kalsın.

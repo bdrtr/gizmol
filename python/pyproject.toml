@@ -1,10 +1,13 @@
+# The program and its Python module in one package: `pip install gizmol` puts the program where this Python's
+# scripts are, and the module, which drives it, beside the others. `packaging/wheel.sh` builds it as a release
+# has it, with the licences in it; `pip install ./python` builds it here, with Rust.
 [build-system]
-requires = ["setuptools>=77"]
-build-backend = "setuptools.build_meta"
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
 
 [project]
 name = "gizmol"
-description = "Draw molecules and measure simulations with gizmol, from Python and notebooks"
+description = "A viewer of molecules and simulations, and its Python module: draw and measure them from scripts and notebooks"
 readme = "README.md"
 license = "MIT OR Apache-2.0"
 requires-python = ">=3.10"
@@ -12,18 +15,28 @@ dynamic = ["version"]
 keywords = ["molecules", "visualization", "structural biology", "molecular dynamics"]
 classifiers = [
     "Development Status :: 4 - Beta",
+    "Environment :: GPU",
     "Framework :: Jupyter",
     "Intended Audience :: Science/Research",
+    "Operating System :: MacOS",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Rust",
     "Topic :: Scientific/Engineering :: Chemistry",
     "Topic :: Scientific/Engineering :: Visualization",
 ]
 
 [project.urls]
 Homepage = "https://github.com/bdrtr/gizmol"
+Documentation = "https://github.com/bdrtr/gizmol/blob/main/docs/GUIDE.md"
+Changelog = "https://github.com/bdrtr/gizmol/blob/main/CHANGELOG.md"
 
-[tool.setuptools.dynamic]
-version = { attr = "gizmol.__version__" }
-
-[tool.setuptools.package-data]
-gizmol = ["py.typed"]
+# The version is the program's, in Cargo.toml; the module's own `__version__` is held to it when a release
+# is drafted.
+[tool.maturin]
+# The program goes in as a script does; the module is the folder `src/gizmol`.
+bindings = "bin"
+manifest-path = "../app/Cargo.toml"
+python-source = "src"
+module-name = "gizmol"

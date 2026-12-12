@@ -1,8 +1,9 @@
 name: Release
 
-# A tag (v0.1.0) builds the programs for the three systems and puts them on a draft of its release
-# page, with that version's part of CHANGELOG.md; someone looks at it and publishes it. Started by
-# hand, it builds them and stops there.
+# A tag (v0.1.0) builds the programs for the three systems, and the Python packages with each in it, and
+# puts them on a draft of its release page, with that version's part of CHANGELOG.md; someone looks at it
+# and publishes it, and pypi.yml then puts the packages on PyPI. Started by hand, it builds them and stops
+# there.
 on:
   push:
     tags: ["v*"]
@@ -29,6 +30,17 @@ jobs:
       - name: Build and pack
         shell: bash
         run: packaging/pack.sh
+      - uses: actions/setup-python@v6
+        id: python
+        with:
+          python-version: "3.13"
+      - name: Build the Python package
+        shell: bash
+        env:
+          PYTHON: ${{ steps.python.outputs.python-path }}
+        run: |
+          "$PYTHON" -m pip install "maturin>=1.9,<2"
+          packaging/wheel.sh
       - uses: actions/upload-artifact@v7
         with:
           name: gizmol-${{ runner.os }}
@@ -51,6 +63,8 @@ jobs:
           7z x -bso0 -owarp warp.zip
       - name: Run what was packed
         shell: bash
+        env:
+          PYTHON: ${{ steps.python.outputs.python-path }}
         run: |
           mkdir unpacked && cd unpacked
           case "$RUNNER_OS" in
@@ -62,6 +76,16 @@ jobs:
           ls -lR . | head -40
           "$program" --test
           "$program" ../core/tests/data/1crn.cif --image "window-$RUNNER_OS.png" --interface --size 1280x800
+          # The Python package, installed where there is nothing else: its module drives the program in it.
+          "$PYTHON" -m venv installed
+          scripts=installed/bin
+          if [ "$RUNNER_OS" = Windows ]; then
+            scripts=installed/Scripts
+            cp ../warp/build/native/bin/x64/d3d10warp.dll "$scripts"
+          fi
+          "$scripts/python" -m pip install ../dist/*.whl
+          "$scripts/python" -c "import gizmol, sys; p = gizmol.program(); print(p); assert p.startswith(sys.prefix)"
+          "$scripts/python" -m unittest discover -v -s ../python/tests
       - uses: actions/upload-artifact@v7
         if: always()
         with:

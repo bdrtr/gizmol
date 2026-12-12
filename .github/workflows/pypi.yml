@@ -1,0 +1,28 @@
+name: PyPI
+
+# A release, once someone has looked at its draft and published it, puts its Python packages on PyPI: the
+# ones release.yml built, tried and put on its page. PyPI trusts this workflow of this repository, run in
+# its environment `pypi`, by their names (its "trusted publishing"): no token is kept anywhere.
+on:
+  release:
+    types: [published]
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: pypi
+      url: https://pypi.org/project/gizmol/
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: The release's packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern "*.whl" --dir dist
+          ls -l dist
+          test "$(ls dist/*.whl | wc -l)" -eq 3
+      - uses: pypa/gh-action-pypi-publish@release/v1

@@ -45,8 +45,8 @@ jobs:
       # broken and mended.
       - name: Viewer self-test
         run: cargo run --locked --release -p gizmol -- --test
-      # The Python package, installed as anyone would and with the oldest Python it is for, against the
-      # gizmol just built.
+      # The Python module, with the oldest Python it is for, against the gizmol just built. Installed, with the
+      # program in it, it is tried by the release's workflow.
       - uses: actions/setup-python@v6
         with:
           python-version: "3.10"
@@ -60,10 +60,8 @@ jobs:
           echo "700769c2beeea43561f0a0e4337532fbd712be37db8a005ab72f17823f34f3f5  warp.zip" | sha256sum -c
           7z x -bso0 -owarp warp.zip
           cp warp/build/native/bin/x64/d3d10warp.dll target/release/
-      - name: Python package
-        run: |
-          python -m pip install ./python
-          python -m unittest discover -v -s python/tests
+      - name: Python module
+        run: python -m unittest discover -v -s python/tests
         shell: bash
         env:
           GIZMOL: ${{ github.workspace }}/target/release/gizmol

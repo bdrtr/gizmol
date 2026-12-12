@@ -2,9 +2,11 @@
 
 import os
 import sys
+import sysconfig
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve()
 try:
@@ -154,6 +156,20 @@ class OfTheProcess(unittest.TestCase):
         # (an older one, which knows no --pipe, says so and ends)
         with self.assertRaisesRegex(gizmol.Error, "ended"):
             gizmol.View(program=sys.executable)
+
+
+class TheProgram(unittest.TestCase):
+    def test_the_one_pip_put_with_the_module_is_driven_unless_another_is_named(self):
+        with tempfile.TemporaryDirectory() as folder:
+            installed = Path(folder) / ("gizmol" + (sysconfig.get_config_var("EXE") or ""))
+            installed.write_bytes(b"")
+            # (where this Python's scripts are, which need not be on the PATH)
+            scripts = mock.patch.object(sysconfig, "get_path", return_value=folder)
+            with scripts, mock.patch.dict(os.environ, {"GIZMOL": ""}):
+                self.assertEqual(gizmol.program(), str(installed))
+            named = str(HERE)
+            with scripts, mock.patch.dict(os.environ, {"GIZMOL": named}):
+                self.assertEqual(gizmol.program(), named)
 
 
 if __name__ == "__main__":

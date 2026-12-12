@@ -5,6 +5,9 @@ any of them may change how something works.
 
 ## Unreleased
 
+- gizmol is on PyPI: `pip install gizmol` brings the program and its Python module together, for Linux
+  (glibc 2.35 or later), Windows and macOS 11 or later. The module drives the program pip put beside it, in
+  a notebook too, where that is not on the PATH.
 - A spoiled file is refused, with what is wrong with it, and no longer hangs gizmol, closes it with what
   was not saved, or draws what is not there. 29 real files of every kind gizmol reads were each spoiled
   4000 ways — a character changed, a number made huge or no number, lines dropped, the end cut off — and
