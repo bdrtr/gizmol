@@ -1,0 +1,165 @@
+# Architecture
+
+A map of gizmol's code for someone about to change it: where each thing is, how a file becomes a picture, and
+what the less obvious names mean. [CONTRIBUTING.md](CONTRIBUTING.md) says how to add the usual things (a file
+format, a style, a measurement) and how a change is checked; [docs/CHECKED.md](docs/CHECKED.md) says what the
+computations are held against.
+
+## Two crates and a Python module
+
+| | What it is | Depends on |
+|---|---|---|
+| `core/` (`gizmol-core`) | The model of a molecular system and everything that can be decided without a window: reading files, bonds, secondary structure, selections, what is drawn and in which shapes, surfaces, measurements, simulations. | No engine. `unsafe` is forbidden. |
+| `app/` (`gizmol`) | The viewer: the window, drawing with the engine, input, menus and panels, commands and scripts, pictures and films, sessions, and its own test (`gizmol --test`). | `gizmol-core`, the [Gizmo](https://github.com/bdrtr/Gizmo) engine |
+| `python/` | A module that drives the program (`gizmol --pipe`), one command a line. A new command is a method by itself (they are read from `help`), and needs one of its own only where Python says it better: files, numbers, tables. On PyPI with the program in it. | Python 3.10, nothing else |
+
+The line between the two crates is the most important rule: what can be tested without a graphics card goes in
+`core`, and is tested there. `app` turns `core`'s answers into the engine's entities and the user's input into
+`core`'s questions.
+
+## From a file to a picture
+
+```text
+file ──formats::read──▶ Trajectory ──▶ Polymer, secondary structure, bonds        (core)
+                            │
+            Scene (Parts: a Selection, a Role) ──▶ Plan: which part draws each atom
+                            │
+            style::shapes ─ cartoon::ribbons ─ surface ─ map contours             (core)
+                            │
+            draw.rs, copies.rs, skin.rs, contours.rs ──▶ Gizmo entities           (app)
+```
+
+1. **Reading.** `formats::read` picks a reader by the file's extension (`FORMATS` in `core/src/formats/mod.rs`),
+   unpacks `.gz`, and gives a `Trajectory`. A trajectory of positions alone (XTC, TRR, DCD; `MOTIONS`) is read
+   over a structure with `formats::read_over`. Files are refused with a reason and a line number; one with an
+   atom farther than a millimetre from the origin (`FARTHEST`) is refused, and so is a frame of a run with such a
+   place or one that is no number (`Reached`).
+2. **The system.** A `Trajectory` is a list of atoms (elements, labels, bonds the file states) and its `Frames`:
+   a structure is a trajectory of one frame. Frames of a large run are read when they are asked for
+   (`Frames::at`), and the next one ahead while a run plays.
+3. **What is drawn.** A `Scene` is a list of `Part`s, each a selection and what is done with it (`Role`: drawn in
+   a style and a colouring, hidden, the site, named, joined by contacts). From it a `Plan` says which part draws
+   each atom and residue: the last part that names an atom draws it.
+4. **Shapes.** `style.rs` turns the plan into balls and sticks; `cartoon.rs` makes the ribbons, `surface.rs` the
+   molecular surface, `net.rs` the surfaces of maps, all as `TriMesh`es whose vertices know the atom or residue
+   they are of (for colouring and picking).
+5. **Drawing.** In `app`, `draw.rs` hands the shapes to the engine: balls and sticks as instance sets
+   (`copies.rs`), drawn as impostors (each pixel worked out from the sphere or cylinder), ribbons and surfaces as
+   compact meshes. Surfaces (`skin.rs`) and map contours (`contours.rs`) are made on threads of their own; until a
+   new one is ready, the old drawing stays.
+
+## The viewer's state
+
+`View` (`app/src/view.rs`) is the state of a window and its frame loop: the models shown, the scene, the frame,
+the camera, the panels. Three things keep it manageable:
+
+- **Undo, sessions and scripts look at the state, not at what was pressed.** `History::follow` compares what is
+  shown with the frame before; a session (`session.rs`) writes the same state as TOML; the script recorder
+  (`record.rs`) writes the commands that lead to it. A new feature that changes what is drawn gets undo for
+  free, and has to be added to the session format and the command table to be saved and scripted.
+- **Everything is a command.** `command.rs` is the one table of the language (`WORDS`, `Action`): keys, menus,
+  scripts, the command line in the window and Python all end in `View::run` (`view/commands.rs`). A command's
+  written form reads back as the same command, which the script recorder relies on (it has a test).
+- **What is on the screen is not always what is asked for.** While a surface is being made, the last drawing
+  stays (`Placed`, `View::is_behind`); the camera, the marks of picked atoms and a click go by what is on the
+  screen, so that all of it is of one frame and one scene.
+
+Slow work never holds the window: surfaces, map contours, the plots' measuring, tables, pictures and films run
+on threads of their own, and a script's next line waits for them (`View::is_busy`).
+
+`View` has grown large (`view.rs`, `command.rs` and `selftest.rs` are the biggest files), and changes there
+collide most. It is being split into parts of its own (the camera, the selection, playing a run, the panels);
+until then, add to the module a feature is about (`view/maps.rs`, `view/tour.rs`) rather than to `view.rs`.
+
+## Where things are
+
+### core
+
+| Area | Modules |
+|---|---|
+| The system | `model.rs` (`Trajectory`, `Frame`, `AtomLabel`), `frames.rs`, `name.rs`, `element.rs`, `together.rs` (several structures as one system), `assembly.rs` (biological assemblies), `conformations.rs` (alternate locations), `unit_cell.rs` |
+| Files | `formats/`: one reader a format; `common.rs` what they share, `rows.rs` the categories of CIF files however they are written (`cif.rs` text, `bcif.rs` + `msgpack.rs` BinaryCIF), `molecules.rs` what SDF and MOL2 share, `stored.rs` binary trajectories read a piece at a time |
+| Chemistry and structure | `bonds.rs`, `dictionary.rs` (bond orders of the standard residues, from the wwPDB's Chemical Component Dictionary), `chemistry.rs` (donors, acceptors, hydrogens), `polymer.rs`, `secondary.rs`, `sequence.rs`, `contacts.rs`, `area.rs` (SASA), `measure.rs`, `superpose.rs` |
+| Simulations | `whole.rs`, `motion.rs` (fitting, RMSD, RMSF), `smooth.rs`, `tables.rs`, `plot.rs` |
+| Maps | `map.rs`, `contour.rs`, `net.rs` |
+| What is drawn | `select.rs` + `select/` (the selection language), `scene.rs`, `site.rs`, `style.rs`, `colour.rs`, `cartoon.rs`, `surface.rs`, `borders.rs`, `mesh.rs`, `sky.rs`, `notes.rs`, `key.rs`, `paper.rs`, `sight.rs`, `pick.rs` |
+| Helpers | `cells.rs` (neighbour search), `vector.rs`, `parallel.rs`, `samples.rs` |
+
+`core/examples/` are tools run against real files: `inspect` (what a file is read as), `archive` (every file of
+a folder read and made into shapes), `spoiled` (real files damaged thousands of ways), `dssp`, `select`, `motion`.
+
+### app
+
+| Area | Modules |
+|---|---|
+| The state | `view.rs`, `view/commands.rs`, `models.rs`, `history.rs`, `session.rs`, `last.rs` (what is shown, kept every few seconds), `settings.rs` |
+| Commands | `command.rs`, `script.rs`, `prompt.rs`, `record.rs`, `controls.rs` (every action, its key and its menu, in one table), `menu.rs` |
+| Drawing | `draw.rs`, `copies.rs`, `skin.rs`, `contours.rs`, `maps.rs` + `view/maps.rs`, `outline.rs`, `background.rs`, `finish.rs` (light, outlines, depth cueing), `marks.rs`, `notes.rs`, `hud.rs`, `key.rs`, `page.rs` |
+| Panels | `parts.rs` + `parts/`, `sequence.rs`, `timeline.rs`, `slider.rs`, `plots.rs`, `measuring.rs`, `tabling.rs`, `widgets.rs` |
+| Camera and time | `orbit.rs`, `pace.rs`, `tour.rs` + `view/tour.rs` |
+| Out and in | `still.rs` (pictures), `film.rs`, `video.rs`, `mp4.rs`; `open.rs`, `fetch.rs`, `console.rs` |
+| Its own test | `selftest.rs` + `selftest/`: the viewer driven without a window, a check at a time |
+| Kept formats | `app/formats/`: scripts and sessions as each version of their format had them, which every later gizmol has to open the same; its README says when to add to them |
+
+## The engine
+
+gizmol draws with [Gizmo](https://github.com/bdrtr/Gizmo), an engine by the same author, on wgpu (Vulkan,
+DirectX 12, Metal). `Cargo.toml` names one of its releases, in two places that move together; Gizmo's copy
+of `wgpu-hal`, which keeps framebuffers for the whole device, is patched in the same way, as a dependency's
+patch only takes effect in the root workspace. Between gizmol's releases the engine may be a commit of Gizmo's
+main instead, when gizmol needs a change to it that is not released yet; a release of gizmol names a release
+of Gizmo. To change the engine and gizmol together, build against a checkout of
+Gizmo beside this one: `cargo build --config .cargo/local-gizmo.toml` (and leave the change to `Cargo.lock` out
+of a commit).
+
+What gizmol uses of it:
+
+| | |
+|---|---|
+| The world | Gizmo's ECS (`World`, entities, `Transform`, `Camera`, `IsHidden`) |
+| Drawing | `MeshData::compact` (ribbons, surfaces), `MeshInstances::compact` with `with_impostor` and `with_occlusion_culling` (balls and sticks), `Material`, the renderer's settings (SSAO, outlines, tone curve) |
+| Without a window | `GpuFrames` and `HeadlessFrames`: pictures, films and the self-test |
+| Text and panels | `gizmo::renderer::text` (`Text`, `FontId`), `gizmo::ui` (`UiPlugin`, boxes, buttons, `Scroll`, `ClipContent`) |
+| Input | `gizmo::core::input`, `gizmo::pointer` (`screen_ray`, `world_to_screen`) |
+
+Nothing in `core` knows the engine; the engine's types appear only in `app`.
+
+## Words the code uses
+
+The code names things in plain words. Where those are not the words of the field, here is what they mean:
+
+| In the code | What it is |
+|---|---|
+| `Trajectory` | A molecular system: its atoms and their frames. A structure is a trajectory of one frame. |
+| `Frame::has`, `NOWHERE` | Whether an atom is in a frame. In a file of several molecules (an SDF of docking poses), each frame holds one molecule's atoms and the others are nowhere; `Trajectory::is_of_several`. |
+| `MOTIONS`, `read_over` | Trajectory formats of positions alone, read over a structure that says who the atoms are. |
+| `whole`, `Trajectory::whole` | Molecules made whole across periodic boundaries (unwrapping, as `gmx trjconv -pbc mol`), and what they are about put in the middle of the box. |
+| `Unmade` | Why a run's molecules were left as the file has them: `NoBox`; `Turned` (the frames were fitted by rotation without their box, so the box no longer describes them); `Narrow` (a box narrower than any simulation's). |
+| `Filling::Box`, `Crystal`, `Compact` | A simulation's box; a crystal's unit cell; the Wigner–Seitz cell molecules fill once made whole (`-ur compact`). |
+| `Lattice::nearest` | The minimum image. |
+| `Fit`, `Measuring` | Frames superposed on a reference; RMSD and RMSF gathered over a run. |
+| `smooth`, `Frame::exact` | A run drawn as a running mean over neighbouring frames; the frame as it is, which is what is measured. |
+| `Scene`, `Part`, `Role`, `Plan` | The list of representations, each a selection and what is done with it; which part draws each atom. |
+| `Style` | A representation: ball and stick, space filling, licorice, cartoon, surface, `SeeThrough` (cartoon with a transparent surface). |
+| `Colouring` | A colour scheme. |
+| `Site`, `Role::Site` | A binding site: the residues within 5 Å of what is selected, found once, in the frame it was asked in. |
+| `Role::Joined` | Contacts drawn: hydrogen bonds, salt bridges, hydrophobic contacts. |
+| `Role::Named`, `Naming` | Labels. |
+| `Polymer`, `Backbone`, `NucleicBackbone`, `monomers` | Chains of amino acids and of nucleotides, broken where a peptide or phosphodiester bond is missing. |
+| `Secondary` | Secondary structure, from the file or from a simplified DSSP. |
+| `Order`, `states_bonds` | Bond orders; whether the file states every bond (SDF, MOL2), so that none is added from distances. |
+| `Together::are` | Whether two atoms can be in the same conformation: alternate locations of different letters never are. |
+| `Operation::is_rigid`, `assembled` | Biological assemblies: the copies' operations, which must be rotations and shifts. |
+| `Map`, `Kind`, `Contour` | Volumetric data (density, orbital, potential), what its numbers are, and how it is shown (isosurface or mesh, at a level). |
+| `net` | Surface nets: an isosurface as triangles. |
+| `sky` | Ambient occlusion: how much light from all around reaches each place, for soft light. |
+| `Room` | A picture's layout: its frame, the key, and the room left for the molecule. |
+| `Pose` | All a picture shows: what is drawn and how, the frame, the camera. |
+| `Placed` | What is on the screen, which can be behind what is asked for while a surface is made. |
+| `Said::Answer`, `Said::Note` | What a command answers (to standard output) and what it reports doing (to standard error). |
+| `Moment`, `Replay` | The state a recorded script must reach, and the copy of the viewer that replays it to check. |
+| `Stop`, `Tour` | A saved view, and the camera's way from one to the next (for films). |
+| `Orbit` | The camera, circling a point. |
+| `Frames::at`, `made`, `ahead` | A frame asked for (where it cannot be read, the first, and `fault` says why); frames made from frames (made whole, fitted, smoothed), each one they are made from read without being kept; the next frame read meanwhile. |
+| `Name` | A text many atoms share, kept once (`name.rs`). |
+| `Stored` | A binary trajectory file, read a piece at a time. |

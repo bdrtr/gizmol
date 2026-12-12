@@ -21,6 +21,7 @@ use crate::vector::{across, add, any_across, length, normalised, scale, sub};
 use crate::{Element, Trajectory};
 
 /// How atoms and bonds are drawn.
+#[doc(alias("representation"))]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Style {
     /// Balls a quarter of the van der Waals radius, thin sticks: the default for small molecules.

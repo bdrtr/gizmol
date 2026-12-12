@@ -32,6 +32,7 @@ const MOST: usize = 512;
 const SOFT: f32 = 1.5;
 
 /// The light from all around, and what a drawing has in the way of it.
+#[doc(alias("ambient occlusion", "ao"))]
 pub struct Sky {
     looks: Vec<Look>,
 }

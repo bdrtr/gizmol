@@ -116,6 +116,7 @@ pub fn representatives(
 }
 
 /// How every frame is laid over one of them.
+#[doc(alias("superposition", "alignment"))]
 #[derive(Clone, Debug, PartialEq)]
 pub struct Fit {
     /// The atoms that are brought as near as they go, and where.

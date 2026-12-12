@@ -92,6 +92,7 @@ impl Open {
 }
 
 /// The area of each of `spheres` a water's centre can be on, Å².
+#[doc(alias("sasa", "solvent-accessible surface area"))]
 pub fn accessible(spheres: &[Sphere]) -> Vec<f64> {
     let around = Around::new(spheres);
     in_parallel(spheres.len(), |k| around.area(k))

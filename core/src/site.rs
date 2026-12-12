@@ -24,6 +24,7 @@ pub fn around(of: &Selection) -> Selection {
 }
 
 /// The atoms a view is narrowed to.
+#[doc(alias("binding site", "pocket"))]
 #[derive(Clone, Debug, PartialEq)]
 pub struct Site {
     /// Whether each atom is in it.

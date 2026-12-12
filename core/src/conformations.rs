@@ -12,6 +12,7 @@ use std::ops::Range;
 use crate::Trajectory;
 
 /// Which of a residue's conformations are read.
+#[doc(alias("altloc", "alternate location"))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Conformations {
     /// The first its file lists, so that every atom is there once.

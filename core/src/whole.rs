@@ -63,6 +63,7 @@ impl fmt::Display for Unmade {
 impl Trajectory {
     /// The same with its molecules whole, and what it is about at the middle of its box; or why it
     /// stays as it is. Of a structure or a run whose first frame has a simulation's box.
+    #[doc(alias("unwrap", "pbc", "periodic boundary conditions"))]
     pub fn whole(&self) -> Result<Trajectory, Unmade> {
         let cell = self
             .frames

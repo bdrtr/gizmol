@@ -11,10 +11,11 @@ license = "MIT OR Apache-2.0"
 
 repository = "https://github.com/bdrtr/gizmol"
 
-# The engine, at a commit of its main branch: a clone of this repository builds on its own, and a
-# change made in the engine for gizmol does not wait for a release. The commit is named twice, here
-# and at the end of this file; move both together. To build against a Gizmo checkout beside this one
-# instead: `cargo build --config .cargo/local-gizmo.toml`.
+# The engine, at one of its releases: a clone of this repository builds on its own. Between gizmol's
+# releases it may be a commit of Gizmo's main instead (`rev`), when gizmol needs a change to the
+# engine that is not released yet; a release of gizmol names a release of Gizmo. It is named twice,
+# here and at the end of this file; move both together. To build against a Gizmo checkout beside this
+# one instead: `cargo build --config .cargo/local-gizmo.toml`.
 [workspace.dependencies]
 gizmol-core = { path = "core" }
 # gzip, for `.gz` files: Gizmo depends on it already, so it adds nothing to build. Pure Rust.

@@ -2,7 +2,9 @@
 
 Araştırmacılar için molekül görüntüleyici, Gizmo motorunda (sahibin yan projesi, 2026-12-10'da açıldı). Lisans
 MIT OR Apache-2.0. İlk hedef masaüstü. Sahibin isteği (2026-12-10): temiz, büyümeye açık mimari, biçimli kod,
-herkesin rahatça katkı yapabileceği bir proje — yapı ve kurallar `CONTRIBUTING.md`'de (İngilizce, dışa dönük).
+herkesin rahatça katkı yapabileceği bir proje — yapı ve kurallar `CONTRIBUTING.md`'de (İngilizce, dışa dönük), modüllerin
+haritası, gizmol'ün motordan kullandıkları ve kodun alışılmadık adlarının sözlüğü `ARCHITECTURE.md`'de: yeni bir modül ya
+da alanın terimi olmayan bir ad eklenince orayı da güncelle (alanın terimi rustdoc'ta `#[doc(alias(...))]` olur).
 Yol haritası `ROADMAP.md`'de (sahibin isteği, 2026-12-11: olgun bir program oluncaya kadar): aşama sırası ve her birinin
 bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan değiştirme.
 
@@ -131,8 +133,10 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   sırası (`#` numarası ondan). Pencere dosyanın ilk birimiyle açılır; `Model::file` dosyanın kendisi, `Model::make`
   seçer, `View::load` çizileni alır. Anlaşılmayan birim hiç listelenmez (yarım molekül bütün sanılmasın). Bağımsız
   ölçüt: wwPDB'nin `XXXX-assembly1.cif`'leri (1HHO, 1STM, 2BFU, 4V4G: atom atom aynı).
-- Motor GitHub'dan, `Cargo.toml`'da iki yerde yazan commit'ten (`rev`): gizmol için motorda yapılan bir değişiklik
-  sürüm beklemez, Gizmo'nun `main`'ine push edilmesi yeter (sahibin kararı, 2026-12-11). Yanındaki `../Gizmo` ile birlikte geliştirmek için
+- Motor GitHub'dan, `Cargo.toml`'da iki yerde yazan Gizmo sürümünden (`tag`). gizmol'ün sürümleri arasında gizmol için
+  motorda yapılan bir değişiklik sürüm beklemez: Gizmo'nun `main`'ine push edilir, `rev` o commit olur (sahibin kararı,
+  2026-12-11). gizmol'ün bir sürümü ise Gizmo'nun bir sürümüne bağlıdır, gerekirse önce Gizmo çıkar (sahibin kararı,
+  2026-12-13, bir incelemenin ardından); Gizmo'nun sürümünden önce GPU testleri bu makinede (CI'da GPU yok). Yanındaki `../Gizmo` ile birlikte geliştirmek için
   `cargo build --config .cargo/local-gizmo.toml`; bu Cargo.lock'u değiştirir, o değişikliği commit etme.
 
 `cargo run --release -p gizmol-core --example inspect -- DOSYA...` bir dosyadan ne okunduğunu pencere açmadan döker.

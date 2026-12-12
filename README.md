@@ -74,8 +74,9 @@ worked out, and what is read from a file.
 ## Take part
 
 Reports of a file that looks wrong are as welcome as code.
-[CONTRIBUTING.md](CONTRIBUTING.md) shows where things are and how to add a file format, a style or a
-key: usually one module and one line in a list. The roadmap marks good first ones.
+[CONTRIBUTING.md](CONTRIBUTING.md) shows how to add a file format, a style or a key: usually one
+module and one line in a list. [ARCHITECTURE.md](ARCHITECTURE.md) is the map of the code, with the
+words it uses. The roadmap marks good first ones.
 
 gizmol is two crates: `core/` (`gizmol-core`), the molecular model, with no graphics in it, and
 `app/`, the viewer, on the [Gizmo](https://github.com/bdrtr/Gizmo) engine.

@@ -170,6 +170,7 @@ impl Lattice {
     }
 
     /// `v`, or the one of its images that is shortest.
+    #[doc(alias("minimum image"))]
     pub fn nearest(&self, v: [f64; 3]) -> [f64; 3] {
         if dot(v, v) <= self.surely {
             return v;

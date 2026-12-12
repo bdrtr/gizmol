@@ -133,6 +133,7 @@ fn read_look(text: &str, colouring: Colouring) -> Result<Look, String> {
 }
 
 /// What is drawn of a system.
+#[doc(alias("representations"))]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Scene {
     /// Its parts, each over the ones before it.

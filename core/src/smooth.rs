@@ -31,6 +31,7 @@ impl Trajectory {
     /// of the run, of as many as there are on both sides. One that cannot be read is left out of the
     /// others' means, and so is the one as far on their other side. Frames of several molecules have
     /// no mean, and stay as they are.
+    #[doc(alias("running average", "moving average"))]
     pub fn smoothed(&self, beside: usize) -> Trajectory {
         if self.is_of_several() {
             return self.clone();
