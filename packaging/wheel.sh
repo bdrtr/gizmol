@@ -4,8 +4,8 @@
 #   python3 -m pip install "maturin>=1.9,<2"
 #   packaging/wheel.sh
 #
-# The program is built as packaging/pack.sh builds it: for Linux, for every one with this one's glibc or a later
-# one; for macOS, for both kinds of processor. Beside the module are the licences of gizmol and of the libraries
+# The program is built as packaging/pack.sh builds it: for Linux, for every one whose glibc has what it calls
+# (maturin finds which; 2.34 for the one built on Ubuntu 22.04); for macOS, for both kinds of processor. Beside the module are the licences of gizmol and of the libraries
 # in the program, as in pack.sh's packages.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -23,8 +23,7 @@ export CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_STRIP=symbols
 case "$(uname -s)" in
 Linux)
     target=$(uname -m)-unknown-linux-gnu
-    glibc=$(ldd --version | head -1 | awk '{print $NF}')
-    options=(--target "$target" --compatibility "manylinux_${glibc/./_}")
+    options=(--target "$target")
     ;;
 MINGW* | MSYS*)
     target=x86_64-pc-windows-msvc
@@ -45,3 +44,8 @@ cp LICENSE-MIT LICENSE-APACHE "$module"
 "$python" packaging/licences.py "$target" >"$module/THIRD-PARTY.txt"
 (cd python && "$python" -m maturin build --locked --release --out ../dist "${options[@]}")
 ls -l dist/*.whl
+# (a Linux one that is not manylinux PyPI takes not)
+if [ "$(uname -s)" = Linux ] && ! ls dist/gizmol-*-manylinux_*.whl >/dev/null 2>&1; then
+    echo "the package is for no manylinux: what it calls is in no glibc PyPI knows" >&2
+    exit 1
+fi
