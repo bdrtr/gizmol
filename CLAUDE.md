@@ -148,13 +148,14 @@ karşılaştırılır.
 Şeritler ve yüzeyler (`draw.rs` `coloured`) Gizmo'nun `MeshData::compact`'ı: köşe başına 28 bayt (`CompactVertex`: yer, normal,
 renk; `GpuVertex`'inkilerle aynı bitler, resim baytı baytına aynı). Kapsidin şeridi 2,0 → 1,2 GB, kartta 1239 → 997 MB; yüzeyi
 kartta 2075 → 1299 MB (2026-12-11). Bu köşelerin CPU'da üçgen kopyası yok (`Mesh::cpu_vertices` boş).
-Toplar ve çubuklar impostor (Gizmo'nun `MeshInstances::with_impostor`'ı, 139d6ed2 ve e1be2500): kopya başına dört köşe, her piksel
+Toplar ve çubuklar impostor (Gizmo'nun `MeshInstances::with_impostor`'ı, 139d6ed2, e1be2500, 3a55663d): kopya başına dört köşe, her piksel
 küreden ya da silindirden hesaplanır; mesh (`"sphere"`, `"cylinder"`) yalnız impostor'un çizilemediği yerde (gölge,
 forward-only) kullanılır, gizmol'de öyle bir yer yok. Ayrıntı kademesi yok: her top her uzaklıkta yuvarlak.
 200 bin kopyadan sonra (`copies.rs`) her biri Morton sırasında 8192'lik parçalar olur: görünmeyeni motor eler.
 Ölçüm: `GIZMOL_TURNED=dosya cargo test --release -p gizmol how_fast_it -- --ignored --nocapture` (geçiş geçiş GPU süreleri de
-yazar). 3J3Q top-çubuk 14,2 ms/kare GPU (2026-12-12; mesh'lerle 46,9, ön geçişle 77,5); space-filling 20,2, en pahalısı:
-büyük, üst üste binen dörtgenlerin fazla çizimi. 1AON (59 bin atom): açılış ~1,7 s (önce ~20 s: varlık başına CPU işi).
+yazar). 3J3Q top-çubuk 14,2 ms/kare GPU (2026-12-12; mesh'lerle 46,9, ön geçişle 77,5); space-filling 14,7: Vulkan'da
+impostor'un dörtgeni şeklin en yakın noktasının derinliğinde çizilir ve erken derinlik testi arkada kalan topu gölgelendirmeden
+atar (`SHADER_EARLY_DEPTH_TEST`; Windows da Vulkan'ı seçer, wgpu-core önce onu dener; Metal'de yok, orada 20,2). 1AON (59 bin atom): açılış ~1,7 s (önce ~20 s: varlık başına CPU işi).
 Işık `Generic`: gölge yok, bilerek (derinliği SSAO veriyor).
 
 ## Testler

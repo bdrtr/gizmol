@@ -9,8 +9,9 @@ any of them may change how something works.
   sphere or cylinder it stands for, four corners and each pixel within them worked out, where it was a mesh
   of triangles that had to grow coarser the more atoms there were — as coarse as an octahedron for a virus.
   The HIV-1 capsid, in ms of the graphics card's a frame: balls and sticks 46.9 → 14.2, licorice 41.8 →
-  12.5, space filling 26.0 → 20.2. Of the hundred figures 28 are the same to the byte; in the rest at most
-  0.03 % of the pixels differ, at the edges of balls and sticks.
+  12.5, space filling 26.0 → 14.7, where a ball hidden behind others is passed over before it is worked
+  out (with Vulkan, which Linux and Windows draw with; not on a Mac). Of the hundred figures 28 are the
+  same to the byte; in the rest at most 0.03 % of the pixels differ, at the edges of balls and sticks.
 - Everything solid is drawn faster: the engine drew each triangle twice, the first time for its depth alone,
   and now once. The HIV-1 capsid, in ms of the graphics card's a frame: balls and sticks 77.5 → 46.9,
   licorice 69.1 → 41.8, space filling 28.7 → 26.0, ribbons 12.6 → 8.9, its surface 30.8 → 23.5. The pictures
