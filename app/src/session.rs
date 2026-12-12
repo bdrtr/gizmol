@@ -227,7 +227,7 @@ impl Session {
             parts: parts_of(file.part)?,
             measures: measurements_of(file.measurement)?,
         };
-        let [yaw, pitch] = file.view.turned;
+        let (orbit, centre) = file.view.placed().map_err(|e| format!("[view]: {e}"))?;
         let pose = Pose {
             scene,
             background: background_of(&file.background)?,
@@ -246,12 +246,8 @@ impl Session {
             boxed: file.boxed,
             maps: maps_of(file.map, folder)?,
             frame: from_one(file.frame)?,
-            orbit: Orbit {
-                yaw,
-                pitch,
-                distance: file.view.distance,
-            },
-            centre: file.view.centre,
+            orbit,
+            centre,
         };
         let said = file.selected.map(|said| {
             let frame = from_one(said.frame)?;
@@ -341,6 +337,14 @@ struct Seen {
     centre: [f64; 3],
 }
 
+impl Seen {
+    /// The camera it places, or why it places none.
+    fn placed(&self) -> Result<(Orbit, [f64; 3]), String> {
+        let [yaw, pitch] = self.turned;
+        Orbit::placed(yaw, pitch, self.distance, self.centre)
+    }
+}
+
 /// A view kept. What it leaves out is as the session shows it.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -376,7 +380,7 @@ impl Kept {
         let parts = self.part.map(parts_of).transpose()?;
         let measures = self.measurement.map(measurements_of).transpose()?;
         let maps = self.map.map(|maps| maps_of(maps, folder)).transpose()?;
-        let [yaw, pitch] = self.view.turned;
+        let (orbit, centre) = self.view.placed()?;
         let pose = Pose {
             scene: Scene {
                 parts: parts.unwrap_or(shown.scene.parts),
@@ -395,12 +399,8 @@ impl Kept {
             boxed: self.boxed.unwrap_or(shown.boxed),
             maps: maps.unwrap_or(shown.maps),
             frame: self.frame.map_or(Ok(shown.frame), from_one)?,
-            orbit: Orbit {
-                yaw,
-                pitch,
-                distance: self.view.distance,
-            },
-            centre: self.view.centre,
+            orbit,
+            centre,
         };
         Ok(Stop {
             called: self.called,
@@ -1123,6 +1123,22 @@ mod tests {
             ("way = 2.0", "way = -2.0", "all: -2 is no number of seconds"),
             ("way = 2.0", "light = \"pink\"", "all: no light"),
             ("way = 2.0", "wey = 2.0", "unknown field `wey`"),
+            // A view that places no camera: before, it was taken in and nothing was drawn.
+            (
+                "turned = [",
+                "turned = [nan, 0.0] # ",
+                "[view]: turned NaN 0.0: give two numbers",
+            ),
+            (
+                "distance = 9.0",
+                "distance = 0.0",
+                "all: distance 0.0: give a number over 0",
+            ),
+            (
+                "centre = [0.0, 0.0, 0.0]",
+                "centre = [inf, 0.0, 0.0]",
+                "all: centre inf 0.0 0.0",
+            ),
         ] {
             assert!(text.contains(from), "{from}");
             let error = read(&text.replacen(from, to, 1)).expect_err(to);

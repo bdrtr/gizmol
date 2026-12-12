@@ -220,12 +220,14 @@ impl<'a> Reader<'a> {
                     self.line += 1;
                     self.position += 1;
                 }
-                b' ' | b'\t' | b'\r' => self.position += 1,
                 b'#' => {
                     self.position = self.text[self.position..]
                         .find('\n')
                         .map_or(self.text.len(), |n| self.position + n);
                 }
+                // (all that ends a word below: a form feed passed over as a word would be one of no
+                // letters, and the reader would not move on from it)
+                _ if b.is_ascii_whitespace() => self.position += 1,
                 _ => break,
             }
         }
@@ -442,6 +444,18 @@ _cell.length_a 61.2
         };
         assert_eq!((tag.text, value.text, value.line), ("_d.e", "5", 7));
         assert_eq!(reader.statement().unwrap(), None);
+    }
+
+    #[test]
+    fn a_form_feed_is_space_between_values() {
+        // A spoiled file had one in a loop's row; the reader stayed on it for ever.
+        let text = "data_x\nloop_\n_a.b\n_a.c\n1 \x0c2\n3\x0c4\n_d.e 5\n";
+        assert_eq!(
+            statements(text).unwrap()[1..],
+            ["loop _a.b _a.c | 1@5 2@5 | 3@6 4@6", "_d.e = Some(\"5\")"]
+        );
+        let mut reader = Reader::new(text);
+        while reader.statement().unwrap().is_some() {}
     }
 
     #[test]

@@ -5,6 +5,28 @@ any of them may change how something works.
 
 ## Unreleased
 
+- A spoiled file is refused, with what is wrong with it, and no longer hangs gizmol, closes it with what
+  was not saved, or draws what is not there. 29 real files of every kind gizmol reads were each spoiled
+  4000 ways — a character changed, a number made huge or no number, lines dropped, the end cut off — and
+  read and drawn as the viewer does (`core/examples/spoiled.rs`). What they found is mended:
+  - an mmCIF file with a form feed between two values was read for ever: a form feed is space, as a tab is;
+  - an XYZ file whose first line says it has billions of atoms, a cube or OpenDX map that says it has more
+    points than it has numbers, and a cube of a million orbitals asked for more memory than there is, and
+    closed the window: each is refused, and says why;
+  - an atom farther than a millimetre from the origin (10⁷ Å: a spoiled number, or a run that blew up)
+    left the picture empty: such a file is refused, the atom named; such a frame of a run is refused, and
+    the others are shown;
+  - a biological assembly whose operations stretch or skew what they copy (none of 2042 real entries has
+    one) drew nonsense: it is left out of the list;
+  - a simulation's box narrower than 5 Å had gizmol look for bonds across it for ever when its molecules
+    were to be made whole: such a box is no simulation's, it says, and the molecules stay where the file
+    has them;
+  - in a file of several molecules, each in a frame of its own, a cartoon through an amino acid or a
+    nucleotide not in the frame shown had corners that were no numbers: it is drawn up to it and on from it;
+  - a session, or a `camera` line, with a distance of 0 or a number that is not one left the picture empty:
+    it is refused, and says which.
+- OpenDX maps whose numbers follow `follows` alone, where OpenDX writes `data follows`, are read.
+
 - Space filling twice as fast: the graphics card tests each atom against what is drawn before it draws it,
   and leaves out those hidden behind others. The HIV-1 capsid, from the side it opens on: 14.6 → 7.8 ms of
   the graphics card's a frame. Balls and sticks and licorice, where most atoms show, are drawn as they were:

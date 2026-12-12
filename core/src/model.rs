@@ -60,6 +60,12 @@ impl fmt::Display for AtomLabel {
 /// drawn there.
 pub const NOWHERE: [f64; 3] = [f64::NAN; 3];
 
+/// How far from the origin an atom may be, Å, in a file that is read: a millimetre, which no model of
+/// molecules reaches. What is drawn is worked out in single precision about the middle of what is
+/// shown, and there an atom would be off by its own width; farther still, the sums overflow and nothing
+/// is drawn at all.
+pub const FARTHEST: f64 = 1e7;
+
 /// One snapshot of a system: where each atom is. One that is not in it is nowhere, as
 /// [`Frame::has`] says: in a file of several molecules each frame is of one.
 #[derive(Clone, Debug, Default, PartialEq)]

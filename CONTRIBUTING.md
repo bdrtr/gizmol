@@ -54,8 +54,11 @@ decisions into entities and input into actions.
   `cargo run --release -p gizmol-core --example inspect -- FILE...`, which prints what was read
   without opening a window, and against many with
   `cargo run --release -p gizmol-core --example archive -- FOLDER...`, which reads every file there,
-  makes what would be drawn, and compares an entry that is there in two formats. A real entry worth
-  keeping as a test goes in `core/tests/data/`, with its source and licence in that folder's README.
+  makes what would be drawn, and compares an entry that is there in two formats. Spoil some with
+  `core/examples/spoiled.rs`, which changes a real file thousands of ways, reads and draws each as the
+  viewer does, and says which panic, hang, ask for more memory than there is, or would draw a place that
+  is no number: a damaged file is to be refused, and say why. A real entry worth keeping as a test goes
+  in `core/tests/data/`, with its source and licence in that folder's README.
 - **Something worked out from a structure**, such as helices or an area. Hold it against a program that
   people trust, on many entries, and find out why they differ where they do: what there is so far is in
   [docs/CHECKED.md](docs/CHECKED.md), and `core/examples/dssp.rs` is one to copy.

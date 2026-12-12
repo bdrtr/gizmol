@@ -13,7 +13,7 @@ use std::ops::Range;
 
 use crate::bonds::Order;
 use crate::secondary::Span;
-use crate::{AtomLabel, Filling, Frame, Name, Trajectory};
+use crate::{AtomLabel, Filling, Frame, Name, Trajectory, FARTHEST};
 
 /// Where a copy goes: turned, then moved, Å.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -35,6 +35,20 @@ impl Operation {
     pub fn apply(&self, point: [f64; 3]) -> [f64; 3] {
         let row = |i: usize| (0..3).map(|j| self.rotation[i][j] * point[j]).sum::<f64>();
         [0, 1, 2].map(|i| row(i) + self.translation[i])
+    }
+
+    /// Whether it moves a copy without changing it: its rotation's rows are at right angles and of
+    /// length 1 (a mirror is one too), and it moves no farther than an atom may be ([`FARTHEST`]).
+    /// Files give the rows to six decimals or more, so they are off by 10⁻⁶ at most: 10⁻³ is a
+    /// number spoiled.
+    pub fn is_rigid(&self) -> bool {
+        let r = self.rotation;
+        let dot = |i: usize, j: usize| (0..3).map(|k| r[i][k] * r[j][k]).sum::<f64>();
+        let square =
+            (0..3).all(|i| (0..3).all(|j| (dot(i, j) - f64::from(u8::from(i == j))).abs() < 1e-3));
+        let near = self.translation.iter().all(|v| v.abs() <= FARTHEST);
+        // (a number that is none fails both)
+        square && near
     }
 
     /// `first`, then this.
@@ -264,6 +278,34 @@ impl Names {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_copy_is_moved_and_not_changed() {
+        let (s, c) = (0.6_f64.sin(), 0.6_f64.cos());
+        let moved = |rotation, translation| {
+            Operation {
+                rotation,
+                translation,
+            }
+            .is_rigid()
+        };
+        let turned = [[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]];
+        let mirrored = [[-1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        // (as files write it: six decimals)
+        let rounded = turned.map(|row| row.map(|v| (v * 1e6).round() / 1e6));
+        for rotation in [turned, mirrored, rounded] {
+            assert!(moved(rotation, [120.0, -35.5, 0.0]));
+        }
+        let stretched = [[2.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        let sheared = [[1.0, 0.5, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+        let spoiled = [[1.0, 0.0, 0.0], [0.0, -1e308, 0.0], [0.0, 0.0, 1.0]];
+        let unknown = [[1.0, 0.0, 0.0], [0.0, f64::NAN, 0.0], [0.0, 0.0, 1.0]];
+        for rotation in [stretched, sheared, spoiled, unknown] {
+            assert!(!moved(rotation, [0.0; 3]), "{rotation:?}");
+        }
+        assert!(!moved(turned, [0.0, 2e7, 0.0]));
+        assert!(!moved(turned, [0.0, f64::NAN, 0.0]));
+    }
 
     use crate::secondary::Secondary;
     use crate::Element;

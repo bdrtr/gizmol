@@ -46,7 +46,8 @@ pub use stored::Stored;
 use crate::conformations::Conformations;
 use crate::frames::{Frames, Joined, Source};
 use crate::map::{Kind, Map, Unit};
-use crate::Trajectory;
+use crate::Frame;
+use crate::{Trajectory, FARTHEST};
 
 /// What reads a whole file.
 #[derive(Clone, Copy, Debug)]
@@ -384,8 +385,79 @@ fn read_with(path: &Path, conformations: Conformations) -> Result<Trajectory, Re
         Parse::Text(parse) => parse(&text(path).map_err(io)?),
         Parse::Bytes(parse) => parse(&bytes(path).map_err(io)?),
     };
-    let read = read.map_err(|e| ReadError::Parse(path.to_path_buf(), format, e))?;
+    let refused = |e| ReadError::Parse(path.to_path_buf(), format, e);
+    let read = within_reach(read.map_err(refused)?).map_err(refused)?;
     Ok(read.named(name_of(path)))
+}
+
+/// `read`, or why it cannot be drawn: an atom of it is farther from the origin than [`FARTHEST`].
+/// It is the number the file has, and no reader looks at it: so this looks for all of them. (One
+/// that is no number is [`NOWHERE`](crate::model::NOWHERE): not in that frame.)
+fn within_reach(read: Trajectory) -> Result<Trajectory, ParseError> {
+    let frames = read.frames.at_hand();
+    for (k, frame) in frames.iter().enumerate() {
+        let far = |p: &[f64; 3]| p.iter().any(|v| v.abs() > FARTHEST);
+        let Some(i) = frame.positions.iter().position(far) else {
+            continue;
+        };
+        let mut who = format!("atom #{}", read.number_of(i));
+        if let Some(label) = read
+            .labels
+            .get(i)
+            .map(ToString::to_string)
+            .filter(|l| !l.is_empty())
+        {
+            who += &format!(" ({label})");
+        }
+        let when = match frames.len() {
+            1 => String::new(),
+            _ => format!(" in frame {}", k + 1),
+        };
+        let at = place_written(frame.positions[i]);
+        return Err(error(0, format!("{who} is at {at}{when}: {FAR}")));
+    }
+    Ok(read)
+}
+
+/// Why a place is not drawn that is too far.
+const FAR: &str = "farther than a millimetre (10⁷ Å), which no model of molecules reaches";
+
+/// Where `p` is, as a message says it: `(1.000, -1.000e308, 0.000) Å`.
+fn place_written(p: [f64; 3]) -> String {
+    let written = |v: f64| match v.abs() < 1e5 {
+        true => format!("{v:.3}"),
+        false => format!("{v:.3e}"),
+    };
+    format!("({}) Å", p.map(written).join(", "))
+}
+
+/// A run's frames, each refused that has a place that is no number, or is farther from the origin than
+/// [`FARTHEST`]: what a simulation that blew up writes. Its file cannot leave an atom out of a frame.
+struct Reached(Box<dyn Source>);
+
+impl Source for Reached {
+    fn count(&self) -> usize {
+        self.0.count()
+    }
+
+    fn read(&self, k: usize) -> Result<Frame, String> {
+        let frame = self.0.read(k)?;
+        let is_drawn = |p: &[f64; 3]| p.iter().all(|v| v.abs() <= FARTHEST);
+        let Some(i) = frame.positions.iter().position(|p| !is_drawn(p)) else {
+            return Ok(frame);
+        };
+        let p = frame.positions[i];
+        let why = match p.iter().all(|v| v.is_finite()) {
+            true => FAR,
+            false => "a place that is no number",
+        };
+        Err(format!(
+            "frame {}: atom #{} is at {}: {why}",
+            k + 1,
+            i + 1,
+            place_written(p)
+        ))
+    }
 }
 
 /// Reads the structure at `path` and opens `runs` over it, the parts of one simulation in their
@@ -402,7 +474,8 @@ pub fn read_over(path: &Path, runs: &[PathBuf]) -> Result<Trajectory, ReadError>
         let motion = motion_for_path(run).ok_or_else(unknown)?;
         let stored = Stored::open(run).map_err(|e| ReadError::Io(run.clone(), e))?;
         let refused = |why| ReadError::Motion(run.clone(), motion, why);
-        let part = (motion.open)(stored).map_err(refused)?;
+        let mut part = (motion.open)(stored).map_err(refused)?;
+        part.frames = Box::new(Reached(part.frames));
         // (each part, and not the first alone)
         let theirs = part.atoms;
         let own = structure.elements.len();
@@ -541,6 +614,17 @@ mod tests {
             read(&gz).expect("it reads"),
             read(&plain).expect("it reads")
         );
+        // An atom farther than a model reaches: refused, the atom named. A placeholder's 9999 is read.
+        let far = dir.join("far.xyz");
+        let elements = crate::samples::water().elements;
+        let water = |p: [f64; 3]| {
+            Trajectory::single("", elements.clone(), vec![p, [0.0; 3], [1.0, 0.0, 0.0]])
+        };
+        std::fs::write(&far, xyz::write(&water([0.0, 9999.999, 0.0]))).expect("written");
+        assert!(read(&far).is_ok());
+        std::fs::write(&far, xyz::write(&water([0.0, -1e308, 0.0]))).expect("written");
+        let refused = read(&far).expect_err("it is refused").to_string();
+        assert!(refused.ends_with("atom #1 is at (0.000, -1.000e308, 0.000) Å: farther than a millimetre (10⁷ Å), which no model of molecules reaches"), "{refused}");
         // A name ending in .gz on a file that is not gzip: refused as unreadable, not misread.
         let fake = dir.join("fake.xyz.gz");
         std::fs::write(&fake, &text).expect("written");

@@ -1009,19 +1009,13 @@ fn read_camera(rest: &str) -> Result<Command, String> {
     let ["turned", yaw, pitch, "distance", distance, "centre", x, y, z] = words[..] else {
         return Err(wrong().into());
     };
-    let near = |text: &str| text.parse::<f32>().ok().filter(|v| v.is_finite());
-    let place = |text: &str| text.parse::<f64>().ok().filter(|v| v.is_finite());
-    let orbit = near(yaw)
-        .zip(near(pitch))
-        .zip(near(distance).filter(|d| *d > 0.0));
+    let near = |text: &str| text.parse::<f32>().ok();
+    let place = |text: &str| text.parse::<f64>().ok();
+    let orbit = near(yaw).zip(near(pitch)).zip(near(distance));
     let centre = place(x).zip(place(y)).zip(place(z));
     let (((yaw, pitch), distance), ((x, y), z)) = orbit.zip(centre).ok_or_else(wrong)?;
-    let orbit = Orbit {
-        yaw,
-        pitch,
-        distance,
-    };
-    Ok(Command::Camera(orbit, [x, y, z]))
+    let (orbit, centre) = Orbit::placed(yaw, pitch, distance, [x, y, z])?;
+    Ok(Command::Camera(orbit, centre))
 }
 
 /// Its name, or its number, and what follows it.
@@ -1462,6 +1456,14 @@ mod tests {
             ("save a b", "quotation marks"),
             ("clear all", "nothing comes after it"),
             ("smooth 4", "3, 5, 7"),
+            (
+                "camera turned 0 0 distance NaN centre 0 0 0",
+                "distance NaN: give a number over 0",
+            ),
+            (
+                "camera turned 0 0 distance 10 centre inf 0 0",
+                "centre inf 0.0 0.0: give three numbers",
+            ),
         ] {
             let why = wrong(line);
             assert!(why.contains(told), "{line}: {why}");

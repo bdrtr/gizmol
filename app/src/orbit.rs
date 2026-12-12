@@ -68,6 +68,40 @@ impl Orbit {
         }
     }
 
+    /// The camera turned `yaw` and `pitch`, `distance` from `centre`, as a session or a script says;
+    /// or why there can be none: a number that is none, or a distance not over 0. Before, a session's
+    /// such view was taken in and nothing was drawn. (How large a number is, is not looked at: a
+    /// session of format 1 has a centre 10²¹ Å away, and opens.) A pitch past ±1.5 is the nearest
+    /// within.
+    pub fn placed(
+        yaw: f32,
+        pitch: f32,
+        distance: f32,
+        centre: [f64; 3],
+    ) -> Result<(Orbit, [f64; 3]), String> {
+        if !(yaw.is_finite() && pitch.is_finite()) {
+            return Err(format!(
+                "turned {yaw:?} {pitch:?}: give two numbers, radians"
+            ));
+        }
+        if !(distance.is_finite() && distance > 0.0) {
+            return Err(format!("distance {distance:?}: give a number over 0, Å"));
+        }
+        if !centre.iter().all(|v| v.is_finite()) {
+            let [x, y, z] = centre;
+            return Err(format!("centre {x:?} {y:?} {z:?}: give three numbers, Å"));
+        }
+        let pitch = pitch.clamp(-1.5, 1.5);
+        Ok((
+            Orbit {
+                yaw,
+                pitch,
+                distance,
+            },
+            centre,
+        ))
+    }
+
     /// Turns by a drag of `(dx, dy)` pixels: right drags the near side right, up tips it back.
     pub fn drag(&mut self, dx: f32, dy: f32) {
         self.turn(-dx * TURN, dy * TURN);
@@ -119,6 +153,39 @@ mod tests {
     fn seen(orbit: &Orbit, place: Place, point: Vec3) -> [f32; 2] {
         let from = orbit.rotation().inverse() * (point - orbit.eye_for(place));
         [from.x, from.y].map(|off| off / -from.z / HALF_FOV.tan() / 2.0)
+    }
+
+    #[test]
+    fn a_camera_is_placed_by_numbers_and_not_by_others() {
+        let placed =
+            |yaw, pitch, distance, centre| Orbit::placed(yaw, pitch, distance, centre).ok();
+        let orbit = |pitch| Orbit {
+            yaw: 0.6,
+            pitch,
+            distance: 80.0,
+        };
+        assert_eq!(
+            placed(0.6, 0.35, 80.0, [1.0, 2.0, 3.0]),
+            Some((orbit(0.35), [1.0, 2.0, 3.0]))
+        );
+        assert_eq!(
+            placed(0.6, 3.0, 80.0, [0.0; 3]),
+            Some((orbit(1.5), [0.0; 3]))
+        );
+        for (yaw, distance, x) in [
+            (f32::NAN, 80.0, 0.0),
+            (0.6, 0.0, 0.0),
+            (0.6, -1.0, 0.0),
+            (0.6, f32::INFINITY, 0.0),
+            (0.6, 80.0, f64::NAN),
+            (0.6, 80.0, f64::NEG_INFINITY),
+        ] {
+            assert_eq!(
+                placed(yaw, 0.35, distance, [x, 0.0, 0.0]),
+                None,
+                "{yaw} {distance} {x}"
+            );
+        }
     }
 
     #[test]

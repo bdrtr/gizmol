@@ -205,12 +205,17 @@ fn assemblies(lines: &[&str], chains: &[&str]) -> Vec<Assembly> {
                     Some(numbers) => rows.push(numbers),
                     None => *last = None,
                 }
-                if let ([a, b, c], Some(assembly)) = (&rows[..], last) {
+                if let ([a, b, c], Some(assembly)) = (&rows[..], last.as_mut()) {
                     let operation = Operation {
                         rotation: [a, b, c].map(|r| [r[0], r[1], r[2]]),
                         translation: [a, b, c].map(|r| r[3]),
                     };
-                    assembly.add(operation, chains.len(), |i| listed.contains(&chains[i]));
+                    match operation.is_rigid() {
+                        true => {
+                            assembly.add(operation, chains.len(), |i| listed.contains(&chains[i]))
+                        }
+                        false => *last = None,
+                    }
                     rows.clear();
                 }
             }
@@ -432,7 +437,7 @@ mod tests {
             atom.replacen("GLY A", &format!("GLY {chain}"), 1)
         };
         // Two biomolecules: chain A twice, as the archive writes it, and B where it is, with C's
-        // moved copy. The third's last row is no row.
+        // moved copy. The third's last row is no row, and the fourth stretches A.
         let remarks = "\
 REMARK 350
 REMARK 350 COORDINATES FOR A COMPLETE MULTIMER REPRESENTING THE KNOWN
@@ -455,7 +460,12 @@ REMARK 350 BIOMOLECULE: 3
 REMARK 350 APPLY THE FOLLOWING TO CHAINS: A
 REMARK 350   BIOMT1   1  1.000000  0.000000  0.000000        0.00000
 REMARK 350   BIOMT2   1  0.000000  1.000000  0.000000        0.00000
-REMARK 350   BIOMT3   1  0.000000  0.000000  ********        0.00000";
+REMARK 350   BIOMT3   1  0.000000  0.000000  ********        0.00000
+REMARK 350 BIOMOLECULE: 4
+REMARK 350 APPLY THE FOLLOWING TO CHAINS: A
+REMARK 350   BIOMT1   1  1.000000  0.000000  0.000000        0.00000
+REMARK 350   BIOMT2   1  0.000000  1.000000  0.000000        0.00000
+REMARK 350   BIOMT3   1  0.000000  0.000000  2.000000        0.00000";
         let file = [
             remarks.into(),
             line('A', 1.0),

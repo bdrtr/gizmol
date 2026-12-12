@@ -676,7 +676,7 @@ fn operation<'a>(get: &impl Fn(&str) -> Option<&'a str>) -> Option<Operation> {
         }
         *shift = number(format!("vector[{}]", i + 1))?;
     }
-    Some(operation)
+    Some(operation).filter(Operation::is_rigid)
 }
 
 /// The operations an `oper_expression` asks for: `1`, `1,2,5`, `(1-60)`, or groups one after
@@ -980,6 +980,7 @@ ZN C X 3 0 0
             row("2", -1, -1, 0),
             row("3", 1, -1, 0),
             row("P", 1, 1, 10),
+            row("S", 2, 1, 0),
         ]
         .concat();
         let file = |named: &str, made_of: &str| {
@@ -1013,7 +1014,7 @@ _pdbx_struct_assembly_gen.asym_id_list A,C
         assert_eq!(chains, ["X", "X", "X-2", "X-2"]);
 
         // As loops: a range and groups, the right-hand one first; one asking for an operation there
-        // is not is left out, and so is one that is no expression.
+        // is not is left out, and so is one that is no expression, and one that stretches (S).
         let t = file(
             "loop_
 _pdbx_struct_assembly.id
@@ -1023,6 +1024,7 @@ _pdbx_struct_assembly.oligomeric_details
 2 software_defined_assembly ?
 3 ? ?
 4 ? ?
+5 ? ?
 ",
             "loop_
 _pdbx_struct_assembly_gen.assembly_id
@@ -1033,6 +1035,7 @@ _pdbx_struct_assembly_gen.asym_id_list
 2 1 B
 3 1-9 A
 4 (1 A
+5 S A
 ",
         );
         let names: Vec<&str> = t.assemblies.iter().map(|a| a.name.as_str()).collect();

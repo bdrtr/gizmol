@@ -140,6 +140,12 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
 karşılaştırır: rastgele bin girdide (2026-12-11) reddedilen ve bozuk çizim yok; fark veren iki girdi (5WTF, 8U50) dosyaların
 kendi bildirdiği birimler. Alternatif konum kalıntı başına seçilir (ilk harf), dosya başına değil: yalnız `B` ile yazılmış
 ligand ve sular var (girdilerin %5'i).
+`… --example spoiled -- DOSYA...` gerçek dosyaları bilerek bozar (dosya başına 4000 biçim, `--cases`), uygulamanın okuduğu gibi
+okur ve çizer; panik, takılma (10 sn), bellek taşması (`ulimit -v 4000000` altında süreç ölür) ve sayı olmayan bir yer
+çizilecekse söyler; `--show DURUM DOSYA ÇIKTI` bir durumun dosyasını yazar. 2026-12-12: 29 tohum × 4000, hatalı yok. Bulduklarından
+kalan kurallar: 10⁷ Å'dan uzak atom (`FARTHEST`) dosyayı, sayı olmayan ya da o kadar uzak yeri olan kare yalnız o kareyi
+reddettirir (`formats::Reached`); montaj işlemi katı olmalı (`Operation::is_rigid`); 5 Å'dan dar kutu bütünlenmez
+(`Unmade::Narrow`); yapıda NaN "karede yok" demektir ve şerit o kalıntıyı atlar.
 `core/tests/data/`: gerçek PDB girdileri (CC0), kaynakları README'de; `tests/entries.rs` krambini üç biçimde karşılaştırır.
 
 Büyük yapılar: toplar ve yarım bağlar iki örnek kümesi (Gizmo'nun `MeshInstances::compact`'ı, `draw.rs`), varlık başına iş yok.

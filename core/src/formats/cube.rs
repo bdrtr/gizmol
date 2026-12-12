@@ -14,6 +14,9 @@ pub(crate) const BOHR: f64 = 0.529_177_210_903;
 /// The most points a grid may have.
 const MOST: usize = 1 << 30;
 
+/// The most values a point may have, one for each orbital.
+const MOST_ORBITALS: usize = 1 << 20;
+
 /// What is before the numbers.
 struct Head {
     title: String,
@@ -49,6 +52,15 @@ fn maps(text: &str) -> Result<Vec<Map>, ParseError> {
     let several = head.orbitals.len();
     let [nx, ny, nz] = head.grid.size;
     let count = nx * ny * nz;
+    // (no more than the text can hold, a number and a space each, before any is made: a grid's size
+    // spoiled to a billion points asked for all the memory there is)
+    let numbers = count.checked_mul(several).filter(|&n| n <= text.len() / 2);
+    if numbers.is_none() {
+        let why = format!(
+            "it ends early: {nx} × {ny} × {nz} points × {several} are more numbers than it has"
+        );
+        return Err(error(lines.read, why));
+    }
     let mut values = vec![vec![0.0f32; count]; several];
     let mut read = 0;
     'lines: while let Some((line, text)) = lines.next() {
@@ -168,6 +180,13 @@ fn head(lines: &mut Lines) -> Result<Head, ParseError> {
         Some(&v) => whole(v, line, "the values at each point")?.max(1) as usize,
         None => 1,
     };
+    // (as many as the orbitals' numbers may be: a number spoiled to a billion asked for 16 GB)
+    if beside > MOST_ORBITALS {
+        return Err(error(
+            line,
+            format!("{beside} values at each point: there are at most {MOST_ORBITALS}"),
+        ));
+    }
     let mut size = [0; 3];
     let mut steps = [[0.0; 3]; 3];
     let mut unit = BOHR;
@@ -207,8 +226,8 @@ fn head(lines: &mut Lines) -> Result<Head, ParseError> {
     if atoms < 0 {
         // How many, and their numbers, on as many lines as they need.
         let (line, first) = lines.numbers(1, "the orbitals' numbers")?;
-        let count =
-            whole(first[0], line, "how many orbitals there are")?.clamp(1, 1 << 20) as usize;
+        let count = whole(first[0], line, "how many orbitals there are")?
+            .clamp(1, MOST_ORBITALS as i64) as usize;
         let mut numbers = first[1..].to_vec();
         while numbers.len() < count {
             numbers.extend(lines.numbers(1, "the orbitals' numbers")?.1);
@@ -327,5 +346,17 @@ mod tests {
         let unknown =
             file(2, 2, "", 1, 24).replace("    1 1.0 0.0 0.0 0.7", "  200 1.0 0.0 0.0 0.7");
         assert!(said(&unknown).1.contains("no element has number 200"));
+        // Numbers spoiled to billions, which once asked for all the memory there is.
+        let (line, why) =
+            said(&file(2, 2, "", 1, 24).replace("-1.0 -2.0 -3.0\n", "-1.0 -2.0 -3.0 999999999\n"));
+        assert!(
+            line == 3 && why.contains("999999999 values at each point"),
+            "{line} {why}"
+        );
+        let (line, why) = said(&file(2, 99999, "", 1, 24));
+        assert!(
+            line == 8 && why.contains("99999 × 3 × 4 points × 1 are more numbers than it has"),
+            "{line} {why}"
+        );
     }
 }

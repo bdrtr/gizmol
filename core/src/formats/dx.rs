@@ -47,7 +47,8 @@ fn map(text: &str) -> Result<Map, ParseError> {
                     }
                     size = Some(counts.map(|v| v as usize));
                 }
-                if text.contains("data follows") {
+                // (`data follows`, as OpenDX writes it; some write `follows` alone)
+                if words.contains(&"follows") {
                     break line;
                 }
             }
@@ -62,6 +63,13 @@ fn map(text: &str) -> Result<Map, ParseError> {
     let count = nx.checked_mul(ny).and_then(|n| n.checked_mul(nz));
     let count = count.filter(|&n| n <= MOST);
     let count = count.ok_or_else(|| error(begun, "the grid has too many points"))?;
+    // (no more than the text can hold, a number and a space each, before any is made)
+    if count > text.len() / 2 {
+        return Err(error(
+            begun,
+            format!("it ends early: {nx} × {ny} × {nz} points are more numbers than it has"),
+        ));
+    }
     let mut values = vec![0.0f32; count];
     let mut read = 0;
     let mut last = begun;
@@ -143,6 +151,15 @@ object \"regular positions regular connections\" class field
             "line 13: four: not a number"
         );
         assert!(said("ATOM\n").contains("no map of OpenDX"));
+        // (some write `follows` alone)
+        assert!(map(&FILE.replace("data follows", "follows")).is_ok());
+        // (a count spoiled to billions, which once asked for 4 GB)
+        let spoiled = FILE.replace("counts 2 3 2\norigin", "counts 2000 3000 20\norigin");
+        assert!(
+            said(&spoiled).contains("2000 × 3000 × 20 points are more numbers than it has"),
+            "{}",
+            said(&spoiled)
+        );
         assert!(
             said(&FILE.replace("counts 2 3 2\norigin", "counts 2 0 2\norigin")).contains("counts")
         );

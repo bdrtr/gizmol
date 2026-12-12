@@ -19,8 +19,10 @@
 //! paired bases' rungs meet across the double helix, a hydrogen bond apart. The tube's rings are
 //! carried along it without turning about it, so it does not twist.
 
+use std::ops::Range;
+
 use crate::mesh::TriMesh;
-use crate::polymer::{Backbone, NucleicBackbone, Polymer};
+use crate::polymer::{Nucleotide, Polymer, Residue};
 use crate::secondary::Secondary;
 use crate::vector::{across, add, any_across, cross, dot, length, normalised, scale, sub};
 use crate::Trajectory;
@@ -160,49 +162,75 @@ pub fn ribbons(
             .map(is_drawn)
             .collect()
     };
+    let now = trajectory.frames.at(frame);
     for (backbone, kinds) in polymer.backbones.iter().zip(structure) {
-        let drawn = of_backbone(first, backbone.residues.len());
-        if drawn.contains(&true) {
-            let (points, across) = guide(trajectory, backbone, frame, origin);
-            for rings in stretches(protein_rings(&points, &across, kinds, sections), &drawn) {
-                tube(&rings, sides, first, &mut out);
+        let residues = &backbone.residues;
+        let drawn = of_backbone(first, residues.len());
+        let here = |r: &Residue| {
+            [r.ca, r.c]
+                .into_iter()
+                .chain(r.o)
+                .all(|i| now.has(i as usize))
+        };
+        for run in runs(residues.iter().map(here)).filter(|_| drawn.contains(&true)) {
+            let (points, across) = guide(trajectory, &residues[run.clone()], frame, origin);
+            let rings = protein_rings(&points, &across, &kinds[run.clone()], sections);
+            for rings in stretches(rings, &drawn[run.clone()]) {
+                tube(&rings, sides, first + run.start as u32, &mut out);
             }
         }
-        first += backbone.residues.len() as u32;
+        first += residues.len() as u32;
     }
     for backbone in &polymer.nucleic {
-        let drawn = of_backbone(first, backbone.nucleotides.len());
-        if !drawn.contains(&true) {
-            first += backbone.nucleotides.len() as u32;
-            continue;
-        }
-        let (points, rungs) = nucleic_guide(trajectory, backbone, frame, origin);
-        let profiles = vec![NUCLEIC; points.len()];
-        let arrows = vec![false; points.len() - 1];
-        let rings = rings(&points, &transported(&points), &profiles, &arrows, sections);
-        for rings in stretches(rings, &drawn) {
-            tube(&rings, sides, first, &mut out);
-        }
-        for (owner, (&from, to)) in points.iter().zip(rungs).enumerate() {
-            if !drawn[owner] {
-                continue;
+        let nucleotides = &backbone.nucleotides;
+        let drawn = of_backbone(first, nucleotides.len());
+        let here = |n: &Nucleotide| now.has(n.c4 as usize);
+        for run in runs(nucleotides.iter().map(here)).filter(|_| drawn.contains(&true)) {
+            let at = first + run.start as u32;
+            let drawn = &drawn[run.clone()];
+            let (points, rungs) = nucleic_guide(trajectory, &nucleotides[run], frame, origin);
+            let profiles = vec![NUCLEIC; points.len()];
+            let arrows = vec![false; points.len() - 1];
+            let rings = rings(&points, &transported(&points), &profiles, &arrows, sections);
+            for rings in stretches(rings, drawn) {
+                tube(&rings, sides, at, &mut out);
             }
-            let Some(to) = to.filter(|&to| length(sub(to, from)) > 1e-3) else {
-                continue;
-            };
-            let tangent = normalised(sub(to, from));
-            let ring = |centre| Ring {
-                centre,
-                tangent,
-                side: any_across(tangent),
-                profile: RUNG,
-                owner,
-            };
-            tube(&[ring(from), ring(to)], sides, first, &mut out);
+            for (owner, (&from, to)) in points.iter().zip(rungs).enumerate() {
+                if !drawn[owner] {
+                    continue;
+                }
+                let Some(to) = to.filter(|&to| length(sub(to, from)) > 1e-3) else {
+                    continue;
+                };
+                let tangent = normalised(sub(to, from));
+                let ring = |centre| Ring {
+                    centre,
+                    tangent,
+                    side: any_across(tangent),
+                    profile: RUNG,
+                    owner,
+                };
+                tube(&[ring(from), ring(to)], sides, at, &mut out);
+            }
         }
-        first += backbone.nucleotides.len() as u32;
+        first += nucleotides.len() as u32;
     }
     out
+}
+
+/// The runs of two or more of a backbone's monomers that are in the frame drawn, as `here` says of
+/// each: all of them, but in a file of several molecules, each of which is in a frame of its own and
+/// nowhere in the others.
+fn runs(here: impl Iterator<Item = bool>) -> impl Iterator<Item = Range<usize>> {
+    let mut runs: Vec<Range<usize>> = Vec::new();
+    for (k, is_here) in here.enumerate() {
+        match runs.last_mut() {
+            Some(run) if is_here && run.end == k => run.end += 1,
+            _ if is_here => runs.push(k..k + 1),
+            _ => {}
+        }
+    }
+    runs.into_iter().filter(|run| run.len() >= 2)
 }
 
 /// A backbone's `rings` in the stretches of it whose residues are `drawn`, each to the first ring
@@ -238,14 +266,13 @@ fn stretches(rings: Vec<Ring>, drawn: &[bool]) -> Vec<Vec<Ring>> {
 /// band's broad side, from the peptide planes on either side of it.
 fn guide(
     trajectory: &Trajectory,
-    backbone: &Backbone,
+    residues: &[Residue],
     frame: usize,
     origin: [f64; 3],
 ) -> (Vec<[f64; 3]>, Vec<[f64; 3]>) {
     let now = trajectory.frames.at(frame);
     let positions = &now.positions;
     let at = |i: u32| sub(positions[i as usize], origin);
-    let residues = &backbone.residues;
     let points: Vec<[f64; 3]> = residues.iter().map(|r| at(r.ca)).collect();
     // The peptide planes' broad sides, between amino acids `i` and `i + 1`.
     let mut planes: Vec<[f64; 3]> = Vec::with_capacity(points.len() - 1);
@@ -278,14 +305,13 @@ fn guide(
 /// where each nucleotide's rung ends, at its base.
 fn nucleic_guide(
     trajectory: &Trajectory,
-    backbone: &NucleicBackbone,
+    nucleotides: &[Nucleotide],
     frame: usize,
     origin: [f64; 3],
 ) -> (Vec<[f64; 3]>, Vec<Option<[f64; 3]>>) {
     let now = trajectory.frames.at(frame);
     let positions = &now.positions;
     let at = |i: u32| sub(positions[i as usize], origin);
-    let nucleotides = &backbone.nucleotides;
     let points = nucleotides.iter().map(|n| at(n.c4)).collect();
     let rungs = nucleotides.iter().map(|n| n.base.map(at)).collect();
     (points, rungs)
@@ -508,6 +534,7 @@ mod tests {
 
     use super::*;
     use crate::formats::pdb;
+    use crate::polymer::Backbone;
     use crate::secondary;
 
     const FINE: Resolution = Resolution {
@@ -525,7 +552,7 @@ mod tests {
     #[test]
     fn the_band_passes_through_each_alpha_carbon_in_its_structure_s_shape() {
         let (t, polymer, structure) = crambin();
-        let (points, sides) = guide(&t, &polymer.backbones[0], 0, [0.0; 3]);
+        let (points, sides) = guide(&t, &polymer.backbones[0].residues, 0, [0.0; 3]);
         let kinds = &structure[0];
         let rings = protein_rings(&points, &sides, kinds, FINE.sections);
         for (i, point) in points.iter().enumerate() {
@@ -545,7 +572,7 @@ mod tests {
     #[test]
     fn a_strand_ends_in_an_arrow_that_steps_out_and_narrows_to_the_coil() {
         let (t, polymer, structure) = crambin();
-        let (points, sides) = guide(&t, &polymer.backbones[0], 0, [0.0; 3]);
+        let (points, sides) = guide(&t, &polymer.backbones[0].residues, 0, [0.0; 3]);
         let rings = protein_rings(&points, &sides, &structure[0], FINE.sections);
         // Crambin's strands end at its 4th and 35th amino acids: a step at each, from the strand's
         // own width out to the arrow's.
@@ -697,6 +724,31 @@ mod tests {
     }
 
     #[test]
+    fn what_is_not_in_the_frame_drawn_is_left_out_and_the_rest_drawn() {
+        // As of a file of several molecules, each in a frame of its own and nowhere in the others.
+        let owners = |r: &TriMesh| {
+            r.owner
+                .iter()
+                .copied()
+                .collect::<std::collections::BTreeSet<u32>>()
+        };
+        let (mut t, polymer, structure) = crambin();
+        let ca = polymer.backbones[0].residues[20].ca as usize;
+        t.frames.edit(0).positions[ca] = crate::model::NOWHERE;
+        let r = ribbons(&t, &polymer, &structure, &[], 0, [0.0; 3], FINE);
+        assert!(r.positions.iter().flatten().all(|v| v.is_finite()));
+        assert_closed(&r);
+        assert_eq!(owners(&r), (0..46).filter(|&k| k != 20).collect());
+        let (mut t, polymer) = dodecamer();
+        let c4 = polymer.nucleic[0].nucleotides[5].c4 as usize;
+        t.frames.edit(0).positions[c4] = crate::model::NOWHERE;
+        let r = ribbons(&t, &polymer, &[], &[], 0, [0.0; 3], FINE);
+        assert!(r.positions.iter().flatten().all(|v| v.is_finite()));
+        assert_closed(&r);
+        assert_eq!(owners(&r), (0..24).filter(|&k| k != 5).collect());
+    }
+
+    #[test]
     fn stretches_of_a_backbone_are_closed_and_where_they_are_in_the_whole() {
         let t = pdb::parse(include_str!("../tests/data/1crn.pdb")).expect("crambin reads");
         let polymer = Polymer::of(&t);
@@ -753,7 +805,7 @@ mod tests {
     #[test]
     fn the_nucleic_tube_passes_each_sugar_untwisted() {
         let (t, polymer) = dodecamer();
-        let (points, _) = nucleic_guide(&t, &polymer.nucleic[0], 0, [0.0; 3]);
+        let (points, _) = nucleic_guide(&t, &polymer.nucleic[0].nucleotides, 0, [0.0; 3]);
         let sides = transported(&points);
         let profiles = vec![NUCLEIC; points.len()];
         let rings = rings(

@@ -31,6 +31,11 @@ const CLASH: f64 = 0.8;
 /// More atoms in one another than in the file's own frame, by this, say that its box does not hold.
 const CLASHES: usize = 3;
 
+/// Narrower than this, Å, a box is no simulation's: one is twice as wide as the distance its forces are
+/// cut off at, some 10 Å. In one a millionth of an Å wide, as a spoiled file had, the images of the
+/// atoms that are looked through to find which are bonded were billions.
+const NARROWEST: f64 = 5.0;
+
 /// Why a trajectory is left as its file has it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unmade {
@@ -39,6 +44,8 @@ pub enum Unmade {
     /// Its atoms and its box are not of one another, as once each frame was turned to lie over the
     /// first: steps of the box would put molecules in one another.
     Turned,
+    /// Its box is narrower than any simulation's: 5 Å between two faces.
+    Narrow,
 }
 
 impl fmt::Display for Unmade {
@@ -48,6 +55,7 @@ impl fmt::Display for Unmade {
             Unmade::Turned => {
                 "its atoms were turned and its box was not: molecules stay where the file has them"
             }
+            Unmade::Narrow => "its box is narrower than 5 Å, which no simulation's is: molecules stay where the file has them",
         })
     }
 }
@@ -56,6 +64,14 @@ impl Trajectory {
     /// The same with its molecules whole, and what it is about at the middle of its box; or why it
     /// stays as it is. Of a structure or a run whose first frame has a simulation's box.
     pub fn whole(&self) -> Result<Trajectory, Unmade> {
+        let cell = self
+            .frames
+            .first()
+            .cell
+            .filter(|cell| cell.filling == Filling::Box);
+        if cell.is_some_and(|cell| Lattice::of(&cell).narrowest() < NARROWEST) {
+            return Err(Unmade::Narrow);
+        }
         let molecules = Molecules::of(self).ok_or(Unmade::NoBox)?;
         let count = self.frames.count();
         for k in [count / 2, count - 1] {
@@ -554,6 +570,9 @@ mod tests {
         // Of molecules all alike none is the one at the middle; of no box, nothing is made.
         let none = Trajectory::single("", vec![Element::O], vec![[0.0; 3]]);
         assert_eq!(none.whole().err(), Some(Unmade::NoBox));
+        // Nor of a box no simulation has, which once left the program at it for ever.
+        t.frames.edit(0).cell = UnitCell::of_sides([15.0, 30.0, 1e-6], [90.0; 3]);
+        assert_eq!(t.whole().err(), Some(Unmade::Narrow));
     }
 
     #[test]

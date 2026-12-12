@@ -197,6 +197,34 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_of_a_run_that_blew_up_is_refused_and_says_where() {
+        let dir = std::env::temp_dir().join(format!("gizmol-blown-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("a temporary directory");
+        let (structure, run) = (dir.join("two.xyz"), dir.join("two.trr"));
+        std::fs::write(&structure, "2\nc\nAr 0 0 0\nAr 4 0 0\n").expect("written");
+        let frames = [
+            written(0, 1.0, false),
+            written(1, f64::INFINITY, false),
+            written(2, 1e8, false),
+        ];
+        std::fs::write(&run, frames.concat()).expect("written");
+        let t = crate::formats::read_over(&structure, &[run]).expect("its first frame is read");
+        let why = |k: usize| t.frames.get(k).expect_err("it is refused");
+        assert_eq!(
+            why(1),
+            "frame 2: atom #1 is at (inf, 2.500, 5.000) Å: a place that is no number"
+        );
+        assert!(
+            why(2).starts_with(
+                "frame 3: atom #1 is at (1.000e9, 2.500, 5.000) Å: farther than a millimetre"
+            ),
+            "{}",
+            why(2)
+        );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
     fn a_run_stopped_as_it_wrote_is_read_up_to_there() {
         let whole = [written(0, 1.0, false), written(1, 2.0, false)].concat();
         let one = whole.len() / 2;

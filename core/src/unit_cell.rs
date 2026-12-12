@@ -189,8 +189,15 @@ impl Lattice {
         })
     }
 
+    /// How far apart its two nearest faces are, Å.
+    pub fn narrowest(&self) -> f64 {
+        let widths = self.inverse.iter().map(|row| 1.0 / length(*row));
+        widths.fold(f64::INFINITY, f64::min)
+    }
+
     /// `points`, each moved into the box, and after them those of their images that are within
-    /// `reach` of it; and which point each is of.
+    /// `reach` of it; and which point each is of. As many images of each as `reach` is widths of the
+    /// box, in each of its three ways: [`narrowest`](Self::narrowest) should not be much less.
     pub fn with_images(&self, points: &[[f64; 3]], reach: f64) -> (Vec<[f64; 3]>, Vec<u32>) {
         let inside = |p: &[f64; 3]| sub(*p, self.sum(self.counted(*p).map(f64::floor)));
         let mut all: Vec<[f64; 3]> = points.iter().map(inside).collect();

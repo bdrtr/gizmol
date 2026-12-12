@@ -94,6 +94,6 @@ pub mod whole;
 
 pub use element::Element;
 pub use formats::{read, ParseError, ReadError};
-pub use model::{AtomLabel, Frame, Trajectory};
+pub use model::{AtomLabel, Frame, Trajectory, FARTHEST};
 pub use name::Name;
 pub use unit_cell::{Filling, UnitCell};

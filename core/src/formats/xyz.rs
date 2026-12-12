@@ -15,6 +15,9 @@ use super::{error, ParseError};
 use crate::frames::Frames;
 use crate::{Element, Frame, Trajectory, UnitCell};
 
+/// The fewest bytes an atom's line can have: `H 0 0 0` and its end.
+const SHORTEST: usize = 8;
+
 fn coordinate(token: &str, line: usize) -> Result<f64, ParseError> {
     let value: f64 = token
         .replace(['D', 'd'], "E")
@@ -82,7 +85,9 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
                 ),
             ));
         }
-        let mut positions = Vec::with_capacity(count);
+        // (as many as the rest of the file can hold: a count spoiled to billions asked for all the
+        // memory there is, and the program was ended)
+        let mut positions = Vec::with_capacity(count.min(text.len() / SHORTEST));
         for k in 0..count {
             let Some((n, atom)) = lines.next() else {
                 return Err(error(
@@ -197,9 +202,15 @@ mod tests {
 
     #[test]
     fn a_mistake_is_refused_with_its_line() {
-        let cases: [(&str, usize, &str); 8] = [
+        let cases: [(&str, usize, &str); 9] = [
             ("", 1, "empty"),
             ("x\n", 1, "atom count"),
+            // (a spoiled count once asked for 103 GB, and the program was ended)
+            (
+                "4294967297\nc\nH 0 0 0\n",
+                4,
+                "after 1 of the frame's 4294967297",
+            ),
             ("0\n\n", 1, "0 atoms"),
             ("2\nc\nH 0 0 0\n", 4, "after 1 of"),
             ("1\nc\nQ 0 0 0\n", 3, "`Q` is not an element"),

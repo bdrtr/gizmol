@@ -100,7 +100,9 @@ program.
 - [ ] A paper. The Journal of Open Source Software asks for six months of open development and for research
       done with the program, so not before June 2027.
 - [x] Usable without a mouse, at any text size, and by someone who cannot tell red from green.
-- [ ] No known fault that draws a molecule wrong or loses work.
+- [x] No known fault that draws a molecule wrong or loses work. 29 real files of every kind, each spoiled
+      4000 ways, are refused with a reason or read and drawn (`core/examples/spoiled.rs`); what a window
+      shows is kept every 3 seconds, for one closed before it was saved.
 
 ## Not before 1.0
 
