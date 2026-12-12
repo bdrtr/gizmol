@@ -1,6 +1,7 @@
 name: Release
 
-# A tag (v0.1.0) builds the programs for the three systems, and the Python packages with each in it, and
+# A tag (v0.1.0) builds the programs for the three systems, Linux and Windows for x86-64 and for ARM, and the
+# Python packages with each in it, and
 # puts them on a draft of its release page, with that version's part of CHANGELOG.md; someone looks at it
 # and publishes it, and pypi.yml then puts the packages on PyPI. Started by hand, it builds them and stops
 # there.
@@ -20,7 +21,8 @@ jobs:
       fail-fast: false
       matrix:
         # Linux: an old one, so that the program runs on every one since (it calls nothing newer than glibc 2.34).
-        os: [ubuntu-22.04, macos-latest, windows-latest]
+        # ARM's: Linux servers and clusters (NVIDIA Grace, AWS Graviton), and Windows laptops (Snapdragon).
+        os: [ubuntu-22.04, ubuntu-22.04-arm, macos-latest, windows-latest, windows-11-arm]
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -43,7 +45,7 @@ jobs:
           packaging/wheel.sh
       - uses: actions/upload-artifact@v7
         with:
-          name: gizmol-${{ runner.os }}
+          name: gizmol-${{ runner.os }}-${{ runner.arch }}
           path: dist/*
           if-no-files-found: error
 
@@ -61,27 +63,30 @@ jobs:
           curl -sSLfo warp.zip https://www.nuget.org/api/v2/package/Microsoft.Direct3D.WARP/1.0.23
           echo "700769c2beeea43561f0a0e4337532fbd712be37db8a005ab72f17823f34f3f5  warp.zip" | sha256sum -c
           7z x -bso0 -owarp warp.zip
+          ls warp/build/native/bin
       - name: Run what was packed
         shell: bash
         env:
           PYTHON: ${{ steps.python.outputs.python-path }}
+          # (the folder of WARP's for this processor)
+          WARP: ../warp/build/native/bin/${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}/d3d10warp.dll
         run: |
           mkdir unpacked && cd unpacked
           case "$RUNNER_OS" in
             Linux) tar xzf ../dist/*.tar.gz; program=$(echo "$PWD"/*/gizmol) ;;
             macOS) ditto -x -k ../dist/*.zip .; program=$(echo "$PWD"/*/gizmol.app/Contents/MacOS/gizmol) ;;
             Windows) 7z x -bso0 ../dist/*.zip; program=$(echo "$PWD"/*/gizmol.exe)
-              cp ../warp/build/native/bin/x64/d3d10warp.dll "$(dirname "$program")" ;;
+              cp "$WARP" "$(dirname "$program")" ;;
           esac
           ls -lR . | head -40
           "$program" --test
-          "$program" ../core/tests/data/1crn.cif --image "window-$RUNNER_OS.png" --interface --size 1280x800
+          "$program" ../core/tests/data/1crn.cif --image "window-$RUNNER_OS-$RUNNER_ARCH.png" --interface --size 1280x800
           # The Python package, installed where there is nothing else: its module drives the program in it.
           "$PYTHON" -m venv installed
           scripts=installed/bin
           if [ "$RUNNER_OS" = Windows ]; then
             scripts=installed/Scripts
-            cp ../warp/build/native/bin/x64/d3d10warp.dll "$scripts"
+            cp "$WARP" "$scripts"
           fi
           "$scripts/python" -m pip install ../dist/*.whl
           "$scripts/python" -c "import gizmol, sys; p = gizmol.program(); print(p); assert p.startswith(sys.prefix)"
@@ -89,7 +94,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: window-${{ runner.os }}
+          name: window-${{ runner.os }}-${{ runner.arch }}
           path: unpacked/*.png
 
   draft:

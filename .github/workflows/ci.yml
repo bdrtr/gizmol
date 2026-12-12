@@ -50,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest, windows-latest, windows-11-arm]
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -63,9 +63,10 @@ jobs:
         run: cargo run --locked --release -p gizmol -- --test
       # The Python module, with the oldest Python it is for, against the gizmol just built. Installed, with the
       # program in it, it is tried by the release's workflow.
+      # (Windows for ARM has none before 3.11)
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.10"
+          python-version: ${{ matrix.os == 'windows-11-arm' && '3.11' || '3.10' }}
       # Windows's own driver for a machine without a graphics card draws in wrong colours, and others
       # each time; Microsoft's newer one, for testing, draws right, and the same every time.
       - name: A processor's graphics driver, for Windows
@@ -75,7 +76,7 @@ jobs:
           curl -sSLfo warp.zip https://www.nuget.org/api/v2/package/Microsoft.Direct3D.WARP/1.0.23
           echo "700769c2beeea43561f0a0e4337532fbd712be37db8a005ab72f17823f34f3f5  warp.zip" | sha256sum -c
           7z x -bso0 -owarp warp.zip
-          cp warp/build/native/bin/x64/d3d10warp.dll target/release/
+          cp warp/build/native/bin/${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}/d3d10warp.dll target/release/
       - name: Python module
         run: python -m unittest discover -v -s python/tests
         shell: bash

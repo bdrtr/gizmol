@@ -4,8 +4,8 @@
 #   packaging/pack.sh
 #
 # Linux: a .tar.gz with the program, its .desktop file and icon. Windows (in Git's bash): a .zip
-# with the program. macOS: a .zip with gizmol.app, for both kinds of processor. Each has the
-# licences of gizmol and of the libraries in it.
+# with the program. Both for the processor this runs on, x86-64 or ARM. macOS: a .zip with
+# gizmol.app, for both kinds of processor. Each has the licences of gizmol and of the libraries in it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -40,8 +40,9 @@ Linux)
     tar -C "$work" -czf "$out/$folder.tar.gz" "$folder"
     ;;
 MINGW* | MSYS*)
-    target=x86_64-pc-windows-msvc
-    folder=gizmol-$version-windows-x86_64
+    # (Rust's own host, not uname's: Git's bash may be an x86-64 program on an ARM machine)
+    target=$(rustc -vV | sed -n 's/^host: //p')
+    folder=gizmol-$version-windows-${target%%-*}
     mkdir "$work/$folder"
     cp "$(build "$target").exe" "$work/$folder"
     papers "$work/$folder" "$target"

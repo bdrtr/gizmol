@@ -26,7 +26,8 @@ Linux)
     options=(--target "$target")
     ;;
 MINGW* | MSYS*)
-    target=x86_64-pc-windows-msvc
+    # (as pack.sh: Rust's host, x86-64 or ARM)
+    target=$(rustc -vV | sed -n 's/^host: //p')
     options=(--target "$target")
     ;;
 Darwin)
