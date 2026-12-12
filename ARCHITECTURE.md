@@ -65,12 +65,13 @@ the camera, the panels. Three things keep it manageable:
   screen, so that all of it is of one frame and one scene.
 
 Slow work never holds the window: surfaces, map contours, the plots' measuring, tables, pictures and films run
-on threads of their own, and a script's next line waits for them (`View::is_busy`).
+on threads of their own, and a script's next line waits for them (`View::is_busy`, `view/errands.rs`).
 
 `View` is large (`view.rs`, `command.rs` and `selftest.rs` are the biggest files), and changes there collide
 most. Parts of its state are types of their own, each with what changes it: `Eye` (the camera, `view/eye.rs`),
 `Playback` (the frame shown and playing, `pace.rs`), `Selected` (the atoms picked and what is selected,
-`selected.rs`) and `Gesture` (the mouse over the molecule, `view/pointer.rs`). Add a feature to the module it is
+`selected.rs`), `Gesture` (the mouse over the molecule, `view/pointer.rs`) and `Errands` (what it waits for
+on threads of its own: the file dialog, entries fetched, a picture, a film, a table; `view/errands.rs`). Add a feature to the module it is
 about (`view/maps.rs`, `view/tour.rs`) rather than to `view.rs`, and give state that belongs together a type.
 
 ## Where things are

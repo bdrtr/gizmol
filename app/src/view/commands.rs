@@ -27,7 +27,7 @@ impl View {
     pub fn run(&mut self, world: &mut World, command: &Command) -> Outcome {
         // What was said before is no answer to this.
         let before = self.notice.take();
-        self.ended = None;
+        self.errands.begin();
         let done = self.run_it(world, command);
         let said = std::mem::replace(&mut self.notice, before);
         let note = said.map_or(Said::Nothing, |(said, _)| Said::Note(said));
@@ -40,40 +40,10 @@ impl View {
         })
     }
 
-    /// Whether something asked for is not done yet: files to be fetched, a picture or a film to be
-    /// drawn, the way to a view kept.
-    pub fn is_busy(&self) -> bool {
-        self.fetching.is_some()
-            || self.picture.is_some()
-            || self.film.is_some()
-            || self.table.is_some()
-            || self.trip.is_some()
-    }
-
-    /// How what it was busy with ended, once.
-    pub fn take_end(&mut self) -> Option<Outcome> {
-        self.ended.take()
-    }
-
-    /// Takes in how something it was busy with ended, and says it.
-    pub(super) fn end(&mut self, ended: Outcome) {
-        if let Ok(Said::Note(said)) | Err(said) = &ended {
-            self.say(said.clone());
-        }
-        self.ended = Some(ended);
-    }
-
-    /// Takes in a table that is made.
-    pub(super) fn follow_table(&mut self) {
-        if let Some(table) = self.table.take_if(|table| table.is_done()) {
-            self.end(table.finish());
-        }
-    }
-
     /// What goes on by itself, where there is no window to draw: files that come, drawings that end,
     /// ways that are gone at once.
     pub fn go_on(&mut self) {
-        self.follow_picture(0.0);
+        self.follow_picture();
         self.follow_film();
         self.follow_fetching();
         self.follow_table();
@@ -323,7 +293,7 @@ impl View {
             }
             Command::Table(table, out) => {
                 let source = self.source_of(table)?;
-                self.table = Some(Tabling::start(source, out.clone()));
+                self.errands.make(Tabling::start(source, out.clone()));
                 if out.is_some() {
                     self.note_done(command.clone());
                 }
@@ -383,10 +353,10 @@ impl View {
         if missing.is_empty() {
             return self.open(&paths, beside);
         }
-        if self.fetching.is_some() {
+        if self.errands.is_fetching() {
             return Err("other entries are being fetched: one command at a time".into());
         }
-        self.start_fetching(missing, Then::These(paths, beside));
+        self.errands.fetch(missing, Then::These(paths, beside));
         Ok(())
     }
 
@@ -447,11 +417,12 @@ impl View {
         sheet: Sheet,
         letters: f32,
     ) -> Result<(), String> {
-        if self.picture.is_some() {
+        if self.errands.is_drawing() {
             return Err("a picture is being drawn: one at a time".into());
         }
         let scale = sheet.size.1 as f32 / page::USUAL * letters;
-        self.picture = Some(Picture::start(self, out.clone(), sheet, scale));
+        let picture = Picture::start(self, out.clone(), sheet, scale);
+        self.errands.draw(picture);
         self.note_done(Command::Picture {
             out,
             size: self.size_said(&sheet, &self.sheet(None, sheet.transparent)),
@@ -469,7 +440,7 @@ impl View {
         sheet: Sheet,
         letters: f32,
     ) -> Result<(), String> {
-        if self.film.is_some() {
+        if self.errands.film().is_some() {
             return Err("a film is being drawn: one at a time".into());
         }
         let tour = self.tour(of, seconds)?;
@@ -479,7 +450,8 @@ impl View {
             film::Of::Turn | film::Of::Views => seconds,
         };
         let scale = sheet.size.1 as f32 / page::USUAL * letters;
-        self.film = Some(Film::start(self, out.clone(), tour, sheet, scale));
+        let film = Film::start(self, out.clone(), tour, sheet, scale);
+        self.errands.film_it(film);
         self.note_done(Command::Film {
             out,
             of: Some(of),

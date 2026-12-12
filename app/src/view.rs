@@ -13,6 +13,7 @@
 //! do too ([`menu`]). What it has of maps is in [`maps`].
 
 mod commands;
+mod errands;
 mod eye;
 mod maps;
 mod pointer;
@@ -84,6 +85,7 @@ use crate::timeline;
 use crate::tour::{Stop, Trip};
 use crate::widgets;
 
+use errands::{Errands, Then};
 pub use eye::Eye;
 pub use maps::Mapped;
 use pointer::Gesture;
@@ -263,22 +265,6 @@ struct KeyedFor {
     potential: Option<colour_key::Potential>,
 }
 
-/// What is done with files once they are chosen or fetched.
-enum Then {
-    /// They are shown in place of what is.
-    Open,
-    /// They are shown beside it.
-    Beside,
-    /// The session at this path, which names them, is shown.
-    Session(PathBuf),
-    /// These files, some of which they are, are shown, beside what is or in its place.
-    These(Vec<PathBuf>, bool),
-    /// What is shown is saved in the one.
-    Save,
-    /// The script that makes it is.
-    SaveScript,
-}
-
 /// The scene, kept as a resource.
 pub struct View {
     /// The structures shown, and where they are from.
@@ -378,9 +364,9 @@ pub struct View {
     pub text: bool,
     /// Where pictures are written: the first file's folder, else the current one.
     folder: PathBuf,
-    /// The picture being drawn, if one is, and the film.
-    picture: Option<Picture>,
-    film: Option<Film>,
+    /// What it waits for, made on threads of their own: the file dialog, entries fetched, a picture,
+    /// a film, a table.
+    errands: Errands,
     /// The views kept, and which was last gone to or kept.
     stops: Arc<Vec<Stop>>,
     stop: Option<usize>,
@@ -394,13 +380,6 @@ pub struct View {
     pub log: Log,
     /// The commands to be done, and how what one of them began ended.
     pub script: Script,
-    ended: Option<Outcome>,
-    /// A table being made.
-    table: Option<Tabling>,
-    /// The file dialog, if it is open, and what is to be done with what is chosen.
-    choosing: Option<(Choosing, Then)>,
-    /// The entries being fetched, if some are, and the same of them.
-    fetching: Option<(Fetching, Then)>,
     /// What the HUD says of the last picture, or of a file refused, and for how many seconds more.
     notice: Option<(String, f32)>,
     /// What the mouse's buttons are doing over the molecule.
@@ -499,23 +478,20 @@ impl View {
         }
         match self.saved_in().filter(|_| !anew) {
             Some(path) => self.save_in(path.into())?,
-            None if self.choosing.is_none() => {
-                let name = &self.models.each()[0].called;
-                let choosing = Choosing::to_save(&self.folder, name);
-                self.choosing = Some((choosing, Then::Save));
+            None => {
+                let (folder, name) = (&self.folder, &self.models.each()[0].called);
+                self.errands
+                    .choose(|| Choosing::to_save(folder, name), Then::Save);
             }
-            None => {}
         }
         Ok(())
     }
 
     /// Saves the script that does what was done and shows what is shown, in a file to be chosen.
     fn save_as_script(&mut self) {
-        if self.choosing.is_none() {
-            let name = &self.models.each()[0].called;
-            let choosing = Choosing::to_save_script(&self.folder, name);
-            self.choosing = Some((choosing, Then::SaveScript));
-        }
+        let (folder, name) = (&self.folder, &self.models.each()[0].called);
+        let dialog = || Choosing::to_save_script(folder, name);
+        self.errands.choose(dialog, Then::SaveScript);
     }
 
     /// The file its session is in, if it was saved in one or opened from it.
@@ -1562,7 +1538,7 @@ impl View {
             if missing.is_empty() {
                 return self.show_session(&session, path);
             }
-            self.start_fetching(missing, Then::Session(path.into()));
+            self.errands.fetch(missing, Then::Session(path.into()));
             return Ok(());
         }
         // A map by itself is laid on the atoms shown; where there are none, it is all there is.
@@ -1667,58 +1643,13 @@ impl View {
     /// What the HUD says of the file dialog, the entry being fetched or the picture being drawn,
     /// or of the last of them, for a while.
     pub fn notice(&self) -> Option<String> {
-        if let Some((_, then)) = &self.choosing {
-            return Some(match then {
-                Then::Save | Then::SaveScript => "save: choosing a file…".into(),
-                _ => "open: choosing files…".into(),
-            });
+        if let Some(doing) = self.errands.doing() {
+            return Some(doing);
         }
-        if let Some((fetching, _)) = &self.fetching {
-            return Some(format!("fetching {}…", fetching.describe()));
-        }
-        if self.picture.is_some() {
-            return Some("picture: drawing…".into());
-        }
-        if let (Some(film), None) = (&self.film, &self.notice) {
+        if let (Some(film), None) = (self.errands.film(), &self.notice) {
             return Some(film.said());
         }
         self.notice.as_ref().map(|(text, _)| text.clone())
-    }
-
-    /// Starts fetching `entries`, for `then` to be done once they are there; unless some are being
-    /// fetched.
-    fn start_fetching(&mut self, entries: Vec<Entry>, then: Then) {
-        if self.fetching.is_none() {
-            self.fetching = Some((Fetching::start(entries), then));
-        }
-    }
-
-    /// Does with the files at `paths` what they were chosen or fetched for.
-    fn follow_on(&mut self, then: Then, paths: &[PathBuf]) -> Result<(), String> {
-        match then {
-            Then::Open => self.open(paths, false),
-            Then::Beside => self.open(paths, true),
-            Then::Session(path) => self.open(&[path], false),
-            Then::These(paths, beside) => self.open(&paths, beside),
-            Then::Save | Then::SaveScript => {
-                let path = paths.first().cloned().ok_or("no file was chosen")?;
-                match then {
-                    Then::Save => self.save_in(session::named(path)?),
-                    _ => self.save_script(&session::named_as(path, script::EXTENSION)?),
-                }
-            }
-        }
-    }
-
-    /// Opens the entries once they are fetched; says why, if they are not.
-    fn follow_fetching(&mut self) {
-        let Some((done, then)) = self.fetching.take_if(|(f, _)| f.is_done()) else {
-            return;
-        };
-        let opened = done.finish();
-        let opened = opened.and_then(|paths| self.follow_on(then, &paths));
-        let opened = opened.map(|()| Said::Nothing);
-        self.end(opened.map_err(|e| format!("not fetched: {e}")));
     }
 
     /// Starts a picture of what is shown, at twice the window's size, unless one is being drawn;
@@ -1741,44 +1672,14 @@ impl View {
         self.draw_picture(out, sheet, page::USUAL / high.max(1.0))
     }
 
-    /// Opens the file dialog, unless it is open, for `then` to be done with the files chosen.
-    fn start_choosing(&mut self, then: Then) {
-        if self.choosing.is_none() {
-            let beside = matches!(then, Then::Beside);
-            self.choosing = Some((Choosing::start(&self.folder, beside), then));
-        }
-    }
-
-    /// Opens the files chosen once the dialog closes, or saves in the one; says why, if it cannot.
-    fn follow_choosing(&mut self) {
-        let Some((done, then)) = self.choosing.take_if(|(c, _)| c.is_done()) else {
-            return;
-        };
-        if let Some(Err(e)) = done.finish().map(|paths| self.follow_on(then, &paths)) {
-            self.notice = Some((format!("open: {e}"), NOTICE_SECONDS));
-        }
-    }
-
-    /// Takes in a finished picture, and lets the HUD's word on the last one lapse.
-    fn follow_picture(&mut self, dt: f32) {
+    /// Lets the HUD's word on the last thing done lapse, `dt` seconds on.
+    fn lapse_notice(&mut self, dt: f32) {
         if let Some((_, left)) = &mut self.notice {
             *left -= dt;
             if *left <= 0.0 {
                 self.notice = None;
             }
         }
-        if !self.picture.as_ref().is_some_and(Picture::is_done) {
-            return;
-        }
-        let Some(picture) = self.picture.take() else {
-            return;
-        };
-        let drawn = picture.finish();
-        if drawn.is_err() {
-            (self.record).let_go(|done| matches!(done, Command::Picture { .. }));
-        }
-        let drawn = drawn.map(|path| Said::Note(format!("picture: {}", path.display())));
-        self.end(drawn.map_err(|e| format!("picture: not drawn: {e}")));
     }
 
     /// Whether what is on the screen is not yet what the view asks for: a surface, or a map's, is
@@ -2038,8 +1939,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         hud,
         text: true,
         folder,
-        picture: None,
-        film: None,
+        errands: Errands::default(),
         stops: Arc::default(),
         stop: None,
         trip: None,
@@ -2047,10 +1947,6 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         opened: BTreeMap::new(),
         log: Log::default(),
         script: Script::default(),
-        ended: None,
-        table: None,
-        choosing: None,
-        fetching: None,
         notice: None,
         gesture: Gesture::default(),
     };
@@ -2105,7 +2001,8 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     }
     follow_menu(world, &mut view, input, on_menu);
     prompt::update(world, &mut view, input);
-    view.follow_picture(dt);
+    view.lapse_notice(dt);
+    view.follow_picture();
     view.follow_film();
     view.follow_choosing();
     view.follow_fetching();
@@ -2259,7 +2156,7 @@ fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_menu: bool)
         Some(Asked::Do(action)) => view.perform(world, action),
         Some(Asked::Fetch { entries, beside }) => {
             let then = if beside { Then::Beside } else { Then::Open };
-            view.start_fetching(entries, then);
+            view.errands.fetch(entries, then);
         }
         Some(Asked::Paper(text)) => match text.as_str() {
             "" => view.page.paper = None,

@@ -115,7 +115,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
 - Komutlar ve betikler (`--run`, `--no-window`, `--pipe`): `command.rs` dilin tek tablosu (`WORDS` + her `Action`'ın
   `Action::command`'ı); `Display` yazdığını `read` aynen geri okur (testi var), çünkü betik kaydı buna dayanır.
   `view/commands.rs` yapar (`View::run`), `script.rs` sırayla yürütür: resim, film, indirme, tablo ya da görünüme gidiş
-  sürerken (`View::is_busy`) sonraki satır bekler. Görünümün işlevleri yapamadığını `Result` ile söyler; HUD'a yazan
+  sürerken (`View::is_busy`; `view/errands.rs`'in `Errands`'ı: dosya diyaloğu, indirme, resim, film, tablo, her birinden bir tane, ve sonuncunun nasıl bittiği) sonraki satır bekler. Görünümün işlevleri yapamadığını `Result` ile söyler; HUD'a yazan
   `act`/`perform`. Sorulanın yanıtı (`Said::Answer`) stdout'a, yapılan (`Said::Note`) stderr'e gider. Pencere yokken
   `View::update` çalışmaz, `View::go_on` yeter; yazı tipi `FontId::UNRESOLVED`. Bir betiğin dosya adları betiğin kendi
   klasöründen, `run -` ile komut satırına (Enter, `prompt.rs`) yazılanlar gizmol'un başladığı klasörden görülür.

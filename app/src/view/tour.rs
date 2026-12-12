@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use crate::command::{Change, Command};
+use crate::command::Change;
 use crate::film::{self, Of};
 use crate::tour::{Seen, Stop, Tour, Trip};
 use crate::video::RATE;
@@ -233,22 +233,9 @@ impl View {
 
     /// Stops the film being drawn.
     pub(super) fn stop_film(&mut self) -> Result<(), String> {
-        let film = self.film.as_ref().ok_or("no film is being drawn")?;
+        let film = self.errands.film().ok_or("no film is being drawn")?;
         film.stop();
         Ok(())
-    }
-
-    /// Takes in a film that is done.
-    pub(super) fn follow_film(&mut self) {
-        let Some(film) = self.film.take_if(|film| film.is_done()) else {
-            return;
-        };
-        let drawn = film.finish();
-        if drawn.is_err() {
-            (self.record).let_go(|done| matches!(done, Command::Film { .. }));
-        }
-        let drawn = drawn.map(|path| Said::Note(format!("film: {}", path.display())));
-        self.end(drawn.map_err(|e| format!("film: not drawn: {e}")));
     }
 }
 
