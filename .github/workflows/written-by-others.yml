@@ -89,3 +89,23 @@ jobs:
           name: gromacs-${{ matrix.name }}
           path: core/tests/data/gromacs/*.tpr.gz
           if-no-files-found: error
+
+  martini:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: GROMACS, from conda-forge; martinize2 and insane, from PyPI
+        run: |
+          curl -sSLf https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj bin/micromamba
+          bin/micromamba create -y -q -p "$PWD/martini" -c conda-forge "gromacs=2026.3=nompi_h*" python=3.12 pip
+          "$PWD/martini/bin/pip" install -q vermouth==0.15.0 insane==1.2.0 mdtraj==1.11.2 "setuptools<81"
+          echo "$PWD/martini/bin" >> "$GITHUB_PATH"
+          echo "GMXLIB=$PWD/martini/share/gromacs/top" >> "$GITHUB_ENV"
+      - name: Made
+        run: core/tests/data/martini/make.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: martini
+          path: core/tests/data/martini/*
+          if-no-files-found: error
