@@ -9,12 +9,12 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
-use std::thread::JoinHandle;
 
 use gizmo::simple::GpuFrames;
 
 use gizmol_core::paper::Paper;
 
+use crate::host::Pending;
 use crate::models::Models;
 use crate::settings;
 use crate::still::{self, Sheet};
@@ -137,7 +137,7 @@ fn draw(
 
 /// A film of what a window shows, being drawn on a thread of its own.
 pub struct Film {
-    drawing: JoinHandle<Result<PathBuf, String>>,
+    drawing: Pending<Result<PathBuf, String>>,
     progress: Arc<Progress>,
 }
 
@@ -150,7 +150,7 @@ impl Film {
         let maps = view.maps().still();
         let progress = Arc::new(Progress::default());
         let told = progress.clone();
-        let drawing = std::thread::spawn(move || {
+        let drawing = Pending::work(move || {
             let adjust = |view: &mut View| {
                 view.take_maps(maps);
                 view.set_pose(pose);
@@ -185,12 +185,12 @@ impl Film {
 
     /// Whether the drawing is done, or given up.
     pub fn is_done(&self) -> bool {
-        self.drawing.is_finished()
+        self.drawing.is_done()
     }
 
     /// The file written, or why none was; waits for the drawing to be done.
     pub fn finish(self) -> Result<PathBuf, String> {
-        let drawn = self.drawing.join();
+        let drawn = self.drawing.finish();
         drawn.unwrap_or_else(|_| Err("its drawing stopped".into()))
     }
 }

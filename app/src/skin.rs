@@ -5,7 +5,6 @@
 //! is one round the same atoms in the same places: another colouring or a site makes no other.
 
 use std::sync::Arc;
-use std::thread::JoinHandle;
 
 use gizmo::renderer::components::MeshData;
 use gizmol_core::borders;
@@ -16,6 +15,7 @@ use gizmol_core::sky::Sky;
 use gizmol_core::surface::{self, Sphere};
 
 use crate::draw;
+use crate::host::Pending;
 
 /// How many surfaces are kept where fewer are drawn: one no longer drawn is there at once when it
 /// is again.
@@ -209,7 +209,7 @@ impl Skins {
 
     /// Returns once the surfaces being made are done: the next [`get`](Self::get) has them.
     pub fn wait(&self) {
-        let is_at_work = |p: &Place| p.making.as_ref().is_some_and(|m| !m.thread.is_finished());
+        let is_at_work = |p: &Place| p.making.as_ref().is_some_and(|m| !m.work.is_done());
         while self.places.iter().any(is_at_work) {
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
@@ -228,7 +228,7 @@ struct Place {
 
 struct Making {
     want: Wanted,
-    thread: JoinHandle<(Arc<Bare>, Skin)>,
+    work: Pending<(Arc<Bare>, Skin)>,
 }
 
 impl Place {
@@ -237,12 +237,12 @@ impl Place {
     /// One is made at a time, and not stopped midway: asked for another, this finishes the one it
     /// is at first.
     fn take_in(&mut self, want: &Wanted) {
-        let Some(done) = self.making.take_if(|m| m.thread.is_finished()) else {
+        let Some(done) = self.making.take_if(|m| m.work.is_done()) else {
             return;
         };
         // Should making it panic, which says why on stderr, there is none: an empty one, not the
         // same tried again each frame.
-        let (bare, skin) = match done.thread.join() {
+        let (bare, skin) = match done.work.finish() {
             Ok((bare, skin)) => (Some(bare), skin),
             Err(_) => (None, no_atoms()),
         };
@@ -265,7 +265,7 @@ impl Place {
         spacing: f64,
     ) {
         let Wanted { of, paint } = want.clone();
-        let thread = std::thread::spawn(move || {
+        let work = Pending::work(move || {
             let bare = bare.unwrap_or_else(|| {
                 Arc::new(Bare {
                     mesh: surface::around(&spheres, paint.centre, spacing),
@@ -279,7 +279,7 @@ impl Place {
         });
         self.making = Some(Making {
             want: want.clone(),
-            thread,
+            work,
         });
     }
 

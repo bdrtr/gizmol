@@ -8,11 +8,11 @@ use std::collections::VecDeque;
 use std::fs::File;
 use std::io::BufWriter;
 use std::path::{Path, PathBuf};
-use std::thread::JoinHandle;
 
 use rusty_h264_common::YuvFrame;
 use rusty_h264_encoder::{Encoder, EncoderConfig, Preset};
 
+use crate::host::Pending;
 use crate::mp4::Mp4;
 
 /// Pictures a second.
@@ -38,7 +38,7 @@ pub struct Video {
     size: (u32, u32),
     /// The pictures of the second being gathered, and those being coded, in their order.
     gathered: Vec<YuvFrame>,
-    coding: VecDeque<JoinHandle<Result<Vec<Vec<u8>>, String>>>,
+    coding: VecDeque<Pending<Result<Vec<Vec<u8>>, String>>>,
     /// How many are coded at once.
     most: usize,
 }
@@ -91,7 +91,7 @@ impl Video {
         }
         let pictures = std::mem::take(&mut self.gathered);
         let (wide, high) = (self.size.0 as usize, self.size.1 as usize);
-        self.coding.push_back(std::thread::spawn(move || {
+        self.coding.push_back(Pending::work(move || {
             let mut how = EncoderConfig::new(wide, high);
             (how.qp, how.bitrate) = (COARSENESS, 0);
             (how.gop_size, how.framerate) = (RATE, RATE as f32);
@@ -104,7 +104,7 @@ impl Video {
     /// Writes what is coded, waiting for it until no more than `left` seconds of it are under way.
     fn write(&mut self, left: usize) -> Result<(), String> {
         while self.coding.len() > left {
-            let coded = self.coding.pop_front().expect("more than some").join();
+            let coded = self.coding.pop_front().expect("more than some").finish();
             let coded = coded.map_err(|_| "its coding stopped".to_string())??;
             let film = self.film.as_mut().expect("not finished yet");
             for picture in coded {

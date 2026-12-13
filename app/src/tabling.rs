@@ -3,7 +3,6 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::thread::JoinHandle;
 
 use gizmol_core::area::Open;
 use gizmol_core::measure::Measure;
@@ -12,6 +11,7 @@ use gizmol_core::notes::Measured;
 use gizmol_core::select::Selection;
 use gizmol_core::{tables, Trajectory};
 
+use crate::host::Pending;
 use crate::measuring::{self, Of, SHARE};
 use crate::script::Said;
 
@@ -71,12 +71,12 @@ impl Source {
 }
 
 /// A table being made.
-pub struct Tabling(JoinHandle<Result<Said, String>>);
+pub struct Tabling(Pending<Result<Said, String>>);
 
 impl Tabling {
     /// Starts making the table of `source`, to be written into `out` or to be the answer.
     pub fn start(source: Source, out: Option<PathBuf>) -> Tabling {
-        Tabling(std::thread::spawn(move || {
+        Tabling(Pending::work(move || {
             let table = source.table()?;
             let Some(out) = out else {
                 return Ok(Said::Answer(table.trim_end().into()));
@@ -88,12 +88,12 @@ impl Tabling {
     }
 
     pub fn is_done(&self) -> bool {
-        self.0.is_finished()
+        self.0.is_done()
     }
 
     /// What came of it.
     pub fn finish(self) -> Result<Said, String> {
         let stopped = || Err("no table: its making stopped".into());
-        self.0.join().unwrap_or_else(|_| stopped())
+        self.0.finish().unwrap_or_else(|_| stopped())
     }
 }

@@ -74,6 +74,7 @@ mod fetch;
 mod film;
 mod finish;
 mod history;
+mod host;
 mod hud;
 mod key;
 mod last;

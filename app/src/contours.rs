@@ -3,7 +3,6 @@
 //! surface can be made, and the window goes on.
 
 use std::sync::Arc;
-use std::thread::JoinHandle;
 
 use gizmo::core::IsHidden;
 use gizmo::prelude::*;
@@ -14,6 +13,7 @@ use gizmol_core::style::Stick;
 
 use crate::draw::{self, mesh_data, opaque, stick_copy};
 use crate::finish::Light;
+use crate::host::Pending;
 use crate::maps::Which;
 
 /// The most triangles a surface has, and the most lines a mesh of them: a map that has more is drawn
@@ -79,7 +79,7 @@ struct Side {
     lines: Entity,
     /// What was asked for of what is there, and that.
     made: Option<(Wanted, Made)>,
-    making: Option<(Wanted, JoinHandle<Made>)>,
+    making: Option<(Wanted, Pending<Made>)>,
     /// How thick its lines were made.
     thick: f32,
     /// How it is shown: whether it is, as lines, and seen through.
@@ -139,7 +139,7 @@ impl Contours {
     pub fn wait(&self) {
         let is_at_work = |side: &Side| {
             let making = side.making.as_ref();
-            making.is_some_and(|(_, thread)| !thread.is_finished())
+            making.is_some_and(|(_, work)| !work.is_done())
         };
         while self.sides.iter().any(|(_, side)| is_at_work(side)) {
             std::thread::sleep(std::time::Duration::from_millis(1));
@@ -191,10 +191,10 @@ impl Side {
         centre: [f64; 3],
         thick: f32,
     ) {
-        if let Some((of, thread)) = self.making.take_if(|(_, thread)| thread.is_finished()) {
+        if let Some((of, work)) = self.making.take_if(|(_, work)| work.is_done()) {
             // Should making it panic, which says why on stderr, there is nothing to show of it: not
             // the same tried again each frame.
-            let made = thread.join().unwrap_or_else(|_| Made {
+            let made = work.finish().unwrap_or_else(|_| Made {
                 drawn: Drawn::Lines(Vec::new()),
                 origin: centre,
                 every: 1,
@@ -209,8 +209,8 @@ impl Side {
         };
         if want.on && self.making.is_none() && !is_there(&self.made) {
             let of = want.clone();
-            let thread = std::thread::spawn(move || make(&of, centre));
-            self.making = Some((want.clone(), thread));
+            let work = Pending::work(move || make(&of, centre));
+            self.making = Some((want.clone(), work));
         }
         let Some((of, made)) = &self.made else {
             return;

@@ -20,13 +20,13 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
-use std::thread::JoinHandle;
 
 use gizmo::renderer::Renderer;
 use gizmo::simple::{GpuFrames, SceneBuilder, SimpleSceneState};
 use gizmol_core::paper::Paper;
 
 use crate::background::{cut_out, Background};
+use crate::host::Pending;
 use crate::key;
 use crate::models::Models;
 use crate::page;
@@ -229,7 +229,7 @@ fn save(picture: &image::RgbaImage, paper: Option<Paper>, out: &Path) -> Result<
 
 /// A picture of a window's view, being drawn on a thread of its own.
 pub struct Picture {
-    drawing: JoinHandle<Result<PathBuf, String>>,
+    drawing: Pending<Result<PathBuf, String>>,
 }
 
 impl Picture {
@@ -239,7 +239,7 @@ impl Picture {
         let (source, mut pose) = view.snapshot();
         pose.page.paper = sheet.paper;
         let maps = view.maps().still();
-        let drawing = std::thread::spawn(move || {
+        let drawing = Pending::work(move || {
             let adjust = |view: &mut View| {
                 view.take_maps(maps);
                 view.set_pose(pose);
@@ -256,13 +256,13 @@ impl Picture {
 
     /// Whether the drawing is done, written or not.
     pub fn is_done(&self) -> bool {
-        self.drawing.is_finished()
+        self.drawing.is_done()
     }
 
     /// The file written, or why none was; waits for the drawing to be done.
     pub fn finish(self) -> Result<PathBuf, String> {
         self.drawing
-            .join()
+            .finish()
             .unwrap_or_else(|_| Err("its drawing stopped".into()))
     }
 }

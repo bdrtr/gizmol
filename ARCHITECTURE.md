@@ -66,7 +66,9 @@ the camera, the panels. Three things keep it manageable:
   screen, so that all of it is of one frame and one scene.
 
 Slow work never holds the window: surfaces, map contours, the plots' measuring, tables, pictures and films run
-on threads of their own, and a script's next line waits for them (`View::is_busy`, `view/errands.rs`).
+on threads of their own, and a script's next line waits for them (`View::is_busy`, `view/errands.rs`). Each is a
+`host::Pending` (`host.rs`): what gizmol asks of what it runs on, a computer or a browser, is there, so that the
+rest is the same in both (ROADMAP 1.3).
 
 `View` has the most state, and changes there collide most. Its methods are in modules of what they are about,
 under `view/`: `sessions.rs` (undo, sessions, what is kept for the next time), `system.rs` (the trajectory

@@ -8,16 +8,16 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::thread::JoinHandle;
 
 use gizmol_core::formats::{FORMATS, MAPS, MOTIONS};
 
+use crate::host::Pending;
 use crate::script;
 use crate::session;
 
 /// A file dialog, open on a thread of its own.
 pub struct Choosing {
-    choosing: JoinHandle<Option<Vec<PathBuf>>>,
+    choosing: Pending<Option<Vec<PathBuf>>>,
 }
 
 impl Choosing {
@@ -35,7 +35,7 @@ impl Choosing {
                 &extensions(&[session::EXTENSION, script::EXTENSION]),
             ),
         };
-        let choosing = std::thread::spawn(move || dialog.pick_files());
+        let choosing = Pending::work(move || dialog.pick_files());
         Choosing { choosing }
     }
 
@@ -45,7 +45,7 @@ impl Choosing {
         let dialog = dialog(folder, "Save what is shown as a session")
             .set_file_name(format!("{name}.{}", session::EXTENSION))
             .add_filter("gizmol's sessions", &[session::EXTENSION]);
-        let choosing = std::thread::spawn(move || Some(vec![dialog.save_file()?]));
+        let choosing = Pending::work(move || Some(vec![dialog.save_file()?]));
         Choosing { choosing }
     }
 
@@ -54,19 +54,19 @@ impl Choosing {
         let dialog = dialog(folder, "Save what was done as a script")
             .set_file_name(format!("{name}.{}", script::EXTENSION))
             .add_filter("gizmol's scripts", &[script::EXTENSION]);
-        let choosing = std::thread::spawn(move || Some(vec![dialog.save_file()?]));
+        let choosing = Pending::work(move || Some(vec![dialog.save_file()?]));
         Choosing { choosing }
     }
 
     /// Whether the dialog is closed.
     pub fn is_done(&self) -> bool {
-        self.choosing.is_finished()
+        self.choosing.is_done()
     }
 
     /// The files chosen: none if the dialog was cancelled, or could not be shown. Waits for the
     /// dialog to close.
     pub fn finish(self) -> Option<Vec<PathBuf>> {
-        self.choosing.join().ok().flatten()
+        self.choosing.finish().ok().flatten()
     }
 }
 

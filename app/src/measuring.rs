@@ -4,7 +4,6 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use gizmol_core::motion::{coarse_to_fine, Fit, Measuring, Representatives};
@@ -12,6 +11,7 @@ use gizmol_core::polymer::Polymer;
 use gizmol_core::select::Selection;
 use gizmol_core::{tables, Trajectory};
 
+use crate::host::Pending;
 use crate::models::{stand_for, Model, Onto};
 
 /// How long is measured between one look at whether it is still wanted and the next, and between one
@@ -118,7 +118,7 @@ pub struct Course {
     latest: Arc<Mutex<Latest>>,
     given_up: Arc<AtomicBool>,
     played: Arc<AtomicBool>,
-    thread: JoinHandle<()>,
+    work: Pending<()>,
 }
 
 impl Course {
@@ -133,7 +133,7 @@ impl Course {
             let mut latest = says.lock().unwrap_or_else(PoisonError::into_inner);
             *latest = Some(news.map(Arc::new));
         };
-        let thread = std::thread::spawn(move || {
+        let work = Pending::work(move || {
             if let Err(why) = measure(&what, [&stop, &is_played], &say) {
                 say(Err(why));
             }
@@ -143,7 +143,7 @@ impl Course {
             latest,
             given_up,
             played,
-            thread,
+            work,
         }
     }
 
@@ -160,7 +160,7 @@ impl Course {
 
     /// Whether it is over, all measured or not.
     pub fn is_over(&self) -> bool {
-        self.thread.is_finished()
+        self.work.is_done()
     }
 }
 
