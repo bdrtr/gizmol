@@ -57,6 +57,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - name: Tests
         run: cargo test --locked --release --workspace
+      # Windows's own driver for a machine without a graphics card draws in wrong colours, and others
+      # each time, and on ARM loses its device drawing a film; Microsoft's newer one, for testing, draws
+      # right, and the same every time. Beside the program, so that the self-test has it too.
+      - name: A processor's graphics driver, for Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          curl -sSLfo warp.zip https://www.nuget.org/api/v2/package/Microsoft.Direct3D.WARP/1.0.23
+          echo "700769c2beeea43561f0a0e4337532fbd712be37db8a005ab72f17823f34f3f5  warp.zip" | sha256sum -c
+          7z x -bso0 -owarp warp.zip
+          cp warp/build/native/bin/${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}/d3d10warp.dll target/release/
       # The viewer driven without a window: a file loaded, played, turned, restyled, replaced,
       # broken and mended.
       - name: Viewer self-test
@@ -67,16 +78,6 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.os == 'windows-11-arm' && '3.11' || '3.10' }}
-      # Windows's own driver for a machine without a graphics card draws in wrong colours, and others
-      # each time; Microsoft's newer one, for testing, draws right, and the same every time.
-      - name: A processor's graphics driver, for Windows
-        if: runner.os == 'Windows'
-        shell: bash
-        run: |
-          curl -sSLfo warp.zip https://www.nuget.org/api/v2/package/Microsoft.Direct3D.WARP/1.0.23
-          echo "700769c2beeea43561f0a0e4337532fbd712be37db8a005ab72f17823f34f3f5  warp.zip" | sha256sum -c
-          7z x -bso0 -owarp warp.zip
-          cp warp/build/native/bin/${{ runner.arch == 'ARM64' && 'arm64' || 'x64' }}/d3d10warp.dll target/release/
       - name: Python module
         run: python -m unittest discover -v -s python/tests
         shell: bash
