@@ -46,6 +46,9 @@ any of them may change how something works.
   the box tilted or not, each type's element from its mass or its label; a dump's frames, its atoms put in
   the order of their numbers, wrapped, unwrapped or scaled. `data.peptide` and `dump.peptide` are known by
   their names, as LAMMPS's examples name them.
+- A press of the mouse turns the view only by how it is moved while it is held: a cursor brought back into
+  the window and pressed at once, or a click another program makes, turned it as far as it had jumped,
+  and was then no click.
 
 ## [0.3.1] — 2026-12-13
 

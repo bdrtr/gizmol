@@ -26,7 +26,8 @@ pub(super) fn follow(world: &World, view: &mut View, input: &Input, dt: f32, ove
     let cursor = input.mouse_position();
     let gesture = &mut view.gesture;
     let buttons = [mouse::LEFT, mouse::RIGHT, mouse::MIDDLE];
-    if buttons.map(|b| input.is_mouse_button_just_pressed(b)) != [false; 3] {
+    let pressed_now = buttons.map(|b| input.is_mouse_button_just_pressed(b)) != [false; 3];
+    if pressed_now {
         (gesture.moved, gesture.on_panel) = (0.0, over_panel);
     }
     // The right or the middle button moves the view, and so does the left with Shift, for a
@@ -34,8 +35,13 @@ pub(super) fn follow(world: &World, view: &mut View, input: &Input, dt: f32, ove
     let held = buttons.map(|b| input.is_mouse_button_pressed(b) && !gesture.on_panel);
     let [left, right, middle] = held;
     if left || right || middle {
-        // (how far the mouse went, whatever the screen's density)
-        let (dx, dy) = input.mouse_delta();
+        // (how far the mouse went, whatever the screen's density). What it went in the frame the button
+        // went down in, it went to where it was pressed, before: a cursor coming back into the window
+        // and pressed at once, a click a program makes, would turn the view as far as it jumped.
+        let (dx, dy) = match pressed_now {
+            true => (0.0, 0.0),
+            false => input.mouse_delta(),
+        };
         gesture.moved += dx.abs() + dy.abs();
         // Whoever takes hold of it has it.
         view.trip = None;

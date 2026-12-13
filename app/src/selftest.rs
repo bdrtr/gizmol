@@ -114,6 +114,16 @@ fn seen(run: &HeadlessFrames, point: Vec3) -> Option<Vec2> {
     Some(at / widgets::scale(&run.world))
 }
 
+/// A drag of the left button by `(dx, dy)` pixels, as a hand makes it: pressed in one frame, moved in
+/// the next, then let go.
+fn drag(run: &mut HeadlessFrames, (dx, dy): (f32, f32)) {
+    run.input.on_mouse_button_pressed(mouse::LEFT);
+    run.frame(1.0 / 60.0, view::update);
+    run.input.on_mouse_delta(dx, dy);
+    run.frame(1.0 / 60.0, view::update);
+    run.input.on_mouse_button_released(mouse::LEFT);
+}
+
 fn press(run: &mut HeadlessFrames, key: KeyCode) {
     run.input.on_key_pressed(key as u32);
     run.frame(1.0 / 60.0, view::update);
@@ -414,18 +424,21 @@ pub fn run() -> bool {
     ));
 
     // A drag turns the camera about the centre at the same distance; the wheel brings it nearer.
+    // Where the cursor jumped to as the button went down (back into the window, or a click a program
+    // makes) is not dragged.
     let before = view(&run).eye.orbit;
-    run.input.on_mouse_button_pressed(mouse::LEFT);
-    run.input.on_mouse_delta(40.0, -25.0);
-    run.frame(1.0 / 60.0, view::update);
-    run.input.on_mouse_button_released(mouse::LEFT);
+    run.input.on_mouse_delta(300.0, 200.0);
+    drag(&mut run, (40.0, -25.0));
     let turned = view(&run).eye.orbit;
+    let mut by_hand = before;
+    by_hand.drag(40.0, -25.0);
     let eye = position(&run, view(&run).eye.camera());
     checks.push((
-        "a drag turns the camera, distance kept",
+        "a drag turns the camera, distance kept; a jump as it is pressed does not",
         turned.yaw != before.yaw
             && turned.pitch != before.pitch
             && turned.distance == before.distance
+            && turned == by_hand
             && eye.distance(turned.eye()) < 1e-4,
     ));
 
@@ -538,10 +551,7 @@ pub fn run() -> bool {
     ));
     press(&mut run, KeyCode::KeyR);
     // A drag is not a click; a click on nothing, and Esc, let them all go.
-    run.input.on_mouse_button_pressed(mouse::LEFT);
-    run.input.on_mouse_delta(30.0, 0.0);
-    run.frame(1.0 / 60.0, view::update);
-    run.input.on_mouse_button_released(mouse::LEFT);
+    drag(&mut run, (30.0, 0.0));
     run.frame(1.0 / 60.0, view::update);
     let dragged = picked(&run).0;
     press(&mut run, KeyCode::KeyR);
