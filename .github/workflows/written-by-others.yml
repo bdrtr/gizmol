@@ -1,0 +1,29 @@
+name: Written by others
+
+# Files that other programs write, for the readers' tests: made by those programs, from the scripts
+# beside the files, and put among the run's artifacts to be looked at and committed. Run by hand, or
+# by a change to this file.
+on:
+  workflow_dispatch:
+  push:
+    paths: [.github/workflows/written-by-others.yml]
+
+jobs:
+  amber:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: AmberTools, from conda-forge
+        run: |
+          curl -sSLf https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj bin/micromamba
+          bin/micromamba create -y -q -p "$PWD/amber" -c conda-forge ambertools
+          bin/micromamba list -p "$PWD/amber" ambertools | tail -1
+          echo "$PWD/amber/bin" >> "$GITHUB_PATH"
+      - name: Made
+        run: core/tests/data/amber/make.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: amber
+          path: core/tests/data/amber/*
+          if-no-files-found: error
