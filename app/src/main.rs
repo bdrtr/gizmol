@@ -665,6 +665,10 @@ fn main() {
 /// on it (`host::browser`).
 #[cfg(target_arch = "wasm32")]
 fn main() {
+    // (started again as the page's worker, which reads what the page cannot: no window there)
+    if host::browser::is_worker() {
+        return host::browser::serve();
+    }
     let built_in = opened(Vec::new(), view::Look::default());
     let shown = built_in.expect("the molecule built in is read from nothing");
     window(shown, None, None);

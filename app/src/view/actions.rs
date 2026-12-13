@@ -119,10 +119,12 @@ impl View {
                 self.playback.set_playing(!playing && self.trip.is_none());
                 self.trip = None;
             }
-            Action::Next => self.playback.show(frame + 1, count),
-            Action::Previous => self.playback.show(frame.saturating_sub(1), count),
-            Action::First => self.playback.show(0, count),
-            Action::Last => self.playback.show(count - 1, count),
+            Action::Next => self.playback.show(frame + 1, &self.trajectory.frames),
+            Action::Previous => self
+                .playback
+                .show(frame.saturating_sub(1), &self.trajectory.frames),
+            Action::First => self.playback.show(0, &self.trajectory.frames),
+            Action::Last => self.playback.show(count - 1, &self.trajectory.frames),
             Action::ResetView => {
                 if self.plan.site.is_some() {
                     self.scene.let_go(Role::Site);

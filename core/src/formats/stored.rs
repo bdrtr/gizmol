@@ -18,11 +18,19 @@ pub struct Stored {
 enum Bytes {
     File(File),
     Held(Arc<[u8]>),
+    /// A file a page has, read by its worker ([`crate::files::give_reader`]).
+    Given(Arc<dyn crate::files::ReadAt>),
 }
 
 impl Stored {
     /// The file at `path`, open: the bytes given as it, if they were ([`crate::files`]).
     pub fn open(path: &Path) -> io::Result<Stored> {
+        if let Some(reader) = crate::files::given_reader(path) {
+            return Ok(Stored {
+                size: reader.size(),
+                bytes: Bytes::Given(reader),
+            });
+        }
         if let Some(bytes) = crate::files::given(path) {
             return Ok(Stored {
                 size: bytes.len() as u64,
@@ -62,6 +70,7 @@ impl Stored {
                 piece.copy_from_slice(&bytes[start as usize..][..count]);
                 Ok(())
             }
+            Bytes::Given(reader) => reader.read_at(start, &mut piece),
         };
         read.map_err(|e| e.to_string())?;
         Ok(piece)

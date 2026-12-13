@@ -81,11 +81,14 @@ impl Pace {
 }
 
 /// Where a run is, and whether it goes on by itself. The frame changes only here, so that it is
-/// always one the run has.
+/// always one the run has, and one that can be had: a frame another program reads (a page's worker)
+/// is shown once it is there, and a run that plays waits for it.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Playback {
     /// The frame shown, from 0.
     frame: usize,
+    /// The frame asked to be shown, while it cannot be had yet.
+    asked: Option<usize>,
     /// Whether the frames advance by themselves.
     playing: bool,
     /// How fast they do.
@@ -103,14 +106,30 @@ impl Playback {
         self.playing
     }
 
-    /// Shows frame `k` of a run of `count`, or its last.
-    pub fn show(&mut self, k: usize, count: usize) {
-        self.frame = k.min(count - 1);
+    /// Shows frame `k` of `frames`, or their last: now, or once it can be had
+    /// ([`Frames::is_ready`]), the one shown meanwhile staying if they have it.
+    pub fn show(&mut self, k: usize, frames: &Frames) {
+        let last = frames.count() - 1;
+        let k = k.min(last);
+        if frames.is_ready(k) {
+            (self.frame, self.asked) = (k, None);
+            return;
+        }
+        frames.ahead(k);
+        self.asked = Some(k);
+        if self.frame > last || !frames.is_ready(self.frame) {
+            self.frame = 0;
+        }
+    }
+
+    /// The frame asked to be shown, while it cannot be had yet.
+    pub fn asked(&self) -> Option<usize> {
+        self.asked
     }
 
     /// Back to the first frame, and stopped there: for another run.
     pub fn rewind(&mut self) {
-        (self.frame, self.playing) = (0, false);
+        (self.frame, self.asked, self.playing) = (0, None, false);
     }
 
     /// Starts the frames going by themselves, from the one shown, or stops them.
@@ -124,19 +143,43 @@ impl Playback {
     /// Lets `seconds` pass while playing, and reads ahead the frame likely to be next. With `drawn`
     /// false the last is not drawn yet, and the frames that pass meanwhile are left out: played at
     /// its pace, and none drawn half, where a frame takes longer to draw than it lasts.
+    ///
+    /// The frame asked to be shown is, once it can be had. Until the next can, a run waits for it, the
+    /// time passing as if it were stopped; and where the frame due is not the one read ahead and cannot
+    /// be had, that one is shown.
     pub fn advance(&mut self, seconds: f32, drawn: bool, frames: &Frames) {
+        let count = frames.count();
+        if let Some(k) = self.asked {
+            match k < count && frames.is_ready(k) {
+                true => (self.frame, self.asked) = (k, None),
+                false => return,
+            }
+        }
         if !self.playing {
             return;
         }
-        let steps = self.pace.pass(seconds, drawn);
-        self.frame = (self.frame + steps) % frames.count();
-        frames.ahead((self.frame + self.pace.next()) % frames.count());
+        let ahead = self.pace.next();
+        let next = (self.frame + ahead) % count;
+        if !frames.is_ready(next) {
+            frames.ahead(next);
+            return;
+        }
+        let mut steps = self.pace.pass(seconds, drawn);
+        if !frames.is_ready((self.frame + steps) % count) {
+            steps = ahead;
+        }
+        self.frame = (self.frame + steps) % count;
+        frames.ahead((self.frame + self.pace.next()) % count);
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gizmol_core::frames::Source;
+    use gizmol_core::Frame;
+    use std::collections::HashSet;
+    use std::sync::{Arc, Mutex};
 
     /// The frames shown in `seconds` at `pace`, drawn `rate` times a second, and how many of them
     /// were not the one that was to be read ahead.
@@ -181,6 +224,50 @@ mod tests {
         assert_eq!(pace.pass(0.1, true), 18);
         pace.begin();
         assert_eq!(pace.pass(0.02, true), 0);
+    }
+
+    /// Frames of a run another program reads, as a page's worker does: the first, and those it sent.
+    struct Elsewhere(Arc<Mutex<HashSet<usize>>>);
+
+    impl Source for Elsewhere {
+        fn count(&self) -> usize {
+            10
+        }
+
+        fn read(&self, k: usize) -> Result<Frame, String> {
+            match self.is_there(k) {
+                true => Ok(Frame {
+                    positions: vec![[k as f64, 0.0, 0.0]],
+                    ..Frame::default()
+                }),
+                false => Err("not sent yet".into()),
+            }
+        }
+
+        fn is_there(&self, k: usize) -> bool {
+            k == 0 || self.0.lock().expect("sent").contains(&k)
+        }
+    }
+
+    #[test]
+    fn a_frame_read_elsewhere_is_shown_once_it_is_there_and_waited_for_while_it_plays() {
+        let sent = Arc::new(Mutex::new(HashSet::new()));
+        let frames = Frames::read(Box::new(Elsewhere(sent.clone()))).expect("the first");
+        let mut playback = Playback::default();
+        playback.show(4, &frames);
+        assert_eq!((playback.frame(), playback.asked()), (0, Some(4)));
+        playback.advance(0.1, true, &frames);
+        assert_eq!(playback.frame(), 0);
+        sent.lock().expect("sent").insert(4);
+        playback.advance(0.1, true, &frames);
+        assert_eq!((playback.frame(), playback.asked()), (4, None));
+        // Played, it stays until the next is there, and then goes on at its pace.
+        playback.set_playing(true);
+        (0..30).for_each(|_| playback.advance(1.0 / 60.0, true, &frames));
+        assert_eq!(playback.frame(), 4);
+        sent.lock().expect("sent").insert(5);
+        (0..3).for_each(|_| playback.advance(1.0 / 60.0, true, &frames));
+        assert_eq!(playback.frame(), 5);
     }
 
     #[test]

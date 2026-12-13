@@ -176,8 +176,7 @@ impl View {
             }
         }
         (self.eye.orbit, self.eye.centre) = (seen.orbit, seen.centre);
-        self.playback
-            .show(seen.frame, self.trajectory.frames.count());
+        self.playback.show(seen.frame, &self.trajectory.frames);
         Ok(())
     }
 

@@ -560,6 +560,14 @@ impl Source for Reached {
         self.0.count()
     }
 
+    fn is_there(&self, k: usize) -> bool {
+        self.0.is_there(k)
+    }
+
+    fn ask_for(&self, k: usize) {
+        self.0.ask_for(k);
+    }
+
     fn read(&self, k: usize) -> Result<Frame, String> {
         let frame = self.0.read(k)?;
         let is_drawn = |p: &[f64; 3]| p.iter().all(|v| v.abs() <= FARTHEST);
@@ -602,11 +610,9 @@ pub fn read_over(path: &Path, runs: &[PathBuf]) -> Result<Trajectory, ReadError>
             parts.push(Box::new(Placed(placed.frames)));
             continue;
         }
-        let unknown = || ReadError::NotFrames(run.clone());
-        let motion = motion_for_path(run).ok_or_else(unknown)?;
-        let stored = Stored::open(run).map_err(|e| ReadError::Io(run.clone(), e))?;
+        let mut part = self::run(run)?;
+        let motion = motion_for_path(run).expect("it was read");
         let refused = |why| ReadError::Motion(run.clone(), motion, why);
-        let mut part = (motion.open)(stored).map_err(refused)?;
         part.frames = Box::new(Reached(part.frames));
         // (each part, and not the first alone)
         let theirs = part.atoms;
@@ -626,6 +632,19 @@ pub fn read_over(path: &Path, runs: &[PathBuf]) -> Result<Trajectory, ReadError>
     structure.over(frames).map_err(refused)
 }
 
+/// The run in the file at `path`, of a format of [`MOTIONS`]: its frames read as they are asked
+/// for, where the file is or where a page has it ([`files::give_run`]).
+pub fn run(path: &Path) -> Result<Run, ReadError> {
+    let unknown = || ReadError::NotFrames(path.to_path_buf());
+    let motion = motion_for_path(path).ok_or_else(unknown)?;
+    let refused = |why| ReadError::Motion(path.to_path_buf(), motion, why);
+    if let Some(open) = files::given_run(path) {
+        return open().map_err(refused);
+    }
+    let stored = Stored::open(path).map_err(|e| ReadError::Io(path.to_path_buf(), e))?;
+    (motion.open)(stored).map_err(refused)
+}
+
 /// The frames of a structure's file, as a run's.
 struct Placed(Frames);
 
@@ -636,6 +655,14 @@ impl Source for Placed {
 
     fn read(&self, k: usize) -> Result<Frame, String> {
         Ok(Frame::clone(&self.0.at(k)))
+    }
+
+    fn is_there(&self, k: usize) -> bool {
+        self.0.is_ready(k)
+    }
+
+    fn ask_for(&self, k: usize) {
+        self.0.ask_for(k);
     }
 }
 

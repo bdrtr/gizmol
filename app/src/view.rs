@@ -261,7 +261,7 @@ impl View {
 
     /// Goes to frame `k`, and stays there.
     pub fn go_to(&mut self, k: usize) {
-        self.playback.show(k, self.trajectory.frames.count());
+        self.playback.show(k, &self.trajectory.frames);
         self.playback.set_playing(false);
         self.trip = None;
     }

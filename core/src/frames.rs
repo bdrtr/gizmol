@@ -4,6 +4,10 @@
 //! Whoever wants a frame asks [`Frames::at`] for it and cannot tell which it was. What is made of
 //! frames — several structures as one, a biological assembly — is frames again ([`Frames::map`],
 //! [`Frames::made`]), made when they are asked for where those they are made of are read.
+//!
+//! In a browser, a run too large for the page is read by another program, a worker of the page's,
+//! which sends each frame when it is asked for ([`Source::ask_for`]): until then it cannot be had
+//! ([`Frames::is_ready`]), and what shows one waits for it.
 
 use std::collections::VecDeque;
 use std::fmt;
@@ -25,6 +29,16 @@ pub trait Source: Send + Sync {
 
     /// Reads frame `k`, which there is; or says why it cannot be.
     fn read(&self, k: usize) -> Result<Frame, String>;
+
+    /// Whether frame `k` can be read now: always, but where another program reads the frames (a
+    /// page's worker) and has not sent it yet.
+    fn is_there(&self, _k: usize) -> bool {
+        true
+    }
+
+    /// Has frame `k` sent, where another program reads the frames, for [`read`](Self::read) to have it
+    /// once it [is there](Self::is_there).
+    fn ask_for(&self, _k: usize) {}
 }
 
 /// The frames of a trajectory, one at least. A copy of it is the same frames, not others.
@@ -149,7 +163,8 @@ impl Frames {
     }
 
     /// Has frame `k` read on a thread of its own, unless it is there or being read: the next of a
-    /// run that plays, for [`get`](Self::get) to find it.
+    /// run that plays, for [`get`](Self::get) to find it. Where another program reads the frames, it
+    /// is asked for it.
     ///
     /// # Panics
     ///
@@ -160,6 +175,9 @@ impl Frames {
             Kind::Held(_) => false,
             Kind::Read(reading) => !self.has(k) && !reading.kept().under_way.contains(&k),
         };
+        if is_wanted {
+            self.ask_for(k);
+        }
         // (in a browser, where gizmol starts no thread, it is read when it is asked for)
         if is_wanted && cfg!(not(target_arch = "wasm32")) {
             let frames = self.clone();
@@ -215,6 +233,29 @@ impl Frames {
         }
     }
 
+    /// Whether frame `k` can be had now: it is there, or can be read without waiting for another
+    /// program, which all can but a run a page's worker reads ([`Source::is_there`]).
+    ///
+    /// # Panics
+    ///
+    /// If there is no such frame.
+    pub fn is_ready(&self, k: usize) -> bool {
+        match &self.0 {
+            Kind::Held(_) => true,
+            Kind::Read(reading) => self.has(k) || reading.source.is_there(k),
+        }
+    }
+
+    /// Asks for frame `k` where another program reads the frames, unless it is there
+    /// ([`Source::ask_for`]).
+    pub fn ask_for(&self, k: usize) {
+        if let Kind::Read(reading) = &self.0 {
+            if !self.has(k) {
+                reading.source.ask_for(k);
+            }
+        }
+    }
+
     /// Whether frame `k` is there without being read.
     pub fn has(&self, k: usize) -> bool {
         match &self.0 {
@@ -256,7 +297,11 @@ impl Frames {
         count: usize,
         make: impl Fn(usize) -> Result<Frame, String> + Send + Sync + 'static,
     ) -> Frames {
-        let made = Made { count, make };
+        let made = Made {
+            count,
+            make,
+            from: from.to_vec(),
+        };
         if !from.iter().all(Frames::are_held) {
             if let Ok(frames) = Frames::read(Box::new(made)) {
                 return frames;
@@ -322,19 +367,41 @@ impl Source for Joined {
     }
 
     fn read(&self, mut k: usize) -> Result<Frame, String> {
+        match self.part(&mut k) {
+            Some(part) => part.read(k),
+            None => Err("there is no such frame".into()),
+        }
+    }
+
+    fn is_there(&self, mut k: usize) -> bool {
+        self.part(&mut k).is_none_or(|part| part.is_there(k))
+    }
+
+    fn ask_for(&self, mut k: usize) {
+        if let Some(part) = self.part(&mut k) {
+            part.ask_for(k);
+        }
+    }
+}
+
+impl Joined {
+    /// The part frame `k` of them is in, and `k` made its frame in it.
+    fn part(&self, k: &mut usize) -> Option<&dyn Source> {
         for part in &self.0 {
             match k.checked_sub(part.count()) {
-                Some(after) => k = after,
-                None => return part.read(k),
+                Some(after) => *k = after,
+                None => return Some(&**part),
             }
         }
-        Err("there is no such frame".into())
+        None
     }
 }
 
 struct Made<F> {
     count: usize,
     make: F,
+    /// What they are made of: frame `k` of each, or its last.
+    from: Vec<Frames>,
 }
 
 impl<F: Fn(usize) -> Result<Frame, String> + Send + Sync> Source for Made<F> {
@@ -344,6 +411,18 @@ impl<F: Fn(usize) -> Result<Frame, String> + Send + Sync> Source for Made<F> {
 
     fn read(&self, k: usize) -> Result<Frame, String> {
         (self.make)(k)
+    }
+
+    fn is_there(&self, k: usize) -> bool {
+        self.from
+            .iter()
+            .all(|of| of.is_ready(k.min(of.count() - 1)))
+    }
+
+    fn ask_for(&self, k: usize) {
+        self.from
+            .iter()
+            .for_each(|of| of.ask_for(k.min(of.count() - 1)));
     }
 }
 

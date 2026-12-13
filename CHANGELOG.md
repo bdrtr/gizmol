@@ -9,8 +9,10 @@ any of them may change how something works.
   gizmol's window as it is on a computer, its menus, panels and styles. Its address opens an entry,
   `?open=4hhb`; files dropped on it, or chosen with O, are opened as the program opens them, a PSF with its
   PDB and DCD among them; what is saved, a session, a table or a picture (P), is downloaded. A picture is
-  drawn as on a computer, twice the window's size, on the window's GPU. Not yet: a film, a run larger than
-  the page can keep, and the page on the web.
+  drawn as on a computer, twice the window's size, on the window's GPU. A run's file larger than 256 MiB is
+  read a frame at a time, as it is shown, by a worker of the page's: a 4.5 GB DCD of 143,727 frames played
+  in Chrome with 4 MB of the page's memory in use, its plots measured as it played. Not yet: a film, and
+  the page on the web.
 - For ARM too: the program, and the Python package with it, for Linux on ARM (`aarch64`, glibc 2.34 or
   later, as for x86-64: servers such as NVIDIA Grace and AWS Graviton, a Raspberry Pi 5) and for Windows on
   ARM (Snapdragon laptops). Each is built, and its checks run, on an ARM machine of that system.

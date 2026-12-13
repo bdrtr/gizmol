@@ -74,8 +74,14 @@ In a browser (`web/`, built by `web/build.sh`) the window is the same program: `
 built in, and `host/browser.rs` does what the page needs. A file dropped on the page, chosen with O or fetched
 by the browser is given to `gizmol_core::files` under its name, and opened as a file of that name is; what is
 saved is downloaded (`host::write`); the address's `?open=4hhb` is fetched as F would fetch it
-(`view::in_browser`). Work behind the window is done at once there, for now; the command line's jobs (pictures
-and films without a window, scripts run without one, the self-test) are not reached.
+(`view::in_browser`). A run larger than a page should keep is read by a worker of the page's, the same program
+started again (`web/worker.js`, `host/browser/worker.rs`), which reads it a piece at a time as only a worker
+can and sends each frame the page asks for: `gizmol_core::files::give_run` has gizmol open it so, and a frame
+not sent yet is not ready (`Frames::is_ready`), which `Playback` waits for and the plots' measuring asks for.
+A picture is drawn on the window's GPU, its pixels awaited (`still::draw`, `Pending::awaiting`); the plots are
+measured a few frames at a time between the page's frames; other work behind the window is done at once
+there, for now. The command line's jobs (pictures and films without a window, scripts run without one, the
+self-test) are not reached.
 
 `View` has the most state, and changes there collide most. Its methods are in modules of what they are about,
 under `view/`: `sessions.rs` (undo, sessions, what is kept for the next time), `system.rs` (the trajectory

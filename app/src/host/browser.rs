@@ -2,8 +2,8 @@
 //! download for each file written, and what the page's address asks to be shown (`?open=4hhb`).
 //!
 //! The files it has are those it was given (`gizmol_core::files`), under their own names, as the
-//! page has them: read whole, for now (ROADMAP 1.3: a run larger than a page may keep is to be read a
-//! frame at a time).
+//! page has them: read whole; but a run larger than a page should keep ([`WHOLE`]), whose frames a
+//! worker of the page's reads as they are asked for (`host/browser/worker.rs`).
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -13,7 +13,16 @@ use js_sys::{Array, Promise, Uint8Array};
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use wasm_bindgen_futures::JsFuture;
-use web_sys::{Blob, Document, FileList, HtmlAnchorElement, HtmlInputElement, Response, Url};
+use web_sys::{Blob, Document, File, FileList, HtmlAnchorElement, HtmlInputElement, Response, Url};
+
+mod worker;
+
+pub use worker::{is_worker, serve};
+
+/// The most bytes a run's file is read whole of, onto the page: a larger one is read a frame at a time
+/// by the page's worker. A browser lets a page have a few gigabytes; the frames shown, and what is
+/// worked out of them, take the more.
+const WHOLE: f64 = 256.0 * 1024.0 * 1024.0;
 
 /// Why a server sent nothing.
 pub enum Failed {
@@ -164,14 +173,28 @@ async fn given(files: FileList) -> Vec<PathBuf> {
         let Some(file) = files.get(k) else {
             continue;
         };
+        let path = PathBuf::from(file.name());
+        if is_read_elsewhere(&path, &file) {
+            worker::open_run(&path, file).await;
+            paths.push(path);
+            continue;
+        }
         let Ok(bytes) = JsFuture::from(file.array_buffer()).await else {
             continue;
         };
-        let path = PathBuf::from(file.name());
         gizmol_core::files::give(path.clone(), Uint8Array::new(&bytes).to_vec());
         paths.push(path);
     }
     paths
+}
+
+/// Whether the run in `file`, given as `path`, is read by the page's worker: one larger than
+/// [`WHOLE`], of a format whose frames are read where they are, as a gzipped file's are not.
+fn is_read_elsewhere(path: &Path, file: &File) -> bool {
+    let gzipped = path
+        .extension()
+        .is_some_and(|e| e.eq_ignore_ascii_case("gz"));
+    file.size() > WHOLE && !gzipped && gizmol_core::formats::motion_for_path(path).is_some()
 }
 
 /// What a browser's error says.

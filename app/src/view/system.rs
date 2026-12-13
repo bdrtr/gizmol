@@ -33,8 +33,8 @@ impl View {
         let following = self.frame() + 1 == self.trajectory.frames.count();
         self.load(system);
         if following {
-            let count = self.trajectory.frames.count();
-            self.playback.show(count - 1, count);
+            let last = self.trajectory.frames.count() - 1;
+            self.playback.show(last, &self.trajectory.frames);
         }
         self.history.take_in(self.state());
     }
@@ -173,7 +173,7 @@ impl View {
         self.is_of_several = trajectory.is_of_several();
         self.polymer = Polymer::of(&trajectory);
         self.chemistry = None;
-        self.playback.show(self.frame(), trajectory.frames.count());
+        self.playback.show(self.frame(), &trajectory.frames);
         self.unknown = unknown_in(&trajectory);
         self.trajectory = trajectory;
         // The helices and strands drawn last were the other atoms'.

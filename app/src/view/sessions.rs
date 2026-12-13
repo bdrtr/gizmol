@@ -132,7 +132,7 @@ impl View {
         if seen {
             self.frame_drawn();
             self.playback
-                .show(state.pose.frame, self.trajectory.frames.count());
+                .show(state.pose.frame, &self.trajectory.frames);
             (self.eye.orbit, self.eye.centre) = (state.pose.orbit, state.pose.centre);
         }
         let atoms = self.trajectory.elements.len();

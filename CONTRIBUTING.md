@@ -17,7 +17,8 @@ names; nothing else needs to be checked out or installed but a C and C++ compile
 gizmol in a browser: `web/build.sh` builds `web/pkg` beside `web/index.html` (it needs Rust's
 `wasm32-unknown-unknown` target and `wasm-bindgen-cli` of the version in `Cargo.lock`, and says how to get
 it). Serve `web/` and open it in a browser with WebGPU: `python3 -m http.server -d web 8096`, then
-`http://localhost:8096/?open=4hhb`. What differs there from a computer is in `app/src/host.rs`.
+`http://localhost:8096/?open=4hhb`. What differs there from a computer is in `app/src/host.rs`; a run's file
+larger than 256 MiB dropped on the page is read by its worker (`web/worker.js`), a frame at a time.
 
 Changing the engine at the same time? Clone Gizmo beside this repository and build with
 `cargo build --config .cargo/local-gizmo.toml`; leave the resulting `Cargo.lock` change out of

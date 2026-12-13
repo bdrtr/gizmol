@@ -325,8 +325,7 @@ impl View {
         self.page = pose.page;
         self.boxed = pose.boxed;
         self.mapped.restore(&pose.maps);
-        self.playback
-            .show(pose.frame, self.trajectory.frames.count());
+        self.playback.show(pose.frame, &self.trajectory.frames);
         self.eye.orbit = pose.orbit;
         self.eye.centre = pose.centre;
         self.replan();

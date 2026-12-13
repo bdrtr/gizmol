@@ -50,6 +50,7 @@ web-sys = { version = "0.3", features = [
     "Blob",
     "CssStyleDeclaration",
     "DataTransfer",
+    "DedicatedWorkerGlobalScope",
     "Document",
     "DragEvent",
     "Element",
@@ -57,14 +58,19 @@ web-sys = { version = "0.3", features = [
     "EventTarget",
     "File",
     "FileList",
+    "FileReaderSync",
     "HtmlAnchorElement",
     "HtmlElement",
     "HtmlInputElement",
     "Location",
+    "MessageEvent",
     "Node",
     "Response",
     "Url",
     "Window",
+    "Worker",
+    "WorkerOptions",
+    "WorkerType",
 ] }
 # For Windows, the icon and the manifest in the program's file: run while building, not in gizmol.
 winresource = { version = "0.1", default-features = false }

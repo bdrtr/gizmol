@@ -224,6 +224,10 @@ fn asked(world: &World, view: &View) -> Vec<String> {
     if let Some(why) = t.frames.fault() {
         lines.push(format!("not read, the first is shown instead: {why}"));
     }
+    // (a frame of a run a page's worker reads, not sent yet)
+    if let Some(k) = view.playback.asked() {
+        lines.push(format!("frame {} is being read", k + 1));
+    }
     // A picture being drawn, or where the last one went.
     if let Some(notice) = view.notice() {
         lines.push(notice);

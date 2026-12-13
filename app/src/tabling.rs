@@ -50,10 +50,10 @@ pub enum Source {
 }
 
 impl Source {
-    fn table(&self) -> Result<String, String> {
+    async fn table(&self) -> Result<String, String> {
         Ok(match self {
-            Source::Rmsd(of) => measuring::whole(of)?.rmsd_table(),
-            Source::Rmsf(of, run) => measuring::whole(of)?.rmsf_table(run),
+            Source::Rmsd(of) => measuring::whole(of).await?.rmsd_table(),
+            Source::Rmsf(of, run) => measuring::whole(of).await?.rmsf_table(run),
             Source::Followed(of, atoms) => {
                 let (values, times) = followed(of, atoms, SHARE);
                 tables::over_frames(Measure::heading(atoms.len()), &values, &times)
@@ -76,8 +76,8 @@ pub struct Tabling(Pending<Result<Said, String>>);
 impl Tabling {
     /// Starts making the table of `source`, to be written into `out` or to be the answer.
     pub fn start(source: Source, out: Option<PathBuf>) -> Tabling {
-        Tabling(Pending::work(move || {
-            let table = source.table()?;
+        Tabling(Pending::awaiting(move || async move {
+            let table = source.table().await?;
             let Some(out) = out else {
                 return Ok(Said::Answer(table.trim_end().into()));
             };

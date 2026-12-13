@@ -120,15 +120,40 @@ impl Smoothed {
     }
 }
 
+impl Smoothed {
+    /// The frames the mean about frame `k` is of.
+    fn span(&self, k: usize) -> RangeInclusive<usize> {
+        let beside = self.beside.min(k).min(self.count() - 1 - k);
+        k - beside..=k + beside
+    }
+
+    /// Whether frame `k` of those it is of was kept.
+    fn is_kept(&self, k: usize) -> bool {
+        let kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        kept.iter().any(|(of, _)| *of == k)
+    }
+}
+
 impl Source for Smoothed {
     fn count(&self) -> usize {
         self.from.count()
     }
 
+    fn is_there(&self, k: usize) -> bool {
+        self.span(k)
+            .all(|of| self.is_kept(of) || self.from.is_ready(of))
+    }
+
+    fn ask_for(&self, k: usize) {
+        let span = self.span(k).filter(|&of| !self.is_kept(of));
+        span.for_each(|of| self.from.ask_for(of));
+    }
+
     fn read(&self, k: usize) -> Result<Frame, String> {
-        let beside = self.beside.min(k).min(self.count() - 1 - k);
+        let span = self.span(k);
+        let beside = k - span.start();
         let now = self.one(k, k)?;
-        let those = self.those(k - beside..=k + beside, k);
+        let those = self.those(span, k);
         let pair = |away: usize| {
             let [before, after] = [beside - away, beside + away].map(|i| those[i].as_deref());
             let with_box = |frame: &'_ Frame| {

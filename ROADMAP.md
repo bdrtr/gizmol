@@ -159,7 +159,7 @@ threads do not.
 selections and styles; opens a session; plays a trajectory larger than the browser lets a page keep,
 read as it is shown; and saves a picture.
 
-- [ ] Files from the page: dropped, chosen, or fetched by identifier; trajectories read a frame at a
+- [x] Files from the page: dropped, chosen, or fetched by identifier; trajectories read a frame at a
       time from the file the person chose.
 - [ ] What runs in a thread now (films, plots, surfaces) run where a browser lets it.
 - [ ] A page with gizmol on it, built by CI with each release.
