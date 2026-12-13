@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Makes Martini 3 systems beside it, for the tests of coarse-grained beads, with the programs that
 # Martini's people write and use: martinize2 maps ubiquitin (1UBQ) to beads, insane puts it in water
-# and builds a bilayer of POPC, and GROMACS writes their run inputs.
+# and builds a bilayer of POPC, and GROMACS writes their run inputs and runs ubiquitin for 5 ns.
 # .github/workflows/written-by-others.yml runs it: GROMACS from conda-forge, the rest from PyPI.
 #
 #   core/tests/data/martini/make.sh    (with gmx, martinize2 and insane on the PATH)
@@ -64,8 +64,19 @@ topology() {
     for system in water bilayer; do
         gmx -quiet grompp -f run.mdp -c "$system.gro" -p "$system.top" -o "$system.tpr" -po "$system-out.mdp" -maxwarn 3
     done
+    # Ubiquitin in its water for 5 ns, its energy brought down first: its beads every 0.5 ns.
+    sed -e 's/^integrator .*/integrator    = steep/' -e 's/^nsteps .*/nsteps        = 2000/' run.mdp >minimise.mdp
+    {
+        sed 's/^nsteps .*/nsteps        = 250000/' run.mdp
+        printf '%s\n' 'gen-vel = yes' 'gen-temp = 310' 'gen-seed = 71277' 'nstxout-compressed = 25000' 'compressed-x-grps = Protein'
+    } >md.mdp
+    gmx -quiet grompp -f minimise.mdp -c water.gro -p water.top -o minimise.tpr -po minimise-out.mdp -maxwarn 3
+    gmx -quiet mdrun -deffnm minimise -ntmpi 1 -ntomp 4
+    gmx -quiet grompp -f md.mdp -c minimise.gro -p water.top -o md.tpr -po md-out.mdp -maxwarn 3
+    gmx -quiet mdrun -deffnm md -ntmpi 1 -ntomp 4
+    mv md.xtc ubiquitin.xtc
 )
-cp "$work"/{ubiquitin.pdb,ubiquitin.itp,water.top,bilayer.top} .
+cp "$work"/{ubiquitin.pdb,ubiquitin.itp,ubiquitin.xtc,water.top,bilayer.top} .
 for file in water.gro water.tpr bilayer.gro bilayer.tpr; do
     gzip -9nc "$work/$file" >"$file.gz"
 done

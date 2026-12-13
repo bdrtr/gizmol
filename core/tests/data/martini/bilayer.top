@@ -12,6 +12,6 @@ INSANE! Membrane UpperLeaflet>POPC=1 LowerLeaflet>POPC=1
 ; name  number
 POPC            64
 POPC            64
-W             1049
+W             1062
 NA              12
 CL              12
