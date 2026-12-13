@@ -6,7 +6,8 @@
 //!   carbon), a two-letter one from column 13 when the name is that symbol alone (`CA  ` is
 //!   calcium, `FE  ` iron). A program that writes every name from column 13, its alpha carbons too,
 //!   tells nothing by where they are: then it is the element atoms of that name are of. Deuterium and tritium (`D`, `T`) are drawn as hydrogen. Who the atom
-//!   is: its name (13–16), residue (18–20), chain (22), residue number and insertion code (23–27).
+//!   is: its name (13–16), residue (18–20, and 21 where CHARMM and NAMD write a name of four
+//!   letters there: `TIP3`), chain (22), residue number and insertion code (23–27).
 //!   Its B factor is columns 61–66, 0 where they hold no number; in a file whose title says it is
 //!   AlphaFold's prediction, they are its confidence.
 //! - Alternate locations (column 17): a disordered atom is listed once per place it was modelled.
@@ -50,12 +51,13 @@ use crate::{bead, dictionary};
 use crate::{AtomLabel, Element, Filling, Trajectory};
 
 /// Who an `ATOM` or `HETATM` record's atom is: its name (columns 13–16), its conformation's letter
-/// (17), its residue's name (18–20), chain (22), number (23–26) and insertion code (27).
+/// (17), its residue's name (18–21: the format's 18–20, and a fourth letter where CHARMM writes
+/// one), chain (22), number (23–26) and insertion code (27).
 fn label(line: &str) -> AtomLabel {
     let part = |from, to| columns(line, from, to).trim();
     AtomLabel {
         name: part(13, 16).into(),
-        residue: part(18, 20).into(),
+        residue: part(18, 21).into(),
         number: match part(27, 27) {
             "" => part(23, 26).into(),
             code => format!("{}{code}", part(23, 26)).into(),
@@ -575,6 +577,16 @@ REMARK 350   BIOMT3   1  0.000000  0.000000  2.000000        0.00000";
         let t = parse(&[line, water].join("\n")).unwrap();
         let labels: Vec<String> = t.labels.iter().map(|l| l.to_string()).collect();
         assert_eq!(labels, ["OG1 THR 52A B", "O HOH 1 A"]);
+    }
+
+    #[test]
+    fn a_residue_s_name_of_four_letters_is_read_whole() {
+        // CHARMM's water, as psfgen and NAMD write it: its name's fourth letter in column 21.
+        let mut line = atom("ATOM", 1, " OH2", ' ', "TIP", [0.0; 3], "O");
+        line.replace_range(17..21, "TIP3");
+        let t = parse(&line).unwrap();
+        assert_eq!(t.labels[0].to_string(), "OH2 TIP3 1 A");
+        assert_eq!(t.elements, [Element::O]);
     }
 
     #[test]

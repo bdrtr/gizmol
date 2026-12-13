@@ -55,12 +55,19 @@ impl From<PathBuf> for Files {
 impl Files {
     /// The structures among `paths`, in their order, each with the run that is named after it; one
     /// named before any is the first's, as files dropped together come in any order. An error is a
-    /// run with no structure among them.
+    /// run with no structure among them. A structure named right after a topology is where its
+    /// atoms are, the first of its run: a PDB file after a PSF.
     pub fn among(paths: &[PathBuf]) -> Result<Vec<Files>, Vec<PathBuf>> {
         let mut each: Vec<Files> = Vec::new();
         let mut before = Vec::new();
         for path in paths {
+            let places = |files: &Files| {
+                files.run.is_empty()
+                    && formats::is_placeless(&files.structure)
+                    && !formats::is_placeless(path)
+            };
             match (is_of_run(path), each.last_mut()) {
+                (false, Some(files)) if places(files) => files.run.push(path.clone()),
                 (false, _) => each.push(path.clone().into()),
                 (true, Some(files)) => files.run.push(path.clone()),
                 (true, None) => before.push(path.clone()),
@@ -949,4 +956,29 @@ fn own_folder() -> PathBuf {
     let users = || dirs::picture_dir().or_else(dirs::home_dir);
     let users = users().filter(|folder| !console::is_there() && folder.is_dir());
     users.unwrap_or_else(|| PathBuf::from("."))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn paths(names: &[&str]) -> Vec<PathBuf> {
+        names.iter().map(PathBuf::from).collect()
+    }
+
+    #[test]
+    fn a_structure_named_right_after_a_topology_is_where_its_atoms_are() {
+        let among = |names: &[&str]| Files::among(&paths(names)).expect("structures");
+        let opened = among(&["a.psf", "a.pdb", "a.dcd", "b.pdb"]);
+        assert_eq!(opened.len(), 2);
+        assert_eq!(opened[0].run, paths(&["a.pdb", "a.dcd"]));
+        assert_eq!(opened[1].structure, PathBuf::from("b.pdb"));
+        // Structures alone are each its own; so is one after a topology's run.
+        assert_eq!(among(&["a.pdb", "b.pdb"]).len(), 2);
+        let opened = among(&["a.prmtop", "a.nc", "b.pdb"]);
+        assert_eq!(opened[0].run, paths(&["a.nc"]));
+        assert_eq!(opened[1].structure, PathBuf::from("b.pdb"));
+        // Nor is a topology a topology's places.
+        assert_eq!(among(&["a.psf", "b.prmtop"]).len(), 2);
+    }
 }

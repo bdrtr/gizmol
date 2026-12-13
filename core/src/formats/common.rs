@@ -43,6 +43,28 @@ pub(crate) fn guessed(name: &str, residue: &str) -> Element {
     })
 }
 
+/// The element of an atom of a topology that names none but gives its `mass`, u: the one its
+/// `name` says, as [`guessed`] works it out, where its mass is that element's or a united atom's of
+/// it, which holds its hydrogens (CHARMM19's `CH2E`, of 14.027, is no nitrogen); else the one its
+/// mass is, as of an ion its name does not say; else, of a mass of no element, as where a run's
+/// hydrogens were made heavier at their atoms' expense, its name's. Of a site of no mass, such as
+/// TIP4P's, none.
+pub(crate) fn weighed(name: &str, residue: &str, mass: f64) -> Element {
+    // A united atom is as heavy as its element and three hydrogens at most.
+    const UNITED: f64 = 3.1;
+    if mass <= 0.0 {
+        return Element::UNKNOWN;
+    }
+    let named = guessed(name, residue);
+    let is_united = named != Element::UNKNOWN && (0.0..=UNITED).contains(&(mass - named.weight()));
+    match Element::of_weight(mass) {
+        Some(weighed) if weighed == named => named,
+        _ if is_united => named,
+        Some(weighed) => weighed,
+        None => named,
+    }
+}
+
 /// The element of an atom that is an ion: one alone in a residue of its own name, or one that a
 /// force field names otherwise.
 pub(crate) fn ion(name: &str, residue: &str) -> Option<Element> {
@@ -304,6 +326,24 @@ pub(crate) fn assemble(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_topology_s_atom_is_of_the_element_its_name_and_mass_say() {
+        let of = |name, residue, mass| weighed(name, residue, mass).symbol();
+        assert_eq!(of("CA", "ALA", 12.011), "C");
+        assert_eq!(of("HA", "ALA", 1.008), "H");
+        // A united atom's hydrogens are in its mass: CHARMM19's CH2E is no nitrogen.
+        assert_eq!(of("CB", "ALA", 14.027), "C");
+        assert_eq!(of("CG1", "VAL", 15.035), "C");
+        // Masses moved from atoms to their hydrogens, so that a run takes steps of 4 fs.
+        assert_eq!(of("HB1", "ALA", 3.024), "H");
+        assert_eq!(of("CB", "ALA", 5.963), "C");
+        // An ion whose name says another element, in a residue of its own.
+        assert_eq!(of("SOD", "IONS", 22.98977), "Na");
+        assert_eq!(of("SOD", "SOD", 22.98977), "Na");
+        // A site of no mass is of no element: TIP4P's fourth.
+        assert_eq!(of("OM", "TIP4", 0.0), "X");
+    }
 
     #[test]
     fn an_atom_nobody_could_name_does_not_refuse_its_file() {

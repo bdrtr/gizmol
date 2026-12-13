@@ -424,14 +424,17 @@ They are played at 30 a second. ↑ and ↓, or the buttons beside the timeline,
 twenty seconds.
 
 **A simulation's run** is in two files: one says who the atoms are, such as GROMACS' `md.gro` or
-`md.tpr`, a PDB file or Amber's topology, and the trajectory says where they are: XTC, TRR, DCD or
-Amber's NetCDF. Open them together, in the dialog (O) or on the command line:
+`md.tpr`, a PDB file, Amber's topology, CHARMM's and NAMD's PSF or LAMMPS's data file, and the
+trajectory says where they are: XTC, TRR, DCD, Amber's NetCDF or LAMMPS's dump. Open them together,
+in the dialog (O) or on the command line:
 
 ```bash
 gizmol md.gro md.xtc
 gizmol md.gro md.xtc md.part0002.xtc     # the parts of one run, one after another
 gizmol md.tpr md.xtc                     # with the bonds the simulation had
 gizmol system.prmtop md1.nc md2.nc       # Amber's
+gizmol system.psf system.pdb md.dcd      # NAMD's: where the run began, then the run
+gizmol system.data dump.lammpstrj        # LAMMPS's
 ```
 
 GROMACS' run input (`.tpr`) has the bonds of the run's topology, which a GRO file has not, so they are
@@ -440,6 +443,9 @@ beads are farther apart than atoms are.
 
 Amber's topology (`.prmtop`, `.parm7`) says who is bonded to whom and nothing of where anyone is, so it
 is opened with coordinates: a trajectory, or a restart (`.rst7`, `.ncrst`, `.inpcrd`), which is a frame.
+So is a PSF: with a DCD file, NAMD's binary coordinates (`.coor`), or a PDB file of the same atoms,
+each a frame before the run's. A PDB or GRO file named right after a topology is where its atoms are,
+and not a structure of its own.
 
 Or open the trajectory alone, with O, over a structure that is there already: the last one whose
 number of atoms it has, or the one selected. What is drawn stays drawn so. D puts it after the run
@@ -1040,6 +1046,25 @@ is.
   frame's time and box; restarts (`.rst7`, `.ncrst`, `.inpcrd`, `.restrt`, `.rst`), a frame with its box,
   in text or NetCDF, whatever the name. Velocities and forces are passed over. NetCDF-4, which is HDF5's
   format, is not read: Amber writes NetCDF-3.
+- **PSF**, CHARMM's and NAMD's, as psfgen, CHARMM and ParmEd write it, in its standard and wider
+  (`EXT`) columns: the atoms' names, residues and segments, each segment a chain, their charges, and
+  every bond but the one CHARMM's water keeps between its hydrogens. An element is the one the atom's
+  name says, where its mass agrees, or of a united atom (CHARMM19's `CH2E`); else the one its mass is.
+  A system of Martini's types is of [beads](#coarse-grained-systems). Not where the atoms are: it is
+  opened with a DCD file, NAMD's binary coordinates or a PDB file after it.
+- **NAMD's binary coordinates** (`.coor`), as NAMD and psfgen write them: a frame, over a PSF. The box
+  is in another file (`.xsc`), which is not read.
+- **LAMMPS's data file** (`.data`, `.lmp`, or `data.` and a name, as LAMMPS's examples are named): the
+  atoms of the styles `full`, `molecular`, `bond`, `angle`, `charge`, `atomic` and `sphere`, as the
+  section `Atoms` says after a `#` or as many columns as it has, in the order of their numbers; their
+  charges and molecules, each molecule a residue; their bonds; the box, tilted or not. A type's mass
+  is its atoms' element, or the name the file gives the type (`Atom Type Labels`, or after a `#` beside
+  its mass), which names its atoms. Lengths are in ångström, or in the units the title says, as LAMMPS
+  writes them there.
+- **LAMMPS's dump**, as text (`.lammpstrj`, `.lammpsdump`, or `dump.` and a name), over a data file:
+  each frame's atoms in the order of their numbers, wherever the columns `x y z`, `xu yu zu` or the
+  scaled `xs ys zs` put them; the step, and the box, tilted or not, where each side is periodic. A
+  frame of more or fewer atoms than the first is refused.
 
 In a PDB file without elements whose names all begin in column 13, as some programs write them, an
 element is worked out from the name in the same way, and ions are known by the force fields' names
@@ -1050,7 +1075,8 @@ them](#residues-in-several-conformations).
 
 Bonds are the ones the file states and the ones distances show: atoms closer than the sum of their
 covalent radii and 0.45 Å, as in Jmol and Open Babel. They are found in the first frame and kept. SDF,
-MOL2, Amber's topology and GROMACS' run input state every bond, and there distances add none. In a simulation's box, water and ions are
+MOL2, Amber's topology, GROMACS' run input, a PSF and a LAMMPS data file with bonds state every
+bond, and there distances add none. In a simulation's box, water and ions are
 bonded by distance to nothing but themselves: they come closer to one another there than in a crystal.
 
 Covalent radii are from Cordero et al. (2008). Van der Waals radii are Bondi's (1964), then

@@ -325,9 +325,8 @@ fn parse(args: &[String]) -> Result<Job, String> {
     }
     look.parts.extend(others);
     let opened = maps::among(&files, false);
-    let structures = opened.others.iter();
-    let structures = structures.filter(|path| !models::is_of_run(path));
-    if look.superpose && structures.count() < 2 {
+    let structures = Files::among(&opened.others).map_or(0, |each| each.len());
+    if look.superpose && structures < 2 {
         return Err("--superpose lays structures over the first: give two or more".into());
     }
     let session = files.iter().any(|path| session::is_one(path));

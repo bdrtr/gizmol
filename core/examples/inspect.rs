@@ -4,7 +4,8 @@
 //! cargo run --release -p gizmol-core --example inspect -- FILE...
 //! ```
 //!
-//! A file of frames alone (XTC, TRR, DCD, Amber's) is read over the structure named before it.
+//! A file of frames alone (XTC, TRR, DCD, Amber's) is read over the structure named before it, as
+//! is a structure's file named right after a topology.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -20,8 +21,13 @@ fn main() {
     let mut failed = false;
     let mut each: Vec<Vec<PathBuf>> = Vec::new();
     for path in paths.into_iter().map(PathBuf::from) {
+        // (a structure right after a topology is where its atoms are)
+        let places = |files: &Vec<PathBuf>| files.len() == 1 && formats::is_placeless(&files[0]);
         match (formats::motion_for_path(&path), each.last_mut()) {
             (Some(_), Some(files)) => files.push(path),
+            (None, Some(files)) if places(files) && !formats::is_placeless(&path) => {
+                files.push(path)
+            }
             _ => each.push(vec![path]),
         }
     }

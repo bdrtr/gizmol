@@ -24,6 +24,15 @@ any of them may change how something works.
   how far apart its atoms are, and its beads are of the kinds their names say. A protein's backbone beads are
   its cartoon, its helices and strands worked out from their trace: on ubiquitin as martinize2 and GROMACS
   made it, as DSSP finds them in its atoms, also through 5 ns of a run.
+- CHARMM's and NAMD's PSF: the atoms' names, residues and segments, their charges and their bonds,
+  opened with a DCD file, NAMD's binary coordinates (`.coor`, also read now) or a PDB file after it —
+  `gizmol system.psf system.pdb md.dcd`. A PSF names no elements: an atom's is the one its name says,
+  where its mass agrees, else the one its mass is. A PDB file's residue names of four letters, as
+  CHARMM's programs write them (`TIP3`), are read whole.
+- LAMMPS's data file and its dump as text: atoms of the usual styles, their charges, molecules and bonds,
+  the box tilted or not, each type's element from its mass or its label; a dump's frames, its atoms put in
+  the order of their numbers, wrapped, unwrapped or scaled. `data.peptide` and `dump.peptide` are known by
+  their names, as LAMMPS's examples name them.
 
 ## [0.3.1] — 2026-12-13
 

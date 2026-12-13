@@ -27,13 +27,16 @@ pub mod cube;
 mod dcd;
 mod dx;
 pub mod gro;
+mod lammps;
 pub mod mmcif;
 pub mod mol2;
 mod molecules;
 mod msgpack;
+mod namdbin;
 mod netcdf;
 pub mod pdb;
 mod prmtop;
+mod psf;
 mod rows;
 pub mod sdf;
 mod stored;
@@ -151,6 +154,20 @@ pub const FORMATS: &[Format] = &[
         parse_all: None,
         places: false,
     },
+    Format {
+        name: "LAMMPS data",
+        extensions: &["data", "lmp"],
+        parse: Parse::Text(lammps::parse),
+        parse_all: None,
+        places: true,
+    },
+    Format {
+        name: "PSF",
+        extensions: &["psf"],
+        parse: Parse::Text(psf::parse),
+        parse_all: None,
+        places: false,
+    },
 ];
 
 /// A format of maps: numbers on a grid.
@@ -230,22 +247,57 @@ pub const MOTIONS: &[Motion] = &[
         extensions: &["rst7", "ncrst", "inpcrd", "restrt", "rst"],
         open: amber::open,
     },
+    Motion {
+        name: "LAMMPS dump",
+        extensions: &["lammpstrj", "lammpsdump"],
+        open: lammps::open,
+    },
+    Motion {
+        name: "NAMD binary coordinates",
+        extensions: &["coor"],
+        open: namdbin::open,
+    },
 ];
 
-/// The format of frames alone that a path's extension names, in any case. Such a file is read from
-/// where its frames are, so none is gzipped.
+/// The format of frames alone that a path's extension names, in any case, or its name as LAMMPS's
+/// examples name a dump (`dump.peptide`). Such a file is read from where its frames are, so none is
+/// gzipped.
 pub fn motion_for_path(path: &Path) -> Option<&'static Motion> {
     let extension = path.extension()?.to_str()?.to_ascii_lowercase();
     let is_it = |m: &&Motion| m.extensions.contains(&extension.as_str());
-    MOTIONS.iter().find(is_it)
+    let named = || {
+        let dump = |m: &&Motion| m.name == "LAMMPS dump";
+        lammps_named(path, "dump.")
+            .then(|| MOTIONS.iter().find(dump))
+            .flatten()
+    };
+    MOTIONS.iter().find(is_it).or_else(named)
+}
+
+/// Whether a file's name begins as LAMMPS's examples begin theirs: `data.peptide`, `dump.peptide`.
+fn lammps_named(path: &Path, begins: &str) -> bool {
+    let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+    name.to_ascii_lowercase().starts_with(begins) && name.len() > begins.len()
+}
+
+/// Whether the file at `path` is a topology, by its name: of who atoms are and not where, which a
+/// file named after it says.
+pub fn is_placeless(path: &Path) -> bool {
+    for_path(path).is_some_and(|format| !format.places)
 }
 
 /// The format a path's extension names, in any case; for a gzipped file, the extension before
-/// `.gz`.
+/// `.gz`; or its name, as LAMMPS's examples name a data file (`data.peptide`).
 pub fn for_path(path: &Path) -> Option<&'static Format> {
     let extension = inner_extension(path)?;
     let is_it = |f: &&Format| f.extensions.contains(&extension.as_str());
-    FORMATS.iter().find(is_it)
+    let named = || {
+        let data = |f: &&Format| f.name == "LAMMPS data";
+        lammps_named(path, "data.")
+            .then(|| FORMATS.iter().find(data))
+            .flatten()
+    };
+    FORMATS.iter().find(is_it).or_else(named)
 }
 
 /// The format of maps that a path's extension names, as [`for_path`] finds a structure's.
@@ -316,6 +368,8 @@ pub enum ReadError {
     Placeless(PathBuf, &'static Format),
     /// The file of frames was refused, or cannot be laid over the structure.
     Motion(PathBuf, &'static Motion, String),
+    /// The structure's file named after a topology, for where its atoms are, is of other atoms.
+    Placed(PathBuf, &'static Format, String),
     /// No format in [`MAPS`] has the file's extension, and a map was asked for.
     NotMap(PathBuf),
     /// The file of a map was refused.
@@ -361,20 +415,23 @@ impl fmt::Display for ReadError {
             ReadError::Alone(path, motion) => write!(
                 f,
                 "{} ({}): it says where atoms are and not who they are: name the structure they \
-                 are of before it, such as a GRO, PDB or Amber topology file",
+                 are of before it, such as a GRO, PDB, PSF or Amber topology file",
                 path.display(),
                 motion.name
             ),
             ReadError::Placeless(path, format) => write!(
                 f,
                 "{} ({}): it says who atoms are and not where they are: name a file of where they \
-                 are after it ({})",
+                 are after it ({}), or a structure's file of them, such as a PDB file",
                 path.display(),
                 format.name,
                 motions()
             ),
             ReadError::Motion(path, motion, why) => {
                 write!(f, "{} ({}): {why}", path.display(), motion.name)
+            }
+            ReadError::Placed(path, format, why) => {
+                write!(f, "{} ({}): {why}", path.display(), format.name)
             }
             ReadError::NotMap(path) => {
                 write!(f, "{}: not a map ({})", path.display(), maps())
@@ -394,6 +451,7 @@ impl std::error::Error for ReadError {
             | ReadError::Alone(..)
             | ReadError::Placeless(..)
             | ReadError::Motion(..)
+            | ReadError::Placed(..)
             | ReadError::NotMap(_)
             | ReadError::Map(..) => None,
             ReadError::Io(_, e) => Some(e),
@@ -523,14 +581,26 @@ impl Source for Reached {
 
 /// Reads the structure at `path` and opens `runs` over it, the parts of one simulation in their
 /// order: its atoms where they have them and not where its own file does. The frames are read as
-/// they are asked for. With no `runs` it is [`read`].
+/// they are asked for. With no `runs` it is [`read`]. Over a topology, a run may be a structure's
+/// file, whose frames are then its atoms' places, as a PDB file's after a PSF.
 pub fn read_over(path: &Path, runs: &[PathBuf]) -> Result<Trajectory, ReadError> {
     let Some(last) = runs.last() else {
         return read(path);
     };
     let structure = read_any(path, Conformations::First)?;
-    let mut parts = Vec::with_capacity(runs.len());
+    let mut parts: Vec<Box<dyn Source>> = Vec::with_capacity(runs.len());
     for run in runs {
+        let placed = for_path(run).filter(|f| f.places && motion_for_path(run).is_none());
+        if let Some(format) = placed.filter(|_| is_placeless(path)) {
+            let placed = read(run)?;
+            let (theirs, own) = (placed.elements.len(), structure.elements.len());
+            if theirs != own {
+                let why = format!("it is of {theirs} atoms, and {} of {own}", path.display());
+                return Err(ReadError::Placed(run.clone(), format, why));
+            }
+            parts.push(Box::new(Placed(placed.frames)));
+            continue;
+        }
         let unknown = || ReadError::NotFrames(run.clone());
         let motion = motion_for_path(run).ok_or_else(unknown)?;
         let stored = Stored::open(run).map_err(|e| ReadError::Io(run.clone(), e))?;
@@ -546,10 +616,26 @@ pub fn read_over(path: &Path, runs: &[PathBuf]) -> Result<Trajectory, ReadError>
         }
         parts.push(part.frames);
     }
-    let motion = motion_for_path(last).expect("it was opened");
-    let refused = |why| ReadError::Motion(last.clone(), motion, why);
+    let refused = |why| match (motion_for_path(last), for_path(last)) {
+        (Some(motion), _) => ReadError::Motion(last.clone(), motion, why),
+        (None, Some(format)) => ReadError::Placed(last.clone(), format, why),
+        (None, None) => unreachable!("it was read"),
+    };
     let frames = Frames::read(Box::new(Joined::of(parts))).map_err(refused)?;
     structure.over(frames).map_err(refused)
+}
+
+/// The frames of a structure's file, as a run's.
+struct Placed(Frames);
+
+impl Source for Placed {
+    fn count(&self) -> usize {
+        self.0.count()
+    }
+
+    fn read(&self, k: usize) -> Result<Frame, String> {
+        Ok(Frame::clone(&self.0.at(k)))
+    }
 }
 
 /// Reads the maps in the file at `path`, unzipped first if it is gzipped. Each is called what the file

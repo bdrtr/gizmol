@@ -180,7 +180,12 @@ impl Size {
 /// heavy atoms or more. The site of a water model has none, and the dummy masses that carry a
 /// group's hydrogens, where they are virtual sites, have less.
 pub(crate) fn is_bead(name: &str, mass: f64) -> bool {
-    martini(name).is_some() || mass >= 24.0
+    is_martini(name) || mass >= 24.0
+}
+
+/// Whether `name` is a type of Martini's.
+pub(crate) fn is_martini(name: &str) -> bool {
+    martini(name).is_some()
 }
 
 /// A Martini type's size and the letter of its kind: an `S` or `T` before it, then `Q`, `P`, `N`,
@@ -267,6 +272,13 @@ pub(crate) fn tell(trajectory: &mut Trajectory) {
         trajectory.beads = beads;
         trajectory.orders.clear();
     }
+}
+
+/// Whether a bond of two beads named `names`, of residues `residues` along their molecule, is of an
+/// elastic network, which martinize2 writes as bonds: of backbone beads of residues apart in the
+/// sequence. It holds a protein's shape, is no bond, and is not drawn.
+pub(crate) fn is_elastic(names: [&str; 2], residues: [usize; 2]) -> bool {
+    names == ["BB", "BB"] && residues[0].abs_diff(residues[1]) > 1
 }
 
 /// How near two atoms of a residue may be, Å, if it is of beads: farther than any two bonded atoms

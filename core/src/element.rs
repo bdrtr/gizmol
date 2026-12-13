@@ -11,6 +11,9 @@
 //!   42, 8617 (`A`). Bondi's set is the one space-filling pictures in the literature use, so it
 //!   stays first where it has a value.
 //! - **Colours:** Jmol's CPK palette (sRGB), H–Mt.
+//! - **Standard atomic weights:** J. Meija et al., "Atomic weights of the elements 2013", *Pure
+//!   Appl. Chem.* 2016, 88, 265 (`atomic_masses_iupac2016`): where a weight is a range, the
+//!   conventional value; for an element of no stable isotope, its most stable isotope's mass.
 //!
 //! Every element parses; one with a value missing (Z > 96 and Pm for radii, Z > 109 for colour) draws
 //! with the fallbacks below, magenta when it is the colour, so it is seen. So does an atom whose
@@ -158,6 +161,132 @@ const TABLE: [(Option<f64>, Option<f64>, Option<u32>); 118] = [
     /* 118 Og */ (None, None, None), // vdW -
 ];
 
+/// Standard atomic weights, u, by atomic number − 1 (see the module's notes).
+const WEIGHTS: [f64; 118] = [
+    1.008,
+    4.002602,
+    6.94,
+    9.0121831,
+    10.81,
+    12.011,
+    14.007,
+    15.999,
+    18.998403163,
+    20.1797,
+    22.98976928,
+    24.305,
+    26.9815385,
+    28.085,
+    30.973761998,
+    32.06,
+    35.45,
+    39.948,
+    39.0983,
+    40.078,
+    44.955908,
+    47.867,
+    50.9415,
+    51.9961,
+    54.938044,
+    55.845,
+    58.933194,
+    58.6934,
+    63.546,
+    65.38,
+    69.723,
+    72.63,
+    74.921595,
+    78.971,
+    79.904,
+    83.798,
+    85.4678,
+    87.62,
+    88.90584,
+    91.224,
+    92.90637,
+    95.95,
+    97.90721,
+    101.07,
+    102.9055,
+    106.42,
+    107.8682,
+    112.414,
+    114.818,
+    118.71,
+    121.76,
+    127.6,
+    126.90447,
+    131.293,
+    132.90545196,
+    137.327,
+    138.90547,
+    140.116,
+    140.90766,
+    144.242,
+    144.91276,
+    150.36,
+    151.964,
+    157.25,
+    158.92535,
+    162.5,
+    164.93033,
+    167.259,
+    168.93422,
+    173.054,
+    174.9668,
+    178.49,
+    180.94788,
+    183.84,
+    186.207,
+    190.23,
+    192.217,
+    195.084,
+    196.966569,
+    200.592,
+    204.38,
+    207.2,
+    208.9804,
+    208.98243,
+    209.98715,
+    222.01758,
+    223.01974,
+    226.02541,
+    227.02775,
+    232.0377,
+    231.03588,
+    238.02891,
+    237.04817,
+    244.06421,
+    243.06138,
+    247.07035,
+    247.07031,
+    251.07959,
+    252.083,
+    257.09511,
+    258.09843,
+    259.101,
+    262.11,
+    267.122,
+    268.126,
+    271.134,
+    270.133,
+    269.1338,
+    278.156,
+    281.165,
+    281.166,
+    285.177,
+    286.182,
+    289.19,
+    289.194,
+    293.204,
+    293.208,
+    294.214,
+];
+
+/// How far a force field's mass of an atom may be from its element's standard atomic weight, u:
+/// force fields round them (CHARMM's oxygen is 15.9994, its iron 55.847).
+const WEIGHED: f64 = 0.1;
+
 /// Covalent radius, Å, of an atom of no known element (ASE's for `X`). Distances show it bonded to
 /// nothing ([`crate::bonds`]).
 const UNKNOWN_COVALENT: f64 = 0.2;
@@ -245,6 +374,23 @@ impl Element {
         data(self.0).1.unwrap_or(FALLBACK_VDW)
     }
 
+    /// Standard atomic weight, u; 0 for an unknown element.
+    pub fn weight(self) -> f64 {
+        usize::from(self.0)
+            .checked_sub(1)
+            .map_or(0.0, |row| WEIGHTS[row])
+    }
+
+    /// The element of an atom of `mass`, u, as a force field gives it: the one whose standard atomic
+    /// weight is nearest, if it is within 0.1 u. None for a mass of no element: a united
+    /// atom's, which is its hydrogens' too, a coarse-grained bead's, or a mass moved from atom to
+    /// atom so that a run can take longer steps.
+    pub fn of_weight(mass: f64) -> Option<Element> {
+        let off = |row: usize| (WEIGHTS[row] - mass).abs();
+        let nearest = (0..WEIGHTS.len()).min_by(|&a, &b| off(a).total_cmp(&off(b)))?;
+        (off(nearest) <= WEIGHED).then_some(Element(nearest as u8 + 1))
+    }
+
     /// Display colour, sRGB, each channel 0..1.
     pub fn color(self) -> [f32; 3] {
         data(self.0).2.map_or(FALLBACK_COLOR, |c| {
@@ -256,6 +402,40 @@ impl Element {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_force_field_s_masses_are_its_elements_weights() {
+        let of = |mass| Element::of_weight(mass).map(Element::symbol);
+        let charmm = [
+            (1.008, "H"),
+            (12.011, "C"),
+            (14.007, "N"),
+            (15.9994, "O"),
+            (32.06, "S"),
+        ];
+        let ions = [
+            (22.98977, "Na"),
+            (35.45, "Cl"),
+            (39.0983, "K"),
+            (40.08, "Ca"),
+            (55.847, "Fe"),
+        ];
+        for (mass, symbol) in charmm.into_iter().chain(ions) {
+            assert_eq!(of(mass), Some(symbol), "{mass}");
+        }
+        assert_eq!(of(15.035), None, "CH3");
+        assert_eq!(of(3.024), None, "a hydrogen of a run of 4 fs steps");
+        assert_eq!(of(72.0), None, "a Martini bead");
+        // (argon and calcium, cobalt and nickel are a quarter of a u apart or less)
+        for (mass, symbol) in [
+            (39.948, "Ar"),
+            (40.078, "Ca"),
+            (58.933, "Co"),
+            (58.69, "Ni"),
+        ] {
+            assert_eq!(of(mass), Some(symbol), "{mass}");
+        }
+    }
 
     #[test]
     fn symbols_run_from_hydrogen_to_oganesson_in_order() {

@@ -685,13 +685,11 @@ fn system(
                 }
             })
             .collect();
-        // An elastic network, which martinize2 writes as bonds, holds the backbone's beads of
-        // residues apart in the sequence where they are: it is no bond, and is not drawn.
         let is_elastic = |(i, j): (u32, u32)| {
             let (a, b) = (&molecule.atoms[i as usize], &molecule.atoms[j as usize]);
-            let is_backbone =
-                |k: u32, atom: &Atom| kinds[k as usize].1.is_some() && strings[atom.name] == "BB";
-            is_backbone(i, a) && is_backbone(j, b) && a.residue.abs_diff(b.residue) > 1
+            let are_beads = kinds[i as usize].1.is_some() && kinds[j as usize].1.is_some();
+            let names = [strings[a.name].as_str(), strings[b.name].as_str()];
+            are_beads && bead::is_elastic(names, [a.residue, b.residue])
         };
         for _ in 0..block.count {
             let numbers: Vec<String> = molecule
