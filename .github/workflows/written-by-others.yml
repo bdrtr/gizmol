@@ -5,11 +5,16 @@ name: Written by others
 # by a change to this file.
 on:
   workflow_dispatch:
+    inputs:
+      only:
+        description: "One job alone, by its name (amber, gromacs, charmm, lammps, martini); all if none"
+        default: ""
   push:
     paths: [.github/workflows/written-by-others.yml]
 
 jobs:
   amber:
+    if: inputs.only == '' || inputs.only == 'amber'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -30,6 +35,7 @@ jobs:
 
   # The systems, built once by the newest GROMACS; then each version writes its run inputs of them.
   gromacs-systems:
+    if: inputs.only == '' || inputs.only == 'gromacs'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -90,7 +96,48 @@ jobs:
           path: core/tests/data/gromacs/*.tpr.gz
           if-no-files-found: error
 
+  charmm:
+    if: inputs.only == '' || inputs.only == 'charmm'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: psfgen, OpenMM and ParmEd, from conda-forge
+        run: |
+          curl -sSLf https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj bin/micromamba
+          bin/micromamba create -y -q -p "$PWD/charmm" -c conda-forge python=3.11 psfgen=1.0.5 openmm=8.6.1 parmed=4.3.1
+          bin/micromamba list -p "$PWD/charmm" | grep -E "^ *(psfgen|vmd-python|openmm|parmed) "
+          echo "$PWD/charmm/bin" >> "$GITHUB_PATH"
+      - name: Made
+        run: core/tests/data/charmm/make.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: charmm
+          path: core/tests/data/charmm/*
+          if-no-files-found: error
+
+  lammps:
+    if: inputs.only == '' || inputs.only == 'lammps'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: LAMMPS, from conda-forge
+        run: |
+          curl -sSLf https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj bin/micromamba
+          bin/micromamba create -y -q -p "$PWD/lammps" -c conda-forge "lammps=2025.07.22=cpu_*nompi*"
+          bin/micromamba list -p "$PWD/lammps" lammps | tail -1
+          echo "$PWD/lammps/bin" >> "$GITHUB_PATH"
+      - name: Made
+        run: core/tests/data/lammps/make.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: lammps
+          path: core/tests/data/lammps/*
+          if-no-files-found: error
+
   martini:
+    if: inputs.only == '' || inputs.only == 'martini'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
