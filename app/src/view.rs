@@ -102,8 +102,8 @@ use crate::tour::{Stop, Trip};
 use crate::widgets;
 
 use documents::Documents;
-pub use drawn::make_ready;
 use drawn::Placed;
+pub use drawn::{make_ready, ready};
 use errands::{Errands, Then};
 pub use eye::Eye;
 pub use maps::Mapped;

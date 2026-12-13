@@ -161,7 +161,7 @@ read as it is shown; and saves a picture.
 
 - [x] Files from the page: dropped, chosen, or fetched by identifier; trajectories read a frame at a
       time from the file the person chose.
-- [ ] What runs in a thread now (films, plots, surfaces) run where a browser lets it.
+- [x] What runs in a thread now (films, plots, surfaces) run where a browser lets it.
 - [ ] A page with gizmol on it, built by CI with each release.
 
 ## Not in 1.x

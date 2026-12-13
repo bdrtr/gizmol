@@ -26,7 +26,7 @@ use std::sync::Mutex;
 use crate::cells::Cells;
 use crate::mesh::TriMesh;
 use crate::net;
-use crate::parallel::{in_parallel, threads};
+use crate::parallel::{in_parallel, on_each_thread};
 use crate::style::Ball;
 use crate::vector::{add, any_across, cross, dot, length, scale, sub};
 use crate::Trajectory;
@@ -407,26 +407,22 @@ impl Field {
                 .zip(field.ball.chunks_mut(slab))
                 .enumerate(),
         );
-        std::thread::scope(|scope| {
-            for _ in 0..threads() {
-                scope.spawn(|| loop {
-                    let next = slabs.lock().ok().and_then(|mut slabs| slabs.next());
-                    let Some((i, (depth, ball))) = next else {
-                        break;
-                    };
-                    let first = i * LAYERS;
-                    let mut slab = Slab {
-                        grid,
-                        layers: first..(first + LAYERS).min(grid.size[2]),
-                        depth,
-                        ball,
-                    };
-                    slab.measure_balls(balls);
-                    slab.keep_exposed(balls, near, deepest);
-                    for arc in arcs {
-                        slab.measure_arc(arc, deepest);
-                    }
-                });
+        on_each_thread(|| loop {
+            let next = slabs.lock().ok().and_then(|mut slabs| slabs.next());
+            let Some((i, (depth, ball))) = next else {
+                break;
+            };
+            let first = i * LAYERS;
+            let mut slab = Slab {
+                grid,
+                layers: first..(first + LAYERS).min(grid.size[2]),
+                depth,
+                ball,
+            };
+            slab.measure_balls(balls);
+            slab.keep_exposed(balls, near, deepest);
+            for arc in arcs {
+                slab.measure_arc(arc, deepest);
             }
         });
         field

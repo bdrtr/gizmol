@@ -3,7 +3,8 @@
 //!
 //! The files it has are those it was given (`gizmol_core::files`), under their own names, as the
 //! page has them: read whole; but a run larger than a page should keep ([`WHOLE`]), whose frames a
-//! worker of the page's reads as they are asked for (`host/browser/worker.rs`).
+//! worker of the page's reads as they are asked for. Another makes surfaces, while the page goes on
+//! (`host/browser/worker.rs`).
 
 use std::io;
 use std::path::{Path, PathBuf};
@@ -17,7 +18,7 @@ use web_sys::{Blob, Document, File, FileList, HtmlAnchorElement, HtmlInputElemen
 
 mod worker;
 
-pub use worker::{is_worker, serve};
+pub use worker::{around, code, is_worker, map_lines, map_surface, serve};
 
 /// The most bytes a run's file is read whole of, onto the page: a larger one is read a frame at a time
 /// by the page's worker. A browser lets a page have a few gigabytes; the frames shown, and what is

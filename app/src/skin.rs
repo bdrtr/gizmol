@@ -1,5 +1,6 @@
-//! The molecular surfaces of what a view shows, made on threads of their own: GroEL–GroES's takes a
-//! second, and the window goes on meanwhile. What is drawn of one is made there too — coloured, cut
+//! The molecular surfaces of what a view shows, made on threads of their own (in a browser, by a
+//! worker of the page's: `host::surface`): GroEL–GroES's takes a second, and the window goes on
+//! meanwhile. What is drawn of one is made there too — coloured, cut
 //! along the borders between its colours, down to the atoms shown, and readied for the GPU, so that
 //! the frame that brings it has only to copy it there — but from a surface made before where there
 //! is one round the same atoms in the same places: another colouring or a site makes no other.
@@ -15,7 +16,7 @@ use gizmol_core::sky::Sky;
 use gizmol_core::surface::{self, Sphere};
 
 use crate::draw;
-use crate::host::Pending;
+use crate::host::{self, Pending};
 
 /// How many surfaces are kept where fewer are drawn: one no longer drawn is there at once when it
 /// is again.
@@ -265,15 +266,16 @@ impl Place {
         spacing: f64,
     ) {
         let Wanted { of, paint } = want.clone();
-        let work = Pending::work(move || {
-            let bare = bare.unwrap_or_else(|| {
-                Arc::new(Bare {
-                    mesh: surface::around(&spheres, paint.centre, spacing),
+        let work = Pending::awaiting(move || async move {
+            let bare = match bare {
+                Some(bare) => bare,
+                None => Arc::new(Bare {
+                    mesh: host::surface(&spheres, paint.centre, spacing).await,
                     of,
                     spheres,
                     origin: paint.centre,
-                })
-            });
+                }),
+            };
             let skin = bare.drawn(&paint, &colours);
             (bare, skin)
         });

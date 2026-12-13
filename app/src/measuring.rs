@@ -192,7 +192,7 @@ async fn measure(
         .onto
         .as_ref()
         .map_or(0, |(onto, ..)| onto.frame.min(last));
-    let at_once = (ASKED / (run.elements.len() * size_of::<[f64; 3]>()).max(1)).max(1);
+    let at_once = at_once(run);
     for k in [(*frame).min(last), over] {
         ready(run, &[k], 1, stop).await;
     }
@@ -215,13 +215,7 @@ async fn measure(
         };
         measuring.measure(next, share);
         through += next.len();
-        // As many at once as take a while: of a small system that is thousands. (Fewer than asked for
-        // were there to be measured, of a run read elsewhere, which says nothing of how long more take.)
-        match began.elapsed() {
-            took if took < A_WHILE / 2 && next.len() == few => few = (2 * few).min(order.len()),
-            took if took > A_WHILE * 2 => few = (few / 2).max(1),
-            _ => {}
-        }
+        few = next_few(few, next.len(), began.elapsed(), order.len());
         if through == order.len() || told.is_none_or(|at| at.elapsed() > NEWS) {
             told = Some(Instant::now());
             say(Ok(Motion {
@@ -240,6 +234,45 @@ async fn measure(
     Ok(())
 }
 
+/// What `measure` makes of each frame of `run`, in order: as many frames at a time as take a while
+/// ([`next_few`]), between which a browser's page draws; of a run its worker reads, they are asked for
+/// and awaited first.
+pub async fn each_frame<T>(run: &Trajectory, measure: impl Fn(&[usize]) -> Vec<T>) -> Vec<T> {
+    let (count, at_once, never) = (run.frames.count(), at_once(run), AtomicBool::new(false));
+    let (mut made, mut few) = (Vec::with_capacity(count), 16);
+    while made.len() < count {
+        let next: Vec<usize> = (made.len()..count.min(made.len() + few)).collect();
+        let next = &next[..ready(run, &next, at_once, &never).await];
+        let began = Instant::now();
+        made.extend(measure(next));
+        few = next_few(few, next.len(), began.elapsed(), count);
+        // (in a browser, the page draws a frame meanwhile)
+        crate::host::pause(Duration::ZERO).await;
+    }
+    made
+}
+
+/// Frame `k` of `run`, there to be read: of a run a page's worker reads, once it is sent.
+pub async fn have_frame(run: &Trajectory, k: usize) {
+    ready(run, &[k], 1, &AtomicBool::new(false)).await;
+}
+
+/// How many are measured at once next, of the most there are: as many as take a while, `few` having
+/// been asked for and `did` measured in `took`. Of a small system that is thousands. (Fewer than asked
+/// for were there to be measured, of a run read elsewhere, which says nothing of how long more take.)
+fn next_few(few: usize, did: usize, took: Duration, most: usize) -> usize {
+    match took {
+        took if took < A_WHILE / 2 && did == few => (2 * few).min(most).max(1),
+        took if took > A_WHILE * 2 => (few / 2).max(1),
+        _ => few,
+    }
+}
+
+/// How many frames of `run` are asked for at once, of a run read elsewhere: [`ASKED`] bytes of them.
+fn at_once(run: &Trajectory) -> usize {
+    (ASKED / (run.elements.len() * size_of::<[f64; 3]>()).max(1)).max(1)
+}
+
 /// How many of `next` can be measured now: those at the start of it that can be had
 /// ([`Frames::is_ready`](gizmol_core::frames::Frames::is_ready)), which are all but of a run a page's
 /// worker reads. Of that, the first `at_once` are asked for, and waited for, unless it is to `stop`.
@@ -254,5 +287,60 @@ async fn ready(run: &Trajectory, next: &[usize], at_once: usize, stop: &AtomicBo
             .iter()
             .for_each(|&k| run.frames.ask_for(k));
         crate::host::pause(Duration::from_millis(4)).await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use gizmol_core::frames::{Frames, Source};
+    use gizmol_core::motion::followed_in;
+    use gizmol_core::{Element, Frame};
+
+    use super::*;
+
+    /// The frames of a run another program reads, as a page's worker does: the first, and each once
+    /// it is asked for. Atom 0 is as far from atom 1 as its frame's number.
+    struct Elsewhere(Arc<Mutex<HashSet<usize>>>);
+
+    impl Source for Elsewhere {
+        fn count(&self) -> usize {
+            1000
+        }
+
+        fn read(&self, k: usize) -> Result<Frame, String> {
+            match self.is_there(k) {
+                true => Ok(Frame {
+                    positions: vec![[k as f64, 0.0, 0.0], [0.0; 3]],
+                    ..Frame::default()
+                }),
+                false => Err("not sent yet".into()),
+            }
+        }
+
+        fn is_there(&self, k: usize) -> bool {
+            k == 0 || self.0.lock().expect("sent").contains(&k)
+        }
+
+        fn ask_for(&self, k: usize) {
+            self.0.lock().expect("sent").insert(k);
+        }
+    }
+
+    #[test]
+    fn each_frame_of_a_run_read_elsewhere_is_asked_for_and_measured_in_order() {
+        let sent = Arc::new(Mutex::new(HashSet::new()));
+        let mut run = Trajectory::single("", vec![Element::C; 2], vec![[0.0; 3]; 2]);
+        run.frames = Frames::read(Box::new(Elsewhere(sent.clone()))).expect("the first");
+        let measure = |frames: &[usize]| followed_in(&run, &[0, 1], frames, 1.0);
+        let measured = pollster::block_on(each_frame(&run, measure));
+        let distances: Vec<f64> = measured.into_iter().map(|(distance, _)| distance).collect();
+        assert_eq!(distances, (0..1000).map(|k| k as f64).collect::<Vec<_>>());
+        assert_eq!(
+            sent.lock().expect("sent").len(),
+            999,
+            "all but the first asked for"
+        );
     }
 }

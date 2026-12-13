@@ -3310,6 +3310,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cdde0fe62dd8d912ae1cb4a507df37d487c7d3f09c00225688516f2d577e2af1"
 dependencies = [
  "bytemuck",
+ "libm",
  "once_cell",
  "portable-atomic",
  "wide",

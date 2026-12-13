@@ -3,8 +3,10 @@
 //!
 //! Work that would keep the window from drawing is a [`Pending`]: a surface made, an entry fetched, a
 //! picture drawn, a run measured. The view asks each frame whether it is done, and takes what came of
-//! it then. On a computer it goes on on a thread of its own; in a browser it is done at once, for now,
-//! or, where it waits on the browser (the network, its file dialog, the GPU), as the browser gets to it.
+//! it then. On a computer it goes on on a thread of its own. In a browser, which starts none, it is
+//! done as the browser gets to it, where it waits on the browser (the network, its file dialog, the
+//! GPU, a worker of the page's: [`surface`], [`map_surface`]); a few frames at a time between the
+//! page's, where it is measured over a run; and otherwise at once, for now.
 //!
 //! A browser's files are those it was given (`gizmol_core::files`): dropped on the page, chosen in
 //! its dialog, or fetched. What gizmol writes there is downloaded ([`write()`]). All else of it is
@@ -12,6 +14,13 @@
 
 use std::any::Any;
 use std::path::{Path, PathBuf};
+
+use std::sync::Arc;
+
+use gizmol_core::map::{Cut, Map, Shown};
+use gizmol_core::mesh::TriMesh;
+use gizmol_core::surface::Sphere;
+use rusty_h264_common::YuvFrame;
 
 #[cfg(target_arch = "wasm32")]
 pub mod browser;
@@ -84,6 +93,44 @@ impl<T: Send + 'static> Pending<T> {
             None => Err(Box::new("it was asked for before it was done")),
         };
     }
+}
+
+/// The surface round `spheres` (`gizmol_core::surface::around`). In a browser it is made by a worker
+/// of the page's, while the page goes on drawing; by the page itself where no worker can.
+pub async fn surface(spheres: &[Sphere], origin: [f64; 3], spacing: f64) -> TriMesh {
+    #[cfg(target_arch = "wasm32")]
+    if let Ok(made) = browser::around(spheres, origin, spacing).await {
+        return made;
+    }
+    gizmol_core::surface::around(spheres, origin, spacing)
+}
+
+/// The surface of `map` at `cut` (`Map::surface`): in a browser, as [`surface`] is made.
+pub async fn map_surface(map: &Arc<Map>, cut: &Cut<'_>) -> Shown<TriMesh> {
+    #[cfg(target_arch = "wasm32")]
+    if let Ok(made) = browser::map_surface(map, cut).await {
+        return made;
+    }
+    map.surface(cut)
+}
+
+/// `pictures` of `size`, a second of a film or less, coded as H.264 (`video::code`): in a browser, as
+/// [`surface`] is made.
+pub async fn code(pictures: Vec<YuvFrame>, size: (u32, u32)) -> Result<Vec<Vec<u8>>, String> {
+    #[cfg(target_arch = "wasm32")]
+    if let Ok(coded) = browser::code(&pictures, size).await {
+        return Ok(coded);
+    }
+    crate::video::code(&pictures, size)
+}
+
+/// The lines of `map` at `cut` (`Map::lines`): in a browser, as [`surface`] is made.
+pub async fn map_lines(map: &Arc<Map>, cut: &Cut<'_>) -> Shown<Vec<[[f32; 3]; 2]>> {
+    #[cfg(target_arch = "wasm32")]
+    if let Ok(made) = browser::map_lines(map, cut).await {
+        return made;
+    }
+    map.lines(cut)
 }
 
 /// Lets `time` go by: on a computer the thread waits; in a browser what awaits it, while the page goes

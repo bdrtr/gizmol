@@ -18,14 +18,29 @@ pub(super) struct Placed {
 }
 
 /// Draws what the view asks for before the next frame, waiting for a surface if it has to be made
-/// first: for a picture, which no one watches being drawn.
+/// first: for a picture, which no one watches being drawn. A browser cannot wait: there what is made
+/// is begun, and [`ready`] awaits it.
 pub fn make_ready(world: &mut World) {
     let Some(mut view) = world.remove_resource::<View>() else {
         return;
     };
     refresh(world, &mut view);
-    while view.is_behind() {
+    while view.is_behind() && cfg!(not(target_arch = "wasm32")) {
         view.wait_for_surface();
+        refresh(world, &mut view);
+    }
+    world.insert_resource(view);
+    sync_transforms(world);
+}
+
+/// The same, awaiting a surface: in a browser, as it is made beside the page.
+pub async fn ready(world: &mut World) {
+    let Some(mut view) = world.remove_resource::<View>() else {
+        return;
+    };
+    refresh(world, &mut view);
+    while view.is_behind() {
+        crate::host::pause(std::time::Duration::from_millis(1)).await;
         refresh(world, &mut view);
     }
     world.insert_resource(view);

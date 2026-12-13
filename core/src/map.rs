@@ -191,6 +191,12 @@ impl Map {
         self.repeats
     }
 
+    /// Its numbers at the points of its grid, the first axis fastest: with its kind, grid and whether
+    /// it repeats, what it is made of again ([`Map::new`]).
+    pub fn values(&self) -> &[f32] {
+        &self.values
+    }
+
     /// Its lowest and its highest number, in what its level is counted in.
     pub fn range(&self) -> [f64; 2] {
         self.range.map(|v| self.as_level(f64::from(v)))
@@ -557,6 +563,20 @@ mod tests {
             let lines = map.lines(&all(1.0, [0.0; 3])).drawn;
             assert!((lines.len() as f64 / mesh.positions.len() as f64 - 2.0).abs() < 0.05);
         }
+    }
+
+    #[test]
+    fn a_map_is_made_again_of_what_it_is_made_of() {
+        let mut map = made(
+            Kind::Potential(Unit::Thermal),
+            (9, SKEWED),
+            [1.0, -2.0, 0.5],
+            |p| p[0] - 0.5 * p[2],
+        );
+        map.name = "potential".into();
+        let mut again = Map::new(map.kind, *map.grid(), map.values().to_vec(), map.repeats());
+        again.as_mut().expect("a map").name = map.name.clone();
+        assert_eq!(again, Ok(map));
     }
 
     #[test]

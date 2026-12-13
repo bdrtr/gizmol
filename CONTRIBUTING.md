@@ -18,7 +18,9 @@ gizmol in a browser: `web/build.sh` builds `web/pkg` beside `web/index.html` (it
 `wasm32-unknown-unknown` target and `wasm-bindgen-cli` of the version in `Cargo.lock`, and says how to get
 it). Serve `web/` and open it in a browser with WebGPU: `python3 -m http.server -d web 8096`, then
 `http://localhost:8096/?open=4hhb`. What differs there from a computer is in `app/src/host.rs`; a run's file
-larger than 256 MiB dropped on the page is read by its worker (`web/worker.js`), a frame at a time.
+larger than 256 MiB dropped on the page is read by one of its workers (`web/worker.js`), a frame at a time, and
+surfaces and a film's coding are made by the other. A browser starts no threads: work shared among them goes
+through `core/src/parallel.rs`, which does it on the one there is.
 
 Changing the engine at the same time? Clone Gizmo beside this repository and build with
 `cargo build --config .cargo/local-gizmo.toml`; leave the resulting `Cargo.lock` change out of

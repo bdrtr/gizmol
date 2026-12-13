@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use gizmol_core::area::Open;
 use gizmol_core::measure::Measure;
-use gizmol_core::motion::followed;
+use gizmol_core::motion::followed_in;
 use gizmol_core::notes::Measured;
 use gizmol_core::select::Selection;
 use gizmol_core::{tables, Trajectory};
@@ -55,15 +55,23 @@ impl Source {
             Source::Rmsd(of) => measuring::whole(of).await?.rmsd_table(),
             Source::Rmsf(of, run) => measuring::whole(of).await?.rmsf_table(run),
             Source::Followed(of, atoms) => {
-                let (values, times) = followed(of, atoms, SHARE);
+                let measure = |frames: &[usize]| followed_in(of, atoms, frames, SHARE);
+                let (values, times): (Vec<_>, Vec<_>) =
+                    measuring::each_frame(of, measure).await.into_iter().unzip();
                 tables::over_frames(Measure::heading(atoms.len()), &values, &times)
             }
-            Source::Atoms(of, marked, frame) => tables::atoms(of, marked, *frame),
+            Source::Atoms(of, marked, frame) => {
+                measuring::have_frame(of, *frame).await;
+                tables::atoms(of, marked, *frame)
+            }
             Source::Areas(of, marked, open, frame) => {
+                measuring::have_frame(of, *frame).await;
                 tables::areas(of, marked, &open.of_atoms(of, *frame))
             }
             Source::AreaFollowed(of, open) => {
-                let (areas, times) = open.followed(of, SHARE);
+                let measure = |frames: &[usize]| open.followed_in(of, frames, SHARE);
+                let (areas, times): (Vec<_>, Vec<_>) =
+                    measuring::each_frame(of, measure).await.into_iter().unzip();
                 tables::over_frames("area (Å²)", &areas, &times)
             }
         })

@@ -76,8 +76,21 @@ impl Open {
     /// The whole in each frame, not a number where a frame cannot be read, and when each is where its
     /// file says; on a `share` of the machine's threads.
     pub fn followed(&self, trajectory: &Trajectory, share: f64) -> (Vec<f64>, Vec<Option<f64>>) {
-        let in_frame = |k: usize| {
-            let Ok(frame) = trajectory.frames.once(k) else {
+        let all: Vec<usize> = (0..trajectory.frames.count()).collect();
+        self.followed_in(trajectory, &all, share)
+            .into_iter()
+            .unzip()
+    }
+
+    /// The same in `frames` alone, in their order: for who measures a run a few frames at a time.
+    pub fn followed_in(
+        &self,
+        trajectory: &Trajectory,
+        frames: &[usize],
+        share: f64,
+    ) -> Vec<(f64, Option<f64>)> {
+        let in_frame = |i: usize| {
+            let Ok(frame) = trajectory.frames.once(frames[i]) else {
                 return (f64::NAN, None);
             };
             let spheres = self.spheres(trajectory, &frame);
@@ -86,8 +99,7 @@ impl Open {
             (of.map(|k| around.area(k)).sum(), frame.time)
         };
         let threads = (threads() as f64 * share).round() as usize;
-        let measured = in_parallel_on(threads, trajectory.frames.count(), in_frame);
-        measured.into_iter().unzip()
+        in_parallel_on(threads, frames.len(), in_frame)
     }
 }
 

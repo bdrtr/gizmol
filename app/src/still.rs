@@ -206,6 +206,8 @@ async fn draw(
     sheet: Sheet,
 ) -> Result<image::RgbaImage, String> {
     let mut run = stage(models, adjust, sheet)?;
+    // (in a browser, what is made beside the page)
+    view::ready(&mut run.world).await;
     let size = sheet.size;
     if sheet.interface {
         // The plots of a run are drawn once it is measured.

@@ -1,4 +1,5 @@
-//! The maps' surfaces and lines, made on threads of their own and drawn. What was made last stays
+//! The maps' surfaces and lines, made on threads of their own (in a browser, by a worker of the
+//! page's: `host::map_surface`) and drawn. What was made last stays
 //! on the screen until what is asked for now is: a level that is dragged is followed as fast as its
 //! surface can be made, and the window goes on.
 
@@ -13,7 +14,7 @@ use gizmol_core::style::Stick;
 
 use crate::draw::{self, mesh_data, opaque, stick_copy};
 use crate::finish::Light;
-use crate::host::Pending;
+use crate::host::{self, Pending};
 use crate::maps::Which;
 
 /// The most triangles a surface has, and the most lines a mesh of them: a map that has more is drawn
@@ -209,7 +210,7 @@ impl Side {
         };
         if want.on && self.making.is_none() && !is_there(&self.made) {
             let of = want.clone();
-            let work = Pending::work(move || make(&of, centre));
+            let work = Pending::awaiting(move || async move { make(&of, centre).await });
             self.making = Some((want.clone(), work));
         }
         let Some((of, made)) = &self.made else {
@@ -260,7 +261,7 @@ impl Side {
 }
 
 /// Makes what `want` asks for, its positions relative to `origin`.
-fn make(want: &Wanted, origin: [f64; 3]) -> Made {
+async fn make(want: &Wanted, origin: [f64; 3]) -> Made {
     let near = want.near.as_ref().map(|(points, reach)| Near {
         points,
         reach: *reach,
@@ -274,14 +275,15 @@ fn make(want: &Wanted, origin: [f64; 3]) -> Made {
     let (drawn, every) = match want.shape {
         Shape::Lines => {
             // (a net has as many lines as triangles, or so)
-            let shown = want.map.lines(&Cut {
+            let cut = Cut {
                 most: MOST_LINES,
                 ..cut
-            });
+            };
+            let shown = host::map_lines(&want.map, &cut).await;
             (Drawn::Lines(shown.drawn), shown.every)
         }
         Shape::Surface | Shape::SeeThrough => {
-            let shown = want.map.surface(&cut);
+            let shown = host::map_surface(&want.map, &cut).await;
             let data = mesh_data(&shown.drawn, &[want.colour; 2], None).prepared();
             (Drawn::Mesh(data), shown.every)
         }

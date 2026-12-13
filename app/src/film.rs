@@ -1,7 +1,8 @@
 //! Films: a [`Tour`] drawn picture by picture without a window, into an MP4 file ([`Video`]).
 //!
 //! `--film` draws one of a file or a session ([`write()`]); the Picture menu in a window, one of what it
-//! shows, on a thread of its own so that the window goes on ([`Film`]).
+//! shows, on a thread of its own so that the window goes on ([`Film`]). In a browser it is drawn on
+//! the window's GPU between the page's frames, and coded by a worker of the page's (`host::code`).
 //!
 //! Every picture is drawn when all in it is there, surfaces too: how long that takes is nothing to the
 //! film, which shows each as long as the others.
@@ -9,6 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use gizmo::simple::GpuFrames;
 
@@ -20,7 +22,7 @@ use crate::settings;
 use crate::still::{self, Sheet};
 use crate::tour::{Tour, Trip};
 use crate::video::{fitting, Video, RATE};
-use crate::view::{self, First, View};
+use crate::view::{self, View};
 
 /// A film's size where none was asked for, pixels.
 const USUAL_SIZE: (u32, u32) = (1920, 1080);
@@ -77,9 +79,10 @@ pub fn sheet(size: Option<(u32, u32)>, paper: Option<Paper>) -> Sheet {
 
 /// Draws a film of `models`, shown as `first` says, on pictures like `sheet`, into `out`: of what `of`
 /// says, or what there is, taking so many `seconds` or as long as it does.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn write(
     models: Models,
-    first: First,
+    first: view::First,
     out: &Path,
     sheet: Sheet,
     (of, seconds): (Option<Of>, Option<f32>),
@@ -94,15 +97,16 @@ pub fn write(
     };
     let run = still::stage(models, adjust, sheet)?;
     let tour = tour.expect("what could not be shown was an error");
-    draw(run, tour, out, sheet, |drawn, count| {
+    pollster::block_on(draw(run, tour, out, sheet, |drawn, count| {
         tell(drawn, count);
         true
-    })
+    }))
 }
 
 /// Draws `tour` into `out`, on what `run` shows. Before each picture, and at the end, `goes_on` is told
-/// how many are drawn and how many there are; where it says no, there is no film.
-fn draw(
+/// how many are drawn and how many there are; where it says no, there is no film. Its pictures, and
+/// its frames of a run a page's worker reads, are awaited.
+async fn draw(
     mut run: GpuFrames,
     tour: Tour,
     out: &Path,
@@ -119,18 +123,24 @@ fn draw(
         // In the middle of the time each is shown.
         let at = |k: usize| (k as f32 + 0.5) / RATE as f32;
         if let Some(mut view) = run.world.get_resource_mut::<View>() {
+            let frames = view.trajectory.frames.clone();
+            let (_, now) = trip.tour().at(at(k));
+            while !frames.is_ready(now.frame) {
+                frames.ask_for(now.frame);
+                crate::host::pause(Duration::from_millis(2)).await;
+            }
             view.go_along(&mut trip, at(k))?;
             let (_, next) = trip.tour().at(at(k + 1));
             view.trajectory.frames.ahead(next.frame);
         }
-        view::make_ready(&mut run.world);
+        view::ready(&mut run.world).await;
         for _ in 0..if k == 0 { SETTLE } else { EACH } {
             run.frame(1.0 / 60.0, view::update);
         }
-        video.add(&run.capture())?;
+        video.add(&run.read_back().await).await?;
     }
     still::done_with(run);
-    video.finish()?;
+    video.finish().await?;
     goes_on(count, count);
     Ok(())
 }
@@ -150,7 +160,7 @@ impl Film {
         let maps = view.maps().still();
         let progress = Arc::new(Progress::default());
         let told = progress.clone();
-        let drawing = Pending::work(move || {
+        let drawing = Pending::awaiting(move || async move {
             let adjust = |view: &mut View| {
                 view.take_maps(maps);
                 view.set_pose(pose);
@@ -163,7 +173,7 @@ impl Film {
                 told.of.store(count, Ordering::Relaxed);
                 !told.stopped.load(Ordering::Relaxed)
             };
-            draw(run, tour, &out, sheet, goes_on).map(|()| out)
+            draw(run, tour, &out, sheet, goes_on).await.map(|()| out)
         });
         Film { drawing, progress }
     }

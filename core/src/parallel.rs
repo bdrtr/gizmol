@@ -46,7 +46,39 @@ pub(crate) fn in_parallel_on<T: Send>(
     parts.into_iter().flat_map(|(_, made)| made).collect()
 }
 
+/// `work` done by each of the machine's threads at once, which share what there is to do between them;
+/// by this one alone where there is one: a browser starts none.
+pub(crate) fn on_each_thread(work: impl Fn() + Sync) {
+    match threads() {
+        1 => work(),
+        threads => std::thread::scope(|scope| {
+            for _ in 0..threads {
+                scope.spawn(&work);
+            }
+        }),
+    }
+}
+
 /// How many threads the machine runs at once: one in a browser, which does not say.
 pub(crate) fn threads() -> usize {
     std::thread::available_parallelism().map_or(1, usize::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_thread_works_and_what_there_is_is_done_once() {
+        let (next, began) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        let done: Vec<AtomicUsize> = (0..1000).map(|_| AtomicUsize::new(0)).collect();
+        on_each_thread(|| {
+            began.fetch_add(1, Ordering::Relaxed);
+            while let Some(one) = done.get(next.fetch_add(1, Ordering::Relaxed)) {
+                one.fetch_add(1, Ordering::Relaxed);
+            }
+        });
+        assert_eq!(began.into_inner(), threads());
+        assert!(done.iter().all(|one| one.load(Ordering::Relaxed) == 1));
+    }
 }

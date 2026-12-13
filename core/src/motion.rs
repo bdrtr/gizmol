@@ -267,8 +267,21 @@ pub fn followed(
     atoms: &[u32],
     share: f64,
 ) -> (Vec<f64>, Vec<Option<f64>>) {
-    let measured = |k: usize| {
-        let Ok(frame) = trajectory.frames.once(k) else {
+    let all: Vec<usize> = (0..trajectory.frames.count()).collect();
+    followed_in(trajectory, atoms, &all, share)
+        .into_iter()
+        .unzip()
+}
+
+/// The same in `frames` alone, in their order: for who measures a run a few frames at a time.
+pub fn followed_in(
+    trajectory: &Trajectory,
+    atoms: &[u32],
+    frames: &[usize],
+    share: f64,
+) -> Vec<(f64, Option<f64>)> {
+    let measured = |i: usize| {
+        let Ok(frame) = trajectory.frames.once(frames[i]) else {
             return (f64::NAN, None);
         };
         let places: Vec<[f64; 3]> = atoms.iter().map(|&a| frame.exact()[a as usize]).collect();
@@ -276,8 +289,7 @@ pub fn followed(
         (measure.map_or(f64::NAN, |m| m.number()), frame.time)
     };
     let threads = (threads() as f64 * share).round() as usize;
-    let measured = in_parallel_on(threads, trajectory.frames.count(), measured);
-    measured.into_iter().unzip()
+    in_parallel_on(threads, frames.len(), measured)
 }
 
 /// When the frames of a run are, ps, where they are evenly apart in time: the first, and how long after

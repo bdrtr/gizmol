@@ -2,18 +2,26 @@
 //! presentation shows.
 //!
 //! The coding is `rusty_h264-encoder`'s. Every second of the film is coded by itself, on a thread of
-//! its own, several at once ([`Video::add`]): it takes longer than the drawing.
+//! its own, several at once ([`Video::add`]): it takes longer than the drawing. In a browser it is
+//! coded by a worker of the page's, a second at a time (`host::code`), and the film is downloaded once
+//! it is whole.
 
 use std::collections::VecDeque;
-use std::fs::File;
-use std::io::BufWriter;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use rusty_h264_common::YuvFrame;
 use rusty_h264_encoder::{Encoder, EncoderConfig, Preset};
 
 use crate::host::Pending;
 use crate::mp4::Mp4;
+
+/// What a film is written into: a file, under another name until it is whole.
+#[cfg(not(target_arch = "wasm32"))]
+type Written = std::io::BufWriter<std::fs::File>;
+/// In a browser, the page's memory.
+#[cfg(target_arch = "wasm32")]
+type Written = std::io::Cursor<Vec<u8>>;
 
 /// Pictures a second.
 pub const RATE: u32 = 30;
@@ -32,9 +40,10 @@ const ROOM: usize = 400 << 20;
 /// A film being written.
 pub struct Video {
     /// Written under another name until it is whole.
+    #[cfg(not(target_arch = "wasm32"))]
     part: PathBuf,
     out: PathBuf,
-    film: Option<Mp4<BufWriter<File>>>,
+    film: Option<Mp4<Written>>,
     size: (u32, u32),
     /// The pictures of the second being gathered, and those being coded, in their order.
     gathered: Vec<YuvFrame>,
@@ -47,12 +56,17 @@ impl Video {
     /// Begins a film at `out` of pictures of `size` ([`fitting`]).
     pub fn begin(out: &Path, size: (u32, u32)) -> Result<Video, String> {
         let said = |e: std::io::Error| format!("{}: {e}", out.display());
+        #[cfg(not(target_arch = "wasm32"))]
         let part = out.with_extension(format!("mp4-{}", std::process::id()));
-        let file = BufWriter::new(File::create(&part).map_err(said)?);
-        let film = Mp4::begin(file, (size.0 as u16, size.1 as u16), RATE).map_err(said)?;
+        #[cfg(not(target_arch = "wasm32"))]
+        let written = std::io::BufWriter::new(std::fs::File::create(&part).map_err(said)?);
+        #[cfg(target_arch = "wasm32")]
+        let written = std::io::Cursor::new(Vec::new());
+        let film = Mp4::begin(written, (size.0 as u16, size.1 as u16), RATE).map_err(said)?;
         let threads = std::thread::available_parallelism().map_or(1, usize::from);
         let second = RATE as usize * (size.0 as usize * size.1 as usize) * 3 / 2;
         Ok(Video {
+            #[cfg(not(target_arch = "wasm32"))]
             part,
             out: out.into(),
             film: Some(film),
@@ -64,24 +78,35 @@ impl Video {
     }
 
     /// Adds a picture: 4 bytes a pixel, red, green, blue and one left out, from the top.
-    pub fn add(&mut self, picture: &[u8]) -> Result<(), String> {
+    pub async fn add(&mut self, picture: &[u8]) -> Result<(), String> {
         self.gathered
             .push(in_television_colours(picture, self.size));
         if self.gathered.len() < RATE as usize {
             return Ok(());
         }
         self.code_gathered();
-        self.write(self.most)
+        self.write(self.most).await
     }
 
-    /// Writes the rest, and the film is there; whatever was at its path is not any more.
-    pub fn finish(mut self) -> Result<(), String> {
+    /// Writes the rest, and the film is there; whatever was at its path is not any more. In a
+    /// browser, it is downloaded.
+    pub async fn finish(mut self) -> Result<(), String> {
         self.code_gathered();
-        self.write(0)?;
+        self.write(0).await?;
         let film = self.film.take().expect("not finished before");
-        let finished = film.finish().map(drop);
-        let there = finished.and_then(|()| std::fs::rename(&self.part, &self.out));
-        there.map_err(|e| format!("{}: {e}", self.out.display()))
+        let said = |e: std::io::Error| format!("{}: {e}", self.out.display());
+        let written = film.finish().map_err(said)?;
+        // (the file written out and closed before it is renamed, which Windows asks)
+        #[cfg(not(target_arch = "wasm32"))]
+        return written
+            .into_inner()
+            .map_err(|e| said(e.into_error()))
+            .and_then(|file| {
+                drop(file);
+                std::fs::rename(&self.part, &self.out).map_err(said)
+            });
+        #[cfg(target_arch = "wasm32")]
+        return crate::host::write(&self.out, written.get_ref());
     }
 
     /// Starts coding what was gathered.
@@ -90,22 +115,22 @@ impl Video {
             return;
         }
         let pictures = std::mem::take(&mut self.gathered);
-        let (wide, high) = (self.size.0 as usize, self.size.1 as usize);
-        self.coding.push_back(Pending::work(move || {
-            let mut how = EncoderConfig::new(wide, high);
-            (how.qp, how.bitrate) = (COARSENESS, 0);
-            (how.gop_size, how.framerate) = (RATE, RATE as f32);
-            how.preset = Preset::Balanced;
-            let coder = Encoder::new(how).map_err(|e| e.to_string())?;
-            coder.encode_all(&pictures).map_err(|e| e.to_string())
-        }));
+        let size = self.size;
+        let coding =
+            Pending::awaiting(move || async move { crate::host::code(pictures, size).await });
+        self.coding.push_back(coding);
     }
 
     /// Writes what is coded, waiting for it until no more than `left` seconds of it are under way.
-    fn write(&mut self, left: usize) -> Result<(), String> {
+    async fn write(&mut self, left: usize) -> Result<(), String> {
         while self.coding.len() > left {
-            let coded = self.coding.pop_front().expect("more than some").finish();
-            let coded = coded.map_err(|_| "its coding stopped".to_string())??;
+            let coding = self.coding.pop_front().expect("more than some");
+            while !coding.is_done() {
+                crate::host::pause(Duration::from_millis(2)).await;
+            }
+            let coded = coding
+                .finish()
+                .map_err(|_| "its coding stopped".to_string())??;
             let film = self.film.as_mut().expect("not finished yet");
             for picture in coded {
                 let added = film.add(&picture);
@@ -119,10 +144,21 @@ impl Video {
 impl Drop for Video {
     /// One not finished leaves nothing behind.
     fn drop(&mut self) {
+        #[cfg(not(target_arch = "wasm32"))]
         if self.film.take().is_some() {
             std::fs::remove_file(&self.part).ok();
         }
     }
+}
+
+/// `pictures` of `size`, a second of a film or less, coded as H.264: each picture's units.
+pub fn code(pictures: &[YuvFrame], size: (u32, u32)) -> Result<Vec<Vec<u8>>, String> {
+    let mut how = EncoderConfig::new(size.0 as usize, size.1 as usize);
+    (how.qp, how.bitrate) = (COARSENESS, 0);
+    (how.gop_size, how.framerate) = (RATE, RATE as f32);
+    how.preset = Preset::Balanced;
+    let coder = Encoder::new(how).map_err(|e| e.to_string())?;
+    coder.encode_all(pictures).map_err(|e| e.to_string())
 }
 
 /// The size of a film's pictures nearest `size`: its sides even, as the coding has a colour for two
@@ -217,9 +253,9 @@ mod tests {
         };
         let mut video = Video::begin(&out, (wide, high)).expect("begun");
         for k in 0..70 {
-            video.add(&drawn(k)).expect("added");
+            pollster::block_on(video.add(&drawn(k))).expect("added");
         }
-        video.finish().expect("finished");
+        pollster::block_on(video.finish()).expect("finished");
         let left = std::fs::read_dir(&dir).expect("there").count();
         assert_eq!(left, 1, "the film alone");
 
@@ -255,7 +291,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("gizmol-given-up-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a folder");
         let mut video = Video::begin(&dir.join("film.mp4"), (64, 64)).expect("begun");
-        video.add(&[0; 4 * 64 * 64]).expect("added");
+        pollster::block_on(video.add(&[0; 4 * 64 * 64])).expect("added");
         drop(video);
         let left = std::fs::read_dir(&dir).expect("there").count();
         std::fs::remove_dir_all(&dir).ok();
