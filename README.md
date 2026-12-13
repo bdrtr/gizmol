@@ -13,7 +13,7 @@ for Linux, Windows and macOS.
 | what holds imatinib in the Abl kinase (1IEP) | its electron density | adenylate kinase, open (4AKE) and closed (1AKE) |
 
 - **Type an identifier and look at it.** `4HHB` comes from the Protein Data Bank, `P69905` from
-  AlphaFold's database. Or open a file of your own: PDB, mmCIF, BinaryCIF, GRO, SDF, MOL2 or XYZ.
+  AlphaFold's database. Or open a file of your own: PDB, mmCIF, BinaryCIF, GRO, GROMACS' run input, SDF, MOL2 or XYZ.
 - **Say what to show**: `chain A and 40-60`, `residues within 5 of ligand`, each part in a style and
   colours of its own. Several structures at once, one laid over another.
 - **Judge a ligand**: its hydrogen bonds, salt bridges and hydrophobic contacts, its fit to the electron

@@ -12,6 +12,11 @@ any of them may change how something works.
   with the bonds and charges it states, and its coordinates — trajectories in NetCDF (`.nc`), read a frame
   at a time as XTC is, and restarts (`.rst7`, `.ncrst`, `.inpcrd`), in text or NetCDF. Checked against
   cpptraj on a run that AmberTools made: the same atoms, elements, places and boxes.
+- GROMACS' run input (`.tpr`) opens, alone or under its run, `gizmol md.tpr md.xtc`: the atoms' names,
+  residues, elements and charges, where they are and their box, and every bond its topology states —
+  constraints, SETTLE's waters and a coarse-grained system's too, which distances would not find. Of
+  GROMACS 4.0 and later, in either precision; checked on files that eleven versions, 4.6 to 2026.3,
+  wrote of the same three systems.
 
 ## [0.3.1] — 2026-12-13
 

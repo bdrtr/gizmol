@@ -422,15 +422,20 @@ They are played at 30 a second. ↑ and ↓, or the buttons beside the timeline,
 5000; faster than the window draws, frames are passed over, so a run of 100,000 is gone through in
 twenty seconds.
 
-**A simulation's run** is in two files: one says who the atoms are, such as GROMACS' `md.gro`, a
-PDB file or Amber's topology, and the trajectory says where they are: XTC, TRR, DCD or Amber's NetCDF.
-Open them together, in the dialog (O) or on the command line:
+**A simulation's run** is in two files: one says who the atoms are, such as GROMACS' `md.gro` or
+`md.tpr`, a PDB file or Amber's topology, and the trajectory says where they are: XTC, TRR, DCD or
+Amber's NetCDF. Open them together, in the dialog (O) or on the command line:
 
 ```bash
 gizmol md.gro md.xtc
 gizmol md.gro md.xtc md.part0002.xtc     # the parts of one run, one after another
+gizmol md.tpr md.xtc                     # with the bonds the simulation had
 gizmol system.prmtop md1.nc md2.nc       # Amber's
 ```
+
+GROMACS' run input (`.tpr`) has the bonds of the run's topology, which a GRO file has not, so they are
+not worked out from distances: those of a coarse-grained system too, whose beads are farther apart
+than atoms are.
 
 Amber's topology (`.prmtop`, `.parm7`) says who is bonded to whom and nothing of where anyone is, so it
 is opened with coordinates: a trajectory, or a restart (`.rst7`, `.ncrst`, `.inpcrd`), which is a frame.
@@ -974,6 +979,13 @@ is.
 - **GRO**, GROMACS' structures, of one frame or many: atoms, the box and the time. It names no
   elements, so they are worked out from the atoms' names: `CA` is a carbon in an amino acid, and
   calcium in a residue `CA`. The massless site of a water model, such as TIP4P's `MW`, is not drawn.
+- **GROMACS' run input** (`.tpr`), as grompp writes it for mdrun, of GROMACS 4.0 and later and in
+  either precision (its files from GROMACS 4.6 to 2026 are among gizmol's tests): the atoms' names,
+  residues, elements and charges, every bond of the topology, constraints and the waters SETTLE holds
+  among them, and where the atoms are, in their box. An element is the one the force field gives, by
+  atomic number; a coarse-grained bead, of none, has none. Velocities and the run's settings are passed
+  over. A file of a generation newer than gizmol knows, which a newer GROMACS wrote, is refused with
+  the reason; a newer version of the same generation is read, as GROMACS keeps them readable.
 - **SDF**, and the molfile (`.mol`), V2000 and V3000: atoms, all of their bonds with their orders,
   charges, and of what each record says besides as much as the corner has room for. Where every `z` is
   0 the corner says so: the molecule was drawn as on paper, and its shape is not known.
@@ -1005,7 +1017,7 @@ them](#residues-in-several-conformations).
 
 Bonds are the ones the file states and the ones distances show: atoms closer than the sum of their
 covalent radii and 0.45 Å, as in Jmol and Open Babel. They are found in the first frame and kept. SDF,
-MOL2 and Amber's topology state every bond, and there distances add none. In a simulation's box, water and ions are
+MOL2, Amber's topology and GROMACS' run input state every bond, and there distances add none. In a simulation's box, water and ions are
 bonded by distance to nothing but themselves: they come closer to one another there than in a crystal.
 
 Covalent radii are from Cordero et al. (2008). Van der Waals radii are Bondi's (1964), then

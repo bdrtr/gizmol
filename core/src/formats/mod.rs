@@ -37,6 +37,7 @@ mod prmtop;
 mod rows;
 pub mod sdf;
 mod stored;
+mod tpr;
 mod trr;
 mod xtc;
 pub mod xyz;
@@ -112,6 +113,13 @@ pub const FORMATS: &[Format] = &[
         name: "GRO",
         extensions: &["gro"],
         parse: Parse::Text(gro::parse),
+        parse_all: None,
+        places: true,
+    },
+    Format {
+        name: "GROMACS run input",
+        extensions: &["tpr"],
+        parse: Parse::Bytes(tpr::parse),
         parse_all: None,
         places: true,
     },

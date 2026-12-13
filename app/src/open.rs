@@ -109,6 +109,7 @@ mod tests {
             "pdb1crn.ent.gz",
             "4hhb.cif.GZ",
             "md.gro",
+            "md.tpr",
             "md.xtc",
             "MD.DCD",
             "system.prmtop",

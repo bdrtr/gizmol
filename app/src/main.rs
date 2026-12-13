@@ -3,7 +3,7 @@
 //! A molecular viewer for researchers, on the Gizmo engine.
 //!
 //! ```text
-//! gizmol FILE                  view a structure or a trajectory (XYZ, PDB, mmCIF, GRO, SDF, MOL2);
+//! gizmol FILE                  view a structure or a trajectory (XYZ, PDB, mmCIF, GRO, TPR, SDF, MOL2);
 //!                              the file is watched and read again when it changes, so a running
 //!                              simulation can be followed
 //! gizmol FILE RUN...           a simulation's trajectory (XTC, TRR, DCD, Amber's) over the structure
