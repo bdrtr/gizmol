@@ -31,7 +31,7 @@ use crate::key;
 use crate::models::Models;
 use crate::page;
 use crate::settings;
-use crate::view::{self, First, View};
+use crate::view::{self, View};
 
 /// Frames drawn before the one written: whole rounds of the eight the anti-aliasing smooths edges
 /// over, so that a picture on another background is of the same one of them.
@@ -83,7 +83,8 @@ impl Sheet {
 }
 
 /// Draws `models` as `first` says, on `sheet`, and writes it to `out` as PNG.
-pub fn write(models: Models, first: First, out: &Path, sheet: Sheet) -> Result<(), String> {
+#[cfg(not(target_arch = "wasm32"))]
+pub fn write(models: Models, first: view::First, out: &Path, sheet: Sheet) -> Result<(), String> {
     let adjust = |view: &mut View| {
         let begun = view.begin(first);
         if !sheet.interface {
@@ -91,7 +92,7 @@ pub fn write(models: Models, first: First, out: &Path, sheet: Sheet) -> Result<(
         }
         begun
     };
-    let picture = draw(models, adjust, sheet)?;
+    let picture = pollster::block_on(draw(models, adjust, sheet))?;
     save(&picture, sheet.paper, out)
 }
 
@@ -121,6 +122,31 @@ pub fn done_with(run: GpuFrames) {
 
 fn kept() -> MutexGuard<'static, Option<Box<Renderer>>> {
     KEPT.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[cfg(target_arch = "wasm32")]
+thread_local! {
+    /// The window's GPU, which a page's pictures are drawn on too: a page cannot wait for a GPU of its
+    /// own, which the browser gives only once it has its turn.
+    static WINDOWS: std::cell::RefCell<Option<(gizmo::wgpu::Device, gizmo::wgpu::Queue)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Has pictures drawn on the GPU `renderer` draws the window with, in a browser.
+#[cfg(target_arch = "wasm32")]
+pub fn share(renderer: &Renderer) {
+    let gpu = (renderer.device.clone(), renderer.queue.clone());
+    WINDOWS.with(|windows| *windows.borrow_mut() = Some(gpu));
+}
+
+/// A new renderer of `size` on the window's GPU, drawing every pixel: in a browser one starts with
+/// a game's budget, which [`GpuFrames::on_renderer`] would make the picture's size.
+#[cfg(target_arch = "wasm32")]
+fn on_windows(size: (u32, u32)) -> Option<Renderer> {
+    let (device, queue) = WINDOWS.with(|windows| windows.borrow().clone())?;
+    let mut renderer = Renderer::new_headless_with_device(device, queue, size.0, size.1, None);
+    renderer.set_render_budget(None);
+    Some(renderer)
 }
 
 /// Readies what draws `models` on sheets like `sheet`, once `adjust` has set their view up.
@@ -155,6 +181,8 @@ pub fn stage(
             view::setup_panels(scene.world, font);
         }
     };
+    #[cfg(target_arch = "wasm32")]
+    let before = before.or_else(|| on_windows(size).map(Box::new));
     let run = match before {
         Some(renderer) => Ok(GpuFrames::on_renderer(*renderer, size.0, size.1, setup)),
         None => GpuFrames::on_any_adapter(size.0, size.1, setup),
@@ -170,8 +198,9 @@ pub fn stage(
     Ok(run.add_plugin(gizmo::ui::UiPlugin))
 }
 
-/// Draws `models` on `sheet`, once `adjust` has set their view up.
-fn draw(
+/// Draws `models` on `sheet`, once `adjust` has set their view up. Its pixels are awaited (a
+/// browser's GPU gives them only then); a computer's are there at once.
+async fn draw(
     models: Models,
     adjust: impl FnOnce(&mut View) -> Result<(), String>,
     sheet: Sheet,
@@ -182,26 +211,26 @@ fn draw(
         // The plots of a run are drawn once it is measured.
         run.frame(1.0 / 60.0, view::update);
         while crate::plots::is_measuring(&run.world) {
-            std::thread::sleep(std::time::Duration::from_millis(5));
+            crate::host::pause(std::time::Duration::from_millis(5)).await;
             run.frame(1.0 / 60.0, view::update);
         }
     }
-    let mut drawn_on = |background: Option<Background>| {
+    let drawn_on = async |run: &mut GpuFrames, background: Option<Background>| {
         if let Some((background, mut view)) = background.zip(run.world.get_resource_mut::<View>()) {
             view.background = background;
         }
         for _ in 0..SETTLE {
             run.frame(1.0 / 60.0, view::update);
         }
-        image::RgbaImage::from_raw(size.0, size.1, run.capture())
+        image::RgbaImage::from_raw(size.0, size.1, run.read_back().await)
             .ok_or_else(|| "the frame read back is not the size asked for".to_string())
     };
     let picture = if sheet.transparent {
-        let black = drawn_on(Some(Background::Black))?;
-        let white = drawn_on(Some(Background::White))?;
+        let black = drawn_on(&mut run, Some(Background::Black)).await?;
+        let white = drawn_on(&mut run, Some(Background::White)).await?;
         cut_out(&black, &white)
     } else {
-        drawn_on(None)?
+        drawn_on(&mut run, None).await?
     };
     done_with(run);
     Ok(picture)
@@ -240,17 +269,15 @@ impl Picture {
         let (source, mut pose) = view.snapshot();
         pose.page.paper = sheet.paper;
         let maps = view.maps().still();
-        let drawing = Pending::work(move || {
+        let drawing = Pending::awaiting(move || async move {
             let adjust = |view: &mut View| {
                 view.take_maps(maps);
                 view.set_pose(pose);
                 view.letters = scale;
                 Ok(())
             };
-            let drawn = Models::read([source]).and_then(|models| draw(models, adjust, sheet));
-            drawn
-                .and_then(|picture| save(&picture, sheet.paper, &out))
-                .map(|()| out)
+            let picture = draw(Models::read([source])?, adjust, sheet).await?;
+            save(&picture, sheet.paper, &out).map(|()| out)
         });
         Picture { drawing }
     }
@@ -323,7 +350,7 @@ mod tests {
         if cfg!(windows) && crate::selftest::draws_by_processor() {
             return Err("there is no graphics driver here".into());
         }
-        draw(Models::read([source])?, adjust, sheet)
+        pollster::block_on(draw(Models::read([source])?, adjust, sheet))
     }
 
     /// An oxygen far from the camera, seen from above and from below: the light goes with the

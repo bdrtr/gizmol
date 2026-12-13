@@ -8,8 +8,9 @@ any of them may change how something works.
 - In a browser, with nothing to install (ROADMAP 1.3, under way): `web/build.sh` builds a page that shows
   gizmol's window as it is on a computer, its menus, panels and styles. Its address opens an entry,
   `?open=4hhb`; files dropped on it, or chosen with O, are opened as the program opens them, a PSF with its
-  PDB and DCD among them; what is saved, a session or a table, is downloaded. Not yet: a picture, a run
-  larger than the page can keep, and the page on the web.
+  PDB and DCD among them; what is saved, a session, a table or a picture (P), is downloaded. A picture is
+  drawn as on a computer, twice the window's size, on the window's GPU. Not yet: a film, a run larger than
+  the page can keep, and the page on the web.
 - For ARM too: the program, and the Python package with it, for Linux on ARM (`aarch64`, glibc 2.34 or
   later, as for x86-64: servers such as NVIDIA Grace and AWS Graviton, a Raspberry Pi 5) and for Windows on
   ARM (Snapdragon laptops). Each is built, and its checks run, on an ARM machine of that system.

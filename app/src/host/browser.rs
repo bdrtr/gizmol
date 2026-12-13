@@ -24,6 +24,20 @@ pub enum Failed {
     Unasked(String),
 }
 
+/// Lets `time` go by, for what awaits it.
+pub async fn pause(time: std::time::Duration) {
+    let mut after = |done: js_sys::Function, _: js_sys::Function| {
+        let set = web_sys::window().map(|window| {
+            let ms = time.as_millis().min(i32::MAX as u128) as i32;
+            window.set_timeout_with_callback_and_timeout_and_arguments_0(&done, ms)
+        });
+        if !matches!(set, Some(Ok(_))) {
+            let _ = done.call0(&JsValue::NULL);
+        }
+    };
+    let _ = JsFuture::from(Promise::new(&mut after)).await;
+}
+
 /// What the server at `address` sends.
 pub async fn get(address: &str) -> Result<Vec<u8>, Failed> {
     let unasked = |e: JsValue| Failed::Unasked(said(&e));

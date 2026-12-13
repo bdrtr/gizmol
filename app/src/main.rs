@@ -692,7 +692,10 @@ fn window((models, first): (Models, First), refused: Option<String>, text: Optio
                 view::tell(scene.world, told);
             }
             #[cfg(target_arch = "wasm32")]
-            view::in_browser(scene.world);
+            {
+                still::share(scene.renderer);
+                view::in_browser(scene.world);
+            }
         })
         .replace_update(view::update)
         .set_render_stage(RenderWorld::new().with_settings(finish::set))

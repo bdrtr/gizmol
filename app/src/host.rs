@@ -4,7 +4,7 @@
 //! Work that would keep the window from drawing is a [`Pending`]: a surface made, an entry fetched, a
 //! picture drawn, a run measured. The view asks each frame whether it is done, and takes what came of
 //! it then. On a computer it goes on on a thread of its own; in a browser it is done at once, for now,
-//! or, where it waits on the browser (the network, its file dialog), as the browser gets to it.
+//! or, where it waits on the browser (the network, its file dialog, the GPU), as the browser gets to it.
 //!
 //! A browser's files are those it was given (`gizmol_core::files`): dropped on the page, chosen in
 //! its dialog, or fetched. What gizmol writes there is downloaded ([`write()`]). All else of it is
@@ -52,6 +52,19 @@ impl<T: Send + 'static> Pending<T> {
         Pending(came)
     }
 
+    /// What the future `begin` makes comes to: on a computer, made and waited for on a thread of its
+    /// own; in a browser, as the browser gets to it, between the window's frames. For work that waits
+    /// on the GPU, which a browser answers only once it has its turn.
+    pub fn awaiting<F>(begin: impl FnOnce() -> F + Send + 'static) -> Pending<T>
+    where
+        F: std::future::Future<Output = T> + 'static,
+    {
+        #[cfg(not(target_arch = "wasm32"))]
+        return Pending::work(move || pollster::block_on(begin()));
+        #[cfg(target_arch = "wasm32")]
+        return Pending::wait_for(begin());
+    }
+
     /// Whether it is done.
     pub fn is_done(&self) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
@@ -71,6 +84,15 @@ impl<T: Send + 'static> Pending<T> {
             None => Err(Box::new("it was asked for before it was done")),
         };
     }
+}
+
+/// Lets `time` go by: on a computer the thread waits; in a browser what awaits it, while the page goes
+/// on.
+pub async fn pause(time: std::time::Duration) {
+    #[cfg(not(target_arch = "wasm32"))]
+    std::thread::sleep(time);
+    #[cfg(target_arch = "wasm32")]
+    browser::pause(time).await;
 }
 
 /// Whether there is a file at `path`: on the disk, or given (`gizmol_core::files`).

@@ -23,6 +23,7 @@ tracing = "0.1"
 # A computer's: its file dialogs, the network by HTTPS, and where a user's settings are kept.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 rfd = { workspace = true }
+pollster = { workspace = true }
 ureq = { workspace = true }
 dirs = { workspace = true }
 
