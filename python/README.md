@@ -7,8 +7,8 @@ notebook, without a window.
 pip install gizmol
 ```
 
-The package needs nothing but Python 3.10, and has the program in it: for Linux (x86-64, with glibc 2.34 or later:
-Ubuntu 22.04, Debian 12, Fedora 35, RHEL 9 and those since), Windows (x86-64) and macOS 11 or later. The module drives
+The package needs nothing but Python 3.10, and has the program in it: for Linux (x86-64 or ARM, with glibc 2.34 or
+later: Ubuntu 22.04, Debian 12, Fedora 35, RHEL 9 and those since), Windows (x86-64 or ARM) and macOS 11 or later. The module drives
 that one, or another named in the environment variable `GIZMOL`, which has to be
 [0.2.0](https://github.com/bdrtr/gizmol/releases) or later: 0.1.0 cannot be driven by another program. Elsewhere,
 `pip install ./python` in a copy of [the repository](https://github.com/bdrtr/gizmol) builds the program, with Rust.

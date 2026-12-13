@@ -3,6 +3,12 @@
 What changed for someone who uses gizmol. Versions are [semantic](https://semver.org); before 1.0
 any of them may change how something works.
 
+## [Unreleased]
+
+- For ARM too: the program, and the Python package with it, for Linux on ARM (`aarch64`, glibc 2.34 or
+  later, as for x86-64: servers such as NVIDIA Grace and AWS Graviton, a Raspberry Pi 5) and for Windows on
+  ARM (Snapdragon laptops). Each is built, and its checks run, on an ARM machine of that system.
+
 ## [0.3.1] — 2026-12-13
 
 What gizmol does is as it was in 0.3.0. What is new is that it can be cited by a DOI: Zenodo keeps this

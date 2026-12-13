@@ -34,7 +34,9 @@ What it works out is [held against](docs/CHECKED.md) the programs it is usually 
 
 Take the file for your system from the [latest release](https://github.com/bdrtr/gizmol/releases/latest)
 and unpack it. There is nothing else to install. The graphics driver has to know Vulkan, DirectX 12 or
-Metal, as those of the last ten years do.
+Metal, as those of the last ten years do. Linux and Windows have two each: `x86_64`, which most computers
+are, and `aarch64`, which ARM's are — Snapdragon laptops, and servers such as NVIDIA Grace and AWS
+Graviton.
 
 - **Windows**: start `gizmol.exe`. Windows may say it does not know the program: *More info*, then
   *Run anyway*. Where the graphics driver knows DirectX 12 but not Vulkan, it takes a minute to
