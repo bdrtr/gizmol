@@ -1,0 +1,57 @@
+; Lys-Ala-Asp in beads and twenty beads of water, written for gizmol's tests: no element, bonds,
+; a constraint, an angle that Martini bends, and charged beads.
+[ defaults ]
+; nbfunc  comb-rule  gen-pairs
+  1       1          no
+
+[ atomtypes ]
+; name  mass   charge  ptype  c6      c12
+  P5    72.0   0.000   A      0.0     0.0
+  P4    72.0   0.000   A      0.0     0.0
+  C3    72.0   0.000   A      0.0     0.0
+  Qd    72.0   0.000   A      0.0     0.0
+  Qa    72.0   0.000   A      0.0     0.0
+
+[ moleculetype ]
+; name  nrexcl
+  PEP   1
+
+[ atoms ]
+; nr  type  resnr  residue  atom  cgnr  charge
+  1   P5    1      LYS      BB    1      0.0
+  2   C3    1      LYS      SC1   2      0.0
+  3   Qd    1      LYS      SC2   3      1.0
+  4   P5    2      ALA      BB    4      0.0
+  5   P5    3      ASP      BB    5      0.0
+  6   Qa    3      ASP      SC1   6     -1.0
+
+[ bonds ]
+; i  j  funct  length  force
+  1  2  1      0.330   5000
+  2  3  1      0.280   5000
+  1  4  1      0.350   1250
+  4  5  1      0.350   1250
+
+[ constraints ]
+; i  j  funct  length
+  5  6  1      0.320
+
+[ angles ]
+; i  j  k  funct  angle  force
+  1  4  5  10     127    25
+  2  1  4  2      100    25
+
+[ moleculetype ]
+; name  nrexcl
+  W     1
+
+[ atoms ]
+; nr  type  resnr  residue  atom  cgnr  charge
+  1   P4    1      W        W     1     0.0
+
+[ system ]
+Lys-Ala-Asp in beads, in beads of water
+
+[ molecules ]
+PEP  1
+W    20

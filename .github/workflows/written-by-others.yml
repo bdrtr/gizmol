@@ -27,3 +27,65 @@ jobs:
           name: amber
           path: core/tests/data/amber/*
           if-no-files-found: error
+
+  # The systems, built once by the newest GROMACS; then each version writes its run inputs of them.
+  gromacs-systems:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: GROMACS, from conda-forge
+        run: |
+          curl -sSLf https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj bin/micromamba
+          bin/micromamba create -y -q -p "$PWD/gromacs" -c conda-forge "gromacs=2026.3=nompi_h*"
+          echo "$PWD/gromacs/bin" >> "$GITHUB_PATH"
+          echo "GMXLIB=$PWD/gromacs/share/gromacs/top" >> "$GITHUB_ENV"
+      - name: Made
+        run: core/tests/data/gromacs/make.sh systems
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gromacs-systems
+          path: |
+            core/tests/data/gromacs/*.gro
+            core/tests/data/gromacs/*.top
+          if-no-files-found: error
+
+  gromacs:
+    needs: gromacs-systems
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: "4.6.5", spec: "gromacs=4.6.5" }
+          - { name: "2018.6", spec: "gromacs=2018.6" }
+          - { name: "2019.6", spec: "gromacs=2019.6=nompi_h*" }
+          - { name: "2020.6", spec: "gromacs=2020.6" }
+          - { name: "2021.3", spec: "gromacs=2021.3=nompi*" }
+          - { name: "2022.4", spec: "gromacs=2022.4=nompi_h*" }
+          - { name: "2023.4", spec: "gromacs=2023.4=nompi_h*" }
+          - { name: "2024.5", spec: "gromacs=2024.5=nompi_h*" }
+          - { name: "2025.4", spec: "gromacs=2025.4=nompi_h*" }
+          - { name: "2026.3", spec: "gromacs=2026.3=nompi_h*" }
+          - { name: "2026.3-double", spec: "gromacs=2026.3=nompi_dblprec*" }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          name: gromacs-systems
+          path: core/tests/data/gromacs
+      - name: GROMACS ${{ matrix.name }}, from conda-forge or bioconda
+        run: |
+          curl -sSLf https://micro.mamba.pm/api/micromamba/linux-64/latest | tar -xj bin/micromamba
+          bin/micromamba create -y -q -p "$PWD/gromacs" -c conda-forge -c bioconda "${{ matrix.spec }}"
+          bin/micromamba list -p "$PWD/gromacs" gromacs | tail -1
+          echo "$PWD/gromacs/bin" >> "$GITHUB_PATH"
+          echo "GMXLIB=$PWD/gromacs/share/gromacs/top" >> "$GITHUB_ENV"
+      - name: Made
+        run: core/tests/data/gromacs/make.sh tpr "${{ matrix.name }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gromacs-${{ matrix.name }}
+          path: core/tests/data/gromacs/*.tpr.gz
+          if-no-files-found: error
