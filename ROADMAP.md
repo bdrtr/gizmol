@@ -4,8 +4,9 @@ Where gizmol is going, in the order it is meant to get there. A stage is done wh
 holds, not when its list is ticked: the list is the best guess at what that takes. Numbers are
 targets, not measurements.
 
-0.3.1 has what the stages 0.2 to 0.6 list, and of 1.0 all but a DOI and a paper. What gizmol lacks is
-below. *(first)* marks a good first contribution: one module, with something beside it to copy.
+0.3.1 has what the stages 0.2 to 0.6 list, and of 1.0 all but a DOI and a paper; the 1.x stages
+come after. What gizmol lacks is below. *(first)* marks a good first contribution: one module, with
+something beside it to copy.
 
 ## 0.1 — The first five minutes
 
@@ -104,10 +105,64 @@ program.
       4000 ways, are refused with a reason or read and drawn (`core/examples/spoiled.rs`); what a window
       shows is kept every 3 seconds, for one closed before it was saved.
 
-## Not before 1.0
+## 1.1 — Where simulations are run
+
+Simulations run on clusters, more of them ARM's each year, and in four engines. gizmol reads what
+GROMACS writes and NAMD's trajectories, but not Amber's, LAMMPS's, or the topologies that name what
+is bonded to what; and a coarse-grained system, Martini's, is drawn as atoms it has not — its
+backbone's beads (`BB`) as stand-ins, its side chains' (`SC1`) as sulfur, its water (`W`) as
+tungsten — bonded to nothing, as beads are farther apart than atoms.
+
+**Done when** a run of each of GROMACS, Amber, NAMD and LAMMPS opens from the files the engine wrote,
+with the bonds its topology states, on Linux for x86-64 or ARM; and a Martini system is drawn bead by
+bead, each its size, with its bonds. 0.3's numbers hold for Amber's trajectories as for GROMACS's: ten
+gigabytes of 100,000 atoms open within five seconds and play at 30 frames/s.
+
+- [x] Packages for ARM, the program and its Python package: Linux (servers and clusters such as NVIDIA
+      Grace and AWS Graviton) and Windows (Snapdragon laptops), each built and checked on an ARM
+      machine.
+- [ ] Amber: its topology (`.prmtop`, `.parm7`), its coordinates (`.inpcrd`, `.rst7`), and its NetCDF
+      trajectories (`.nc`), what it writes by default: read frame by frame, as XTC is.
+- [ ] NAMD and CHARMM: the PSF, with the bonds and segments a DCD lacks. *(first)*
+- [ ] LAMMPS: its data file, and its dump, as text. *(first)*
+- [ ] GROMACS: the run input (`.tpr`), for its bonds and its molecules.
+- [ ] Coarse-grained beads: their sizes and colours from the topology's types, bonds from the topology
+      alone, and cartoons of a protein's backbone beads.
+
+## 1.2 — As fast on a Mac
+
+With Vulkan a ball hidden behind others is passed over before its pixels are worked out: its fragment
+shader writes its depth, and Vulkan is told that the depth written is never nearer than the ball's
+quad, so the test can come first. wgpu, the engine's graphics layer, tells only Vulkan and OpenGL ES
+that; on a Mac (Metal), and on Windows where the driver knows DirectX 12 but not Vulkan, each hidden
+ball is worked out and then thrown away.
+
+**Done when** the HIV-1 capsid, space filling, is drawn with the early test on a Mac and on Windows
+with DirectX 12, every picture as it is without it, and the CHANGELOG says how much faster.
+
+- [ ] naga writes it for Metal (`[[depth(greater)]]`) and DirectX (`SV_DepthGreaterEqual`), and wgpu
+      lets a device ask for it there: in the engine's copy of wgpu, and offered to wgpu itself.
+- [ ] Measured on a Mac with Apple's graphics and on a Windows machine, before and after.
+
+## 1.3 — In a browser
+
+A link that opens a structure, with nothing to install: for a reader of a paper, a class, a
+colleague without the program. The engine runs in a browser already; gizmol's windows, files and
+threads do not.
+
+**Done when** a page shows `4hhb`, or a file dropped on it, as the window does, with its menus,
+selections and styles; opens a session; plays a trajectory larger than the browser lets a page keep,
+read as it is shown; and saves a picture.
+
+- [ ] Files from the page: dropped, chosen, or fetched by identifier; trajectories read a frame at a
+      time from the file the person chose.
+- [ ] What runs in a thread now (films, plots, surfaces) run where a browser lets it.
+- [ ] A page with gizmol on it, built by CI with each release.
+
+## Not in 1.x
 
 Building and editing molecules, docking, running simulations: others do these well, and gizmol
-should open what they write. Nor the browser, though the engine runs there.
+should open what they write.
 
 ## How the order was chosen
 
@@ -115,3 +170,8 @@ People first, since what they trip over is worth more than any guess here, so 0.
 in a release. Then the one change that is dear to put off: every style, colouring, label, session
 and script written while a molecule has a single style would be written again. The stages 0.3 to 0.6
 need 0.2 and not each other; if those who use gizmol need another order, that is the order.
+
+After 1.0, those who run simulations first, as before: they have the files gizmol reads least of, and
+clusters to read them on. Then a Mac as fast as the rest, which needs a change to the engine's
+graphics layer and a Mac to measure it on. The browser last: the largest change, for those who have
+other viewers there already.
