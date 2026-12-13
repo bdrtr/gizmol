@@ -113,7 +113,9 @@ gizmol) and what the README says of the program, and push the tag, `v0.3.1`. The
 release of Gizmo then (`tag`, in all three places in `Cargo.toml`), not at a commit of its main: if
 gizmol needs what is not released yet, Gizmo is released first. That makes a draft of the release,
 with a picture of the window on each system among the run's artifacts to look at before it is
-published. The icon is `packaging/icon.xyz`, drawn by gizmol.
+published. Try the page too (`web/build.sh`, above) in a browser with a graphics card: a machine of CI's
+has none to show it with. Published, the release puts its page up (`.github/workflows/page.yml`) and its
+Python packages on PyPI. The icon is `packaging/icon.xyz`, drawn by gizmol.
 
 ## Style of the code
 
