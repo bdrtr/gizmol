@@ -15,6 +15,10 @@ pub(crate) fn in_parallel_on<T: Send>(
     work: impl Fn(usize) -> T + Sync,
 ) -> Vec<T> {
     let threads = threads.min(count).max(1);
+    // (by this thread alone, where there is one: no other is started, and a browser starts none)
+    if threads == 1 {
+        return (0..count).map(work).collect();
+    }
     let few = (count / (threads * 8)).max(1);
     let next = AtomicUsize::new(0);
     let take = || {
@@ -42,7 +46,7 @@ pub(crate) fn in_parallel_on<T: Send>(
     parts.into_iter().flat_map(|(_, made)| made).collect()
 }
 
-/// How many threads the machine runs at once.
+/// How many threads the machine runs at once: one in a browser, which does not say.
 pub(crate) fn threads() -> usize {
     std::thread::available_parallelism().map_or(1, usize::from)
 }

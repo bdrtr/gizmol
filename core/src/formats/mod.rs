@@ -52,6 +52,7 @@ use std::path::{Path, PathBuf};
 pub use stored::Stored;
 
 use crate::conformations::Conformations;
+use crate::files;
 use crate::frames::{Frames, Joined, Source};
 use crate::map::{Kind, Map, Unit};
 use crate::Frame;
@@ -491,7 +492,7 @@ fn read_any(path: &Path, conformations: Conformations) -> Result<Trajectory, Rea
     };
     if for_path(path).is_none() && map_for_path(path).is_some() {
         let io = |e| ReadError::Io(path.to_path_buf(), e);
-        std::fs::metadata(path).map_err(io)?;
+        files::is_there(path).map_err(io)?;
         return Ok(Trajectory::single("", Vec::new(), Vec::new()).named(name_of(path)));
     }
     let format = for_path(path).ok_or_else(unknown)?;
@@ -678,7 +679,7 @@ pub fn name_of(path: &Path) -> String {
 /// `bgzip` and `cat a.gz b.gz` make) are one text.
 fn text(path: &Path) -> std::io::Result<String> {
     if !is_gzipped(path) {
-        return std::fs::read_to_string(path);
+        return files::read_to_string(path);
     }
     let mut text = String::new();
     unzipped(path)?.read_to_string(&mut text)?;
@@ -688,7 +689,7 @@ fn text(path: &Path) -> std::io::Result<String> {
 /// The same of a file that is not text.
 fn bytes(path: &Path) -> std::io::Result<Vec<u8>> {
     if !is_gzipped(path) {
-        return std::fs::read(path);
+        return files::read(path);
     }
     let mut bytes = Vec::new();
     unzipped(path)?.read_to_end(&mut bytes)?;
@@ -697,8 +698,7 @@ fn bytes(path: &Path) -> std::io::Result<Vec<u8>> {
 
 /// What is in the gzipped file at `path`.
 fn unzipped(path: &Path) -> std::io::Result<impl Read> {
-    let file = std::io::BufReader::new(std::fs::File::open(path)?);
-    Ok(flate2::read::MultiGzDecoder::new(file))
+    Ok(flate2::read::MultiGzDecoder::new(files::open(path)?))
 }
 
 #[cfg(test)]

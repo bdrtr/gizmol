@@ -160,7 +160,8 @@ impl Frames {
             Kind::Held(_) => false,
             Kind::Read(reading) => !self.has(k) && !reading.kept().under_way.contains(&k),
         };
-        if is_wanted {
+        // (in a browser, where gizmol starts no thread, it is read when it is asked for)
+        if is_wanted && cfg!(not(target_arch = "wasm32")) {
             let frames = self.clone();
             // (one that cannot be read says so when it is asked for)
             std::thread::spawn(move || drop(frames.get(k)));

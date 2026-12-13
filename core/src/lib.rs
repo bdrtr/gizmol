@@ -58,6 +58,7 @@ pub mod contacts;
 pub mod contour;
 pub mod dictionary;
 pub mod element;
+pub mod files;
 pub mod formats;
 pub mod frames;
 pub mod key;

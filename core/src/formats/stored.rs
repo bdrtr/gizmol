@@ -5,6 +5,7 @@ use std::fs::File;
 use std::io;
 use std::ops::Range;
 use std::path::Path;
+use std::sync::Arc;
 
 use crate::parallel::in_parallel;
 
@@ -16,12 +17,18 @@ pub struct Stored {
 
 enum Bytes {
     File(File),
-    Held(Vec<u8>),
+    Held(Arc<[u8]>),
 }
 
 impl Stored {
-    /// The file at `path`, open.
+    /// The file at `path`, open: the bytes given as it, if they were ([`crate::files`]).
     pub fn open(path: &Path) -> io::Result<Stored> {
+        if let Some(bytes) = crate::files::given(path) {
+            return Ok(Stored {
+                size: bytes.len() as u64,
+                bytes: Bytes::Held(bytes),
+            });
+        }
         let file = File::open(path)?;
         Ok(Stored {
             size: file.metadata()?.len(),
@@ -33,7 +40,7 @@ impl Stored {
     pub fn held(bytes: Vec<u8>) -> Stored {
         Stored {
             size: bytes.len() as u64,
-            bytes: Bytes::Held(bytes),
+            bytes: Bytes::Held(bytes.into()),
         }
     }
 
@@ -82,6 +89,13 @@ fn read_at(file: &File, mut start: u64, mut piece: &mut [u8]) -> io::Result<()> 
         }
     }
     Ok(())
+}
+
+/// Where there are no files to read from where one asks, as in a browser: never called there, as no
+/// file is opened.
+#[cfg(not(any(unix, windows)))]
+fn read_at(_: &File, _: u64, _: &mut [u8]) -> io::Result<()> {
+    Err(io::ErrorKind::Unsupported.into())
 }
 
 /// The numbers in some bytes, one after another.

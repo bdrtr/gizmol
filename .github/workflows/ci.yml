@@ -18,11 +18,15 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
+          targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      # What a browser runs (ROADMAP 1.3): the library, one thread and the files a page gives it.
+      - name: Clippy, in a browser
+        run: cargo clippy --locked -p gizmol-core --target wasm32-unknown-unknown -- -D warnings
       - name: Docs
         run: cargo doc --locked --workspace --no-deps
         env:
