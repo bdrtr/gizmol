@@ -140,9 +140,14 @@ ball is worked out and then thrown away.
 **Done when** the HIV-1 capsid, space filling, is drawn with the early test on a Mac and on Windows
 with DirectX 12, every picture as it is without it, and the CHANGELOG says how much faster.
 
-- [ ] naga writes it for Metal (`[[depth(greater)]]`) and DirectX (`SV_DepthGreaterEqual`), and wgpu
-      lets a device ask for it there: in the engine's copy of wgpu, and offered to wgpu itself.
-- [ ] Measured on a Mac with Apple's graphics and on a Windows machine, before and after.
+- [x] naga writes it for Metal (`[[depth(greater)]]`) and DirectX (`SV_DepthGreaterEqual`), and wgpu
+      lets a device ask for it there: in the engine's copy of wgpu (Gizmo's `vendor/`).
+- [ ] The same offered to wgpu itself.
+- [x] Measured where GitHub's machines can, before and after: on its Mac, Apple's graphics through a
+      virtual machine, and on Windows with DirectX 12 drawn by WARP; every picture the same, byte for
+      byte (`.github/workflows/gizmo-on-mac-and-windows.yml`, which tries any commit of Gizmo's so).
+- [ ] Measured on a Mac with Apple's graphics and on a Windows machine with a graphics card, before and
+      after: by whoever has one.
 
 ## 1.3 — In a browser
 

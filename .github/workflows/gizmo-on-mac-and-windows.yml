@@ -1,0 +1,113 @@
+name: A Gizmo commit on a Mac and on Windows
+
+# gizmol built on the engine it is pinned to and on another commit of Gizmo's, each drawing the capsid of
+# HIV-1 (3J3Q, 2.4 million atoms) space filling and in balls and sticks: on GitHub's Mac (Apple's graphics,
+# through its virtual machine) and on Windows (DirectX 12 drawn by WARP, Microsoft's driver for a
+# processor), which no one working on gizmol has. Each picture is to be the same byte for byte, the old
+# program's drawn twice to show it draws the same each time. On the Mac the frames are timed too, the two
+# programs taking turns three times; WARP draws on the processor, a frame of the capsid in seconds, and is
+# not timed. ROADMAP 1.2's early depth test was measured by it (Gizmo 8628a4fd).
+on:
+  workflow_dispatch:
+    inputs:
+      rev:
+        description: The Gizmo commit to try, its whole hash
+        required: true
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      REV: ${{ inputs.rev }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: The capsid
+        run: curl -sSLf -o 3j3q.bcif https://models.rcsb.org/3j3q.bcif && ls -l 3j3q.bcif
+      - name: A processor's graphics driver, for Windows
+        if: runner.os == 'Windows'
+        run: |
+          curl -sSLfo warp.zip https://www.nuget.org/api/v2/package/Microsoft.Direct3D.WARP/1.0.23
+          echo "700769c2beeea43561f0a0e4337532fbd712be37db8a005ab72f17823f34f3f5  warp.zip" | sha256sum -c
+          7z x -bso0 -owarp warp.zip
+          mkdir -p before after
+          cp warp/build/native/bin/x64/d3d10warp.dll before/
+          cp warp/build/native/bin/x64/d3d10warp.dll after/
+      - name: The program and its measurement, before and after
+        run: |
+          set -o pipefail
+          build() {
+            mkdir -p "$1"
+            cargo build --release -p gizmol
+            cp target/release/gizmol* "$1/"
+            test=$(cargo test --release -p gizmol --no-run --message-format=json \
+              | grep -o '"executable":"[^"]*gizmol-[^"]*"' | tail -1 | cut -d'"' -f4 | sed 's/\\\\/\//g')
+            cp "$test" "$1/measure$( [ "$RUNNER_OS" = Windows ] && echo .exe)"
+          }
+          build before
+          # Every pin of Gizmo's (the engine, and the wgpu-hal and naga it patches) moved to the commit.
+          "$(command -v python3 || command -v python)" - <<'PY'
+          import os, re
+          rev = os.environ["REV"]
+          assert re.fullmatch(r"[0-9a-f]{40}", rev), "the commit's whole hash, forty hexadecimal digits"
+          t = open("Cargo.toml").read()
+          pin = r'(git = "https://github.com/bdrtr/Gizmo", )(?:tag|rev) = "[^"]+"'
+          assert len(re.findall(pin, t)) == 3
+          open("Cargo.toml", "w").write(re.sub(pin, rf'\1rev = "{rev}"', t))
+          PY
+          git diff Cargo.toml
+          build after
+          ls -l before after
+      - name: Pictures
+        run: |
+          for run in before again after; do
+            program="${run/again/before}/gizmol"
+            for style in space-filling ball-and-stick; do
+              "$program" 3j3q.bcif --style "$style" --size 1600x1000 --image "$run-$style.png"
+            done
+          done
+      - name: Frames timed, the two taking turns
+        if: runner.os == 'macOS'
+        run: |
+          for turn in 1 2 3; do
+            for run in before after; do
+              GIZMOL_TURNED="$PWD/3j3q.bcif" GIZMOL_STYLES=space-filling,ball-and-stick \
+                "$run/measure" how_fast_it_turns --ignored --nocapture 2>&1 | tee -a "$run.txt"
+            done
+          done
+      - name: Compared
+        if: always()
+        run: |
+          {
+            echo "## ${{ matrix.os }}"
+            for style in space-filling ball-and-stick; do
+              cmp -s "before-$style.png" "again-$style.png" && again=same || again=DIFFERENT
+              cmp -s "before-$style.png" "after-$style.png" && after=same || after=DIFFERENT
+              echo "- $style: drawn again $again, on the commit $after"
+            done
+            for run in before after; do
+              [ -f "$run.txt" ] || continue
+              echo "### $run"
+              echo '```'
+              grep -E "opened in|^(space filling|ball and stick):" "$run.txt" || true
+              echo '```'
+            done
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          for style in space-filling ball-and-stick; do
+            cmp -s "before-$style.png" "after-$style.png" || exit 1
+          done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: gizmo-${{ matrix.os }}
+          path: |
+            *.png
+            *.txt

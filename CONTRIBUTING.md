@@ -16,7 +16,9 @@ names; nothing else needs to be checked out or installed but a C and C++ compile
 
 Changing the engine at the same time? Clone Gizmo beside this repository and build with
 `cargo build --config .cargo/local-gizmo.toml`; leave the resulting `Cargo.lock` change out of
-your commit.
+your commit. A change to how the engine draws, once it is on GitHub, can be tried on a Mac and on
+Windows by GitHub's machines: run the workflow *A Gizmo commit on a Mac and on Windows* with the
+commit, and it says whether every picture is the same and, on the Mac, how fast.
 
 ## Before a pull request
 
@@ -100,7 +102,7 @@ those decisions into entities and input into actions.
 release: set the version in `Cargo.toml`, `CITATION.cff` (with the date) and
 `python/src/gizmol/__init__.py`, write its part of `CHANGELOG.md` (what changed for someone who uses
 gizmol) and what the README says of the program, and push the tag, `v0.3.1`. The engine must be at a
-release of Gizmo then (`tag`, in both places in `Cargo.toml`), not at a commit of its main: if
+release of Gizmo then (`tag`, in all three places in `Cargo.toml`), not at a commit of its main: if
 gizmol needs what is not released yet, Gizmo is released first. That makes a draft of the release,
 with a picture of the window on each system among the run's artifacts to look at before it is
 published. The icon is `packaging/icon.xyz`, drawn by gizmol.

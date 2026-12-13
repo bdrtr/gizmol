@@ -133,11 +133,15 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   sırası (`#` numarası ondan). Pencere dosyanın ilk birimiyle açılır; `Model::file` dosyanın kendisi, `Model::make`
   seçer, `View::load` çizileni alır. Anlaşılmayan birim hiç listelenmez (yarım molekül bütün sanılmasın). Bağımsız
   ölçüt: wwPDB'nin `XXXX-assembly1.cif`'leri (1HHO, 1STM, 2BFU, 4V4G: atom atom aynı).
-- Motor GitHub'dan, `Cargo.toml`'da iki yerde yazan Gizmo sürümünden (`tag`). gizmol'ün sürümleri arasında gizmol için
+- Motor GitHub'dan, `Cargo.toml`'da üç yerde (motor, yamalı wgpu-hal ve naga) yazan Gizmo sürümünden (`tag`). gizmol'ün sürümleri arasında gizmol için
   motorda yapılan bir değişiklik sürüm beklemez: Gizmo'nun `main`'ine push edilir, `rev` o commit olur (sahibin kararı,
   2026-12-11). gizmol'ün bir sürümü ise Gizmo'nun bir sürümüne bağlıdır, gerekirse önce Gizmo çıkar (sahibin kararı,
   2026-12-13, bir incelemenin ardından); Gizmo'nun sürümünden önce GPU testleri bu makinede (CI'da GPU yok). Yanındaki `../Gizmo` ile birlikte geliştirmek için
-  `cargo build --config .cargo/local-gizmo.toml`; bu Cargo.lock'u değiştirir, o değişikliği commit etme.
+  `cargo build --config .cargo/local-gizmo.toml`; bu Cargo.lock'u değiştirir, o değişikliği commit etme. Motorun çizimini
+  değiştiren bir commit Mac'te (sanal makinenin Apple GPU'su) ve Windows'ta (WARP) `gizmo-on-mac-and-windows.yml` ile
+  sınanır: elle, commit'in tam hash'iyle; resimler baytı baytına aynı mı, Mac'te ne kadar hızlı. Erken derinlik testi
+  (1.2) böyle ölçüldü; ince çubukların birkaç pikseli de böyle bulundu (AMD, Apple ve WARP pikselin derinliğini gölgelendiriciden
+  önce sınar; NVIDIA'nın kaba testi göstermez: yerelde `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/radeon_icd.json` ile tümleşik AMD).
 
 `cargo run --release -p gizmol-core --example inspect -- DOSYA...` bir dosyadan ne okunduğunu pencere açmadan döker.
 `… --example archive -- KLASÖR...` klasördeki bütün dosyaları okur, çizilecek şekilleri kurar, bir girdinin PDB ve mmCIF'ini

@@ -10,3 +10,4 @@ gizmo-engine = { path = "../Gizmo/crates/gizmo" }
 
 [patch.crates-io]
 wgpu-hal = { path = "../Gizmo/vendor/wgpu-hal" }
+naga = { path = "../Gizmo/vendor/naga" }

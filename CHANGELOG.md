@@ -29,6 +29,13 @@ any of them may change how something works.
   `gizmol system.psf system.pdb md.dcd`. A PSF names no elements: an atom's is the one its name says,
   where its mass agrees, else the one its mass is. A PDB file's residue names of four letters, as
   CHARMM's programs write them (`TIP3`), are read whole.
+- Faster on a Mac and on Windows with DirectX 12, where the balls of the styles that draw them are
+  tested against what is drawn before their pixels are worked out, as on Vulkan: the engine's naga writes
+  that test for Metal and DirectX too. On GitHub's Mac, Apple's graphics through its virtual machine, the
+  HIV-1 capsid (3J3Q, 2.4 million atoms) took 36.2 → 33.1 ms a frame space filling and 58.5 → 56.2 in
+  balls and sticks, every picture the same byte for byte there and on Windows; no Mac or Windows machine
+  of its own has measured it yet. Also: a few pixels of thin sticks far away, a virus's seen whole, were
+  lost on a graphics card that tests each pixel's depth first, as AMD's do (10 of 1.6 million).
 - LAMMPS's data file and its dump as text: atoms of the usual styles, their charges, molecules and bonds,
   the box tilted or not, each type's element from its mass or its label; a dump's frames, its atoms put in
   the order of their numbers, wrapped, unwrapped or scaled. `data.peptide` and `dump.peptide` are known by
