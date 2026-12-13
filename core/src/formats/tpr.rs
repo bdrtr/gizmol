@@ -20,9 +20,10 @@
 
 use super::stored::Numbers;
 use super::{error, ParseError};
+use crate::bead;
 use crate::dictionary;
 use crate::frames::Frames;
-use crate::{AtomLabel, Element, Frame, Trajectory, UnitCell};
+use crate::{AtomLabel, Bead, Element, Frame, Trajectory, UnitCell};
 
 /// The oldest version of the file that GROMACS reads, and gizmol: GROMACS 4.0's.
 const OLDEST: i32 = 58;
@@ -152,6 +153,9 @@ struct Molecule {
 
 struct Atom {
     name: usize,
+    /// Its type's name, such as `CT` or Martini's `SN4a`, among the file's strings.
+    kind: usize,
+    mass: f64,
     charge: f64,
     /// Its atomic number, as its type has it; not more than 0 for none.
     number: i32,
@@ -510,7 +514,7 @@ fn molecule(
     let residues = file.count("residues in a type of molecule", 4)?;
     let mut atoms = Vec::new();
     for _ in 0..count {
-        file.real()?; // (its mass)
+        let mass = file.real()?;
         let charge = file.real()?;
         file.skip(0, 2)?; // (in a free-energy run's other state)
         file.small(2)?; // (its type, in the two states)
@@ -526,6 +530,8 @@ fn molecule(
         let number = file.int()?;
         atoms.push(Atom {
             name: 0,
+            kind: 0,
+            mass,
             charge,
             number,
             residue,
@@ -534,7 +540,10 @@ fn molecule(
     for atom in &mut atoms {
         atom.name = string(file)?;
     }
-    file.skip(2 * count, 0)?; // (its type's names)
+    for atom in &mut atoms {
+        atom.kind = string(file)?;
+    }
+    file.skip(count, 0)?; // (its type's name in a free-energy run's other state)
     let mut listed = Vec::with_capacity(residues);
     for r in 0..residues {
         let name = string(file)?;
@@ -653,19 +662,37 @@ fn system(
     let mut elements = Vec::with_capacity(atoms);
     let mut labels = Vec::with_capacity(atoms);
     let mut charges = Vec::with_capacity(atoms);
+    let mut beads = Vec::with_capacity(atoms);
     let mut bonds = between;
     for block in blocks {
         let molecule = &molecules[block.molecule];
         let name = &strings[molecule.name];
         let chain = name.split_once("_chain_").map_or("", |(_, chain)| chain);
-        let kinds: Vec<Element> = molecule
+        // (an atom of no element is a bead, or a site of none)
+        let kinds: Vec<(Element, Option<Bead>)> = molecule
             .atoms
             .iter()
-            .map(|atom| match u32::try_from(atom.number) {
-                Ok(z) if z > 0 => Element::from_number(z).unwrap_or(Element::UNKNOWN),
-                _ => Element::UNKNOWN,
+            .map(|atom| {
+                let z = u32::try_from(atom.number).ok().filter(|&z| z > 0);
+                match z.and_then(Element::from_number) {
+                    Some(element) => (element, None),
+                    None => {
+                        let kind = &strings[atom.kind];
+                        let is_bead = bead::is_bead(kind, atom.mass);
+                        let bead = is_bead.then(|| Bead::of_type(kind, atom.mass, atom.charge));
+                        (Element::UNKNOWN, bead)
+                    }
+                }
             })
             .collect();
+        // An elastic network, which martinize2 writes as bonds, holds the backbone's beads of
+        // residues apart in the sequence where they are: it is no bond, and is not drawn.
+        let is_elastic = |(i, j): (u32, u32)| {
+            let (a, b) = (&molecule.atoms[i as usize], &molecule.atoms[j as usize]);
+            let is_backbone =
+                |k: u32, atom: &Atom| kinds[k as usize].1.is_some() && strings[atom.name] == "BB";
+            is_backbone(i, a) && is_backbone(j, b) && a.residue.abs_diff(b.residue) > 1
+        };
         for _ in 0..block.count {
             let numbers: Vec<String> = molecule
                 .residues
@@ -685,9 +712,10 @@ fn system(
                 })
                 .collect();
             let first = labels.len() as u32;
-            for (atom, &element) in molecule.atoms.iter().zip(&kinds) {
+            for (atom, &(element, bead)) in molecule.atoms.iter().zip(&kinds) {
                 let residue = &molecule.residues[atom.residue];
                 elements.push(element);
+                beads.push(bead);
                 charges.push(atom.charge as f32);
                 labels.push(AtomLabel {
                     name: strings[atom.name].as_str().into(),
@@ -697,7 +725,8 @@ fn system(
                     ..AtomLabel::default()
                 });
             }
-            bonds.extend(molecule.bonds.iter().map(|&(i, j)| (first + i, first + j)));
+            let drawn = molecule.bonds.iter().filter(|&&bond| !is_elastic(bond));
+            bonds.extend(drawn.map(|&(i, j)| (first + i, first + j)));
         }
     }
     bonds.sort_unstable();
@@ -709,6 +738,10 @@ fn system(
             Vec::new()
         } else {
             charges
+        },
+        beads: match beads.iter().any(Option::is_some) {
+            true => beads,
+            false => Vec::new(),
         },
         bonds,
         states_bonds: true,

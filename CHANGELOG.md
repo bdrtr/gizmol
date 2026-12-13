@@ -17,6 +17,13 @@ any of them may change how something works.
   constraints, SETTLE's waters and a coarse-grained system's too, which distances would not find. Of
   GROMACS 4.0 and later, in either precision; checked on files that eleven versions, 4.6 to 2026.3,
   wrote of the same three systems.
+- Coarse-grained systems, Martini's, are drawn bead by bead, each as large as its size and in the colour of
+  its kind — apolar, intermediate, polar, charged, water — which the key names; they were atoms of elements
+  they have not, sulfur and tungsten among them. A run input gives each bead's type and its bonds, but for
+  martinize2's elastic network; a GRO file, or the PDB file martinize2 writes, is told to be coarse-grained by
+  how far apart its atoms are, and its beads are of the kinds their names say. A protein's backbone beads are
+  its cartoon, its helices and strands worked out from their trace: on ubiquitin as martinize2 and GROMACS
+  made it, as DSSP finds them in its atoms, also through 5 ns of a run.
 
 ## [0.3.1] — 2026-12-13
 

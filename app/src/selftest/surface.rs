@@ -283,7 +283,7 @@ fn surface_lies_on(run: &HeadlessFrames, which: impl Fn(u32) -> bool) -> bool {
     surface.triangles.iter().flatten().all(|&k| {
         let atom = surface.owner[k as usize];
         let away = Vec3::from(surface.positions[k as usize]) - centre_of(&v, atom);
-        let radius = v.trajectory.elements[atom as usize].vdw_radius() as f32;
+        let radius = v.trajectory.particle(atom as usize).radius() as f32;
         which(atom) && (-0.1..1.4).contains(&(away.length() - radius))
     })
 }

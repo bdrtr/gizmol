@@ -5,12 +5,13 @@
 //! is and how fast, with as many digits as the writer chose: the distance between two decimal
 //! points is a column's width. There are no chains and no elements in it. An element is worked out
 //! from the atom's name; a site with none, such as the fourth of a water model, is of element
-//! [`Element::UNKNOWN`].
+//! [`Element::UNKNOWN`]. A coarse-grained system is told by how far apart its atoms are, and is of
+//! beads ([`crate::bead`]).
 
 use super::common::guessed;
 use super::{error, ParseError};
-use crate::dictionary;
 use crate::frames::Frames;
+use crate::{bead, dictionary};
 use crate::{AtomLabel, Element, Frame, Trajectory, UnitCell};
 
 /// Where an atom's position begins in its line.
@@ -84,12 +85,14 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     if frames.is_empty() {
         return Err(error(1, "no atoms: the file is empty"));
     }
-    Ok(Trajectory {
+    let mut trajectory = Trajectory {
         orders: dictionary::orders(&labels),
         labels,
         frames: Frames::held(frames),
         ..Trajectory::single("", elements, Vec::new())
-    })
+    };
+    bead::tell(&mut trajectory);
+    Ok(trajectory)
 }
 
 /// The width of a position's columns in an atom's line: from one decimal point to the next.

@@ -16,9 +16,9 @@ use std::collections::{BTreeMap, HashMap};
 
 use crate::bonds::Order;
 use crate::model::distance;
-use crate::polymer::{is_water, Polymer};
+use crate::polymer::Polymer;
 use crate::vector::{across, add, any_across, length, normalised, scale, sub};
-use crate::{Element, Trajectory};
+use crate::{Particle, Trajectory};
 
 /// How atoms and bonds are drawn.
 #[doc(alias("representation"))]
@@ -93,23 +93,36 @@ impl Style {
         matches!(self, Style::Surface | Style::SeeThrough)
     }
 
-    /// An atom's ball, Å.
-    pub fn ball_radius(self, element: Element) -> f32 {
-        let vdw = element.vdw_radius() as f32;
+    /// An atom's ball, or a bead's, Å.
+    pub fn ball_radius(self, particle: Particle) -> f32 {
+        let whole = particle.radius() as f32;
+        // (a bead's is the larger part of it, as its sticks are thicker)
+        let part = match particle {
+            Particle::Atom(_) => 0.25,
+            Particle::Bead(_) => 0.4,
+        };
         match self {
-            Style::BallAndStick | Style::Cartoon | Style::Surface | Style::SeeThrough => 0.25 * vdw,
-            Style::SpaceFilling => vdw,
-            Style::Licorice => LICORICE,
+            Style::BallAndStick | Style::Cartoon | Style::Surface | Style::SeeThrough => {
+                part * whole
+            }
+            Style::SpaceFilling => whole,
+            Style::Licorice => LICORICE * thickness(particle),
         }
     }
 
-    /// A bond's stick, Å; `None` when the style draws no sticks.
+    /// A bond's stick, Å, between atoms; `None` when the style draws no sticks.
     pub fn stick_radius(self) -> Option<f32> {
         match self {
             Style::BallAndStick | Style::Cartoon | Style::Surface | Style::SeeThrough => Some(0.12),
             Style::SpaceFilling => None,
             Style::Licorice => Some(LICORICE),
         }
+    }
+
+    /// The half of a bond's stick at `particle`, Å: a bead's thicker than an atom's.
+    pub fn stick_radius_at(self, particle: Particle) -> Option<f32> {
+        self.stick_radius()
+            .map(|radius| radius * thickness(particle))
     }
 
     /// Whether the style draws a bond that is not single as two or three sticks side by side, each
@@ -132,8 +145,7 @@ impl Style {
         atom: u32,
     ) -> bool {
         let i = atom as usize;
-        let label = trajectory.labels.get(i);
-        let water = label.is_some_and(|l| is_water(&l.residue));
+        let water = trajectory.is_water(i);
         let is_own = !(polymer.members[i] || water);
         match self {
             Style::Cartoon => in_site == Some(true) || is_own,
@@ -163,8 +175,8 @@ pub(crate) fn shapes(
         .collect::<Vec<Option<Style>>>();
     let balls = styles.iter().enumerate().filter_map(|(atom, style)| {
         let style = (*style)?;
-        let element = trajectory.elements[atom];
-        Some(style.ball(element, positions[atom], origin, atom as u32))
+        let particle = trajectory.particle(atom);
+        Some(style.ball(particle, positions[atom], origin, atom as u32))
     });
     let handle = |trace| Ball {
         atom: trace,
@@ -178,7 +190,9 @@ pub(crate) fn shapes(
             continue;
         };
         // Each half as its own atom's style has it.
-        let halves = [of_i.stick_radius(), of_j.stick_radius()];
+        let at_particle =
+            |style: Style, atom: u32| style.stick_radius_at(trajectory.particle(atom as usize));
+        let halves = [at_particle(of_i, i), at_particle(of_j, j)];
         if halves == [None; 2] {
             continue;
         }
@@ -235,13 +249,13 @@ pub(crate) fn shapes(
 }
 
 impl Style {
-    /// The ball of atom `atom`, of `element` and at `position`, relative to `origin`, as it is
-    /// drawn.
-    pub fn ball(self, element: Element, position: [f64; 3], origin: [f64; 3], atom: u32) -> Ball {
+    /// The ball of atom `atom`, an atom of an element or a bead, at `position`, relative to
+    /// `origin`, as it is drawn.
+    pub fn ball(self, particle: Particle, position: [f64; 3], origin: [f64; 3], atom: u32) -> Ball {
         Ball {
             atom,
             centre: relative(position, origin),
-            radius: self.ball_radius(element),
+            radius: self.ball_radius(particle),
         }
     }
 }
@@ -396,6 +410,17 @@ pub(crate) fn is_named(name: &str, said: &str) -> bool {
 
 /// The radius of licorice's sticks and balls, Å.
 const LICORICE: f32 = 0.2;
+/// How much thicker a bead's sticks and licorice are than an atom's: less than beads are farther
+/// apart than atoms, 4.7 Å to 1.5 Å, so that they stay sticks.
+const BEAD_STICKS: f32 = 3.0;
+
+/// How much thicker `particle`'s sticks are than an atom's.
+fn thickness(particle: Particle) -> f32 {
+    match particle {
+        Particle::Atom(_) => 1.0,
+        Particle::Bead(_) => BEAD_STICKS,
+    }
+}
 
 /// How far from an alpha carbon or a C4′ a click on the cartoon picks it, Å: about the ribbon's
 /// half-width.
@@ -494,6 +519,7 @@ mod tests {
     use crate::formats::pdb;
     use crate::scene::{Part, Role, Scene};
     use crate::select::Selection;
+    use crate::Element;
     use crate::{bonds, samples};
 
     /// What frame `frame` draws with everything in `style`, and `parts` besides.

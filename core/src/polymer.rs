@@ -8,6 +8,10 @@
 //! a chain are one backbone while the peptide bond between them is there; a stretch the crystal
 //! did not resolve breaks it.
 //!
+//! Of a coarse-grained protein, an amino acid is a residue with a backbone bead (`BB`, as Martini
+//! names it), which stands for its nitrogen, alpha carbon and carbonyl carbon at once; consecutive
+//! ones are one backbone while their beads are as near as bonded beads are.
+//!
 //! A residue is a nucleotide when it has a sugar — `C1'` and `C4'`, or `C1*` and `C4*` as older
 //! files name them — and a phosphate or the 3′ oxygen that links to the next one's; a modified
 //! one counts too. Consecutive nucleotides of a chain are one backbone while the phosphodiester
@@ -27,6 +31,10 @@ const PEPTIDE_BOND: f64 = 2.0;
 /// to be, Å: 1.6 in a structure.
 const PHOSPHODIESTER: f64 = 2.0;
 
+/// The furthest apart two bonded backbone beads are taken to be, Å: 3.5 in Martini, with room for
+/// one stretched.
+const BACKBONE_BEADS: f64 = 5.0;
+
 /// The furthest apart two linked nucleotides' C4′ are taken to be, where a file leaves out the
 /// O3′ or the phosphorus between them, Å: 5.5–7 along a chain.
 const LINKED_SUGARS: f64 = 8.0;
@@ -42,10 +50,18 @@ pub struct Residue {
     pub ca: u32,
     /// The carbonyl carbon.
     pub c: u32,
-    /// The carbonyl oxygen, which turns a cartoon's ribbon; a file may leave it out.
+    /// The carbonyl oxygen, which turns a cartoon's ribbon; a file may leave it out, and a
+    /// coarse-grained protein has none.
     pub o: Option<u32>,
     /// Whether it is a proline, whose nitrogen has no hydrogen for a hydrogen bond.
     pub proline: bool,
+}
+
+impl Residue {
+    /// Whether it is a coarse-grained amino acid, of a backbone bead.
+    pub fn is_bead(&self) -> bool {
+        self.n == self.ca
+    }
 }
 
 /// Amino acids joined by peptide bonds, in order: an unbroken stretch of a protein chain.
@@ -120,9 +136,12 @@ impl Polymer {
         let mut nucleic: Vec<Nucleotide> = Vec::new();
         for atoms in trajectory.sites() {
             if let Some(residue) = amino_acid(trajectory, atoms.clone()) {
+                let bond = match residue.is_bead() {
+                    true => BACKBONE_BEADS,
+                    false => PEPTIDE_BOND,
+                };
                 let joined = protein.last().is_some_and(|last| {
-                    chain_of(last.ca) == chain_of(residue.ca)
-                        && apart(last.c, residue.n) <= PEPTIDE_BOND
+                    chain_of(last.ca) == chain_of(residue.ca) && apart(last.c, residue.n) <= bond
                 });
                 if !joined && protein.len() >= 2 {
                     let residues = std::mem::take(&mut protein);
@@ -248,6 +267,19 @@ fn of_the_first(
 /// conformations, the first.
 fn amino_acid(trajectory: &Trajectory, atoms: Range<u32>) -> Option<Residue> {
     let of_one = of_the_first(trajectory, atoms.clone());
+    let is_backbone = |&i: &u32| {
+        trajectory.bead(i as usize).is_some() && trajectory.labels[i as usize].name == "BB"
+    };
+    if let Some(bead) = of_one.clone().find(is_backbone) {
+        return Some(Residue {
+            n: bead,
+            ca: bead,
+            c: bead,
+            o: None,
+            proline: trajectory.labels[atoms.start as usize].residue == "PRO",
+            atoms,
+        });
+    }
     let find = |names: &[&str], element: Element| {
         of_one.clone().find(|&i| {
             trajectory.elements[i as usize] == element

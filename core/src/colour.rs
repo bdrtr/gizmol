@@ -32,9 +32,9 @@ use crate::map::Map;
 use crate::measure::signed;
 use crate::mesh::TriMesh;
 use crate::model::ChainOf;
-use crate::polymer::{is_water, NucleicAcid, Polymer};
+use crate::polymer::{NucleicAcid, Polymer};
 use crate::secondary::Secondary;
-use crate::{Element, Trajectory};
+use crate::Trajectory;
 
 /// How atoms and amino acids are coloured.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -207,9 +207,10 @@ impl Colouring {
 
     /// Each atom's colour as balls and sticks draw it, sRGB 0–1, in atom order.
     pub fn atoms(self, trajectory: &Trajectory, polymer: &Polymer) -> Vec<[f32; 3]> {
-        let mut colours: Vec<[f32; 3]> = trajectory.elements.iter().map(|e| e.color()).collect();
+        let atoms = 0..trajectory.elements.len();
+        let mut colours: Vec<[f32; 3]> = atoms.map(|i| trajectory.particle(i).color()).collect();
         let labelled = trajectory.labels.len() == trajectory.elements.len();
-        let carbon = |i: usize| trajectory.elements[i] == Element::C;
+        let carbon = |i: usize| trajectory.particle(i).is_painted();
         match self {
             Colouring::Standard | Colouring::Potential => {}
             Colouring::Chain if labelled => {
@@ -400,10 +401,7 @@ pub(crate) fn most_charged(trajectory: &Trajectory) -> f32 {
 /// out, unless there is nothing else.
 pub(crate) fn b_range(trajectory: &Trajectory, valued: &[bool]) -> (f32, f32) {
     let b = &trajectory.b_factors;
-    let wet = |i: usize| {
-        let label = trajectory.labels.get(i);
-        label.is_some_and(|l| is_water(&l.residue))
-    };
+    let wet = |i: usize| trajectory.is_water(i);
     let of = |wanted: &dyn Fn(usize) -> bool| -> Vec<f32> {
         let atoms = (0..b.len()).filter(|&i| valued[i] && wanted(i));
         atoms.map(|i| b[i]).collect()
@@ -466,7 +464,7 @@ pub(crate) fn along_chain(along: f32) -> [f32; 3] {
 mod tests {
     use super::*;
     use crate::formats::pdb;
-    use crate::{samples, secondary};
+    use crate::{samples, secondary, Element};
 
     /// An atom in a potential as many kT/e as it is Å high.
     #[test]

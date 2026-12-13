@@ -246,9 +246,10 @@ impl System<'_> {
                 });
             }
             let labels = &self.trajectory.labels;
+            let is_water = |r: &Range<u32>| self.trajectory.is_water(r.start as usize);
             let kind = |r: &Range<u32>| {
                 of_atom[r.start as usize].unwrap_or(match &labels[r.start as usize].residue {
-                    name if is_water(name) => Kind::Water,
+                    _ if is_water(r) => Kind::Water,
                     name if !name.is_empty() && self.trajectory.is_one_atom(r) => Kind::Ion,
                     _ => Kind::Ligand,
                 })
@@ -306,7 +307,8 @@ impl Kind {
     }
 }
 
-/// Whether an atom of a protein, or of DNA or RNA where `nucleic`, is of its backbone, by its name.
+/// Whether an atom of a protein, or of DNA or RNA where `nucleic`, is of its backbone, by its name:
+/// of a coarse-grained protein, its backbone bead (`BB`).
 pub(crate) fn is_backbone(name: &str, nucleic: bool) -> bool {
     if nucleic {
         // The sugar's atoms end in a prime, or a star in older files; the rest is the phosphate's.
@@ -316,7 +318,7 @@ pub(crate) fn is_backbone(name: &str, nucleic: bool) -> bool {
         return phosphate.contains(&name) || name.contains(['\'', '*']);
     }
     let hydrogens = ["H", "HN", "HA", "HA2", "HA3", "H1", "H2", "H3", "HXT"];
-    ["N", "CA", "C", "O", "OXT"].contains(&name) || hydrogens.contains(&name)
+    ["N", "CA", "C", "O", "OXT", "BB"].contains(&name) || hydrogens.contains(&name)
 }
 
 fn mark(atoms: &mut [bool], range: &Range<u32>) {

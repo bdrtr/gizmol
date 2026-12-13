@@ -19,7 +19,8 @@ for Linux, Windows and macOS.
 - **Judge a ligand**: its hydrogen bonds, salt bridges and hydrophobic contacts, its fit to the electron
   density, a docking's poses one after another, the electrostatic potential on the surface.
 - **Follow a simulation**: GROMACS', NAMD's and Amber's trajectories larger than memory, molecules made whole across the
-  box, every frame laid over one, RMSD and RMSF as plots, distances and areas as tables.
+  box, every frame laid over one, RMSD and RMSF as plots, distances and areas as tables. Martini's coarse-grained
+  systems bead by bead, a protein's backbone beads as a cartoon.
 - **Figures and films** for papers: a size in millimetres, soft light, outlines, transparent backgrounds, a key
   to the colours; MP4 films of a turn, a run, or from view to view.
 - **Once, and then by itself**: what was done in the window saves as a script that does it again, without a

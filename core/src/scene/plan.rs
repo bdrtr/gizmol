@@ -252,7 +252,7 @@ impl Plan {
         let part = self.balls[atom as usize];
         let style = part.map_or(Style::Cartoon, |k| self.look(k).0);
         let position = trajectory.frames.at(frame).positions[atom as usize];
-        style.ball(trajectory.elements[atom as usize], position, origin, atom)
+        style.ball(trajectory.particle(atom as usize), position, origin, atom)
     }
 
     /// The colour of each of what `parts` draw, from the whole of each colouring in use.
@@ -283,12 +283,7 @@ impl Plan {
 /// Which of a part's `atoms` a surface of it is drawn round: its proteins', DNA's and RNA's, so a
 /// ligand is seen in its pocket; with none of these, everything but water; water, if it is that.
 fn enclosed(trajectory: &Trajectory, polymer: &Polymer, atoms: &[bool]) -> Vec<bool> {
-    let water = |i: usize| {
-        trajectory
-            .labels
-            .get(i)
-            .is_some_and(|l| is_water(&l.residue))
-    };
+    let water = |i: usize| trajectory.is_water(i);
     let only = |wanted: &dyn Fn(usize) -> bool| -> Option<Vec<bool>> {
         let kept = atoms.iter().enumerate().map(|(i, &a)| a && wanted(i));
         Some(kept.collect()).filter(|k: &Vec<bool>| k.contains(&true))

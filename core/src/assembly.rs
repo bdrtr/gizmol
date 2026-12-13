@@ -217,6 +217,10 @@ impl Trajectory {
             occupancies: values(&self.occupancies),
             alternates: self.alternates,
             charges: values(&self.charges),
+            beads: match self.beads.is_empty() {
+                true => Vec::new(),
+                false => copied.iter().map(|&a| self.beads[a as usize]).collect(),
+            },
             frames,
             bonds,
             states_bonds: self.states_bonds,

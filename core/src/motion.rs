@@ -19,10 +19,10 @@ use std::sync::Arc;
 use crate::assembly::Operation;
 use crate::measure::Measure;
 use crate::parallel::{in_parallel_on, threads};
-use crate::polymer::{is_water, Polymer};
+use crate::polymer::Polymer;
 use crate::superpose;
 use crate::vector::{add, dot, sub};
-use crate::{Element, Frame, Trajectory};
+use crate::{Element, Frame, Particle, Trajectory};
 
 /// The fewest atoms that fix how a frame is turned: two leave the turn about them open.
 const FEWEST: usize = 3;
@@ -88,9 +88,9 @@ pub fn representatives(
         atoms.sort_unstable();
         return Representatives { atoms, kind };
     }
-    let is_heavy = |atom: &u32| {
-        let element = trajectory.elements[*atom as usize];
-        element != Element::H && element != Element::UNKNOWN
+    let is_heavy = |atom: &u32| match trajectory.particle(*atom as usize) {
+        Particle::Atom(element) => element != Element::H && element != Element::UNKNOWN,
+        Particle::Bead(_) => true,
     };
     let all = (0..trajectory.elements.len() as u32).filter(|&atom| among(atom));
     let heavy: Vec<u32> = all.filter(is_heavy).collect();
@@ -99,7 +99,8 @@ pub fn representatives(
     if trajectory.labels.len() == trajectory.elements.len() {
         for residue in trajectory.residues() {
             let label = &trajectory.labels[residue.start as usize];
-            if is_water(&label.residue) || trajectory.is_one_atom(&residue) && !label.is_blank() {
+            let is_water = trajectory.is_water(residue.start as usize);
+            if is_water || trajectory.is_one_atom(&residue) && !label.is_blank() {
                 residue.for_each(|atom| stays[atom as usize] = false);
             }
         }
@@ -447,7 +448,7 @@ mod tests {
         assert_eq!(of(crambin, &|atom| atom < 14).to_string(), "14 atoms");
         // Water goes its own way, unless it is all there is to lay by.
         let water = pdb::parse(dna).expect("it reads");
-        let is_water = |&atom: &u32| is_water(&water.labels[atom as usize].residue);
+        let is_water = |&atom: &u32| water.is_water(atom as usize);
         let first = (0..water.elements.len() as u32).find(is_water);
         let first = first.expect("there is water");
         let beside = of(dna, &|atom| atom < 4 || atom >= first);

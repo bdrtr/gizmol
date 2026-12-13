@@ -47,6 +47,17 @@ fn main() {
             t.elements.len(),
             composition.join(" ")
         );
+        let mut beads: BTreeMap<&str, usize> = BTreeMap::new();
+        for bead in t.beads.iter().flatten() {
+            *beads.entry(bead.named()).or_default() += 1;
+        }
+        if !beads.is_empty() {
+            let beads: Vec<String> = beads
+                .iter()
+                .map(|(kind, n)| format!("{n} {kind}"))
+                .collect();
+            println!("  beads     {}", beads.join(", "));
+        }
         println!("  frames    {}", t.frames.count());
         println!(
             "  bonds     {} ({} stated by the file)",

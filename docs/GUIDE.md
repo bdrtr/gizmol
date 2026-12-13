@@ -177,8 +177,9 @@ and to the surface where nothing is.
 
 C steps through them.
 
-- **Standard**: atoms by element (Jmol's palette), the cartoon by structure.
-- **Chain**: the cartoon and each chain's carbons in one of ten colours; other elements as before.
+- **Standard**: atoms by element (Jmol's palette), [beads](#coarse-grained-systems) by kind, the cartoon by
+  structure.
+- **Chain**: the cartoon and each chain's carbons and beads in one of ten colours; other elements as before.
 - **Rainbow**: each chain from dark blue at its first residue, through yellow, to dark red at its last, to see
   how it folds.
 - **B factor**: from blue at the lowest, through grey, to red at the highest. The column may hold a
@@ -434,8 +435,8 @@ gizmol system.prmtop md1.nc md2.nc       # Amber's
 ```
 
 GROMACS' run input (`.tpr`) has the bonds of the run's topology, which a GRO file has not, so they are
-not worked out from distances: those of a coarse-grained system too, whose beads are farther apart
-than atoms are.
+not worked out from distances: those of a [coarse-grained](#coarse-grained-systems) system too, whose
+beads are farther apart than atoms are.
 
 Amber's topology (`.prmtop`, `.parm7`) says who is bonded to whom and nothing of where anyone is, so it
 is opened with coordinates: a trajectory, or a restart (`.rst7`, `.ncrst`, `.inpcrd`), which is a frame.
@@ -535,6 +536,35 @@ Lay the frames over one another first (G): what turns is smaller in the mean of 
 a smoothed run for how its parts move, not for its details: a methyl's hydrogens that go round all have
 their mean on its axis, and water that wanders is drawn between the places it was at. So what is
 measured is not smoothed. Distances and angles, helices and strands, selections by distance, RMSD and RMSF are of each frame as it is.
+
+### Coarse-grained systems
+
+A coarse-grained system, as Martini's, is drawn bead by bead. A bead stands for about four heavy atoms
+and their hydrogens, has no element, and is as large as it is: Martini 3's regular beads 2.35 Å across
+in space filling, its small ones 2.05 and its tiny ones 1.70, half the distance two of them come to.
+Its colour is its kind's: apolar grey, intermediate yellow, polar orange, positive blue, negative red,
+halogenated teal, water light blue; the key names those drawn. Its sticks are thicker than atoms', as
+beads are farther apart.
+
+The run input (`.tpr`) says each bead's type, so its size and kind are its type's: `SN4a` is a small
+intermediate bead, `TQ5` with a charge of +1 a tiny positive one. It has the bonds too, which distances
+would not find; the elastic network that martinize2 writes as bonds among a protein's backbone beads
+holds its shape and is not drawn. A GRO file, or a PDB file as martinize2 and insane write them, says
+neither: it is told to be coarse-grained by how far apart its atoms are, or by their names, and each
+bead is regular and of the kind its name says as Martini names them — water (`W`), ions, an amino acid's
+backbone (`BB`) and side chain (`SC1`), a lipid's head, glycerol and tails (`NC3`, `PO4`, `GL1`, `C1A`),
+cholesterol's — or of none, dark brown. martinize2's PDB file states the bonds; a GRO file has none, so
+open the run input with the run:
+
+```bash
+gizmol md.tpr md.xtc
+```
+
+A protein's backbone beads are the cartoon's amino acids, and it passes through them. Its helices and
+strands are worked out from the beads' trace, as there are no hydrogen bonds to find: on ubiquitin as
+martinize2 maps it they are those DSSP finds in its atoms, but for a 3₁₀ helix drawn as a helix and three
+strands an amino acid longer, and through 5 ns of a run its helix and strands stay. `backbone` selects
+the backbone beads, `sidechain` the rest.
 
 ## Sessions
 
@@ -969,7 +999,8 @@ is.
 - **PDB**: atoms, with the element from columns 77–78 or, in an older file, from the atom's name;
   models as frames; `CONECT` bonds; helices and strands; assemblies; `CRYST1`. That is a crystal's
   unit cell if the file says how the structure was found or its space group is not `P 1`, and else a
-  simulation's box.
+  simulation's box. A [coarse-grained](#coarse-grained-systems) system's beads, as martinize2 and
+  insane write them.
 - **mmCIF** (PDBx): the same, with the bonds of each kind of residue and their orders, which the
   wwPDB's files carry, links between residues, and the unit cell.
 - **BinaryCIF** (`.bcif`): an mmCIF file in fewer bytes, read in less time. An entry asked for by its
@@ -978,12 +1009,14 @@ is.
   what is drawn and measured is then within 0.001 Å of it. The PDBe's state helices and strands of their own.
 - **GRO**, GROMACS' structures, of one frame or many: atoms, the box and the time. It names no
   elements, so they are worked out from the atoms' names: `CA` is a carbon in an amino acid, and
-  calcium in a residue `CA`. The massless site of a water model, such as TIP4P's `MW`, is not drawn.
+  calcium in a residue `CA`. The massless site of a water model, such as TIP4P's `MW`, is not drawn. A
+  [coarse-grained](#coarse-grained-systems) system is of beads, of the kinds their names say.
 - **GROMACS' run input** (`.tpr`), as grompp writes it for mdrun, of GROMACS 4.0 and later and in
   either precision (its files from GROMACS 4.6 to 2026 are among gizmol's tests): the atoms' names,
   residues, elements and charges, every bond of the topology, constraints and the waters SETTLE holds
   among them, and where the atoms are, in their box. An element is the one the force field gives, by
-  atomic number; a coarse-grained bead, of none, has none. Velocities and the run's settings are passed
+  atomic number; a [coarse-grained](#coarse-grained-systems) bead has none, and is of the size and kind
+  its type says. Velocities and the run's settings are passed
   over. A file of a generation newer than gizmol knows, which a newer GROMACS wrote, is refused with
   the reason; a newer version of the same generation is read, as GROMACS keeps them readable.
 - **SDF**, and the molfile (`.mol`), V2000 and V3000: atoms, all of their bonds with their orders,

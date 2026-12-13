@@ -126,7 +126,7 @@ gigabytes of 100,000 atoms open within five seconds and play at 30 frames/s.
 - [ ] NAMD and CHARMM: the PSF, with the bonds and segments a DCD lacks. *(first)*
 - [ ] LAMMPS: its data file, and its dump, as text. *(first)*
 - [x] GROMACS: the run input (`.tpr`), for its bonds and its molecules.
-- [ ] Coarse-grained beads: their sizes and colours from the topology's types, bonds from the topology
+- [x] Coarse-grained beads: their sizes and colours from the topology's types, bonds from the topology
       alone, and cartoons of a protein's backbone beads.
 
 ## 1.2 — As fast on a Mac

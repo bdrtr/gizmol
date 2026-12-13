@@ -1,9 +1,11 @@
-//! What the colours of a drawing mean, as the key beside a figure says it: which chain, element or
-//! structure has which colour, and what the ends of a scale are. Of what is drawn alone, so that a
-//! key is as short as it can be: an element with no atom in the drawing is not in it.
+//! What the colours of a drawing mean, as the key beside a figure says it: which chain, element,
+//! kind of bead or structure has which colour, and what the ends of a scale are. Of what is drawn
+//! alone, so that a key is as short as it can be: an element with no atom in the drawing is not in
+//! it.
 
 use std::collections::HashMap;
 
+use crate::bead::{Kind, Size};
 use crate::colour::{self, Colouring, CHAINS};
 use crate::contacts::{self, Contact};
 use crate::contour::three_digits;
@@ -12,7 +14,7 @@ use crate::measure::signed;
 use crate::polymer::{NucleicAcid, Polymer};
 use crate::scene::Plan;
 use crate::secondary::Secondary;
-use crate::{Element, Trajectory};
+use crate::{Bead, Element, Particle, Trajectory};
 
 /// A line of a key.
 #[derive(Clone, Debug, PartialEq)]
@@ -64,16 +66,16 @@ pub fn of(
             colourings.push(colouring);
         }
     }
-    let (mut key, mut elements) = (Vec::new(), Vec::new());
+    let (mut key, mut particles) = (Vec::new(), Vec::new());
     for colouring in colourings {
         let drawn = Drawn::in_colouring(colouring, plan, trajectory, polymer, potential);
         key.extend(drawn.entries(structure, potential));
-        elements.extend(drawn.elements());
+        particles.extend(drawn.particles());
     }
     // Last, and each once: they are what every colouring leaves as it was.
-    elements.sort_by_key(|e: &Element| (place_of(*e), e.symbol()));
-    let elements = elements.into_iter();
-    key.extend(elements.map(|e| Entry::Colour(e.color(), e.symbol().to_string())));
+    particles.sort_by_key(|p: &Particle| (place_of(*p), p.named()));
+    let particles = particles.into_iter();
+    key.extend(particles.map(|p| Entry::Colour(p.color(), p.named().to_string())));
     without_repeats(key)
 }
 
@@ -98,12 +100,14 @@ fn without_repeats(key: Vec<Entry>) -> Vec<Entry> {
     kept
 }
 
-/// Carbon first and hydrogen next, as formulas have them, and the rest by their symbols.
-fn place_of(element: Element) -> u8 {
-    match element.symbol() {
-        "C" => 0,
-        "H" => 1,
-        _ => 2,
+/// Carbon first and hydrogen next, as formulas have them, and the rest by their symbols; beads
+/// after the elements, in the order of their kinds, from apolar to water.
+fn place_of(particle: Particle) -> (u8, Option<Option<Kind>>) {
+    match particle {
+        Particle::Atom(Element::C) => (0, None),
+        Particle::Atom(Element::H) => (1, None),
+        Particle::Atom(_) => (2, None),
+        Particle::Bead(bead) => (3, Some(bead.kind)),
     }
 }
 
@@ -166,9 +170,10 @@ impl<'a> Drawn<'a> {
         carbons.chain(self.traces())
     }
 
-    /// Whether atom `i` is drawn, and a carbon.
+    /// Whether atom `i` is drawn, and a carbon or a bead: one a colouring by chain or structure
+    /// gives its colour.
     fn is_carbon(&self, i: usize) -> bool {
-        self.atoms[i] && self.trajectory.elements[i] == Element::C
+        self.atoms[i] && self.trajectory.particle(i).is_painted()
     }
 
     /// The atoms drawn, and for each ribbon's residue the one that stands for it.
@@ -373,8 +378,9 @@ impl<'a> Drawn<'a> {
         Some(scale("along each chain", ends, colour::along_chain))
     }
 
-    /// The elements of the atoms that have their element's colour.
-    fn elements(&self) -> Vec<Element> {
+    /// The elements of the atoms that have their element's colour, and the beads that have their
+    /// kind's.
+    fn particles(&self) -> Vec<Particle> {
         let t = self.trajectory;
         let colours = match self.valued {
             Some(_) => Vec::new(),
@@ -382,15 +388,23 @@ impl<'a> Drawn<'a> {
         };
         let is_by_element = |i: usize| match &self.valued {
             Some(valued) => !valued[i],
-            None => colours[i] == t.elements[i].color(),
+            None => colours[i] == t.particle(i).color(),
         };
-        let mut elements: Vec<Element> = Vec::new();
+        let mut particles: Vec<Particle> = Vec::new();
         for i in (0..self.atoms.len()).filter(|&i| self.atoms[i]) {
-            if !elements.contains(&t.elements[i]) && is_by_element(i) {
-                elements.push(t.elements[i]);
+            // (beads of one kind and of two sizes are one line)
+            let particle = match t.particle(i) {
+                Particle::Bead(bead) => Particle::Bead(Bead {
+                    size: Size::Regular,
+                    ..bead
+                }),
+                atom => atom,
+            };
+            if !particles.contains(&particle) && is_by_element(i) {
+                particles.push(particle);
             }
         }
-        elements
+        particles
     }
 }
 

@@ -9,6 +9,12 @@
 //! a helix the carbonyls point along the axis, and the ribbon lies flat on the helix's surface;
 //! along a strand they lie in the sheet, and so does the ribbon.
 //!
+//! A coarse-grained protein has no carbonyls: its band passes through its backbone beads, and its
+//! broad side comes from how the trace bends at each bead. A bead stands where its amino acid's
+//! backbone is, a little towards its carbonyl, so a strand's beads zigzag in the sheet, towards
+//! the strands beside it, and the band's broad side is the bend; a helix's bend is towards its
+//! axis, and the band's broad side is across it, along the axis, as the carbonyls point.
+//!
 //! The band is a tube of rings: each ring a superellipse — round for coil, an oval for a helix, a
 //! boxy slab for a strand — and the change between two kinds is drawn over the residue between
 //! them. A strand's arrowhead begins at its last amino acid with a step out, and narrows to the
@@ -173,7 +179,13 @@ pub fn ribbons(
                 .all(|i| now.has(i as usize))
         };
         for run in runs(residues.iter().map(here)).filter(|_| drawn.contains(&true)) {
-            let (points, across) = guide(trajectory, &residues[run.clone()], frame, origin);
+            let (points, across) = guide(
+                trajectory,
+                &residues[run.clone()],
+                &kinds[run.clone()],
+                frame,
+                origin,
+            );
             let rings = protein_rings(&points, &across, &kinds[run.clone()], sections);
             for rings in stretches(rings, &drawn[run.clone()]) {
                 tube(&rings, sides, first + run.start as u32, &mut out);
@@ -263,10 +275,12 @@ fn stretches(rings: Vec<Ring>, drawn: &[bool]) -> Vec<Vec<Ring>> {
 }
 
 /// What a backbone's band is drawn along: its alpha carbons relative to `origin`, and at each the
-/// band's broad side, from the peptide planes on either side of it.
+/// band's broad side, from the peptide planes on either side of it, or, of backbone beads, from
+/// the trace's bend where the amino acids are of `kinds`.
 fn guide(
     trajectory: &Trajectory,
     residues: &[Residue],
+    kinds: &[Secondary],
     frame: usize,
     origin: [f64; 3],
 ) -> (Vec<[f64; 3]>, Vec<[f64; 3]>) {
@@ -279,7 +293,16 @@ fn guide(
     for i in 0..points.len() - 1 {
         let along = sub(points[i + 1], points[i]);
         let carbonyl = residues[i].o.map(|o| sub(at(o), at(residues[i].c)));
+        // (of beads: at the first, the bend of the second)
+        let bent = || {
+            let inward = bend(&points, i.max(1))?;
+            match kinds.get(i) {
+                Some(Secondary::Sheet) => Some(inward),
+                _ => Some(cross(along, inward)),
+            }
+        };
         let mut side = carbonyl
+            .or_else(bent)
             .map(|v| across(v, along))
             .filter(|v| length(*v) > 1e-6)
             .unwrap_or_else(|| any_across(along));
@@ -287,6 +310,18 @@ fn guide(
             side = scale(side, -1.0);
         }
         planes.push(normalised(side));
+    }
+    // A trace's bends are less even than carbonyls are: each plane is the mean of it and the
+    // planes beside it, so that a strand does not twist where a bead lies off its line.
+    if residues[0].o.is_none() && planes.len() > 2 {
+        let at = |k: usize| planes[k.min(planes.len() - 1)];
+        let mean = |k: usize| {
+            normalised(add(
+                add(at(k.saturating_sub(1)), scale(at(k), 2.0)),
+                at(k + 1),
+            ))
+        };
+        planes = (0..planes.len()).map(mean).collect();
     }
     let sides = (0..points.len())
         .map(
@@ -315,6 +350,17 @@ fn nucleic_guide(
     let points = nucleotides.iter().map(|n| at(n.c4)).collect();
     let rungs = nucleotides.iter().map(|n| n.base.map(at)).collect();
     (points, rungs)
+}
+
+/// Which way a trace through `points` bends at point `i`, towards the middle of its neighbours:
+/// none at either end, or where it does not bend.
+fn bend(points: &[[f64; 3]], i: usize) -> Option<[f64; 3]> {
+    let (before, here, after) = (
+        points.get(i.checked_sub(1)?)?,
+        points[i],
+        points.get(i + 1)?,
+    );
+    Some(sub(add(*before, *after), scale(here, 2.0))).filter(|v| length(*v) > 1e-6)
 }
 
 /// A side across the chain at each of `points` that turns as little as the chain lets it: the
@@ -552,7 +598,7 @@ mod tests {
     #[test]
     fn the_band_passes_through_each_alpha_carbon_in_its_structure_s_shape() {
         let (t, polymer, structure) = crambin();
-        let (points, sides) = guide(&t, &polymer.backbones[0].residues, 0, [0.0; 3]);
+        let (points, sides) = guide(&t, &polymer.backbones[0].residues, &[], 0, [0.0; 3]);
         let kinds = &structure[0];
         let rings = protein_rings(&points, &sides, kinds, FINE.sections);
         for (i, point) in points.iter().enumerate() {
@@ -572,7 +618,7 @@ mod tests {
     #[test]
     fn a_strand_ends_in_an_arrow_that_steps_out_and_narrows_to_the_coil() {
         let (t, polymer, structure) = crambin();
-        let (points, sides) = guide(&t, &polymer.backbones[0].residues, 0, [0.0; 3]);
+        let (points, sides) = guide(&t, &polymer.backbones[0].residues, &[], 0, [0.0; 3]);
         let rings = protein_rings(&points, &sides, &structure[0], FINE.sections);
         // Crambin's strands end at its 4th and 35th amino acids: a step at each, from the strand's
         // own width out to the arrow's.

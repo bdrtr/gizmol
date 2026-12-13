@@ -86,7 +86,7 @@ with its session file; `view/documents.rs`). Add a feature to the module it is a
 
 | Area | Modules |
 |---|---|
-| The system | `model.rs` (`Trajectory`, `Frame`, `AtomLabel`), `frames.rs`, `name.rs`, `element.rs`, `together.rs` (several structures as one system), `assembly.rs` (biological assemblies), `conformations.rs` (alternate locations), `unit_cell.rs` |
+| The system | `model.rs` (`Trajectory`, `Frame`, `AtomLabel`), `frames.rs`, `name.rs`, `element.rs`, `bead.rs` (coarse-grained beads: their sizes, kinds and colours, and how a file without types is told to be of them), `together.rs` (several structures as one system), `assembly.rs` (biological assemblies), `conformations.rs` (alternate locations), `unit_cell.rs` |
 | Files | `formats/`: one reader a format; `common.rs` what they share, `rows.rs` the categories of CIF files however they are written (`cif.rs` text, `bcif.rs` + `msgpack.rs` BinaryCIF), `molecules.rs` what SDF and MOL2 share, `stored.rs` binary trajectories read a piece at a time |
 | Chemistry and structure | `bonds.rs`, `dictionary.rs` (bond orders of the standard residues, from the wwPDB's Chemical Component Dictionary), `chemistry.rs` (donors, acceptors, hydrogens), `polymer.rs`, `secondary.rs`, `sequence.rs`, `contacts.rs`, `area.rs` (SASA), `measure.rs`, `superpose.rs` |
 | Simulations | `whole.rs`, `motion.rs` (fitting, RMSD, RMSF), `smooth.rs`, `tables.rs`, `plot.rs` |

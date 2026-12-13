@@ -16,7 +16,7 @@ use crate::colour::Colouring;
 use crate::contacts::{self, Chemistry, Contact, Which};
 use crate::model::ChainOf;
 use crate::notes::{self, Label, Measured, Naming};
-use crate::polymer::{is_water, Polymer};
+use crate::polymer::Polymer;
 use crate::secondary::Secondary;
 use crate::select::{SelectError, Selection};
 use crate::site::Site;

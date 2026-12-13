@@ -5,11 +5,12 @@ use std::fmt;
 use std::ops::Range;
 
 use crate::assembly::{Assembly, Operation};
+use crate::bead::Kind;
 use crate::bonds::Order;
 use crate::frames::Frames;
 use crate::polymer::{is_water, residues};
 use crate::secondary::Span;
-use crate::{Element, Name, UnitCell};
+use crate::{Bead, Element, Name, Particle, UnitCell};
 
 /// Who an atom is in a biomolecule, as PDB and mmCIF name it: which atom of which residue of
 /// which chain. A part the file leaves out is empty.
@@ -160,6 +161,9 @@ pub struct Trajectory {
     /// puts there. Empty for a file that gives none, or says that every one is 0; not a number for an
     /// atom it leaves out.
     pub charges: Vec<f32>,
+    /// Each atom's bead, where the system is coarse-grained ([`crate::bead`]), its element then
+    /// [`Element::UNKNOWN`]; none for one that is an atom. Empty for a system of atoms alone.
+    pub beads: Vec<Option<Bead>>,
     /// Where the atoms are, at least once.
     pub frames: Frames,
     /// The bonds the file states, `(i, j)` with `i < j`, sorted, such as PDB's CONECT records.
@@ -205,6 +209,7 @@ impl Trajectory {
             occupancies: Vec::new(),
             alternates: 0,
             charges: Vec::new(),
+            beads: Vec::new(),
             frames: Frames::held(vec![Frame {
                 comment: comment.into(),
                 positions,
@@ -295,7 +300,29 @@ impl Trajectory {
     /// site of TIP4P, GROMACS' `MW`. Nothing is drawn there.
     pub fn is_massless(&self, i: usize) -> bool {
         let label = self.labels.get(i);
-        self.elements[i] == Element::UNKNOWN && label.is_some_and(|l| is_water(&l.residue))
+        self.elements[i] == Element::UNKNOWN
+            && self.bead(i).is_none()
+            && label.is_some_and(|l| is_water(&l.residue))
+    }
+
+    /// Atom `i`'s bead, if it is one.
+    pub fn bead(&self, i: usize) -> Option<Bead> {
+        self.beads.get(i).copied().flatten()
+    }
+
+    /// What atom `i` is drawn as: an atom of its element, or its bead.
+    pub fn particle(&self, i: usize) -> Particle {
+        match self.bead(i) {
+            Some(bead) => Particle::Bead(bead),
+            None => Particle::Atom(self.elements[i]),
+        }
+    }
+
+    /// Whether atom `i` is of water: a molecule of it, or a bead of it.
+    pub fn is_water(&self, i: usize) -> bool {
+        let label = self.labels.get(i);
+        label.is_some_and(|l| is_water(&l.residue))
+            || self.bead(i).and_then(|b| b.kind) == Some(Kind::Water)
     }
 
     /// Whether atom `i`'s B factor is a prediction's confidence.
@@ -408,6 +435,7 @@ impl Trajectory {
             occupancies: self.occupancies.clone(),
             alternates: self.alternates,
             charges: self.charges.clone(),
+            beads: self.beads.clone(),
             frames: Frames::held(kept.iter().map(|&k| (*self.frames.at(k)).clone()).collect()),
             bonds: self.bonds.clone(),
             states_bonds: self.states_bonds,

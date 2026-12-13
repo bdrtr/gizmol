@@ -63,7 +63,7 @@ impl Open {
         here.map(|i| Sphere {
             atom: i as u32,
             centre: now.exact()[i],
-            radius: trajectory.elements[i].vdw_radius(),
+            radius: trajectory.particle(i).radius(),
         })
         .collect()
     }

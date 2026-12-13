@@ -96,7 +96,7 @@ pub fn describe(trajectory: &Trajectory, frame: usize, atom: u32) -> String {
     let i = atom as usize;
     let [x, y, z] = trajectory.frames.at(frame).exact()[i];
     let is_here = trajectory.frames.at(frame).has(i);
-    let mut line = trajectory.elements[i].symbol().to_string();
+    let mut line = trajectory.particle(i).named().to_string();
     if trajectory.structures.len() > 1 {
         line += "  ";
         line += &trajectory.structures[trajectory.structure_of(i)].name;

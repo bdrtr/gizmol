@@ -103,6 +103,26 @@ fn colours_that_say_something_are_told_apart_by_every_eye() {
     all_apart("confidence", &CONFIDENCES.map(|(_, colour)| colour));
     all_apart("contacts", &Contact::ALL.map(Contact::colour));
     all_apart("a scale", &[0.0, 0.5, 1.0, 1.5, 2.0].map(on_scale));
+    use crate::bead::{Kind, Size};
+    let kinds = [
+        None,
+        Some(Kind::Apolar),
+        Some(Kind::Intermediate),
+        Some(Kind::Polar),
+        Some(Kind::Positive),
+    ];
+    let kinds =
+        kinds
+            .into_iter()
+            .chain([Some(Kind::Negative), Some(Kind::Halogen), Some(Kind::Water)]);
+    let bead = |kind| {
+        crate::Bead {
+            size: Size::Regular,
+            kind,
+        }
+        .color()
+    };
+    all_apart("beads", &kinds.map(bead).collect::<Vec<_>>());
 }
 
 #[test]

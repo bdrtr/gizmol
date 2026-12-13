@@ -114,6 +114,10 @@ impl Trajectory {
             occupancies: values(|t| &t.occupancies, 1.0),
             alternates: each().map(|t| t.alternates).sum(),
             charges: values(|t| &t.charges, f32::NAN),
+            beads: match some_have(&|t| !t.beads.is_empty()) {
+                true => each().flat_map(|t| filled(&t.beads, t, None)).collect(),
+                false => Vec::new(),
+            },
             frames,
             bonds,
             states_bonds: each().all(|t| t.states_bonds),

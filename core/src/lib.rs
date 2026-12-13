@@ -46,6 +46,7 @@
 
 pub mod area;
 pub mod assembly;
+pub mod bead;
 pub mod bonds;
 pub mod borders;
 pub mod cartoon;
@@ -92,6 +93,7 @@ pub mod unit_cell;
 mod vector;
 pub mod whole;
 
+pub use bead::{Bead, Particle};
 pub use element::Element;
 pub use formats::{read, ParseError, ReadError};
 pub use model::{AtomLabel, Frame, Trajectory, FARTHEST};

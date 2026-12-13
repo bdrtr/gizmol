@@ -7,7 +7,8 @@ use super::*;
 /// The symbols of the elements of `t`'s atoms that the table has no radius or colour of.
 fn unknown_in(t: &Trajectory) -> Vec<&'static str> {
     let atoms = t.elements.iter().enumerate();
-    let unknown = atoms.filter(|&(i, element)| !element.has_data() && !t.is_massless(i));
+    let is_atom = |i: usize| !t.is_massless(i) && t.bead(i).is_none();
+    let unknown = atoms.filter(|&(i, element)| !element.has_data() && is_atom(i));
     let mut unknown: Vec<&str> = unknown.map(|(_, element)| element.symbol()).collect();
     unknown.sort_unstable();
     unknown.dedup();

@@ -73,7 +73,7 @@ pub fn spheres(trajectory: &Trajectory, round: &[bool], frame: usize) -> Vec<Sph
         .map(|(i, _)| Sphere {
             atom: i as u32,
             centre: now.positions[i],
-            radius: trajectory.elements[i].vdw_radius(),
+            radius: trajectory.particle(i).radius(),
         })
         .collect()
 }
@@ -803,7 +803,7 @@ mod tests {
         let now = t.frames.at(0);
         let places = &now.positions;
         let gap = |p: [f64; 3]| {
-            let to = |i: usize| length(sub(p, places[i])) - t.elements[i].vdw_radius();
+            let to = |i: usize| length(sub(p, places[i])) - t.particle(i).radius();
             (0..places.len()).map(to).fold(f64::INFINITY, f64::min)
         };
         let reach = reach(&spheres(&t, &Polymer::of(&t).members, 0), origin);
@@ -813,8 +813,7 @@ mod tests {
             let p = add(p.map(f64::from), origin);
             let open = gap(p);
             assert!(open > -0.06, "an atom is {open} Å through {p:?}");
-            let own =
-                length(sub(p, places[atom as usize])) - t.elements[atom as usize].vdw_radius();
+            let own = length(sub(p, places[atom as usize])) - t.particle(atom as usize).radius();
             assert!(
                 own < open + 0.1,
                 "{p:?} is {} Å nearer another atom than {atom}",

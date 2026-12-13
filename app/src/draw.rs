@@ -411,7 +411,8 @@ mod tests {
         use gizmol_core::style::Style;
         let balls = |style: Style, atoms: &[Element]| -> Vec<Ball> {
             let ball = |(k, &atom): (usize, &Element)| {
-                style.ball(atom, [k as f64, 0.0, 0.0], [0.0; 3], k as u32)
+                let particle = gizmol_core::Particle::Atom(atom);
+                style.ball(particle, [k as f64, 0.0, 0.0], [0.0; 3], k as u32)
             };
             atoms.iter().enumerate().map(ball).collect()
         };

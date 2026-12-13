@@ -13,10 +13,19 @@
 //!   of their own, in parallel or antiparallel, and what bulges between two such stretches (DSSP's
 //!   ladders, `E`; an isolated bridge stays coil);
 //! - a helix wins where both apply.
+//!
+//! A coarse-grained protein has no hydrogen bonds to find: only the trace of its backbone beads,
+//! which stand where their amino acids' backbones are, as an alpha carbon nearly does. The same
+//! rules are kept, with the trace's shapes for the bonds. A turn `i → i + 4` is where the trace
+//! winds as an α-helix's does, `i` to `i + 3` and `i + 4` near and the twist right-handed. Two amino
+//! acids are bridged where both are in a stretched stretch of trace and they lie side by side: near,
+//! or between two pairs that are, along the two strands in opposite directions; near, and beside
+//! another pair that is, in the same direction. Its 3₁₀ helices cannot be told from α-helices.
 
 use std::collections::{HashMap, HashSet};
 
 use crate::cells::Cells;
+use crate::measure::Measure;
 use crate::model::{distance, ChainOf};
 use crate::polymer::Polymer;
 use crate::Trajectory;
@@ -78,7 +87,12 @@ pub fn assign(trajectory: &Trajectory, polymer: &Polymer, frame: usize) -> Vec<V
     if !stated.contains(&false) {
         return from_spans(trajectory, polymer, &trajectory.secondary);
     }
-    let mut out = from_hydrogen_bonds(trajectory, polymer, frame);
+    // (a system of coarse-grained proteins has no hydrogen bonds to find)
+    let beads = polymer.backbones.iter().all(|b| b.residues[0].is_bead());
+    let mut out = match beads {
+        true => from_trace(trajectory, polymer, frame),
+        false => from_hydrogen_bonds(trajectory, polymer, frame),
+    };
     if stated.contains(&true) {
         let spans = from_spans(trajectory, polymer, &trajectory.secondary);
         for ((own, spans), backbone) in out.iter_mut().zip(spans).zip(&polymer.backbones) {
@@ -293,6 +307,122 @@ fn ladders(bridges: &[(usize, usize, bool)], backbone_of: &[usize]) -> Vec<Ladde
     whole
 }
 
+/// How far a coarse-grained helix's bead `i` is from `i + 3`, Å: 4.8 in Martini's α-helices.
+const HELIX_3: std::ops::Range<f64> = 4.2..5.6;
+/// How far its bead `i` is from `i + 4`, Å: 6.2, and nearer at the helix's end.
+const HELIX_4: std::ops::Range<f64> = 4.0..7.0;
+/// How its trace twists over beads `i` to `i + 3`, degrees: 60, right-handed.
+const HELIX_TWIST: std::ops::Range<f64> = 25.0..95.0;
+/// How far a strand's bead `i - 1` is from `i + 1` at least, Å: 6.2 to 7 in a sheet, 4.6 in a helix.
+const STRETCHED: f64 = 5.6;
+/// How near two beads of strands side by side are, Å: 3.5 to 5.5, as they alternate.
+const SIDE_BY_SIDE: f64 = 5.6;
+/// How many bridges a ladder of a trace has at least: one more than of hydrogen bonds, as a trace
+/// bridges a pair beside each that DSSP would.
+const TRACED_RUNGS: usize = 3;
+
+/// Each amino acid's structure from the trace of its backbone beads in frame `frame`, as this
+/// module's description says, for coarse-grained proteins.
+pub fn from_trace(trajectory: &Trajectory, polymer: &Polymer, frame: usize) -> Vec<Vec<Secondary>> {
+    let now = trajectory.frames.at(frame);
+    let p = now.exact();
+    let mut beads: Vec<[f64; 3]> = Vec::new();
+    let (mut start, mut backbone_of) = (Vec::new(), Vec::new());
+    for (b, backbone) in polymer.backbones.iter().enumerate() {
+        start.push(beads.len());
+        beads.extend(backbone.residues.iter().map(|r| p[r.ca as usize]));
+        backbone_of.extend(std::iter::repeat_n(b, backbone.residues.len()));
+    }
+    let count = beads.len();
+    let along = |i: usize, step: isize| -> Option<usize> {
+        let j = i.checked_add_signed(step)?;
+        (j < count && backbone_of[j] == backbone_of[i]).then_some(j)
+    };
+    let apart = |i: usize, j: usize| distance(beads[i], beads[j]);
+    let turn = |i: usize| {
+        let (Some(third), Some(fourth)) = (along(i, 3), along(i, 4)) else {
+            return false;
+        };
+        let twist = match Measure::of(&beads[i..=third]) {
+            Some(Measure::Dihedral(twist)) => twist,
+            _ => return false,
+        };
+        HELIX_3.contains(&apart(i, third))
+            && HELIX_4.contains(&apart(i, fourth))
+            && HELIX_TWIST.contains(&twist)
+    };
+    let stretched = |i: usize| match (along(i, -1), along(i, 1)) {
+        (Some(before), Some(after)) => apart(before, after) > STRETCHED,
+        _ => false,
+    };
+    let beside = |a: Option<usize>, b: Option<usize>| matches!((a, b), (Some(a), Some(b)) if apart(a, b) < SIDE_BY_SIDE);
+
+    let structure_of = |i: usize| {
+        trajectory.structure_of(polymer.backbones[backbone_of[i]].residues[0].ca as usize)
+    };
+    let several = trajectory.structures.len() > 1;
+    let cells = Cells::new(beads.iter().copied(), NEAR);
+    let mut near: Vec<(usize, usize)> = Vec::new();
+    for (i, &bead) in beads.iter().enumerate() {
+        for j in cells.near(bead).map(|j| j as usize) {
+            let is_neighbour = along(i, 1) == Some(j) || along(i, 2) == Some(j);
+            if j > i
+                && !is_neighbour
+                && apart(i, j) < NEAR
+                && (!several || structure_of(i) == structure_of(j))
+            {
+                near.push((i, j));
+            }
+        }
+    }
+    near.sort_unstable();
+    let mut bridges = Vec::new();
+    let (before, after) = (|k: usize| along(k, -1), |k: usize| along(k, 1));
+    for &(i, j) in near.iter().filter(|&&(i, j)| stretched(i) && stretched(j)) {
+        let here = apart(i, j) < SIDE_BY_SIDE;
+        if here || beside(before(i), after(j)) && beside(after(i), before(j)) {
+            bridges.push((i, j, false));
+        }
+        if here && (beside(before(i), before(j)) || beside(after(i), after(j))) {
+            bridges.push((i, j, true));
+        }
+    }
+    let kind = structure(count, &bridges, &backbone_of, TRACED_RUNGS, turn, along);
+    polymer
+        .backbones
+        .iter()
+        .zip(&start)
+        .map(|(backbone, &s)| kind[s..s + backbone.residues.len()].to_vec())
+        .collect()
+}
+
+/// The structure of `count` amino acids, backbone after backbone (`backbone_of`), from their
+/// `bridges` and the amino acids where a turn `i → i + 4` begins: strands where ladders of `rungs`
+/// bridges or more are, helices where two turns begin one after the other.
+fn structure(
+    count: usize,
+    bridges: &[(usize, usize, bool)],
+    backbone_of: &[usize],
+    rungs: usize,
+    turn: impl Fn(usize) -> bool,
+    along: impl Fn(usize, isize) -> Option<usize>,
+) -> Vec<Secondary> {
+    let mut kind = vec![Secondary::Coil; count];
+    for ladder in ladders(bridges, backbone_of) {
+        if ladder.rungs >= rungs {
+            kind[ladder.one.0..=ladder.one.1].fill(Secondary::Sheet);
+            kind[ladder.other.0..=ladder.other.1].fill(Secondary::Sheet);
+        }
+    }
+    let turn = |i: usize| along(i, 4).is_some() && turn(i);
+    for i in 1..count {
+        if along(i, -1).is_some() && turn(i - 1) && turn(i) {
+            kind[i..=i + 3].fill(Secondary::Helix);
+        }
+    }
+    kind
+}
+
 /// Each amino acid's structure from the hydrogen bonds in frame `frame`, as this module's
 /// description says.
 pub fn from_hydrogen_bonds(
@@ -367,7 +497,6 @@ pub fn from_hydrogen_bonds(
     }
     let hb = |i: usize, j: usize| bonded.contains(&(i, j));
 
-    let mut kind = vec![Secondary::Coil; count];
     // Bridges, each between two amino acids with a neighbour on either side.
     near.sort_unstable();
     let mut bridges = Vec::new();
@@ -387,20 +516,9 @@ pub fn from_hydrogen_bonds(
             bridges.push((i, j, false));
         }
     }
-    for ladder in ladders(&bridges, &backbone_of) {
-        if ladder.rungs > 1 {
-            kind[ladder.one.0..=ladder.one.1].fill(Secondary::Sheet);
-            kind[ladder.other.0..=ladder.other.1].fill(Secondary::Sheet);
-        }
-    }
     // Helices: turns `i → i + 4` at two consecutive amino acids.
     let turn = |i: usize| along(i, 4).is_some_and(|j| hb(i, j));
-    for i in 1..count {
-        if along(i, -1).is_some() && turn(i - 1) && turn(i) {
-            kind[i..=i + 3].fill(Secondary::Helix);
-        }
-    }
-
+    let kind = structure(count, &bridges, &backbone_of, 2, turn, along);
     polymer
         .backbones
         .iter()
@@ -413,7 +531,6 @@ pub fn from_hydrogen_bonds(
 mod tests {
     use super::*;
     use crate::formats::{mmcif, pdb};
-    use crate::measure::Measure;
     use crate::vector::{cross, normalised, sub};
     use crate::{AtomLabel, Element};
 

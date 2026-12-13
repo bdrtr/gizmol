@@ -14,7 +14,7 @@
 //! | `protein`, `dna`, `rna`, `nucleic`, `polymer` | the chains a cartoon is drawn along |
 //! | `water`, `ion` | an ion is a residue of one atom |
 //! | `ligand` | everything else: cofactors, drugs, sugars, lipids |
-//! | `backbone`, `sidechain` | of proteins; of DNA and RNA, the sugars and phosphates, and the bases |
+//! | `backbone`, `sidechain` | of proteins, and of coarse-grained ones their `BB` beads and the rest; of DNA and RNA, the sugars and phosphates, and the bases |
 //! | `helix`, `strand`, `coil` | of proteins, as drawn in the frame |
 //! | `chain A`, `chain A, B` | |
 //! | `structure 4hhb`, `structure 2` | of several, by its file's name or its place among them; `model` is the same |
@@ -50,7 +50,7 @@ use std::ops::{Range, RangeInclusive};
 
 use crate::cells::Cells;
 use crate::model::{distance, ChainOf, Structure};
-use crate::polymer::{is_water, Polymer};
+use crate::polymer::Polymer;
 use crate::secondary::{self, Secondary};
 use crate::{AtomLabel, Element, Trajectory};
 

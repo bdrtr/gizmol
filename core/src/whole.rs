@@ -80,7 +80,7 @@ impl Trajectory {
             let Ok(frame) = self.frames.get(k) else {
                 continue;
             };
-            let clashes = |frame: &Frame| molecules.clashes(&self.elements, &frame.positions);
+            let clashes = |frame: &Frame| molecules.clashes(self, &frame.positions);
             if clashes(&molecules.placed(&frame)) >= clashes(&frame) + CLASHES {
                 return Err(Unmade::Turned);
             }
@@ -208,7 +208,7 @@ impl Molecules {
     }
 
     /// How many atoms are in one of another molecule.
-    fn clashes(&self, elements: &[Element], positions: &[[f64; 3]]) -> usize {
+    fn clashes(&self, trajectory: &Trajectory, positions: &[[f64; 3]]) -> usize {
         let mut molecule = vec![u32::MAX; positions.len()];
         for (k, of) in self.each.iter().enumerate() {
             for [atom, _] in &self.order[of.clone()] {
@@ -216,7 +216,8 @@ impl Molecules {
             }
         }
         // (a place that is no atom, as a water model's, may be near another's)
-        let is_atom = |i: usize| elements[i] != Element::UNKNOWN;
+        let is_atom =
+            |i: usize| trajectory.elements[i] != Element::UNKNOWN || trajectory.bead(i).is_some();
         let atoms: Vec<u32> = (0..positions.len() as u32)
             .filter(|&i| is_atom(i as usize))
             .collect();

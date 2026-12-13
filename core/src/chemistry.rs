@@ -13,7 +13,7 @@ use std::ops::Range;
 
 use crate::bonds::Order;
 use crate::conformations::Together;
-use crate::polymer::{is_water, Polymer};
+use crate::polymer::Polymer;
 use crate::vector::{add, dot, length, normalised, sub};
 use crate::{Element, Trajectory};
 
@@ -560,8 +560,7 @@ impl Reading<'_> {
     }
 
     fn is_in_water(&self, atom: u32) -> bool {
-        let label = self.trajectory.labels.get(atom as usize);
-        label.is_some_and(|label| is_water(&label.residue))
+        self.trajectory.is_water(atom as usize)
     }
 }
 

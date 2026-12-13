@@ -32,6 +32,9 @@
 //! The format states no bond orders: the standard residues' double bonds are the dictionary's
 //! ([`crate::dictionary`]), and a ligand's bonds are single.
 //!
+//! A coarse-grained system, as martinize2 and insane write one, is told by how far apart its atoms
+//! are, and is of beads ([`crate::bead`]).
+//!
 //! Everything else (`HEADER`, the other `REMARK`s, `TER`, …) is passed over, and `END` ends the
 //! file. A coordinate that is not a number, or a line too short to hold the coordinates, is an
 //! error with its line number.
@@ -42,8 +45,8 @@ use super::common::{assemble, gather, guessed, ion, stated_cell, symbol, Alterna
 use super::{error, ParseError};
 use crate::assembly::{Assembly, Operation};
 use crate::conformations::Conformations;
-use crate::dictionary;
 use crate::secondary::{Secondary, Span};
+use crate::{bead, dictionary};
 use crate::{AtomLabel, Element, Filling, Trajectory};
 
 /// Who an `ATOM` or `HETATM` record's atom is: its name (columns 13–16), its conformation's letter
@@ -380,6 +383,7 @@ fn read(text: &str, conformations: Conformations) -> Result<Trajectory, ParseErr
     trajectory.assemblies = assemblies(&remark_350, &chains);
     let title = title.to_ascii_uppercase();
     trajectory.confidence = title.contains("ALPHAFOLD") && title.contains("PREDICTION");
+    bead::tell(&mut trajectory);
     Ok(trajectory)
 }
 
