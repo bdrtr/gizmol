@@ -74,7 +74,7 @@ pub fn set(world: &mut World, size: u32) {
 /// Has all be as it was when a window was last open, but for what is written to be as large as `asked`
 /// this time; and has what is changed kept.
 pub fn begin(world: &mut World, asked: Option<u32>) {
-    let path = dirs::config_dir().map(|folder| folder.join("gizmol").join("settings"));
+    let path = crate::host::settings_folder().map(|folder| folder.join("settings"));
     let text = path.as_ref().and_then(|p| std::fs::read_to_string(p).ok());
     world.insert_resource(Settings {
         size: asked,

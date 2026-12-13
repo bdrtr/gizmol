@@ -418,9 +418,24 @@ pub fn setup_panels(world: &mut World, font: FontId) {
 
 /// Has what the window of `world` shows be kept for the next time, from now on.
 pub fn keep_last(world: &mut World) {
-    let folder = dirs::config_dir().map(|folder| folder.join("gizmol"));
+    let folder = crate::host::settings_folder();
     if let Some(mut view) = world.get_resource_mut::<View>() {
         view.last = folder.map(|folder| Last::begin(&folder));
+    }
+}
+
+/// In a browser: has what is dropped on the page shown, and fetches the entries the page's address
+/// asks for (`?open=4hhb`) to be shown in place of the molecule built in.
+#[cfg(target_arch = "wasm32")]
+pub fn in_browser(world: &mut World) {
+    crate::host::browser::take_drops();
+    let asked = crate::host::browser::asked_to_open();
+    let entries: Vec<Entry> = asked.iter().filter_map(|id| Entry::parse(id)).collect();
+    if let Some(mut view) = world
+        .get_resource_mut::<View>()
+        .filter(|_| !entries.is_empty())
+    {
+        view.errands.fetch(entries, Then::Open);
     }
 }
 
@@ -451,6 +466,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     view.follow_picture();
     view.follow_film();
     view.follow_choosing();
+    view.follow_dropped();
     view.follow_fetching();
     view.play(dt);
     view.travel(dt);

@@ -1,4 +1,7 @@
 /target
+# web/build.sh's
+/web/pkg
+/web/gizmol.png
 /dist
 __pycache__/
 *.egg-info/

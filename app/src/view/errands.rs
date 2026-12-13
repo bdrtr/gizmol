@@ -170,6 +170,16 @@ impl View {
         }
     }
 
+    /// Shows the files dropped on the page, in a browser, in place of what is; says why, if it cannot.
+    pub(super) fn follow_dropped(&mut self) {
+        #[cfg(target_arch = "wasm32")]
+        if let Some(Err(e)) =
+            crate::host::browser::arrived().map(|paths| self.follow_on(Then::Open, &paths))
+        {
+            self.notice = Some((format!("open: {e}"), NOTICE_SECONDS));
+        }
+    }
+
     /// Opens the entries once they are fetched; says why, if they are not.
     pub(super) fn follow_fetching(&mut self) {
         let fetched = self.errands.fetching.take_if(|(f, _)| f.is_done());

@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="gizmol, a molecular viewer, in the browser: a structure from the PDB or a file of your own, with nothing to install.">
+  <title>gizmol</title>
+  <link rel="icon" type="image/png" href="gizmol.png">
+  <style>
+    html, body { margin: 0; height: 100%; background: #0d0d0d; overflow: hidden; }
+    /* The engine adds the canvas to the page and sizes it; a finger on it is gizmol's, not a page's pan. */
+    canvas { display: block; outline: none; touch-action: none; }
+    #boot {
+      position: fixed; inset: 0; display: flex; flex-direction: column; gap: 1rem;
+      align-items: center; justify-content: center; padding: 1rem; text-align: center;
+      color: #9a9a9a; font: 15px system-ui, sans-serif; pointer-events: none; white-space: pre-line;
+    }
+    #boot img { width: 6rem; max-width: 30vmin; }
+    #boot.failed { color: #f0705a; }
+  </style>
+</head>
+<body>
+  <div id="boot">
+    <img src="gizmol.png" alt="">
+    <span id="said">Loading gizmol…</span>
+  </div>
+  <script type="module">
+    // gizmol itself says the rest: how a file is dropped here, and what the address can ask for
+    // (`?open=4hhb`). This page only loads it, and says why it could not.
+    const boot = document.getElementById('boot');
+    const said = document.getElementById('said');
+    const fail = (why) => {
+      if (boot.classList.contains('failed')) return;
+      boot.classList.add('failed');
+      said.textContent = 'gizmol could not start: ' + why +
+        '\n\nIt draws with WebGPU: a recent Chrome, Edge or Safari has it, Firefox from version 141 on Windows.';
+    };
+    // The graphics are readied after the program has started, and a failure there is no exception
+    // of `init`'s: it is heard here.
+    window.addEventListener('error', (e) => fail(e.message || String(e.error || e)));
+    window.addEventListener('unhandledrejection', (e) => fail(String(e.reason)));
+    if (!navigator.gpu) {
+      fail('this browser has no WebGPU.');
+    } else {
+      try {
+        const { default: init } = await import('./pkg/gizmol.js');
+        await init();
+        // The window is there once the engine has added its canvas.
+        const shown = () => document.querySelector('canvas') ? boot.remove() : requestAnimationFrame(shown);
+        shown();
+      } catch (e) {
+        fail(e.message || String(e));
+      }
+    }
+  </script>
+</body>
+</html>

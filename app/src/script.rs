@@ -55,7 +55,7 @@ pub fn save(path: &Path, commands: &[Command], missing: &[String]) -> Result<(),
         is_over = command.writes_a_file();
     }
     let text = lines.join("\n") + "\n";
-    std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))
+    crate::host::write(path, text.as_bytes())
 }
 
 /// How deep scripts may run others: one that runs itself would not end.
@@ -153,7 +153,7 @@ impl Script {
         }
         let text = match path.to_str() {
             Some("-") => std::io::read_to_string(std::io::stdin()),
-            _ => std::fs::read_to_string(path),
+            _ => gizmol_core::files::read_to_string(path),
         };
         let text = text.map_err(|e| format!("{}: {e}", path.display()))?;
         // (standard input is in no folder: its names are as seen from the one there is)

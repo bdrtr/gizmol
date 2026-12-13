@@ -5,10 +5,16 @@
 //! own), shown from a thread of its own so the window goes on drawing while it is open; on macOS
 //! `rfd` hands it to the main thread, which the window's loop keeps turning. It lists the files
 //! gizmol reads, gzipped ones too.
+//!
+//! A browser's is its own too, and lists every file: it goes by extensions, and LAMMPS's files go by
+//! the start of their names (`data.peptide`). What is saved there is downloaded under the name
+//! gizmol would give it, with no dialog (`crate::host::write`).
 
+#[cfg(not(target_arch = "wasm32"))]
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+#[cfg(not(target_arch = "wasm32"))]
 use gizmol_core::formats::{FORMATS, MAPS, MOTIONS};
 
 use crate::host::Pending;
@@ -23,39 +29,40 @@ pub struct Choosing {
 impl Choosing {
     /// Opens the dialog, in `folder`; it says whether what is chosen is shown `beside` the rest.
     pub fn start(folder: &Path, beside: bool) -> Choosing {
-        let dialog = match beside {
-            true => dialog(folder, "Add structures or maps to what is shown")
-                .add_filter("Structures, trajectories and maps", &extensions(&[])),
-            false => dialog(
-                folder,
+        let (title, filter, more): (_, _, &[_]) = match beside {
+            true => (
+                "Add structures or maps to what is shown",
+                "Structures, trajectories and maps",
+                &[],
+            ),
+            false => (
                 "Open structures, trajectories, maps, a session or a script",
-            )
-            .add_filter(
                 "Structures, trajectories, maps, sessions and scripts",
-                &extensions(&[session::EXTENSION, script::EXTENSION]),
+                &[session::EXTENSION, script::EXTENSION],
             ),
         };
-        let choosing = Pending::work(move || dialog.pick_files());
-        Choosing { choosing }
+        Choosing {
+            choosing: to_open(folder, title, filter, more),
+        }
     }
 
     /// Opens the dialog, in `folder`, for a file to save a session in, `name` unless another is
     /// given.
     pub fn to_save(folder: &Path, name: &str) -> Choosing {
-        let dialog = dialog(folder, "Save what is shown as a session")
-            .set_file_name(format!("{name}.{}", session::EXTENSION))
-            .add_filter("gizmol's sessions", &[session::EXTENSION]);
-        let choosing = Pending::work(move || Some(vec![dialog.save_file()?]));
-        Choosing { choosing }
+        let (title, filter) = ("Save what is shown as a session", "gizmol's sessions");
+        let name = format!("{name}.{}", session::EXTENSION);
+        Choosing {
+            choosing: to_save(folder, title, filter, &name, session::EXTENSION),
+        }
     }
 
     /// The same for a script.
     pub fn to_save_script(folder: &Path, name: &str) -> Choosing {
-        let dialog = dialog(folder, "Save what was done as a script")
-            .set_file_name(format!("{name}.{}", script::EXTENSION))
-            .add_filter("gizmol's scripts", &[script::EXTENSION]);
-        let choosing = Pending::work(move || Some(vec![dialog.save_file()?]));
-        Choosing { choosing }
+        let (title, filter) = ("Save what was done as a script", "gizmol's scripts");
+        let name = format!("{name}.{}", script::EXTENSION);
+        Choosing {
+            choosing: to_save(folder, title, filter, &name, script::EXTENSION),
+        }
     }
 
     /// Whether the dialog is closed.
@@ -70,6 +77,49 @@ impl Choosing {
     }
 }
 
+/// The files chosen in the dialog titled `title`, which lists those `filter` says: of the formats gizmol
+/// reads and `more`.
+#[cfg(not(target_arch = "wasm32"))]
+fn to_open(
+    folder: &Path,
+    title: &str,
+    filter: &str,
+    more: &[&'static str],
+) -> Pending<Option<Vec<PathBuf>>> {
+    let dialog = dialog(folder, title).add_filter(filter, &extensions(more));
+    Pending::work(move || dialog.pick_files())
+}
+
+/// The file chosen in the dialog titled `title` to save in, `name` unless another is given, which
+/// lists the files of `extension` that `filter` says.
+#[cfg(not(target_arch = "wasm32"))]
+fn to_save(
+    folder: &Path,
+    title: &str,
+    filter: &str,
+    name: &str,
+    extension: &str,
+) -> Pending<Option<Vec<PathBuf>>> {
+    let dialog = dialog(folder, title)
+        .set_file_name(name)
+        .add_filter(filter, &[extension]);
+    Pending::work(move || Some(vec![dialog.save_file()?]))
+}
+
+/// In a browser: what is chosen in its dialog, which lists every file.
+#[cfg(target_arch = "wasm32")]
+fn to_open(_: &Path, _: &str, _: &str, _: &[&'static str]) -> Pending<Option<Vec<PathBuf>>> {
+    Pending::wait_for(crate::host::browser::choose(true))
+}
+
+/// In a browser: the file `name` in `folder`, as if it were chosen, to be downloaded.
+#[cfg(target_arch = "wasm32")]
+fn to_save(folder: &Path, _: &str, _: &str, name: &str, _: &str) -> Pending<Option<Vec<PathBuf>>> {
+    let path = folder.join(name);
+    Pending::work(move || Some(vec![path]))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
 fn dialog(folder: &Path, title: &str) -> rfd::FileDialog {
     let folder = std::fs::canonicalize(folder).unwrap_or_else(|_| folder.to_path_buf());
     rfd::FileDialog::new()
@@ -79,6 +129,7 @@ fn dialog(folder: &Path, title: &str) -> rfd::FileDialog {
 
 /// The extensions the dialog lists: every format's, `gz` and `more`, each in lower and upper case
 /// (a desktop portal matches them as written).
+#[cfg(not(target_arch = "wasm32"))]
 fn extensions(more: &[&'static str]) -> Vec<String> {
     let names = FORMATS
         .iter()

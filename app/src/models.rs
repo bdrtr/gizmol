@@ -953,8 +953,8 @@ pub fn folder_of(path: Option<&Path>) -> PathBuf {
 /// Where the pictures of what is in no file of the user's go: the folder gizmol was started from in
 /// a terminal, else — by a click, from a folder no one chose — the user's pictures, or their home.
 fn own_folder() -> PathBuf {
-    let users = || dirs::picture_dir().or_else(dirs::home_dir);
-    let users = users().filter(|folder| !console::is_there() && folder.is_dir());
+    let users = crate::host::pictures_folder();
+    let users = users.filter(|folder| !console::is_there() && folder.is_dir());
     users.unwrap_or_else(|| PathBuf::from("."))
 }
 

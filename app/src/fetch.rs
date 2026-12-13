@@ -3,9 +3,11 @@
 //!
 //! Nothing else in gizmol uses the network, and this only for the entry asked for. What was
 //! fetched is kept in the platform's folder for such files ([`folder`]) and read from there the
-//! next time; delete a file there to have it fetched again.
+//! next time; delete a file there to have it fetched again. In a browser it is kept until the page
+//! is closed (`crate::host`).
 
 use std::path::{Path, PathBuf};
+#[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
 use crate::host::Pending;
@@ -108,12 +110,43 @@ impl Default for Archives {
     }
 }
 
-/// The folder what is fetched is kept in: `gizmol` in the platform's folder for files that can be
-/// had again (`~/.cache`, `~/Library/Caches`, `%LOCALAPPDATA%`), or in the temporary one.
+impl Archives {
+    /// What is asked first, for where the files of `entry` are: AlphaFold's database's answer.
+    fn asked_first(&self, entry: &Entry) -> Option<String> {
+        match entry {
+            Entry::Pdb(_) => None,
+            Entry::AlphaFold(protein) => Some(format!("{}{protein}", self.alphafold)),
+        }
+    }
+
+    /// Where the files of `entry` are, as [`Entry::file_names`] has them: of AlphaFold's, as its
+    /// database's `answer` says, and none outside its own.
+    fn files_of(&self, entry: &Entry, answer: Option<&str>) -> Result<[Option<String>; 2], String> {
+        let Entry::AlphaFold(_) = entry else {
+            let [binary, text] = &self.pdb;
+            let id = entry.id();
+            return Ok([
+                format!("{binary}{id}.bcif.gz"),
+                format!("{text}{id}.cif.gz"),
+            ]
+            .map(Some));
+        };
+        let addresses = file_addresses(answer.unwrap_or_default());
+        let within = |address: &&String| address.starts_with(&self.alphafold_files);
+        if let Some(elsewhere) = addresses.iter().flatten().find(|a| !within(a)) {
+            return Err(format!(
+                "{}: its answer names a file outside {}, which is not fetched: {elsewhere}",
+                entry.describe(),
+                self.alphafold_files
+            ));
+        }
+        Ok(addresses)
+    }
+}
+
+/// The folder what is fetched is kept in (`crate::host::fetched_folder`).
 pub fn folder() -> PathBuf {
-    dirs::cache_dir()
-        .unwrap_or_else(std::env::temp_dir)
-        .join("gizmol")
+    crate::host::fetched_folder()
 }
 
 /// The file `entry` is kept in, or will be once it is fetched; but see [`found`].
@@ -125,13 +158,13 @@ pub fn path_of(entry: &Entry) -> PathBuf {
 /// The file in `folder` that `entry` is kept in, if it is.
 fn kept(folder: &Path, entry: &Entry) -> Option<PathBuf> {
     let mut files = entry.file_names().into_iter().map(|name| folder.join(name));
-    files.find(|file| file.exists())
+    files.find(|file| gizmol_core::files::is_there(file).is_ok())
 }
 
 /// The file at `path`; where there is none and it is an entry's, the one that is kept in after all:
 /// which that is, is known once it has been fetched.
 pub fn found(path: &Path) -> PathBuf {
-    match entry_at(path).filter(|_| !path.exists()) {
+    match entry_at(path).filter(|_| gizmol_core::files::is_there(path).is_err()) {
         Some(entry) => path_of(&entry),
         None => path.to_path_buf(),
     }
@@ -146,40 +179,26 @@ pub fn entry_at(path: &Path) -> Option<Entry> {
 }
 
 /// The file of `entry`, fetched unless it is kept already; or why there is none.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn fetch(entry: &Entry) -> Result<PathBuf, String> {
     fetch_into(&folder(), &Archives::default(), entry)
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn fetch_into(folder: &Path, archives: &Archives, entry: &Entry) -> Result<PathBuf, String> {
     if let Some(kept) = kept(folder, entry) {
         return Ok(kept);
     }
     std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-    let addresses = match entry {
-        Entry::Pdb(id) => {
-            let [binary, text] = &archives.pdb;
-            [
-                format!("{binary}{id}.bcif.gz"),
-                format!("{text}{id}.cif.gz"),
-            ]
-            .map(Some)
-        }
-        Entry::AlphaFold(protein) => {
-            let answer = get(&format!("{}{protein}", archives.alphafold), entry)?
+    let answer = match archives.asked_first(entry) {
+        Some(address) => Some(
+            get(&address, entry)?
                 .read_to_string()
-                .map_err(|e| format!("{}: {e}", entry.describe()))?;
-            let addresses = file_addresses(&answer);
-            let within = |address: &&String| address.starts_with(&archives.alphafold_files);
-            if let Some(elsewhere) = addresses.iter().flatten().find(|a| !within(a)) {
-                return Err(format!(
-                    "{}: its answer names a file outside {}, which is not fetched: {elsewhere}",
-                    entry.describe(),
-                    archives.alphafold_files
-                ));
-            }
-            addresses
-        }
+                .map_err(|e| format!("{}: {e}", entry.describe()))?,
+        ),
+        None => None,
     };
+    let addresses = archives.files_of(entry, answer.as_deref())?;
     // Where the first is not to be had, the other; and why not, if neither is.
     let mut fetched = Err(format!("{}: its answer names no file", entry.describe()));
     for (address, name) in addresses.iter().zip(entry.file_names()) {
@@ -190,7 +209,51 @@ fn fetch_into(folder: &Path, archives: &Archives, entry: &Entry) -> Result<PathB
     fetched
 }
 
+/// The same in a browser, which asks the network as it gets to it, and keeps what it fetched given
+/// under the folder's name (`crate::host`).
+#[cfg(target_arch = "wasm32")]
+async fn fetch_in_browser(entry: &Entry) -> Result<PathBuf, String> {
+    let (folder, archives) = (folder(), Archives::default());
+    if let Some(kept) = kept(&folder, entry) {
+        return Ok(kept);
+    }
+    let answer = match archives.asked_first(entry) {
+        Some(address) => Some(String::from_utf8_lossy(&got(&address, entry).await?).into_owned()),
+        None => None,
+    };
+    let addresses = archives.files_of(entry, answer.as_deref())?;
+    let mut fetched = Err(format!("{}: its answer names no file", entry.describe()));
+    for (address, name) in addresses.iter().zip(entry.file_names()) {
+        if let Some(address) = address.as_ref().filter(|_| fetched.is_err()) {
+            let kept = folder.join(name);
+            fetched = got(address, entry).await.and_then(|bytes| {
+                gizmol_core::files::give(kept.clone(), bytes);
+                let read = gizmol_core::read(&kept);
+                let read = read.map_err(|e| format!("{}: not a structure: {e}", entry.describe()));
+                if read.is_err() {
+                    gizmol_core::files::take_back(&kept);
+                }
+                read.map(|_| kept)
+            });
+        }
+    }
+    fetched
+}
+
+/// What the server at `address` sends a browser, or why not, in words.
+#[cfg(target_arch = "wasm32")]
+async fn got(address: &str, entry: &Entry) -> Result<Vec<u8>, String> {
+    use crate::host::browser::{get, Failed};
+    let what = entry.describe();
+    get(address).await.map_err(|failed| match failed {
+        Failed::Status(404) => format!("{what}: there is no such entry"),
+        Failed::Status(status) => format!("{what}: its server answers {status}"),
+        Failed::Unasked(why) => format!("{what}: {why}"),
+    })
+}
+
 /// Has the file of `entry` at `address` kept in `kept`, if it is a structure.
+#[cfg(not(target_arch = "wasm32"))]
 fn fetch_file(address: &str, entry: &Entry, kept: &Path) -> Result<PathBuf, String> {
     // Under another name until it is whole and has been read: neither half a file nor some
     // network's page in its place is kept as the entry.
@@ -215,6 +278,7 @@ fn file_addresses(answer: &str) -> [Option<String>; 2] {
 }
 
 /// What the server at `address` sends, or why not, in words.
+#[cfg(not(target_arch = "wasm32"))]
 fn get(address: &str, entry: &Entry) -> Result<ureq::Body, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(15)))
@@ -236,6 +300,7 @@ fn get(address: &str, entry: &Entry) -> Result<ureq::Body, String> {
 }
 
 /// Writes what is at `address` to `to`.
+#[cfg(not(target_arch = "wasm32"))]
 fn save(address: &str, entry: &Entry, to: &Path) -> Result<(), String> {
     let mut body = get(address, entry)?;
     let file = std::fs::File::create(to).map_err(|e| format!("{}: {e}", to.display()))?;
@@ -257,10 +322,17 @@ impl Fetching {
     /// Starts fetching `entries`.
     pub fn start(entries: Vec<Entry>) -> Fetching {
         let asked = entries.clone();
-        Fetching {
-            entries,
-            fetching: Pending::work(move || asked.iter().map(fetch).collect()),
-        }
+        #[cfg(not(target_arch = "wasm32"))]
+        let fetching = Pending::work(move || asked.iter().map(fetch).collect());
+        #[cfg(target_arch = "wasm32")]
+        let fetching = Pending::wait_for(async move {
+            let mut fetched = Vec::with_capacity(asked.len());
+            for entry in &asked {
+                fetched.push(fetch_in_browser(entry).await?);
+            }
+            Ok(fetched)
+        });
+        Fetching { entries, fetching }
     }
 
     /// What is being fetched, and from where.

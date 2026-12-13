@@ -238,7 +238,7 @@ impl Command {
         if let Command::Open { names, .. } = &mut self {
             for name in names {
                 let path = folder.join(&name);
-                if path.exists() || Entry::parse(name).is_none() {
+                if crate::host::is_there(&path) || Entry::parse(name).is_none() {
                     *name = path.to_string_lossy().into();
                 }
             }

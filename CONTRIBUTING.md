@@ -14,6 +14,11 @@ cargo run --release -- path/to/file.pdb
 The engine, [Gizmo](https://github.com/bdrtr/Gizmo), comes from GitHub, at the release `Cargo.toml`
 names; nothing else needs to be checked out or installed but a C and C++ compiler.
 
+gizmol in a browser: `web/build.sh` builds `web/pkg` beside `web/index.html` (it needs Rust's
+`wasm32-unknown-unknown` target and `wasm-bindgen-cli` of the version in `Cargo.lock`, and says how to get
+it). Serve `web/` and open it in a browser with WebGPU: `python3 -m http.server -d web 8096`, then
+`http://localhost:8096/?open=4hhb`. What differs there from a computer is in `app/src/host.rs`.
+
 Changing the engine at the same time? Clone Gizmo beside this repository and build with
 `cargo build --config .cargo/local-gizmo.toml`; leave the resulting `Cargo.lock` change out of
 your commit. A change to how the engine draws, once it is on GitHub, can be tried on a Mac and on

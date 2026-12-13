@@ -81,8 +81,7 @@ impl Tabling {
             let Some(out) = out else {
                 return Ok(Said::Answer(table.trim_end().into()));
             };
-            let written = std::fs::write(&out, table);
-            written.map_err(|e| format!("no table: {}: {e}", out.display()))?;
+            crate::host::write(&out, table.as_bytes()).map_err(|e| format!("no table: {e}"))?;
             Ok(Said::Note(format!("table: {}", out.display())))
         }))
     }

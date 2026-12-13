@@ -209,9 +209,9 @@ fn draw(
 
 /// Writes `picture` to `out` as PNG, with how large it is on `paper`.
 fn save(picture: &image::RgbaImage, paper: Option<Paper>, out: &Path) -> Result<(), String> {
-    let write = || -> Result<(), png::EncodingError> {
-        let file = std::io::BufWriter::new(std::fs::File::create(out)?);
-        let mut encoder = png::Encoder::new(file, picture.width(), picture.height());
+    let mut file = Vec::new();
+    let mut write = || -> Result<(), png::EncodingError> {
+        let mut encoder = png::Encoder::new(&mut file, picture.width(), picture.height());
         encoder.set_color(png::ColorType::Rgba);
         encoder.set_depth(png::BitDepth::Eight);
         let density = paper.map(|paper| paper.pixels_a_metre());
@@ -224,7 +224,8 @@ fn save(picture: &image::RgbaImage, paper: Option<Paper>, out: &Path) -> Result<
         writer.write_image_data(picture.as_raw())?;
         writer.finish()
     };
-    write().map_err(|e| format!("{}: {e}", out.display()))
+    write().map_err(|e| format!("{}: {e}", out.display()))?;
+    crate::host::write(out, &file)
 }
 
 /// A picture of a window's view, being drawn on a thread of its own.
@@ -283,7 +284,7 @@ pub fn free_path(folder: &Path, shown: &str, kind: &str) -> PathBuf {
     let stem = stem.unwrap_or("gizmol");
     (1..)
         .map(|k| folder.join(format!("{stem}-{k}.{kind}")))
-        .find(|path| !path.exists())
+        .find(|path| !crate::host::is_there(path))
         .expect("a free name, short of every number")
 }
 

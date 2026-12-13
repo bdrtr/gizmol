@@ -70,6 +70,13 @@ on threads of their own, and a script's next line waits for them (`View::is_busy
 `host::Pending` (`host.rs`): what gizmol asks of what it runs on, a computer or a browser, is there, so that the
 rest is the same in both (ROADMAP 1.3).
 
+In a browser (`web/`, built by `web/build.sh`) the window is the same program: `main` opens it with the molecule
+built in, and `host/browser.rs` does what the page needs. A file dropped on the page, chosen with O or fetched
+by the browser is given to `gizmol_core::files` under its name, and opened as a file of that name is; what is
+saved is downloaded (`host::write`); the address's `?open=4hhb` is fetched as F would fetch it
+(`view::in_browser`). Work behind the window is done at once there, for now; the command line's jobs (pictures
+and films without a window, scripts run without one, the self-test) are not reached.
+
 `View` has the most state, and changes there collide most. Its methods are in modules of what they are about,
 under `view/`: `sessions.rs` (undo, sessions, what is kept for the next time), `system.rs` (the trajectory
 shown), `files.rs`, `selection.rs`, `lists.rs` (the panels' rows), `actions.rs` (keys and menus), `pose.rs` (how

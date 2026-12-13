@@ -81,7 +81,7 @@ pub fn named_as(path: PathBuf, extension: &str) -> Result<PathBuf, String> {
     let mut name = path.into_os_string();
     name.push(format!(".{extension}"));
     let path = PathBuf::from(name);
-    match path.exists() {
+    match crate::host::is_there(&path) {
         true => Err(format!(
             "{} is there already: choose it by its whole name",
             path.display()
@@ -94,27 +94,21 @@ impl Session {
     /// Reads the session at `path`.
     pub fn open(path: &Path) -> Result<Session, String> {
         let said = |e: String| format!("{}: {e}", path.display());
-        let text = std::fs::read_to_string(path).map_err(|e| said(e.to_string()))?;
+        let text = gizmol_core::files::read_to_string(path).map_err(|e| said(e.to_string()))?;
         Session::read(&text, &folder_of(path)?).map_err(said)
     }
 
     /// Writes it to `path`, whole or not at all.
     pub fn save(&self, path: &Path) -> Result<(), String> {
-        let said = |e: std::io::Error| format!("{}: {e}", path.display());
         let text = self.text(&folder_of(path)?)?;
-        let part = path.with_extension(format!("{EXTENSION}-{}", std::process::id()));
-        let written = std::fs::write(&part, text).and_then(|()| std::fs::rename(&part, path));
-        written.map_err(|e| {
-            std::fs::remove_file(&part).ok();
-            said(e)
-        })
+        crate::host::write(path, text.as_bytes())
     }
 
     /// The entries of it that have to be fetched before it can be shown.
     pub fn missing(&self) -> Vec<Entry> {
         let files = self.state.arranged.each.iter();
         let files = files.filter_map(|shown| match &shown.from {
-            Origin::File(files) if !fetch::found(&files.structure).exists() => {
+            Origin::File(files) if !crate::host::is_there(&fetch::found(&files.structure)) => {
                 fetch::entry_at(&files.structure)
             }
             _ => None,
@@ -137,7 +131,7 @@ fn files(shown: &models::Shown) -> Result<&Files, String> {
 /// A file as it is seen from `folder`: one there, or in a folder in it, from there, with `/` between
 /// its folders; another by its whole path.
 pub fn seen_from(path: &Path, folder: &Path) -> Result<String, String> {
-    let whole = std::path::absolute(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let whole = crate::host::absolute(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let odd = || format!("{}: its name is not text", path.display());
     let file = match whole.strip_prefix(folder) {
         Ok(within) => {
@@ -157,7 +151,7 @@ fn find(file: &str, folder: &Path) -> PathBuf {
     // Of a path as any system writes it.
     let name = file.rsplit(['/', '\\']).next().unwrap_or(file);
     let beside = folder.join(name);
-    if !path.exists() && beside.exists() {
+    if !crate::host::is_there(&path) && crate::host::is_there(&beside) {
         beside
     } else {
         path
@@ -166,7 +160,7 @@ fn find(file: &str, folder: &Path) -> PathBuf {
 
 /// The folder the file at `path` is in, its whole path.
 pub fn folder_of(path: &Path) -> Result<PathBuf, String> {
-    let whole = std::path::absolute(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let whole = crate::host::absolute(path).map_err(|e| format!("{}: {e}", path.display()))?;
     Ok(whole.parent().unwrap_or(&whole).to_path_buf())
 }
 

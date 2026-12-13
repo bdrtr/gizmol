@@ -63,6 +63,10 @@
 //! --select "ligand"            selected as the window opens
 //! ```
 
+// In a browser (ROADMAP 1.3) the command line's jobs are not reached: pictures and films without a
+// window, scripts run without one, the pipe and the self-test; nor is what only they use.
+#![cfg_attr(target_arch = "wasm32", allow(dead_code))]
+
 mod background;
 mod command;
 mod console;
@@ -96,6 +100,7 @@ mod prompt;
 mod record;
 mod script;
 mod selected;
+#[cfg(not(target_arch = "wasm32"))]
 mod selftest;
 mod sequence;
 mod session;
@@ -130,6 +135,7 @@ use crate::command::Size;
 use crate::models::{Files, Models, Source};
 use crate::script::Said;
 use crate::session::Session;
+#[cfg(not(target_arch = "wasm32"))]
 use crate::still::Sheet;
 use crate::view::First;
 
@@ -450,8 +456,14 @@ fn sources(files: Vec<PathBuf>, look: &view::Look) -> Result<Vec<Source>, String
 /// name. One that cannot be read is an error, with its line; so is an assembly asked for that the
 /// file does not state.
 fn source(mut files: Files, look: &view::Look) -> Result<Source, String> {
-    let entry = files.structure.to_str().and_then(fetch::Entry::parse);
-    if let Some(entry) = entry.filter(|_| !files.structure.exists()) {
+    // (a browser is given no file names to begin with)
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(entry) = files
+        .structure
+        .to_str()
+        .and_then(fetch::Entry::parse)
+        .filter(|_| !files.structure.exists())
+    {
         eprintln!("gizmol: {}", entry.describe());
         files.structure = fetch::fetch(&entry)?;
     }
@@ -489,6 +501,7 @@ fn opened(files: Vec<PathBuf>, look: view::Look) -> Result<(Models, First), Stri
         ));
     }
     let mut session = Session::open(path)?;
+    #[cfg(not(target_arch = "wasm32"))]
     for entry in session.missing() {
         eprintln!("gizmol: {}", entry.describe());
         fetch::fetch(&entry)?;
@@ -546,6 +559,7 @@ fn give_up(error: String) -> ! {
     std::process::exit(1);
 }
 
+#[cfg(not(target_arch = "wasm32"))]
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let command = parse(&args).unwrap_or_else(|e| {
@@ -633,7 +647,7 @@ fn main() {
     // the file was dropped on the program, in the window.
     console::let_go_of_own();
     let text = look.text;
-    let ((models, first), refused) = match opened(files, look) {
+    let (shown, refused) = match opened(files, look) {
         Ok(opened) => (opened, None),
         Err(e) if console::is_there() => give_up(e),
         Err(e) => {
@@ -644,6 +658,21 @@ fn main() {
             )
         }
     };
+    window(shown, refused, text);
+}
+
+/// In a browser: the molecule built in, then what the page's address asks for and whatever is dropped
+/// on it (`host::browser`).
+#[cfg(target_arch = "wasm32")]
+fn main() {
+    let built_in = opened(Vec::new(), view::Look::default());
+    let shown = built_in.expect("the molecule built in is read from nothing");
+    window(shown, None, None);
+}
+
+/// Opens the window, showing `models` as `first` says, and telling why what was asked for is not
+/// shown, if it was `refused`; what is written `text` per cent as large, if that is given.
+fn window((models, first): (Models, First), refused: Option<String>, text: Option<u32>) {
     App::<SimpleSceneState>::new("gizmol", 1280, 800)
         .add_plugin(gizmo::ui::UiPlugin)
         .with_icon(include_bytes!("../../packaging/gizmol.png"))
@@ -662,6 +691,8 @@ fn main() {
             if let Some(told) = refused.or(shown.err()).or(misgiving) {
                 view::tell(scene.world, told);
             }
+            #[cfg(target_arch = "wasm32")]
+            view::in_browser(scene.world);
         })
         .replace_update(view::update)
         .set_render_stage(RenderWorld::new().with_settings(finish::set))
@@ -683,8 +714,12 @@ fn misgiving(renderer: &gizmo::renderer::Renderer) -> Option<&'static str> {
 
 /// Readies the engine's renderer, for a window or a picture, and gives the font to write with: the
 /// system's, or the one gizmol carries where there is none.
+///
+/// It draws every pixel of the window, as on a computer: a browser's engine starts by drawing a
+/// game's 640 × 360 and stretching it, which blurs what is written and the thinnest bonds.
 fn prepare(renderer: &mut gizmo::renderer::Renderer) -> gizmo::renderer::text::FontId {
     background::plain(renderer);
+    renderer.set_render_budget(None);
     renderer.default_font()
 }
 

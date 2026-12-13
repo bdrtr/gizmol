@@ -4,7 +4,9 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use gizmo::core::time::Instant;
 
 use gizmol_core::motion::{coarse_to_fine, Fit, Measuring, Representatives};
 use gizmol_core::polymer::Polymer;

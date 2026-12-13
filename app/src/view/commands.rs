@@ -61,7 +61,7 @@ impl View {
     /// Goes on with the script in a window, for as long as the next frame can wait.
     pub(super) fn follow_script(&mut self, world: &mut World) {
         let mut script = std::mem::take(&mut self.script);
-        let begun = std::time::Instant::now();
+        let begun = gizmo::core::time::Instant::now();
         while begun.elapsed().as_millis() < 8 {
             let Some(outcome) = script.go_on(self, world) else {
                 break;
@@ -340,13 +340,13 @@ impl View {
         let (mut paths, mut missing) = (Vec::new(), Vec::new());
         for name in names {
             let path = PathBuf::from(name);
-            let entry = Entry::parse(name).filter(|_| !path.exists());
+            let entry = Entry::parse(name).filter(|_| !crate::host::is_there(&path));
             let Some(entry) = entry else {
                 paths.push(path);
                 continue;
             };
             let kept = crate::fetch::path_of(&entry);
-            if !kept.exists() {
+            if !crate::host::is_there(&kept) {
                 missing.push(entry);
             }
             paths.push(kept);

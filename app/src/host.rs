@@ -3,9 +3,18 @@
 //!
 //! Work that would keep the window from drawing is a [`Pending`]: a surface made, an entry fetched, a
 //! picture drawn, a run measured. The view asks each frame whether it is done, and takes what came of
-//! it then. On a computer it goes on on a thread of its own; in a browser it is done at once, for now.
+//! it then. On a computer it goes on on a thread of its own; in a browser it is done at once, for now,
+//! or, where it waits on the browser (the network, its file dialog), as the browser gets to it.
+//!
+//! A browser's files are those it was given (`gizmol_core::files`): dropped on the page, chosen in
+//! its dialog, or fetched. What gizmol writes there is downloaded ([`write()`]). All else of it is
+//! in `host/browser.rs`.
 
 use std::any::Any;
+use std::path::{Path, PathBuf};
+
+#[cfg(target_arch = "wasm32")]
+pub mod browser;
 
 /// Work going on behind the window, and what comes of it.
 pub struct Pending<T>(Under<T>);
@@ -29,6 +38,20 @@ impl<T: Send + 'static> Pending<T> {
         return Pending(std::sync::Arc::new(std::sync::Mutex::new(Some(work()))));
     }
 
+    /// What `future` comes to, as the browser gets to it: what waits on the browser itself.
+    #[cfg(target_arch = "wasm32")]
+    pub fn wait_for(future: impl std::future::Future<Output = T> + 'static) -> Pending<T> {
+        let came = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let into = came.clone();
+        wasm_bindgen_futures::spawn_local(async move {
+            let done = future.await;
+            *into
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(done);
+        });
+        Pending(came)
+    }
+
     /// Whether it is done.
     pub fn is_done(&self) -> bool {
         #[cfg(not(target_arch = "wasm32"))]
@@ -50,6 +73,68 @@ impl<T: Send + 'static> Pending<T> {
     }
 }
 
+/// Whether there is a file at `path`: on the disk, or given (`gizmol_core::files`).
+pub fn is_there(path: &Path) -> bool {
+    gizmol_core::files::is_there(path).is_ok()
+}
+
+/// `path` from the top of the files there are: the current folder's whole path before a relative one.
+/// A browser's files are in no folder, and have no other path than their own.
+pub fn absolute(path: &Path) -> std::io::Result<PathBuf> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return std::path::absolute(path);
+    #[cfg(target_arch = "wasm32")]
+    return Ok(path.to_path_buf());
+}
+
+/// Where a person's settings, and what was shown last, are kept: `gizmol` in the platform's folder
+/// for settings. A browser keeps none from one visit to the next.
+pub fn settings_folder() -> Option<PathBuf> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return dirs::config_dir().map(|folder| folder.join("gizmol"));
+    #[cfg(target_arch = "wasm32")]
+    return None;
+}
+
+/// Where what is fetched is kept: `gizmol` in the platform's folder for files that can be had again
+/// (`~/.cache`, `~/Library/Caches`, `%LOCALAPPDATA%`), or in the temporary one. In a browser, what
+/// is fetched is given under this folder's name, until the page is closed.
+pub fn fetched_folder() -> PathBuf {
+    #[cfg(not(target_arch = "wasm32"))]
+    return dirs::cache_dir()
+        .unwrap_or_else(std::env::temp_dir)
+        .join("gizmol");
+    #[cfg(target_arch = "wasm32")]
+    return PathBuf::from("fetched");
+}
+
+/// The person's folder for pictures, else their home: none in a browser, whose downloads go where it
+/// puts them.
+pub fn pictures_folder() -> Option<PathBuf> {
+    #[cfg(not(target_arch = "wasm32"))]
+    return dirs::picture_dir().or_else(dirs::home_dir);
+    #[cfg(target_arch = "wasm32")]
+    return None;
+}
+
+/// Writes `bytes` into the file at `path`, whole or not at all: under another name until they are all
+/// there. A browser downloads them, as a file of the same name.
+pub fn write(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    let said = |e: std::io::Error| format!("{}: {e}", path.display());
+    #[cfg(target_arch = "wasm32")]
+    return browser::download(path, bytes).map_err(said);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let part = path.with_file_name(format!(".{name}-{}", std::process::id()));
+        let written = std::fs::write(&part, bytes).and_then(|()| std::fs::rename(&part, path));
+        if written.is_err() {
+            std::fs::remove_file(&part).ok();
+        }
+        written.map_err(said)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -63,5 +148,22 @@ mod tests {
         assert_eq!(pending.finish().ok(), Some(42));
         let stopped = Pending::work(|| -> u8 { panic!("on purpose, in a test") });
         assert!(stopped.finish().is_err());
+    }
+
+    #[test]
+    fn a_file_is_written_whole_in_its_place() {
+        let folder = std::env::temp_dir().join(format!("gizmol-host-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        let path = folder.join("written.txt");
+        write(&path, b"first").expect("written");
+        write(&path, b"second").expect("written again");
+        assert_eq!(std::fs::read(&path).expect("there"), b"second");
+        let names: Vec<_> = std::fs::read_dir(&folder)
+            .expect("listed")
+            .flatten()
+            .collect();
+        assert_eq!(names.len(), 1, "nothing else is left");
+        assert!(write(&folder.join("no such folder").join("x"), b"x").is_err());
+        std::fs::remove_dir_all(&folder).ok();
     }
 }

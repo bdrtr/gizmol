@@ -358,9 +358,9 @@ impl Panel {
             true => "",
             false => ", of the frames measured so far",
         };
-        view.say(match std::fs::write(&out, table) {
+        view.say(match crate::host::write(&out, table.as_bytes()) {
             Ok(()) => format!("table: {}{still}", out.display()),
-            Err(e) => format!("no table: {}: {e}", out.display()),
+            Err(e) => format!("no table: {e}"),
         });
     }
 
@@ -889,7 +889,7 @@ fn free_path(folder: &Path, name: &str, what: &str) -> PathBuf {
     let numbered = (2..).map(|k| format!("-{k}"));
     let ends = std::iter::once(String::new()).chain(numbered);
     let mut paths = ends.map(|end| folder.join(format!("{name}-{what}{end}.csv")));
-    let free = paths.find(|path| !path.exists());
+    let free = paths.find(|path| !crate::host::is_there(path));
     free.expect("a free name, short of every number")
 }
 
