@@ -30,8 +30,8 @@ file ──formats::read──▶ Trajectory ──▶ Polymer, secondary struct
 ```
 
 1. **Reading.** `formats::read` picks a reader by the file's extension (`FORMATS` in `core/src/formats/mod.rs`),
-   unpacks `.gz`, and gives a `Trajectory`. A trajectory of positions alone (XTC, TRR, DCD; `MOTIONS`) is read
-   over a structure with `formats::read_over`. Files are refused with a reason and a line number; one with an
+   unpacks `.gz`, and gives a `Trajectory`. A trajectory of positions alone (XTC, TRR, DCD, Amber's; `MOTIONS`) is
+   read over a structure with `formats::read_over`, and so is a topology, which has no positions (`places`). Files are refused with a reason and a line number; one with an
    atom farther than a millimetre from the origin (`FARTHEST`) is refused, and so is a frame of a run with such a
    place or one that is no number (`Reached`).
 2. **The system.** A `Trajectory` is a list of atoms (elements, labels, bonds the file states) and its `Frames`:

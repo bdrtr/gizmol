@@ -4,7 +4,7 @@
 //! cargo run --release -p gizmol-core --example inspect -- FILE...
 //! ```
 //!
-//! A file of frames alone (XTC, TRR, DCD) is read over the structure named before it.
+//! A file of frames alone (XTC, TRR, DCD, Amber's) is read over the structure named before it.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

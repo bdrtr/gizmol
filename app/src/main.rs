@@ -6,8 +6,8 @@
 //! gizmol FILE                  view a structure or a trajectory (XYZ, PDB, mmCIF, GRO, SDF, MOL2);
 //!                              the file is watched and read again when it changes, so a running
 //!                              simulation can be followed
-//! gizmol FILE RUN...           a simulation's trajectory (XTC, TRR, DCD) over the structure of its
-//!                              atoms, its parts one after another
+//! gizmol FILE RUN...           a simulation's trajectory (XTC, TRR, DCD, Amber's) over the structure
+//!                              or topology of its atoms, its parts one after another
 //! gizmol FILE FILE             several at once, where their files have them;
 //!   [--superpose]              the others laid over the first
 //! gizmol 4hhb                  fetch an entry of the PDB and view it; a UniProt accession
@@ -144,7 +144,7 @@ const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose
   LEVEL: of a map, each --level for the next: 1.5 (σ of a crystal's, else its own unit); ±3, under -3 too
   SHAPE: lines, surface, see-through-surface
   SCRIPT: commands, one to a line; - for standard input. `help` among them says what there are
-  RUN: a trajectory of the structure before it, XTC, TRR or DCD; several are one after another
+  RUN: a trajectory of the structure before it, XTC, TRR, DCD or Amber's; several are one after another
   IDENTIFIER: an entry of the PDB (4hhb), or a UniProt accession (P69905) for AlphaFold's model
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
   COLOURING: standard, chain, rainbow, b-factor, confidence, charge, potential, structure (each of several a colour)

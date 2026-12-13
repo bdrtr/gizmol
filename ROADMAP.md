@@ -121,7 +121,7 @@ gigabytes of 100,000 atoms open within five seconds and play at 30 frames/s.
 - [x] Packages for ARM, the program and its Python package: Linux (servers and clusters such as NVIDIA
       Grace and AWS Graviton) and Windows (Snapdragon laptops), each built and checked on an ARM
       machine.
-- [ ] Amber: its topology (`.prmtop`, `.parm7`), its coordinates (`.inpcrd`, `.rst7`), and its NetCDF
+- [x] Amber: its topology (`.prmtop`, `.parm7`), its coordinates (`.inpcrd`, `.rst7`), and its NetCDF
       trajectories (`.nc`), what it writes by default: read frame by frame, as XTC is.
 - [ ] NAMD and CHARMM: the PSF, with the bonds and segments a DCD lacks. *(first)*
 - [ ] LAMMPS: its data file, and its dump, as text. *(first)*

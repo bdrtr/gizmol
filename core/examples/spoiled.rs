@@ -236,6 +236,8 @@ struct Seed {
     copy: PathBuf,
     /// For a run, a structure of as many atoms as it has, to open it over.
     structure: Option<PathBuf>,
+    /// For a topology, a frame of as many atoms as it has, to open it with.
+    frame: Option<PathBuf>,
 }
 
 impl Seed {
@@ -279,6 +281,27 @@ impl Seed {
                 .expect("it is written");
             structure
         });
+        let frame = formats::for_path(&inner)
+            .filter(|f| !f.places)
+            .map(|format| {
+                let read = match format.parse {
+                    formats::Parse::Text(parse) => parse(&String::from_utf8_lossy(&bytes)),
+                    formats::Parse::Bytes(parse) => parse(&bytes),
+                };
+                let atoms = read.expect("the topology is read").elements.len();
+                // Amber's restart: ten atoms to a row, ten rows to a layer, 1.5 Å apart.
+                let at = |i: usize| {
+                    [i % 10, i / 10 % 10, i / 100]
+                        .map(|k| format!("{:12.7}", k as f64 * 1.5))
+                        .concat()
+                };
+                let places: Vec<String> = (0..atoms).map(at).collect();
+                let lines: Vec<String> = places.chunks(2).map(|two| two.concat()).collect();
+                let frame = folder.join("of.rst7");
+                std::fs::write(&frame, format!("places\n{atoms:6}\n{}\n", lines.join("\n")))
+                    .expect("it is written");
+                frame
+            });
         Seed {
             bytes,
             kinds,
@@ -286,6 +309,7 @@ impl Seed {
             name: hash,
             copy,
             structure,
+            frame,
         }
     }
 
@@ -311,10 +335,13 @@ impl Seed {
             read |= match kind {
                 Kind::Structure => {
                     let mut any = false;
-                    for t in [formats::read(&self.copy), formats::read_all(&self.copy)]
-                        .into_iter()
-                        .flatten()
-                    {
+                    let reads = match &self.frame {
+                        Some(frame) => {
+                            vec![formats::read_over(&self.copy, std::slice::from_ref(frame))]
+                        }
+                        None => vec![formats::read(&self.copy), formats::read_all(&self.copy)],
+                    };
+                    for t in reads.into_iter().flatten() {
                         any = true;
                         drawn(&t)?;
                         for k in 0..t.assemblies.len() {

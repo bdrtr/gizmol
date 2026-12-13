@@ -18,7 +18,7 @@ for Linux, Windows and macOS.
   colours of its own. Several structures at once, one laid over another.
 - **Judge a ligand**: its hydrogen bonds, salt bridges and hydrophobic contacts, its fit to the electron
   density, a docking's poses one after another, the electrostatic potential on the surface.
-- **Follow a simulation**: XTC, TRR and DCD trajectories larger than memory, molecules made whole across the
+- **Follow a simulation**: GROMACS', NAMD's and Amber's trajectories larger than memory, molecules made whole across the
   box, every frame laid over one, RMSD and RMSF as plots, distances and areas as tables.
 - **Figures and films** for papers: a size in millimetres, soft light, outlines, transparent backgrounds, a key
   to the colours; MP4 films of a turn, a run, or from view to view.

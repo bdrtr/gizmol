@@ -12,11 +12,13 @@
 //! A simulation's trajectory says where the atoms are and not who they are: its formats are in
 //! [`MOTIONS`], and [`read_over`] opens one over the structure of its atoms. Its frames are read as
 //! they are asked for; **adding such a format** is a module here that opens a file as a
-//! [`Source`], and a line in [`MOTIONS`].
+//! [`Source`], and a line in [`MOTIONS`]. A topology, such as Amber's, says who the atoms are and
+//! not where: it is in [`FORMATS`], of no [`places`](Format::places), and opened with frames over it.
 //!
 //! A map is numbers on a grid: its formats are in [`MAPS`], and [`read_maps`] opens one. A Gaussian
 //! cube is in both lists, being a molecule and what surrounds it.
 
+mod amber;
 pub mod bcif;
 mod ccp4;
 pub mod cif;
@@ -29,7 +31,9 @@ pub mod mmcif;
 pub mod mol2;
 mod molecules;
 mod msgpack;
+mod netcdf;
 pub mod pdb;
+mod prmtop;
 mod rows;
 pub mod sdf;
 mod stored;
@@ -69,6 +73,9 @@ pub struct Format {
     pub parse: Parse,
     /// The same with all of their conformations, for a format that has several.
     pub parse_all: Option<Parse>,
+    /// Whether it says where the atoms are. A topology says who they are alone, and is opened with
+    /// a file of frames after it ([`read_over`]).
+    pub places: bool,
 }
 
 /// Every format gizmol reads.
@@ -78,48 +85,63 @@ pub const FORMATS: &[Format] = &[
         extensions: &["xyz"],
         parse: Parse::Text(xyz::parse),
         parse_all: None,
+        places: true,
     },
     Format {
         name: "PDB",
         extensions: &["pdb", "ent"],
         parse: Parse::Text(pdb::parse),
         parse_all: Some(Parse::Text(pdb::parse_all)),
+        places: true,
     },
     Format {
         name: "mmCIF",
         extensions: &["cif", "mmcif"],
         parse: Parse::Text(mmcif::parse),
         parse_all: Some(Parse::Text(mmcif::parse_all)),
+        places: true,
     },
     Format {
         name: "BinaryCIF",
         extensions: &["bcif"],
         parse: Parse::Bytes(bcif::parse),
         parse_all: Some(Parse::Bytes(bcif::parse_all)),
+        places: true,
     },
     Format {
         name: "GRO",
         extensions: &["gro"],
         parse: Parse::Text(gro::parse),
         parse_all: None,
+        places: true,
     },
     Format {
         name: "SDF",
         extensions: &["sdf", "sd", "mol"],
         parse: Parse::Text(sdf::parse),
         parse_all: None,
+        places: true,
     },
     Format {
         name: "MOL2",
         extensions: &["mol2"],
         parse: Parse::Text(mol2::parse),
         parse_all: None,
+        places: true,
     },
     Format {
         name: "Gaussian cube",
         extensions: &["cube", "cub"],
         parse: Parse::Text(cube::parse),
         parse_all: None,
+        places: true,
+    },
+    Format {
+        name: "Amber topology",
+        extensions: &["prmtop", "parm7"],
+        parse: Parse::Text(prmtop::parse),
+        parse_all: None,
+        places: false,
     },
 ];
 
@@ -188,6 +210,17 @@ pub const MOTIONS: &[Motion] = &[
         name: "DCD",
         extensions: &["dcd"],
         open: dcd::open,
+    },
+    Motion {
+        name: "Amber NetCDF",
+        extensions: &["nc", "ncdf", "netcdf"],
+        open: amber::open,
+    },
+    // (text or NetCDF, as the file's first bytes say)
+    Motion {
+        name: "Amber restart",
+        extensions: &["rst7", "ncrst", "inpcrd", "restrt", "rst"],
+        open: amber::open,
     },
 ];
 
@@ -271,6 +304,8 @@ pub enum ReadError {
     NotFrames(PathBuf),
     /// The file is of frames alone, and no structure was named that they are of.
     Alone(PathBuf, &'static Motion),
+    /// The file is a topology, of who the atoms are, and no frames were named of where they are.
+    Placeless(PathBuf, &'static Format),
     /// The file of frames was refused, or cannot be laid over the structure.
     Motion(PathBuf, &'static Motion, String),
     /// No format in [`MAPS`] has the file's extension, and a map was asked for.
@@ -318,9 +353,17 @@ impl fmt::Display for ReadError {
             ReadError::Alone(path, motion) => write!(
                 f,
                 "{} ({}): it says where atoms are and not who they are: name the structure they \
-                 are of before it, such as a GRO or PDB file",
+                 are of before it, such as a GRO, PDB or Amber topology file",
                 path.display(),
                 motion.name
+            ),
+            ReadError::Placeless(path, format) => write!(
+                f,
+                "{} ({}): it says who atoms are and not where they are: name a file of where they \
+                 are after it ({})",
+                path.display(),
+                format.name,
+                motions()
             ),
             ReadError::Motion(path, motion, why) => {
                 write!(f, "{} ({}): {why}", path.display(), motion.name)
@@ -341,6 +384,7 @@ impl std::error::Error for ReadError {
             ReadError::UnknownFormat(_)
             | ReadError::NotFrames(_)
             | ReadError::Alone(..)
+            | ReadError::Placeless(..)
             | ReadError::Motion(..)
             | ReadError::NotMap(_)
             | ReadError::Map(..) => None,
@@ -366,6 +410,15 @@ pub fn read_all(path: &Path) -> Result<Trajectory, ReadError> {
 }
 
 fn read_with(path: &Path, conformations: Conformations) -> Result<Trajectory, ReadError> {
+    let read = read_any(path, conformations)?;
+    match for_path(path) {
+        Some(format) if !format.places => Err(ReadError::Placeless(path.to_path_buf(), format)),
+        _ => Ok(read),
+    }
+}
+
+/// [`read_with`], of a topology too: its atoms in no place.
+fn read_any(path: &Path, conformations: Conformations) -> Result<Trajectory, ReadError> {
     let unknown = || match motion_for_path(path) {
         Some(motion) => ReadError::Alone(path.to_path_buf(), motion),
         None => ReadError::UnknownFormat(path.to_path_buf()),
@@ -464,10 +517,10 @@ impl Source for Reached {
 /// order: its atoms where they have them and not where its own file does. The frames are read as
 /// they are asked for. With no `runs` it is [`read`].
 pub fn read_over(path: &Path, runs: &[PathBuf]) -> Result<Trajectory, ReadError> {
-    let structure = read(path)?;
     let Some(last) = runs.last() else {
-        return Ok(structure);
+        return read(path);
     };
+    let structure = read_any(path, Conformations::First)?;
     let mut parts = Vec::with_capacity(runs.len());
     for run in runs {
         let unknown = || ReadError::NotFrames(run.clone());

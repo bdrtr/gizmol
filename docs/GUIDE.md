@@ -422,14 +422,18 @@ They are played at 30 a second. ↑ and ↓, or the buttons beside the timeline,
 5000; faster than the window draws, frames are passed over, so a run of 100,000 is gone through in
 twenty seconds.
 
-**A simulation's run** is in two files: one says who the atoms are, such as GROMACS' `md.gro` or a
-PDB file, and the trajectory says where they are: XTC, TRR or DCD. Open them together, in the dialog
-(O) or on the command line:
+**A simulation's run** is in two files: one says who the atoms are, such as GROMACS' `md.gro`, a
+PDB file or Amber's topology, and the trajectory says where they are: XTC, TRR, DCD or Amber's NetCDF.
+Open them together, in the dialog (O) or on the command line:
 
 ```bash
 gizmol md.gro md.xtc
 gizmol md.gro md.xtc md.part0002.xtc     # the parts of one run, one after another
+gizmol system.prmtop md1.nc md2.nc       # Amber's
 ```
+
+Amber's topology (`.prmtop`, `.parm7`) says who is bonded to whom and nothing of where anyone is, so it
+is opened with coordinates: a trajectory, or a restart (`.rst7`, `.ncrst`, `.inpcrd`), which is a frame.
 
 Or open the trajectory alone, with O, over a structure that is there already: the last one whose
 number of atoms it has, or the one selected. What is drawn stays drawn so. D puts it after the run
@@ -983,6 +987,14 @@ is.
 - **OpenDX** (`.dx`), as APBS writes it: an electrostatic potential, in kT/e.
 - **XTC**, **TRR** and **DCD**, over any of these: the positions of a [run](#trajectories), its box
   and its times. Velocities and forces are passed over.
+- **Amber's topology** (`.prmtop`, `.parm7`): the atoms' names and residues, their elements and charges,
+  and every bond, but for the one TIP3P keeps between a water's hydrogens to hold its shape. Not where
+  the atoms are: it is opened with Amber's coordinates after it. One older than Amber 7, without
+  `%FLAG`s, is not read; ParmEd writes it anew.
+- **Amber's coordinates**: trajectories in NetCDF (`.nc`), as sander and pmemd write them, with each
+  frame's time and box; restarts (`.rst7`, `.ncrst`, `.inpcrd`, `.restrt`, `.rst`), a frame with its box,
+  in text or NetCDF, whatever the name. Velocities and forces are passed over. NetCDF-4, which is HDF5's
+  format, is not read: Amber writes NetCDF-3.
 
 In a PDB file without elements whose names all begin in column 13, as some programs write them, an
 element is worked out from the name in the same way, and ions are known by the force fields' names
@@ -992,8 +1004,8 @@ Of a disordered residue the first conformation is read, or [all of
 them](#residues-in-several-conformations).
 
 Bonds are the ones the file states and the ones distances show: atoms closer than the sum of their
-covalent radii and 0.45 Å, as in Jmol and Open Babel. They are found in the first frame and kept. SDF
-and MOL2 state every bond, and there distances add none. In a simulation's box, water and ions are
+covalent radii and 0.45 Å, as in Jmol and Open Babel. They are found in the first frame and kept. SDF,
+MOL2 and Amber's topology state every bond, and there distances add none. In a simulation's box, water and ions are
 bonded by distance to nothing but themselves: they come closer to one another there than in a crystal.
 
 Covalent radii are from Cordero et al. (2008). Van der Waals radii are Bondi's (1964), then

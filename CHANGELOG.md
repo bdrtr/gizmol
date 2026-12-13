@@ -8,6 +8,10 @@ any of them may change how something works.
 - For ARM too: the program, and the Python package with it, for Linux on ARM (`aarch64`, glibc 2.34 or
   later, as for x86-64: servers such as NVIDIA Grace and AWS Graviton, a Raspberry Pi 5) and for Windows on
   ARM (Snapdragon laptops). Each is built, and its checks run, on an ARM machine of that system.
+- Amber's runs open as Amber wrote them, `gizmol system.prmtop md.nc`: its topology (`.prmtop`, `.parm7`),
+  with the bonds and charges it states, and its coordinates — trajectories in NetCDF (`.nc`), read a frame
+  at a time as XTC is, and restarts (`.rst7`, `.ncrst`, `.inpcrd`), in text or NetCDF. Checked against
+  cpptraj on a run that AmberTools made: the same atoms, elements, places and boxes.
 
 ## [0.3.1] — 2026-12-13
 
