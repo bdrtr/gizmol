@@ -142,7 +142,8 @@ with DirectX 12, every picture as it is without it, and the CHANGELOG says how m
 
 - [x] naga writes it for Metal (`[[depth(greater)]]`) and DirectX (`SV_DepthGreaterEqual`), and wgpu
       lets a device ask for it there: in the engine's copy of wgpu (Gizmo's `vendor/`).
-- [ ] The same offered to wgpu itself.
+- [x] The same in wgpu itself: wgpu 31.0 (December 2026) writes it for Metal and DirectX 12 and lets
+      a device ask for it there, so the engine's copy goes when the engine moves to wgpu 31.
 - [x] Measured where GitHub's machines can, before and after: on its Mac, Apple's graphics through a
       virtual machine, and on Windows with DirectX 12 drawn by WARP; every picture the same, byte for
       byte (`.github/workflows/gizmo-on-mac-and-windows.yml`, which tries any commit of Gizmo's so).
