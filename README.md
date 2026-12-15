@@ -91,8 +91,10 @@ gizmol is two crates: `core/` (`gizmol-core`), the molecular model, with no grap
 
 ## Cite
 
-If gizmol was of use in your research, please cite it: *Cite this repository* on
-[its page](https://github.com/bdrtr/gizmol), or [CITATION.cff](CITATION.cff), has how.
+If gizmol was of use in your research, please cite it, by its DOI:
+[10.5281/zenodo.25254216](https://doi.org/10.5281/zenodo.25254216). That is every version's; the page it leads to
+has one of each, from 0.4.0 on. *Cite this repository* on [GitHub](https://github.com/bdrtr/gizmol), or
+[CITATION.cff](CITATION.cff), has the rest.
 
 ## Licence
 

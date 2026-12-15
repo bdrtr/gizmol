@@ -68,7 +68,7 @@ ARM. Its engine is Gizmo 0.15.0.
 
 A version of the source alone, with no packages: 0.4.0 is the release after 0.3.0. What gizmol does is as it
 was in 0.3.0. [CITATION.cff](CITATION.cff) says how to cite it, and GitHub shows that as *Cite this
-repository*; it has no DOI yet.
+repository*; the first version with a DOI is 0.4.0.
 
 Its engine is a release of Gizmo, 0.14.0: the same code as 0.3.0's, which was built on the commit that
 became it. For whoever reads gizmol's own code, the largest files are split by what they are about, none

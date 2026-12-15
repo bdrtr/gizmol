@@ -4,7 +4,7 @@ Where gizmol is going, in the order it is meant to get there. A stage is done wh
 holds, not when its list is ticked: the list is the best guess at what that takes. Numbers are
 targets, not measurements.
 
-0.4.0 has what the stages 0.2 to 0.6, 1.1 and 1.3 list; of 1.0 all but a DOI and a paper, and of 1.2 all
+0.4.0 has what the stages 0.2 to 0.6, 1.1 and 1.3 list; of 1.0 all but a paper, and of 1.2 all
 but the measurements on machines of their own. What gizmol lacks is below. *(first)* marks a good first contribution: one module, with
 something beside it to copy.
 
@@ -97,7 +97,8 @@ program.
       RMSDs against a reference program, and the differences explained.
 - [x] A virus capsid (2.4 million atoms) turns at 30 frames/s on a laptop.
 - [x] A user's guide: [first steps](docs/FIRST-STEPS.md), and [all of it](docs/GUIDE.md).
-- [ ] A DOI to cite: an archive such as Zenodo gives one to each release. `CITATION.cff` is there.
+- [x] A DOI to cite: [10.5281/zenodo.25254216](https://doi.org/10.5281/zenodo.25254216); Zenodo keeps each release
+      from 0.4.0 on, and gives it one.
 - [ ] A paper. The Journal of Open Source Software asks for six months of open development and for research
       done with the program, so not before June 2027.
 - [x] Usable without a mouse, at any text size, and by someone who cannot tell red from green.
