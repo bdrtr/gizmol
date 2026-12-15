@@ -8,6 +8,7 @@ use std::sync::Arc;
 use gizmo::app::hot_data::{HotData, Reload};
 use gizmol_core::assembly::{Assembly, Operation};
 use gizmol_core::conformations::Conformations;
+use gizmol_core::crystal::Around;
 use gizmol_core::formats;
 use gizmol_core::motion::{representatives, Fit, Representatives};
 use gizmol_core::polymer::Polymer;
@@ -189,6 +190,10 @@ pub struct Model {
     pub beside: usize,
     /// Why they are not, where that was asked for and there is a box to break them.
     unmade: Option<Unmade>,
+    /// Which of its crystal's molecules are to be beside it ([`Arranged::around`]).
+    around: Option<Around>,
+    /// Why they are not, where that was asked for.
+    alone: Option<String>,
     /// How the frames of its run are to be laid over one another, if they are.
     pub onto: Option<Onto>,
     /// How they are laid, or why they are not, where that was asked for.
@@ -263,6 +268,8 @@ pub struct Arranged {
     pub each: Vec<Shown>,
     /// Whether the others are laid over the first.
     pub superposed: bool,
+    /// Which of the molecules that crystals' symmetry puts beside them are shown, if any are.
+    pub around: Option<Around>,
 }
 
 impl Model {
@@ -285,6 +292,8 @@ impl Model {
             whole: is_file,
             beside: 0,
             unmade: None,
+            around: None,
+            alone: None,
             onto: None,
             fitted: None,
             moving: from.trajectory().clone(),
@@ -313,8 +322,8 @@ impl Model {
         }
     }
 
-    /// The structure as `shown` says, read from its file; or why it cannot be.
-    fn again(shown: &Shown) -> Result<Model, String> {
+    /// The structure as `shown` says, with what is `around` it, read from its file; or why it cannot be.
+    fn again(shown: &Shown, around: Option<&Around>) -> Result<Model, String> {
         let from = match &shown.from {
             Origin::File(files) => Held::File(files.clone(), Box::new(load(files)?)),
             Origin::Memory(trajectory) => Held::Memory(trajectory.clone()),
@@ -326,6 +335,8 @@ impl Model {
             whole: shown.whole,
             beside: shown.beside,
             unmade: None,
+            around: around.cloned(),
+            alone: None,
             onto: shown.onto.clone(),
             fitted: None,
             moving: from.trajectory().clone(),
@@ -470,6 +481,7 @@ impl Model {
 
     /// Makes the assembly asked for, if the file has it and it is not too large ([`MOST_ATOMS`]);
     /// else what is shown is what the file lists, a simulation's molecules whole if they are to be.
+    /// Beside it, what its crystal's symmetry puts there, if that is asked for.
     fn make(&mut self) {
         let file = self.file().clone();
         let count = file.elements.len();
@@ -479,8 +491,24 @@ impl Model {
         });
         self.moving = match asked {
             Some(k) => Arc::new(file.assembled(k)),
-            None => file,
+            None => file.clone(),
         };
+        self.alone = None;
+        if let Some(around) = &self.around {
+            // (a selection can say which structure it is of, by what that is called here)
+            let is_called = file.structures.iter().all(|s| s.name == self.called);
+            let named = match is_called || file.crystal.is_none() {
+                true => file.clone(),
+                false => Arc::new((*file).clone().named(self.called.clone())),
+            };
+            match named.with_neighbours(&file.parts_shown(asked), around, MOST_ATOMS) {
+                Ok(made) if made.neighbours.is_empty() => {
+                    self.alone = Some(format!("its crystal has nothing {}", around.said()));
+                }
+                Ok(made) => self.moving = Arc::new(made),
+                Err(why) => self.alone = Some(why),
+            }
+        }
         self.unmade = None;
         let cell = self.moving.frames.first().cell;
         if self.whole && cell.is_some_and(|cell| cell.filling == Filling::Box) {
@@ -559,6 +587,30 @@ impl Model {
         self.make();
     }
 
+    /// Whether something is shown beside it that its crystal has there.
+    pub fn has_neighbours(&self) -> bool {
+        !self.moving.neighbours.is_empty()
+    }
+
+    /// What the HUD says of them, where they were asked for and its file is a crystal's.
+    pub fn neighbours_shown(&self) -> Option<String> {
+        let around = self.around.as_ref()?;
+        self.file().crystal.as_ref()?;
+        Some(match &self.alone {
+            Some(why) => format!("no neighbours: {why}"),
+            None => {
+                let count = self.moving.neighbours.len();
+                let are = if count == 1 {
+                    "neighbour"
+                } else {
+                    "neighbours"
+                };
+                let there = around.said();
+                format!("{count} {are} in its crystal, {there} · Ctrl+B: without")
+            }
+        })
+    }
+
     /// The file's next assembly after the one shown, and after the last the atoms as it lists them;
     /// or why there is no other.
     pub fn next_assembly(&self) -> Result<Option<usize>, &'static str> {
@@ -619,6 +671,8 @@ pub struct Models {
     each: Vec<Model>,
     /// Whether the others are laid over the first.
     superposed: bool,
+    /// What each has beside it that its crystal's symmetry puts there ([`Arranged::around`]).
+    around: Option<Around>,
 }
 
 impl Models {
@@ -635,6 +689,7 @@ impl Models {
         let mut models = Models {
             each: Vec::new(),
             superposed: false,
+            around: None,
         };
         models.arrange(arranged)?;
         Ok(models)
@@ -645,6 +700,7 @@ impl Models {
         let mut models = Models {
             each: vec![first],
             superposed: false,
+            around: None,
         };
         others.into_iter().for_each(|model| models.add(model));
         models
@@ -704,6 +760,10 @@ impl Models {
             model.beside = beside;
             model.call(name);
         }
+        if model.around != self.around {
+            model.around = self.around.clone();
+            model.make();
+        }
         self.each.push(model);
     }
 
@@ -719,6 +779,7 @@ impl Models {
         Arranged {
             each: self.each.iter().map(Model::shown).collect(),
             superposed: self.superposed,
+            around: self.around.clone(),
         }
     }
 
@@ -731,13 +792,17 @@ impl Models {
         };
         let is_here = |shown: &&Shown| self.each.iter().any(|model| is(model, shown));
         let missing = arranged.each.iter().filter(|shown| !is_here(shown));
-        let read: Result<Vec<Model>, String> = missing.map(Model::again).collect();
+        let read: Result<Vec<Model>, String> = missing
+            .map(|shown| Model::again(shown, arranged.around.as_ref()))
+            .collect();
         let mut at_hand = read?;
         at_hand.append(&mut self.each);
         for shown in &arranged.each {
             let here = at_hand.iter().position(|model| is(model, shown));
             let mut model = at_hand.swap_remove(here.expect("it was here, or was read"));
-            if (model.assembly, model.whole) != (shown.assembly, shown.whole) {
+            let is_as_before = (model.assembly, model.whole) == (shown.assembly, shown.whole);
+            if !is_as_before || model.around != arranged.around {
+                model.around = arranged.around.clone();
                 (model.whole, model.onto) = (shown.whole, shown.onto.clone());
                 model.beside = shown.beside;
                 model.show_assembly(shown.assembly);
@@ -748,6 +813,7 @@ impl Models {
             self.each.push(model);
         }
         self.superposed = arranged.superposed;
+        self.around = arranged.around.clone();
         Ok(())
     }
 
@@ -772,6 +838,42 @@ impl Models {
             }
         }
         Ok(())
+    }
+
+    /// Which of their crystals' molecules are to be beside them, if any are.
+    pub fn around(&self) -> Option<&Around> {
+        self.around.as_ref()
+    }
+
+    /// Whether any of those is there.
+    pub fn have_neighbours(&self) -> bool {
+        self.each.iter().any(Model::has_neighbours)
+    }
+
+    /// Shows beside each structure what its crystal's symmetry puts where `around` says, or with none
+    /// nothing; or says why there is none of it, and what is shown stays.
+    pub fn show_neighbours(&mut self, around: Option<Around>) -> Result<(), String> {
+        let before = std::mem::replace(&mut self.around, around);
+        self.surround();
+        if self.around.is_none() || self.have_neighbours() {
+            return Ok(());
+        }
+        let is_one = |model: &&Model| model.file().crystal.is_some();
+        let told = self.each.iter().find(is_one).or(self.each.first());
+        let why = told.and_then(|model| model.alone.clone());
+        self.around = before;
+        self.surround();
+        Err(why.unwrap_or_default())
+    }
+
+    /// Has each with what is to be around it.
+    fn surround(&mut self) {
+        for model in &mut self.each {
+            if model.around != self.around {
+                model.around = self.around.clone();
+                model.make();
+            }
+        }
     }
 
     /// Whether the molecules of those in a simulation's box are whole; none where none is in one.

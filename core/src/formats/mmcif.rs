@@ -34,6 +34,8 @@
 //!   is made of (`label_asym_id`s) and the operations that place them.
 //! - `_cell`: the crystal's unit cell, by its lengths and angles; or a simulation's box, in a file that
 //!   names the space group `P 1` (`_symmetry`) and no experiment (`_exptl`), as for PDB.
+//!   The group, and whether the atoms are on the cell's usual axes (`_atom_sites`), are for what the
+//!   crystal has beside them ([`crate::crystal`]).
 //! - `_struct.title`: the frames' comment.
 //!
 //! Only the first data block is read. A small-molecule CIF, whose atoms are in fractional
@@ -49,6 +51,7 @@ use super::{error, ParseError};
 use crate::assembly::{Assembly, Operation};
 use crate::bonds::Order;
 use crate::conformations::Conformations;
+use crate::crystal::Crystal;
 use crate::dictionary;
 use crate::secondary::{Secondary, Span};
 use crate::{AtomLabel, Element, Filling, Name, Trajectory, UnitCell};
@@ -57,7 +60,7 @@ mod atoms;
 mod tables;
 
 use atoms::{read_atoms, Atoms, Link, Partner};
-use tables::{assemblies, span, unit_cell, Table};
+use tables::{assemblies, axes, span, unit_cell, Table};
 
 /// The bonds of each kind of residue, a standard one's double and triple ones alone, by its name
 /// and the name of the atom at one end: the other end's name, and the order where it is not single.
@@ -86,8 +89,11 @@ const OPER: &str = "_pdbx_struct_oper_list";
 /// The category that states the unit cell.
 const CELL: &str = "_cell";
 
+/// The category that says where the atoms are in it.
+const SITES: &str = "_atom_sites";
+
 /// The small categories, each read into a [`Table`].
-const TABLES: [&str; 6] = [CONF, SHEET_RANGE, ASSEMBLY, ASSEMBLY_GEN, OPER, CELL];
+const TABLES: [&str; 7] = [CONF, SHEET_RANGE, ASSEMBLY, ASSEMBLY_GEN, OPER, CELL, SITES];
 
 /// The category that states how a predicted structure's quality is measured (ModelCIF).
 const METRIC: &str = "_ma_qa_metric";
@@ -226,8 +232,8 @@ pub(super) struct Entry {
     links: Vec<Link>,
     templates: Templates,
     confidence: bool,
-    /// Whether it names the space group `P 1`, and whether an experiment.
-    is_p1: bool,
+    /// The space group it names, and whether it names an experiment.
+    group: String,
     is_found: bool,
     tables: [Table; TABLES.len()],
 }
@@ -240,7 +246,7 @@ impl Entry {
             links: Vec::new(),
             templates: Templates::new(),
             confidence: false,
-            is_p1: false,
+            group: String::new(),
             is_found: false,
             tables: Default::default(),
         }
@@ -265,7 +271,7 @@ impl Entry {
             let group = rows.texts("space_group_name_H-M");
             if rows.advance()? {
                 let group = group.and_then(|c| rows.text(c)).unwrap_or("");
-                self.is_p1 = group.replace(' ', "") == "P1";
+                self.group = group.trim().into();
             }
         } else if is("_struct") {
             let title = rows.texts("title");
@@ -285,15 +291,16 @@ impl Entry {
             links,
             templates,
             confidence,
-            is_p1,
+            group,
             is_found,
             tables,
         } = self;
         atoms.gather();
         let linked = atoms.linked(&links);
         let mut stated: Vec<(u32, u32)> = linked.iter().map(|&(bond, _)| bond).collect();
-        let [conf, sheets, named, made_of, operations, cell] = &tables;
+        let [conf, sheets, named, made_of, operations, cell, sites] = &tables;
         let cell = cell.rows().next().and_then(unit_cell);
+        let is_p1 = group.replace(' ', "") == "P1";
         let cell = cell.map(|cell| match is_p1 && !is_found {
             true => cell.filled(Filling::Box),
             false => cell,
@@ -329,6 +336,7 @@ impl Entry {
         trajectory.confidence = confidence;
         trajectory.alternates = alternates;
         trajectory.assemblies = assemblies;
+        trajectory.crystal = Crystal::stated(&group, cell, sites.rows().next().and_then(axes));
         Ok(trajectory)
     }
 }

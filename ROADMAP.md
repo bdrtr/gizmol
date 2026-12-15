@@ -186,7 +186,7 @@ symmetry puts beside a molecule is where gemmi puts it.
 - [x] How much of a run each contact is there, in percent of its frames: in a table, and beside what
       is drawn.
 - [x] Colour by hydrophobicity, of amino acids and of surfaces.
-- [ ] A crystal's neighbours: the molecules its symmetry puts within a distance of what is selected.
+- [x] A crystal's neighbours: the molecules its symmetry puts within a distance of what is selected.
 - [ ] Several frames drawn at once: the models of an NMR entry, some of a run's.
 
 ## Not in 1.x

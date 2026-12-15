@@ -12,6 +12,7 @@ use std::sync::Arc;
 
 use gizmol_core::conformations::Conformations;
 use gizmol_core::contour::{Contour, Shape};
+use gizmol_core::crystal::Around;
 use gizmol_core::notes::Measured;
 use gizmol_core::paper::Paper;
 use gizmol_core::scene::{Part, Role, Scene};
@@ -197,6 +198,7 @@ mod tests {
                         shown("run \"2\"", folder.join("md").join("run.pdb"), None),
                     ],
                     superposed: true,
+                    around: Some(Around::read("within 4.5 of ligand").expect("it is one")),
                 },
                 pose: Pose {
                     scene: Scene {
@@ -341,6 +343,7 @@ mod tests {
         assert_eq!(read.state.chosen.said, was.state.chosen.said);
         assert_eq!(read.picked, was.picked);
         assert!(read.state.arranged.superposed);
+        assert_eq!(read.state.arranged.around, was.state.arranged.around);
         let each = read.state.arranged.each.iter();
         for (read, was) in each.zip(&was.state.arranged.each) {
             let mut read = read.clone();

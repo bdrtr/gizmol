@@ -93,6 +93,19 @@ pub(super) fn unit_cell<'a>(get: impl Fn(&str) -> Option<&'a str>) -> Option<Uni
     stated_cell(sides, angles).map(|cell| cell.filled(Filling::Crystal))
 }
 
+/// What the `_atom_sites` row says tells how far along the cell's edges a point is, if it does.
+pub(super) fn axes<'a>(get: impl Fn(&str) -> Option<&'a str>) -> Option<[[f64; 4]; 3]> {
+    let number = |item: String| get(&item)?.parse::<f64>().ok();
+    let mut rows = [[0.0; 4]; 3];
+    for (i, row) in (1..).zip(&mut rows) {
+        for (j, entry) in (1..).zip(&mut row[..3]) {
+            *entry = number(format!("fract_transf_matrix[{i}][{j}]"))?;
+        }
+        row[3] = number(format!("fract_transf_vector[{i}]"))?;
+    }
+    Some(rows)
+}
+
 /// The assemblies the tables of [`ASSEMBLY`], [`ASSEMBLY_GEN`] and [`OPER`] state, of atoms whose
 /// `label_asym_id`s are `chains`. One that cannot be made as stated — an operation the file does
 /// not give, or no atoms — is left out: a part of a molecule would be taken for the whole.

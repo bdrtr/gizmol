@@ -209,6 +209,7 @@ impl View {
                 self.restyle((style, colouring.next(|c| self.suits(c))));
             }
             Action::NextAssembly => self.next_assembly()?,
+            Action::Neighbours => self.toggle_neighbours()?,
             Action::Conformations => self.toggle_conformations()?,
             Action::Superpose => self.superpose()?,
             Action::Box => self.toggle_box()?,
@@ -356,6 +357,7 @@ impl View {
             Action::Key => self.page.keyed,
             Action::Site => self.plan.site.is_some(),
             Action::Conformations => self.models.has_every_conformation() == Some(true),
+            Action::Neighbours => self.models.have_neighbours(),
             Action::Superpose => self.models.are_superposed(),
             Action::Box => self.boxed,
             Action::Whole => self.models.are_whole() == Some(true),

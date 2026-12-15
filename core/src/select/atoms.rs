@@ -2,6 +2,7 @@
 //! residues, chains and structures there are.
 
 use super::*;
+use crate::crystal::Neighbour;
 
 /// What a selection is asked of.
 pub(super) struct System<'a> {
@@ -147,6 +148,13 @@ impl System<'_> {
                     false => &t.occupancies,
                 };
                 self.compared(own, "occupancies", *comparison, *value)?
+            }
+            Expression::Neighbours => {
+                let mut is_one = vec![false; count];
+                for Neighbour { atoms, .. } in &t.neighbours {
+                    is_one[atoms.start as usize..atoms.end as usize].fill(true);
+                }
+                is_one
             }
             Expression::Serial(ranges) => (0..count)
                 .map(|i| ranges.iter().any(|r| r.contains(&t.number_of(i))))

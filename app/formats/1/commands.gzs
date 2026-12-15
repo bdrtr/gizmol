@@ -131,3 +131,6 @@ contacts-percent ligand
 polar-contacts-percent chain A
 contacts-percent
 follow-contacts ligand into contacts.csv
+neighbours
+neighbours within 5 of ligand
+neighbours off

@@ -104,7 +104,7 @@ with its session file; `view/documents.rs`). Add a feature to the module it is a
 
 | Area | Modules |
 |---|---|
-| The system | `model.rs` (`Trajectory`, `Frame`, `AtomLabel`), `frames.rs`, `name.rs`, `element.rs`, `bead.rs` (coarse-grained beads: their sizes, kinds and colours, and how a file without types is told to be of them), `together.rs` (several structures as one system), `assembly.rs` (biological assemblies), `conformations.rs` (alternate locations), `unit_cell.rs` |
+| The system | `model.rs` (`Trajectory`, `Frame`, `AtomLabel`), `frames.rs`, `name.rs`, `element.rs`, `bead.rs` (coarse-grained beads: their sizes, kinds and colours, and how a file without types is told to be of them), `together.rs` (several structures as one system), `assembly.rs` (biological assemblies), `crystal.rs` (space groups, and the `Neighbour`s a crystal's symmetry puts `Around` something; `crystal/groups.txt` is written by gemmi), `conformations.rs` (alternate locations), `unit_cell.rs` |
 | Files | `formats/`: one reader a format; `common.rs` what they share, `rows.rs` the categories of CIF files however they are written (`cif.rs` text, `bcif.rs` + `msgpack.rs` BinaryCIF), `molecules.rs` what SDF and MOL2 share, `prmtop.rs` and `psf.rs` topologies, which are opened with a file of where their atoms are, `stored.rs` binary trajectories read a piece at a time; `writing.rs` + `writing/` atoms written as PDB and mmCIF; `files.rs` where every reader's bytes come from: the disk, or what a page gave (a browser has no files) |
 | Chemistry and structure | `bonds.rs`, `dictionary.rs` (bond orders of the standard residues, from the wwPDB's Chemical Component Dictionary), `chemistry.rs` (donors, acceptors, hydrogens) + `chemistry/rings.rs` (flat rings), `polymer.rs`, `secondary.rs`, `sequence.rs`, `contacts.rs` + `contacts/` (rings, water, the middle of a `Group`, `Shares` of a run), `area.rs` (SASA), `measure.rs`, `superpose.rs` |
 | Simulations | `whole.rs`, `motion.rs` (fitting, RMSD, RMSF), `smooth.rs`, `tables.rs`, `plot.rs` |
@@ -113,7 +113,7 @@ with its session file; `view/documents.rs`). Add a feature to the module it is a
 | Helpers | `cells.rs` (neighbour search), `vector.rs`, `parallel.rs` (on one thread where there is one, as in a browser), `samples.rs` |
 
 `core/examples/` are tools run against real files: `inspect` (what a file is read as), `archive` (every file of
-a folder read and made into shapes), `spoiled` (real files damaged thousands of ways), `rewritten` (files written as PDB and mmCIF and read again), `contacts` (what holds ligands, to be held against PLIP), `dssp`, `select`, `motion`.
+a folder read and made into shapes), `spoiled` (real files damaged thousands of ways), `rewritten` (files written as PDB and mmCIF and read again), `contacts` (what holds ligands, to be held against PLIP), `neighbours` (what a crystal has beside its file's atoms, to be held against gemmi), `dssp`, `select`, `motion`.
 
 ### app
 

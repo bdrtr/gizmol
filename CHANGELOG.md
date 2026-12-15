@@ -24,6 +24,11 @@ any of them may change how something works.
 - Hydrophobicity as a colouring, of the cartoon, of carbons and of surfaces, by Kyte and Doolittle's numbers: C,
   the Colour menu, `colour hydrophobicity`, `--colour hydrophobicity`; from teal to ochre, which eyes that do not
   tell red from green see too.
+- What a crystal has beside a molecule: the chains that its symmetry puts within 5 Å of what is selected, or of
+  everything, with Ctrl+B or the Show menu; `neighbours within 8 of ligand` and `--neighbours` for another distance,
+  and `neighbours` as a selection. They are drawn, measured, saved and reached by contacts as the file's own atoms
+  are. In 1183 files of PDB entries every one is where gemmi puts it. A session with them is refused by earlier
+  versions.
 
 ## [0.4.0] — 2026-12-15
 

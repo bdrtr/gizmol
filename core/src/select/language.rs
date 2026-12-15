@@ -173,6 +173,7 @@ fn word(text: &str) -> Option<Word> {
         "helix" | "helices" => structure(Secondary::Helix),
         "strand" | "strands" | "sheet" | "sheets" => structure(Secondary::Sheet),
         "coil" | "coils" | "loop" | "loops" => structure(Secondary::Coil),
+        "neighbours" | "neighbors" => is(Expression::Neighbours),
         "hydrogen" | "hydrogens" => is(Expression::Element(Element::H)),
         "and" | "&" => Some(Word::And),
         "or" | "|" => Some(Word::Or),

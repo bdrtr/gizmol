@@ -67,6 +67,31 @@ impl View {
         self.hold_all();
     }
 
+    /// Shows the molecules that the crystal has within 5 Å of what is selected or, with nothing, of
+    /// everything; or shows them no more.
+    pub(super) fn toggle_neighbours(&mut self) -> Result<(), String> {
+        let around = (!self.models.have_neighbours()).then(|| Around {
+            within: site::REACH,
+            of: self.said_or_all().0,
+        });
+        self.show_neighbours(around)
+    }
+
+    /// Shows what the crystals have beside the structures where `around` says, or with none nothing: the
+    /// camera stays where it is.
+    pub(super) fn show_neighbours(&mut self, around: Option<Around>) -> Result<(), String> {
+        if self.models.around() == around.as_ref() {
+            return Ok(());
+        }
+        self.models.show_neighbours(around)?;
+        self.surfaces.clear();
+        // (the middle of all that is drawn is elsewhere now: the molecule would slip out of sight)
+        let centre = self.eye.centre;
+        self.read();
+        self.eye.centre = centre;
+        Ok(())
+    }
+
     /// Shows every conformation of the residues that have several, or the first of each: what is
     /// drawn another way stays so, and the camera where it is.
     pub(super) fn toggle_conformations(&mut self) -> Result<(), String> {

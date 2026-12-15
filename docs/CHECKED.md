@@ -104,6 +104,22 @@ contacts one was not found; here there are more, as PLIP leaves some out where a
 cargo run --release -p gizmol-core --example contacts -- FILE...
 ```
 
+## A crystal's neighbours
+
+What `neighbours within 5 of all` puts beside a molecule, against what gemmi 0.7.5 does: its space groups'
+operations, each moved by every number of the cell's edges that could bring a copy near, and its cell's
+axes. Of 1000 entries of the PDB taken by lot, the 776 crystals among the smallest 920 were read from their
+mmCIF files, and 407 from their PDB files: in 54 space groups, 31 million atoms. In every file the same
+chains are there, every atom within 0.0001 Å of its place by gemmi, none missing and none twice.
+
+The space groups' operations are from gemmi's table too; that they are right was not checked otherwise. None
+of the entries has its atoms on other axes than its cell's usual ones, as a few old ones do: for those gizmol
+says so and shows none.
+
+```bash
+cargo run --release -p gizmol-core --example neighbours -- 5 all FILE...
+```
+
 ## RMSD
 
 The least root-mean-square distance between atoms in pairs, which `rmsd`, `superpose on` and G go by.

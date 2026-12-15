@@ -233,6 +233,10 @@ impl Replay {
             |shown| conformations(shown) == Conformations::All,
             "that some structures show every conformation, and others do not",
         );
+        if self.arranged.around != wanted.around {
+            self.say(Command::Neighbours(wanted.around.clone()));
+            self.camera = None;
+        }
         self.turn_all(
             moment,
             Action::Whole,
@@ -361,6 +365,7 @@ impl Replay {
         self.arranged = Arranged {
             each: Vec::new(),
             superposed: false,
+            around: None,
         };
         for (shown, own) in each.iter().zip(&moment.own) {
             let called = free_name(&own.name, |name| self.is_taken(name));

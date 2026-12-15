@@ -6,6 +6,7 @@
 //! the rest of, is read as the whole cell.
 
 use super::stored::{Numbers, Stored};
+use crate::crystal::Symmetry;
 use crate::map::{Grid, Kind, Map};
 use crate::vector::{add, scale};
 use crate::UnitCell;
@@ -86,48 +87,7 @@ fn half(bits: u16) -> f32 {
     }
 }
 
-/// An operation of a crystal's symmetry, on parts of its cell's edges.
-#[derive(Clone, Copy, Debug, PartialEq)]
-struct Symmetry {
-    turn: [[i32; 3]; 3],
-    by: [f64; 3],
-}
-
 impl Symmetry {
-    /// `-X, Y+1/2, -Z`; none where it is not such.
-    fn parse(text: &str) -> Option<Symmetry> {
-        let mut rows = text.split(',');
-        let mut turn = [[0; 3]; 3];
-        let mut by = [0.0; 3];
-        for k in 0..3 {
-            let row: String = rows.next()?.split_whitespace().collect();
-            let mut rest = row.as_str();
-            while !rest.is_empty() {
-                let sign = if rest.starts_with('-') { -1 } else { 1 };
-                rest = rest.trim_start_matches(['+', '-']);
-                let end = rest.find(['+', '-']).unwrap_or(rest.len());
-                let (term, after) = rest.split_at(end);
-                match term.to_ascii_lowercase().as_str() {
-                    "x" => turn[k][0] += sign,
-                    "y" => turn[k][1] += sign,
-                    "z" => turn[k][2] += sign,
-                    number => {
-                        let value = match number.split_once('/') {
-                            Some((a, b)) => a.parse::<f64>().ok()? / b.parse::<f64>().ok()?,
-                            None => number.parse().ok()?,
-                        };
-                        by[k] += f64::from(sign) * value;
-                    }
-                }
-                rest = after;
-            }
-            if turn[k] == [0; 3] {
-                return None;
-            }
-        }
-        rows.next().is_none().then_some(Symmetry { turn, by })
-    }
-
     /// The point of a cell of `size` points that it takes point `at` to.
     fn takes(&self, at: [i64; 3], size: [usize; 3]) -> [usize; 3] {
         std::array::from_fn(|k| {
@@ -244,11 +204,10 @@ pub fn read(stored: Stored) -> Result<Vec<Map>, String> {
     if !is_whole && operations.is_empty() {
         return Ok(vec![Map::new(Kind::Crystal, grid, values, false)?]);
     }
-    let one = Symmetry {
-        turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
-        by: [0.0; 3],
+    let operations = match is_whole {
+        true => vec![Symmetry::IDENTITY],
+        false => operations,
     };
-    let operations = if is_whole { vec![one] } else { operations };
     let cell_points = in_cell.iter().try_fold(1usize, |n, &k| n.checked_mul(k));
     let cell_points = cell_points
         .filter(|&n| n <= MOST)

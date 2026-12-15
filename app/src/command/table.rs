@@ -87,6 +87,15 @@ pub(super) const WORDS: &[Word] = &[
         read_assembly,
     ),
     word(
+        "neighbours",
+        "within DISTANCE of SELECTION, or off",
+        "shows what the crystal has beside it there",
+        |rest| match rest {
+            "off" => Ok(Command::Neighbours(None)),
+            rest => Ok(Command::Neighbours(Some(Around::read(rest)?))),
+        },
+    ),
+    word(
         "conformations",
         "all or first",
         "of the residues that have several",

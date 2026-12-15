@@ -108,4 +108,47 @@ REMARK 350   BIOMT3   2  0.000000  0.000000  1.000000        0.00000";
             && view(&run).trajectory.elements.len() == 327
             && hud(&run).contains("the one assembly the file states is what it lists"),
     ));
+
+    // What its crystal has beside it: each a copy of the 327 atoms, and the camera where it was.
+    let with_control = |run: &mut HeadlessFrames, key: KeyCode| {
+        run.input.on_key_pressed(KeyCode::ControlLeft as u32);
+        press(run, key);
+        run.input.on_key_released(KeyCode::ControlLeft as u32);
+        seconds(run, 0.1);
+    };
+    let select = |run: &mut HeadlessFrames, text: &str| {
+        if let Some(mut v) = run.world.get_resource_mut::<View>() {
+            v.select(text).expect("a residue of it");
+        }
+        seconds(run, 0.1);
+    };
+    let seen = |run: &HeadlessFrames| {
+        let pose = view(run).state().pose;
+        (pose.orbit, pose.centre)
+    };
+    let before = seen(&run);
+    let count = |run: &HeadlessFrames| view(run).trajectory.elements.len();
+    with_control(&mut run, KeyCode::KeyB);
+    let all = view(&run).trajectory.neighbours.len();
+    let says = hud(&run).contains(&format!(
+        "{all} neighbours in its crystal, within 5 Å of all"
+    ));
+    let copies = count(&run) == 327 * (all + 1) && view(&run).polymer.backbones.len() == all + 1;
+    let copies = copies && all > 2 && seen(&run) == before;
+    with_control(&mut run, KeyCode::KeyB);
+    let gone = count(&run) == 327 && !hud(&run).contains("in its crystal");
+    // Of one residue that has a neighbour, then undone, and of one that has none.
+    select(&mut run, "20");
+    with_control(&mut run, KeyCode::KeyB);
+    let near = view(&run).trajectory.neighbours.len() == 1;
+    let kept = view(&run).selected().is_some_and(|f| f.of.text() == "20");
+    with_control(&mut run, KeyCode::KeyZ);
+    let undone = count(&run) == 327;
+    select(&mut run, "10");
+    with_control(&mut run, KeyCode::KeyB);
+    let none = count(&run) == 327 && hud(&run).contains("its crystal has nothing within 5 Å of 10");
+    checks.push((
+        "Ctrl+B shows what the crystal has beside all of it or what is selected, and takes it away",
+        says && copies && gone && near && kept && undone && none,
+    ));
 }

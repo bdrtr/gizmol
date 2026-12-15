@@ -18,6 +18,7 @@ use std::path::PathBuf;
 use gizmol_core::colour::Colouring;
 use gizmol_core::contacts::Which;
 use gizmol_core::contour;
+use gizmol_core::crystal::Around;
 use gizmol_core::notes::{Measured, Naming};
 use gizmol_core::paper::{Paper, SIDES};
 use gizmol_core::scene::{Part, Role};
@@ -63,6 +64,8 @@ pub enum Command {
     Run(PathBuf),
     /// Shows an assembly, from 0, or the atoms as the file lists them; of one structure or of all.
     Assembly(Option<usize>, Option<String>),
+    /// Shows what crystals' symmetry puts beside the structures, or nothing of it.
+    Neighbours(Option<Around>),
     /// Lays every frame over the one shown by this, or leaves them as they move.
     Fit(Option<Selection>),
     /// Draws each frame as the mean of it and so many on either side.

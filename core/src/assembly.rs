@@ -74,6 +74,13 @@ pub struct Part {
     pub atoms: Vec<Range<u32>>,
 }
 
+impl Part {
+    /// How many atoms it has.
+    pub fn count(&self) -> usize {
+        self.atoms.iter().map(|range| range.len()).sum()
+    }
+}
+
 /// An assembly a file states.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Assembly {
@@ -121,8 +128,7 @@ impl Assembly {
 
     /// How many atoms it has.
     pub fn atom_count(&self) -> usize {
-        let ranges = self.parts.iter().flat_map(|c| &c.atoms);
-        ranges.map(|r| r.len()).sum()
+        self.parts.iter().map(Part::count).sum()
     }
 
     /// Whether it is just what the file lists: every one of its `count` atoms, where they are.
@@ -143,7 +149,11 @@ impl Trajectory {
     ///
     /// If there is no such assembly.
     pub fn assembled(&self, which: usize) -> Trajectory {
-        let parts = &self.assemblies[which].parts;
+        self.made_of(&self.assemblies[which].parts)
+    }
+
+    /// The system `parts` are of, made in the same way.
+    pub fn made_of(&self, parts: &[Part]) -> Trajectory {
         let named = self.labels.len() == self.elements.len();
         let mut names = Names::new(self);
         let mut copied: Vec<u32> = Vec::new();
@@ -188,7 +198,7 @@ impl Trajectory {
         }
         // (a copy keeps the file's order, so each pair still has its lower index first)
         bonds.sort_unstable();
-        let parts = parts.clone();
+        let parts = parts.to_vec();
         let frames = self.frames.map(move |frame| {
             let of_part = |part: &Part| {
                 let Part { operation, atoms } = part.clone();
@@ -232,6 +242,8 @@ impl Trajectory {
                 false => copied.iter().map(|&a| self.copied[a as usize]).collect(),
             },
             structures: Vec::new(),
+            crystal: None,
+            neighbours: Vec::new(),
         };
         match self.structures.first() {
             Some(one) => made.named(one.name.clone()),

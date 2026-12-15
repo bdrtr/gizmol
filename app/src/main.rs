@@ -31,6 +31,7 @@
 //!
 //! --assembly 2 | none          which of the assemblies FILE states is shown, the first unless given;
 //!                              none, the atoms as FILE lists them
+//! --neighbours "within 5 of ligand"  the molecules that FILE's crystal has there, beside its own
 //! --all-conformations          every conformation of the residues FILE has in several, and not the
 //!                              first of each alone
 //! --box                        the box of a simulation, or a crystal's unit cell, drawn
@@ -129,6 +130,7 @@ use gizmol_core::colour::Colouring;
 use gizmol_core::conformations::Conformations;
 use gizmol_core::contacts::Which;
 use gizmol_core::contour::Asked;
+use gizmol_core::crystal::Around;
 use gizmol_core::notes::{Measured, Naming};
 use gizmol_core::scene::{Part, Role};
 use gizmol_core::select::Selection;
@@ -146,7 +148,7 @@ use crate::view::First;
 
 const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose] [--style STYLE] [--colour COLOURING] \
 [--background BACKGROUND] [--light LIGHT] [--outlines] [--depth-cue] [--key] [--size SIZE] \
-[--assembly NUMBER] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--plot SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
+[--assembly NUMBER] [--neighbours 'within DISTANCE of SELECTION'] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--plot SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--level 'LEVEL as SHAPE around SELECTION'] [--scale NUMBER] \
 [--label SELECTION] [--label-atoms SELECTION] [--contacts SELECTION] [--polar-contacts SELECTION] [--contacts-percent SELECTION] [--polar-contacts-percent SELECTION] [--measure 'ATOM to ATOM...'] \
 [--around SELECTION] [--select SELECTION] [--text-size SIZE] [--image OUT.png [--interface] | --film OUT.mp4 [--film-of turn|run|views] [--seconds SECONDS]] \
@@ -315,6 +317,7 @@ fn parse(args: &[String]) -> Result<Job, String> {
                     _ => return Err(format!("--assembly {which}: give its number, or none")),
                 };
             }
+            "--neighbours" => look.around = Some(Around::read(value("--neighbours")?)?),
             "--background" => {
                 let name = value("--background")?;
                 transparent = name == "transparent";
@@ -856,6 +859,14 @@ mod tests {
                 Ok(Job::View(Vec::new(), look))
             );
         }
+        let look = view::Look {
+            around: Some(Around::read("within 4.5 of chain A").expect("it is one")),
+            ..plain.clone()
+        };
+        assert_eq!(
+            parsed("--neighbours 'within 4.5 of chain A'"),
+            Ok(Job::View(Vec::new(), look))
+        );
         assert_eq!(
             parsed("a.pdb a.map b.map --level 2 --level '±3.5 as surface around ligand'"),
             Ok(Job::View(
@@ -971,6 +982,7 @@ mod tests {
             ("--style sticks", "no style sticks"),
             ("--assembly 0", "give its number"),
             ("--assembly dimer", "give its number"),
+            ("--neighbours ligand", "within 5 of ligand"),
             ("--shade dark", "no option --shade"),
             ("--draw ligand", "as in `ligand as licorice`"),
             ("--hide 'chain'", "chain: "),

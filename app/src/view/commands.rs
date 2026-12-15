@@ -127,6 +127,7 @@ impl View {
                 }
                 self.show_assembly(of, *which);
             }
+            Command::Neighbours(around) => self.show_neighbours(around.clone())?,
             Command::Fit(by) => self.fit(by.clone())?,
             Command::Smooth(beside) => self.smooth(*beside)?,
             Command::Pace(speed) => self.playback.pace.set(*speed),
@@ -502,6 +503,10 @@ impl View {
         let mut state = self.state();
         self.keep_seen(&mut state.pose);
         state.arranged.superposed &= state.arranged.each.len() > 1;
+        state.arranged.around = state
+            .arranged
+            .around
+            .filter(|_| self.models.have_neighbours());
         let own: Vec<Own> = self.models.each().iter().map(Model::own).collect();
         for (shown, own) in state.arranged.each.iter_mut().zip(&own) {
             shown.whole |= !own.has_box;

@@ -50,6 +50,7 @@ use gizmol_core::colour::Colouring;
 use gizmol_core::conformations::Conformations;
 use gizmol_core::contacts::{Chemistry, Contact, Joining, Shares, Which};
 use gizmol_core::contour::Asked as AskedOfMap;
+use gizmol_core::crystal::Around;
 use gizmol_core::key::{self as colour_key, Entry as KeyEntry};
 use gizmol_core::mesh::TriMesh;
 use gizmol_core::model::distance;

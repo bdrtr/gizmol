@@ -5,6 +5,7 @@
 use std::sync::Arc;
 
 use crate::assembly::Operation;
+use crate::crystal::Neighbour;
 use crate::frames::Frames;
 use crate::model::Structure;
 use crate::secondary::Span;
@@ -102,6 +103,16 @@ impl Trajectory {
                 true => each().flat_map(|t| filled(of(t), t, nothing)).collect(),
                 false => Vec::new(),
             };
+        let mut start = 0;
+        let mut neighbours = Vec::new();
+        for t in each() {
+            let moved = t.neighbours.iter().map(|n| Neighbour {
+                atoms: start + n.atoms.start..start + n.atoms.end,
+                symmetry: n.symmetry.clone(),
+            });
+            neighbours.extend(moved);
+            start += t.elements.len() as u32;
+        }
         let numbers = |t: &Trajectory| match t.copied.is_empty() {
             true => (0..t.elements.len() as u32).collect(),
             false => t.copied.clone(),
@@ -126,6 +137,8 @@ impl Trajectory {
             assemblies: Vec::new(),
             copied: each().flat_map(numbers).collect(),
             structures,
+            crystal: None,
+            neighbours,
         }
     }
 }

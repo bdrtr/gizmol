@@ -19,6 +19,7 @@ the window, with its key beside it. Who opens it for the first time is better of
 - [The sequence](#the-sequence)
 - [Several structures](#several-structures)
 - [Biological assemblies](#biological-assemblies)
+- [What a crystal has beside it](#what-a-crystal-has-beside-it)
 - [Trajectories](#trajectories): [whole molecules](#whole-molecules-and-the-box)
 - [Sessions](#sessions)
 - [Pictures](#pictures)
@@ -113,6 +114,7 @@ The words:
 | `protein`, `dna`, `rna`, `nucleic`, `polymer` | the chains a cartoon is drawn along |
 | `water`, `ion` | an ion is a residue of one atom |
 | `ligand` | everything else: cofactors, drugs, sugars, lipids |
+| `neighbours` | what [the crystal has beside it](#what-a-crystal-has-beside-it), where that is shown |
 | `backbone`, `sidechain` | of proteins; of DNA and RNA, the sugars and phosphates, and the bases |
 | `helix`, `strand`, `coil` | of proteins, as drawn in the frame |
 | `chain A`, `chain A, B` | |
@@ -446,6 +448,26 @@ after the last to the atoms as the file lists them. Of several structures it is 
 
 Copies of chain `A` are called `A-2`, `A-3` and so on. A picked atom keeps its number in the file.
 
+## What a crystal has beside it
+
+A loop can be as it is because another molecule of the crystal leans on it, and a pocket can be closed
+by one. **Ctrl+B** (Cmd+B on a Mac) shows those that the crystal's symmetry puts within 5 Å of what is
+selected, or of everything where nothing is; again, it takes them away. The distance is yours with
+`neighbours within 8 of ligand`, and `--neighbours "within 8 of ligand"` has them in a picture:
+
+```bash
+gizmol 1iep --neighbours "within 5 of chain A" --draw "neighbours as cartoon, lightgrey" --image packing.png
+```
+
+A chain with an atom that near is shown whole, with its ligands and its water, and is called as an
+assembly's copies are: `A-2`, `A-3`. They are atoms like the others, to be drawn, measured and saved, and
+[contacts](#hydrogen-bonds-and-contacts) reach them; `neighbours` selects them. What a picked atom is says
+which operation put it there, `-x,y+1/2,-z+1`. One on an axis of the symmetry, which the crystal has once, is
+not shown twice, and neither is what an assembly has there already.
+
+It takes a file that states its crystal's cell and space group, as PDB and mmCIF files do. Where a virus's
+file lists a part of what its crystal repeats (`MTRIX`, `_struct_ncs_oper`), the copies are of that part.
+
 ## Residues in several conformations
 
 A crystal holds a molecule many times over, and where its copies are not all alike, the file has a
@@ -715,6 +737,7 @@ A view kept has all it says like the session itself, and needs to say only what 
 parts of its own it has those and none of the session's; `part = []` before its tables is none at all.
 
 Later parts lie over earlier ones. At the top, `superpose = true` lays the structures over the first,
+`neighbours = "within 5 of ligand"` shows what their crystals have there,
 `box = true` draws the box, and `frame` is the one shown, counted from 1. A session of a later version of gizmol's format is refused
 by an earlier gizmol, not half shown.
 
@@ -879,7 +902,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | | |
 |---|---|
 | Files | `open FILE or IDENTIFIER...`, `add` the same beside what is shown, `close NAME`, `call NAME NEW`, `save FILE.gizmol` or `.gzs`, `run FILE`; `fetch` asks in the window, where `resume` opens what was shown the last time |
-| Structures | `assembly 2` or `none`, `conformations all` or `first`, `superpose on` or `off` |
+| Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `conformations all` or `first`, `superpose on` or `off` |
 | A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` in the window |
 | All of it | `style cartoon`, `colour chain`, `colour orange`, `clear` |
 | Some of it | `draw SELECTION as STYLE, COLOURING`, `hide`, `label`, `label-atoms`, `contacts` and `polar-contacts SELECTION`, `contacts-percent` and `polar-contacts-percent SELECTION` with [how much of a run each is there](#through-a-run), `around SELECTION` for the residues within 5 Å, `site SELECTION` for itself alone; `hide nothing`, and so on, takes those away |
@@ -1008,6 +1031,7 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 --depth-cue                                         what is far fades into the background
 --key                                               a key to the colours
 --assembly 2 | none                                 the second the file states; the atoms as listed
+--neighbours "within 5 of SELECTION"                 what the crystal has there, beside the file's own
 --all-conformations                                 of the residues that have several, not the first alone
 --draw "SELECTION as STYLE, COLOURING"              some of it another way, as often as you like;
                                                     the colouring may be left out

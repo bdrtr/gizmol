@@ -170,6 +170,8 @@ pub enum Action {
     Text(Text),
     /// Shows the next of the biological assemblies the file states, or what it lists.
     NextAssembly,
+    /// Shows what the crystal has beside what is selected, or takes it away.
+    Neighbours,
     /// Shows every conformation of the residues that have several, or the first of each.
     Conformations,
     /// Lays the structures shown over the first of them, or back where their files have them.
@@ -343,6 +345,7 @@ impl Action {
             Action::Text(Text::Smaller) => "text smaller",
             Action::Text(Text::Usual) => "text usual",
             Action::NextAssembly => "assembly next",
+            Action::Neighbours => "neighbours",
             Action::Conformations => "conformations",
             Action::Superpose => "superpose",
             Action::Box => "box",
@@ -436,6 +439,7 @@ impl Action {
             Action::Text(Text::Smaller) => "smaller text",
             Action::Text(Text::Usual) => "text as large as usual",
             Action::NextAssembly => "the next assembly, or the file's atoms",
+            Action::Neighbours => "what its crystal has beside it",
             Action::Conformations => "every conformation of its residues",
             Action::Superpose => "structures laid over the first",
             Action::Box => "the box, or the unit cell",
@@ -570,6 +574,12 @@ pub const BINDINGS: &[Binding] = &[
         KeyCode::KeyX,
         Action::Share,
         ["Cmd+X", "Ctrl+X"],
+    ),
+    bind_with(
+        Held::Command,
+        KeyCode::KeyB,
+        Action::Neighbours,
+        ["Cmd+B", "Ctrl+B"],
     ),
     bind_with(
         Held::Command,
@@ -760,6 +770,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::Share,
                 Action::Keep,
                 Action::NextAssembly,
+                Action::Neighbours,
                 Action::Conformations,
                 Action::Superpose,
                 Action::Box,

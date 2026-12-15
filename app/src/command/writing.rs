@@ -46,6 +46,8 @@ impl Display for Command {
                 of.iter()
                     .try_for_each(|of| write!(f, " of {}", written(of)))
             }
+            Command::Neighbours(None) => f.write_str("neighbours off"),
+            Command::Neighbours(Some(around)) => write!(f, "neighbours {around}"),
             Command::Fit(None) => f.write_str("fit off"),
             Command::Fit(Some(by)) => write!(f, "fit {}", by.text()),
             Command::Smooth(0) => f.write_str("smooth off"),

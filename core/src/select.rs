@@ -102,6 +102,8 @@ enum Expression {
     Backbone,
     Sidechain,
     Structure(Secondary),
+    /// What a crystal's symmetry put beside the others.
+    Neighbours,
     Chain(Vec<Pattern>),
     /// Structures, by name or place.
     Of(Vec<Pattern>),

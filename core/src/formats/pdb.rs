@@ -28,6 +28,8 @@
 //! - `CRYST1`: the box, of every model after it until another, as a simulation's writer gives each
 //!   its own. It is a crystal's in a file that says how its structure was found (`EXPDTA`) or whose
 //!   space group is not `P 1`, else a simulation's.
+//!   Its space group, and whether the atoms are on its usual axes (`SCALEn`), are for what the
+//!   crystal has beside them ([`crate::crystal`]).
 //! - `TITLE`: the frames' comment.
 //!
 //! The format states no bond orders: the standard residues' double bonds are the dictionary's
@@ -46,6 +48,7 @@ use super::common::{assemble, gather, guessed, ion, stated_cell, symbol, Alterna
 use super::{error, ParseError};
 use crate::assembly::{Assembly, Operation};
 use crate::conformations::Conformations;
+use crate::crystal::Crystal;
 use crate::secondary::{Secondary, Span};
 use crate::{bead, dictionary};
 use crate::{AtomLabel, Element, Filling, Trajectory};
@@ -257,6 +260,8 @@ fn read(text: &str, conformations: Conformations) -> Result<Trajectory, ParseErr
     let mut remark_350: Vec<&str> = Vec::new();
     let is_left_justified = is_left_justified(text);
     let (mut cell, mut is_crystal) = (None, false);
+    let mut group = String::new();
+    let mut axes = [[f64::NAN; 4]; 3];
 
     for (i, line) in text.lines().enumerate() {
         let n = i + 1;
@@ -282,8 +287,14 @@ fn read(text: &str, conformations: Conformations) -> Result<Trajectory, ParseErr
                     }
                     _ => None,
                 };
-                let group = columns(line, 56, 66).replace(' ', "");
-                is_crystal |= !["", "P1"].contains(&group.as_str());
+                group = columns(line, 56, 66).trim().to_string();
+                is_crystal |= !["", "P1"].contains(&group.replace(' ', "").as_str());
+            }
+            record @ ("SCALE1" | "SCALE2" | "SCALE3") => {
+                let number = |(from, to)| columns(line, from, to).trim().parse::<f64>();
+                let row = [(11, 20), (21, 30), (31, 40), (46, 55)].map(number);
+                let place = usize::from(record.as_bytes()[5] - b'1');
+                axes[place] = row.map(|number| number.unwrap_or(f64::NAN));
             }
             "MODEL" => {
                 if open.is_some() {
@@ -383,6 +394,9 @@ fn read(text: &str, conformations: Conformations) -> Result<Trajectory, ParseErr
     trajectory.orders = dictionary::orders(&trajectory.labels);
     let chains: Vec<&str> = trajectory.labels.iter().map(|l| l.chain.as_str()).collect();
     trajectory.assemblies = assemblies(&remark_350, &chains);
+    let cell = trajectory.frames.first().cell;
+    let has_axes = axes.iter().flatten().all(|v| v.is_finite());
+    trajectory.crystal = Crystal::stated(&group, cell, has_axes.then_some(axes));
     let title = title.to_ascii_uppercase();
     trajectory.confidence = title.contains("ALPHAFOLD") && title.contains("PREDICTION");
     bead::tell(&mut trajectory);

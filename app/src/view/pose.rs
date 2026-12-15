@@ -9,6 +9,8 @@ use super::*;
 pub struct Look {
     /// The assembly, from 0; none for the atoms as the file lists them.
     pub assembly: Option<usize>,
+    /// What of their crystals is shown beside them, if anything is.
+    pub around: Option<Around>,
     /// Which conformations are read of the residues that have several.
     pub conformations: Conformations,
     /// Whether the structures are laid over the first.
@@ -77,6 +79,7 @@ impl Default for Look {
     fn default() -> Look {
         Look {
             assembly: Some(0),
+            around: None,
             conformations: Conformations::First,
             superpose: false,
             boxed: false,
@@ -208,6 +211,9 @@ impl View {
         };
         self.boxed = look.boxed;
         let mut amiss = Vec::new();
+        if look.around.is_some() {
+            amiss.extend(self.show_neighbours(look.around).err());
+        }
         if let Some(by) = look.fit {
             let onto = Onto { frame: 0, by };
             match self.models.lay_frames(Some(&onto)) {

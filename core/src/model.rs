@@ -7,6 +7,7 @@ use std::ops::Range;
 use crate::assembly::{Assembly, Operation};
 use crate::bead::Kind;
 use crate::bonds::Order;
+use crate::crystal::{Crystal, Neighbour};
 use crate::frames::Frames;
 use crate::polymer::{is_water, residues};
 use crate::secondary::Span;
@@ -192,6 +193,10 @@ pub struct Trajectory {
     /// file read by its name, several for a system put together of several. Empty where it has no
     /// name; it is one structure then too.
     pub structures: Vec<Structure>,
+    /// The symmetry of the crystal the file is of, where it names its space group.
+    pub crystal: Option<Crystal>,
+    /// What such a symmetry put beside the other atoms ([`with_neighbours`](Self::with_neighbours)).
+    pub neighbours: Vec<Neighbour>,
 }
 
 impl Trajectory {
@@ -222,6 +227,8 @@ impl Trajectory {
             assemblies: Vec::new(),
             copied: Vec::new(),
             structures: Vec::new(),
+            crystal: None,
+            neighbours: Vec::new(),
         }
     }
 
@@ -444,6 +451,8 @@ impl Trajectory {
             assemblies: self.assemblies.clone(),
             copied: self.copied.clone(),
             structures: self.structures.clone(),
+            crystal: self.crystal.clone(),
+            neighbours: self.neighbours.clone(),
         }
     }
 }

@@ -3,6 +3,7 @@
 
 use std::fmt;
 
+use crate::crystal::Neighbour;
 use crate::Trajectory;
 
 /// A measurement between atoms picked in order.
@@ -91,7 +92,7 @@ impl fmt::Display for Measure {
 
 /// How atom `atom` is named in frame `frame`: its element, who it is if the file says, its number
 /// in the file, and where it is, Å — `O  OG1 THR 12 A  #93  (12.351, -3.210, 8.765)`. Of several
-/// structures, which one it is of too.
+/// structures, which one it is of too; and of a crystal's neighbours, what put it there.
 pub fn describe(trajectory: &Trajectory, frame: usize, atom: u32) -> String {
     let i = atom as usize;
     let [x, y, z] = trajectory.frames.at(frame).exact()[i];
@@ -113,6 +114,10 @@ pub fn describe(trajectory: &Trajectory, frame: usize, atom: u32) -> String {
         true => format!("({x:.3}, {y:.3}, {z:.3})"),
         false => "not in this frame".to_string(),
     };
+    let is_of = |n: &&Neighbour| n.atoms.contains(&atom);
+    if let Some(neighbour) = trajectory.neighbours.iter().find(is_of) {
+        line += &format!("  at {}", neighbour.symmetry);
+    }
     if let Some(part) = trajectory.occupancies.get(i).filter(|part| **part != 1.0) {
         line += &format!("  occupancy {part:.2}");
     }
