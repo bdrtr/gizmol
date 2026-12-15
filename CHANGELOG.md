@@ -14,6 +14,10 @@ any of them may change how something works.
   ligand into ligand.pdb`. A structure laid over another, an assembly with its copies, a frame of a run; with
   the bonds and orders of ligands, and chains of one name told apart. Of 109 files written, most of them PDB
   entries, gemmi, Biopython and PyMOL read every atom.
+- X finds more of what holds a ligand: π stacks, cation–π contacts, halogen bonds and water bridges, by PLIP's
+  criteria, each in a colour of its own, beside the hydrogen bonds, salt bridges and hydrophobic contacts. On
+  61 entries every π stack that PLIP finds is found. `contacts SELECTION` and sessions that have all contacts
+  draw these too; `polar-contacts` is as it was.
 
 ## [0.4.0] — 2026-12-15
 

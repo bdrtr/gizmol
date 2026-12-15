@@ -53,7 +53,8 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   yapıyı birleştirmez, adı aynı olan zincirler `chain_of` ile ayrılır. `superpose.rs`: en iyi hizalanan zincir çifti (BLOSUM62),
   Horn'un dördeyleri, 2 Å'dan uzak çiftler matchmaker'ın hızıyla atılır; ölçüt: numpy SVD ile son basamağa kadar aynı (4AKE/1AKE
   112/214 çiftte 1,083 Å, 1HHO/4HHB). `contacts.rs` (`Role::Joined`, X): hidrojen bağı
-  (Baker–Hubbard), tuz köprüsü, hidrofobik temas; ekrandaki karede her seferinde yeniden bulunur. `chemistry.rs` hangi atomun verip
+  (Baker–Hubbard), tuz köprüsü, hidrofobik temas; X'in ikinci basışında ayrıca π istifi, katyon–π (`contacts/rings.rs`; halkalar `chemistry/rings.rs`: 5–6 atom, hepsi çift bağa ortak),
+  halojen bağı (florsuz), su köprüsü (`contacts/water.rs`), PLIP'in ölçüleriyle; halka ve yük bir `Group`, çizgi ortasından (`Contact::ends`). Ölçüt: `--example contacts` ile PLIP 3.0.1, 61 girdi; ekrandaki karede her seferinde yeniden bulunur. `chemistry.rs` hangi atomun verip
   aldığını bağ derecelerinden çıkarır, dosyada yoksa hidrojeni yerleştirir. Bağımsız ölçüt: hidrojenli adk_oplsaa.gro'da düz
   hesapla 186/186, hidrojenleri silinince 177'si. `map.rs`: ızgaradaki sayılar (yoğunluk, orbital, potansiyel) ve bir seviyedeki yüzeyi ya da çizgileri; ağı `net.rs` kurar
   (moleküler yüzeyle ortak). `conformations.rs`: birkaç konformasyonlu kalıntılar; ilki ya da (0, `--all-conformations`) hepsi okunur. Farklı harfli iki atom hiç

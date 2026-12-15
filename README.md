@@ -17,7 +17,7 @@ install.
   AlphaFold's database. Or open a file of your own: PDB, mmCIF, BinaryCIF, GRO, GROMACS' run input, SDF, MOL2 or XYZ.
 - **Say what to show**: `chain A and 40-60`, `residues within 5 of ligand`, each part in a style and
   colours of its own. Several structures at once, one laid over another.
-- **Judge a ligand**: its hydrogen bonds, salt bridges and hydrophobic contacts, its fit to the electron
+- **Judge a ligand**: its hydrogen bonds, salt bridges, hydrophobic contacts, π stacks, cation–π contacts and halogen bonds, its fit to the electron
   density, a docking's poses one after another, the electrostatic potential on the surface.
 - **Follow a simulation**: GROMACS', NAMD's, Amber's and LAMMPS's trajectories larger than memory, molecules made whole across the
   box, every frame laid over one, RMSD and RMSF as plots, distances and areas as tables. Martini's coarse-grained

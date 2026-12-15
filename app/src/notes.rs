@@ -93,7 +93,7 @@ impl Notes {
         let drawn = contacts.iter().take(contacts::MOST);
         let mut lines: Vec<CompactInstance> = drawn
             .flat_map(|contact| {
-                let [from, to] = contact.ends().map(|atom| positions[atom as usize]);
+                let [from, to] = contact.ends(positions);
                 let colour = opaque(contact.kind.colour());
                 let dashes = dashes(from, to).into_iter();
                 dashes.map(move |dash| line(&dash, CONTACT, colour))

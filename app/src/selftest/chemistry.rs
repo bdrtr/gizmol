@@ -172,7 +172,7 @@ fn contacts(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let said = hud(&run);
     press(&mut run, KeyCode::KeyX);
     // (its bases' carbons are beside nitrogen and oxygen, and its sugars far from the other's)
-    let more = hud(&run).contains("no hydrophobic contacts of chain A");
+    let more = hud(&run).contains("hydrophobic contacts, ");
     press(&mut run, KeyCode::KeyX);
     let none = dashes(&run).len();
     checks.push((

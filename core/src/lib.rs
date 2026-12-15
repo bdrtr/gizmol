@@ -32,7 +32,8 @@
 //! - [`pick`]: which ball the pointer is on, and the atoms a click picks.
 //! - [`measure`]: who a picked atom is, and the distance, angle or dihedral angle between them.
 //! - [`notes`]: the names written beside residues and atoms, and the measurements that stay.
-//! - [`contacts`]: hydrogen bonds, salt bridges and hydrophobic contacts, by published criteria.
+//! - [`contacts`]: hydrogen bonds, salt bridges, hydrophobic contacts, π stacks, cation–π contacts, halogen
+//!   bonds and water bridges, by published criteria.
 //! - [`key`]: what the colours of a drawing mean, for the key beside a figure.
 //! - [`paper`]: a picture's size in print: millimetres, and dots an inch.
 //! - [`site`]: the residues within reach of picked ones — a ligand's binding pocket.

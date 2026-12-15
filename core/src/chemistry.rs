@@ -9,13 +9,17 @@
 //! nitrogens give and take, and it may carry a charge. Where the orders are not known either, as
 //! of a ligand in a PDB file, what is flat counts as having a double bond.
 
+use std::collections::BTreeMap;
 use std::ops::Range;
 
 use crate::bonds::Order;
 use crate::conformations::Together;
+use crate::contacts::Group;
 use crate::polymer::Polymer;
 use crate::vector::{add, dot, length, normalised, sub};
 use crate::{Element, Trajectory};
+
+mod rings;
 
 const N: Element = Element::N;
 const O: Element = Element::O;
@@ -63,6 +67,15 @@ pub struct Chemistry {
     pub(crate) greasy: Vec<bool>,
     /// The charged group each is of, if it is of one.
     pub(crate) charged: Vec<Option<Charged>>,
+    /// The positive ones of these, and the flat rings.
+    pub(crate) positive: Vec<Group>,
+    pub(crate) rings: Vec<Group>,
+    /// The carbon of each chlorine, bromine and iodine, and whether each atom takes a halogen bond.
+    pub(crate) halogen: Vec<Option<u32>>,
+    pub(crate) takes_halogen: Vec<bool>,
+    /// Whether each is a hydrogen, and whether a water's oxygen.
+    hydrogen: Vec<bool>,
+    pub(crate) water: Vec<bool>,
     /// Which residue each is of, else, where the file names none, which molecule.
     pub(crate) unit: Vec<u32>,
     /// Which structure each is of, and for each pair of them whether there are contacts between.
@@ -196,7 +209,20 @@ impl Chemistry {
         let (gives, takes) = polar.unzip();
         let greasy = (0..count as u32).map(|i| reading.is_greasy(i)).collect();
         let structure = (0..count).map(|i| trajectory.structure_of(i) as u32);
+        let is_water = |i: usize| trajectory.elements[i] == O && trajectory.is_water(i);
+        let takes: Vec<bool> = takes;
+        let takes_halogen = (0..count as u32).map(|i| {
+            let is_end = || reading.heavy(i).count() == 1;
+            (takes[i as usize] && reading.heavy(i).next().is_some())
+                || (trajectory.elements[i as usize].symbol() == "S" && is_end())
+        });
         Chemistry {
+            positive: positive(&charged),
+            rings: reading.rings(),
+            halogen: (0..count as u32).map(|i| reading.halogen(i)).collect(),
+            takes_halogen: takes_halogen.collect(),
+            hydrogen: trajectory.elements.iter().map(|e| *e == H).collect(),
+            water: (0..count).map(is_water).collect(),
             gives,
             takes,
             greasy,
@@ -221,11 +247,30 @@ impl Chemistry {
         }
     }
 
+    /// The neighbours of `atom` that are not hydrogens.
+    pub(crate) fn heavy(&self, atom: u32) -> impl Iterator<Item = u32> + '_ {
+        let near = self.near.at(atom).iter().copied();
+        near.filter(|&n| !self.hydrogen[n as usize])
+    }
+
     /// Whether `b` is at most `bonds` bonds from `a`.
     fn is_within(&self, a: u32, b: u32, bonds: usize) -> bool {
         let further = |&next: &u32| bonds > 0 && self.is_within(next, b, bonds - 1);
         a == b || (bonds > 0 && self.near.at(a).iter().any(further))
     }
+}
+
+/// The positive groups of `charged`.
+fn positive(charged: &[Option<Charged>]) -> Vec<Group> {
+    let each = (0..)
+        .zip(charged)
+        .filter_map(|(atom, of)| Some((atom, (*of)?)));
+    let mut groups: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+    for (atom, of) in each.filter(|(_, of)| of.is_positive) {
+        groups.entry(of.group).or_default().push(atom);
+    }
+    let groups = groups.values().filter_map(|atoms| Group::of(atoms));
+    groups.collect()
 }
 
 /// Which residue each atom is of, by the first atom of it; where the file names none, which molecule.
@@ -521,6 +566,16 @@ impl Reading<'_> {
                 (away(), false)
             }
             _ => (None, false),
+        }
+    }
+
+    /// The carbon of a halogen that has a side without electrons, across from it, for another atom's lone
+    /// pair: chlorine, bromine and iodine have; fluorine has none.
+    fn halogen(&self, atom: u32) -> Option<u32> {
+        let symbol = self.trajectory.elements[atom as usize].symbol();
+        match *self.near.at(atom) {
+            [carbon] if matches!(symbol, "Cl" | "Br" | "I") && self.is(carbon, C) => Some(carbon),
+            _ => None,
         }
     }
 

@@ -181,7 +181,8 @@ symmetry puts beside a molecule is where gemmi puts it.
       kept in sessions and scripts, and in the key to the colours.
 - [x] What is selected, or all of it, saved as PDB or mmCIF, where it is drawn: one structure laid
       over another, an assembly, a frame of a run.
-- [ ] The contacts not found yet: aromatic rings stacked, a cation over a ring, halogen bonds.
+- [x] The contacts not found yet: aromatic rings stacked, a cation over a ring, halogen bonds; and water
+      bridges, as PLIP names these too.
 - [ ] How much of a run each contact is there, in percent of its frames: in a table, and beside what
       is drawn.
 - [ ] Colour by hydrophobicity, of amino acids and of surfaces.

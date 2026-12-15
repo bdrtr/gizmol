@@ -154,7 +154,7 @@ pub enum Action {
     /// Writes the names of what is selected beside it: its residues', then its atoms', then none.
     Name,
     /// Draws what holds what is selected, or the ligands, to the others: hydrogen bonds and salt
-    /// bridges, then hydrophobic contacts too, then none.
+    /// bridges, then every other kind too, then none.
     Contacts,
     /// Keeps the measurement between the atoms picked on the molecule.
     Keep,

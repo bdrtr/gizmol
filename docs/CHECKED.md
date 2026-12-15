@@ -3,12 +3,13 @@
 What gizmol works out, beside what other programs say of the same entries of the PDB, and why they differ
 where they do. Anyone can repeat it; how is said under each.
 
-Last done on 11 December 2026; atoms written, on 16 December.
+Last done on 11 December 2026; contacts and atoms written, on 16 December.
 
 | | Against | On | The same |
 |---|---|---|---|
 | Helices and strands | DSSP 4.6.1 | 47,162 amino acids of 93 entries | 99.98 %: all but 9 |
 | The area water can touch | DSSP 4.6.1 | the same | 0.70 Å² from it on average, 13 amino acids by more than 5 Å²; a whole entry by 0.33 % at most |
+| What holds ligands: π stacks, cation–π contacts, halogen bonds | PLIP 3.0.1 | the ligands of 61 entries | every one of PLIP's 25, 16 and 26, but for one charge and three fluorines |
 | RMSD | CE, as the RCSB PDB runs it | 41 pairs of chains | all, to the hundredth of an Å it gives |
 | Atoms written as PDB and mmCIF | gemmi, Biopython, PyMOL | 109 files, each written as both | every atom, its name and its place |
 
@@ -71,6 +72,32 @@ tried.
 
 ```bash
 cargo run --release -p gizmol-core --example rewritten -- --into written ~/.cache/gizmol/*.cif.gz
+```
+
+## Contacts
+
+π stacks, cation–π contacts and halogen bonds are found by [PLIP](https://github.com/pharmai/plip)'s criteria.
+61 entries were given to both, and the residues that a ligand is held by compared:
+
+| | both | PLIP alone | gizmol alone |
+|---|---|---|---|
+| π stacks | 25 | 0 | 4 |
+| cation–π contacts | 15 | 1 | 13 |
+| halogen bonds | 23 | 3 | 4 |
+
+- The four stacks more are within PLIP's limits, worked out again with numpy; why PLIP has none was not looked into.
+- PLIP has the nitrogen of an N-oxide (1OKC) for a charge over a tryptophan. Here it is none, as the oxygen
+  beside it has the opposite one.
+- PLIP asks more of a ligand's tertiary amine, how its three bonds lie to the ring, and so has none of nicotine's
+  contacts in the acetylcholine-binding protein (1UW6) with tryptophan 143, which its authors describe.
+- PLIP's three halogen bonds more are fluorine's. Those more here are to other ligands.
+
+Hydrogen bonds and salt bridges go by narrower limits here than in PLIP, by [others' criteria](GUIDE.md#hydrogen-bonds-and-contacts),
+and water bridges by these hydrogen bonds. So they are not the same, nor meant to be. Of PLIP's hydrophobic
+contacts one was not found; here there are more, as PLIP leaves some out where a ring is stacked.
+
+```bash
+cargo run --release -p gizmol-core --example contacts -- FILE...
 ```
 
 ## RMSD

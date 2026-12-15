@@ -50,8 +50,8 @@
 //! --hide "water"               some of it not at all
 //! --label "ligand"             the names of its residues written beside them; --label-atoms, its
 //!                              atoms'
-//! --contacts "ligand"          its hydrogen bonds, salt bridges and hydrophobic contacts with the
-//!                              rest; --polar-contacts, without the last
+//! --contacts "ligand"          its contacts of every kind with the rest;
+//!                              --polar-contacts, hydrogen bonds and salt bridges alone
 //! --measure "#12 to #40"        a distance drawn and written; of three atoms an angle, of four a
 //!                              dihedral
 //! --around "ligand"            only the residues within 5 Å of some of it

@@ -1,5 +1,6 @@
-//! What holds two molecules, or two parts of one, to each other: hydrogen bonds, salt bridges and
-//! hydrophobic contacts, by criteria others have published ([`Kind::criterion`]).
+//! What holds two molecules, or two parts of one, to each other: hydrogen bonds, also by way of a water,
+//! salt bridges, hydrophobic contacts, flat rings stacked on one another or under a positive charge, and
+//! halogen bonds, by criteria others have published ([`Kind::criterion`]).
 //!
 //! A hydrogen that a hydrogen bond's nitrogen or oxygen has is where the file has it. Where a file
 //! has none of its residue's, as most crystal structures do not, it is put 1 Å from its atom where
@@ -11,6 +12,12 @@ use std::collections::HashSet;
 use crate::cells::Cells;
 pub use crate::chemistry::Chemistry;
 use crate::chemistry::Gives;
+mod group;
+mod rings;
+mod water;
+
+pub use group::Group;
+
 use crate::vector::{across, add, any_across, cross, dot, length, normalised, scale, sub};
 
 /// The furthest a hydrogen is from what takes it, Å, and the least angle at it, degrees (Baker and
@@ -20,6 +27,12 @@ const H_BOND: (f64, f64) = (2.5, 120.0);
 const SALT: f64 = 4.0;
 /// The furthest two carbons are from each other, Å (Salentin et al., 2015).
 const HYDROPHOBIC: f64 = 4.0;
+/// The furthest a halogen is from what takes it, Å; the angle at the halogen and at what takes it,
+/// degrees, and how far from these either may be (Salentin et al., 2015).
+const HALOGEN: f64 = 4.0;
+const AT_HALOGEN: f64 = 165.0;
+const AT_TAKER: f64 = 120.0;
+const OFF: f64 = 30.0;
 /// How far a hydrogen is put from its nitrogen or oxygen, Å.
 const TO_HYDROGEN: f64 = 1.0;
 /// The furthest of all from atom to atom, Å: a hydrogen bond's two are within 3.5 and the little a
@@ -44,11 +57,28 @@ pub enum Kind {
     Salt,
     /// Between carbons that are bonded to nothing but carbon and hydrogen.
     Hydrophobic,
+    /// Between two flat rings, one on the other or its edge on it.
+    Stacking,
+    /// Between a positive group and a flat ring it is over.
+    Cation,
+    /// From a chlorine, a bromine or an iodine, on the side away from its carbon, to a lone pair.
+    Halogen,
+    /// From a water that has a hydrogen bond to what the contacts are of, its hydrogen bond to the
+    /// rest.
+    Water,
 }
 
 impl Kind {
     /// Every kind.
-    pub const ALL: [Kind; 3] = [Kind::Hydrogen, Kind::Salt, Kind::Hydrophobic];
+    pub const ALL: [Kind; 7] = [
+        Kind::Hydrogen,
+        Kind::Salt,
+        Kind::Hydrophobic,
+        Kind::Stacking,
+        Kind::Cation,
+        Kind::Halogen,
+        Kind::Water,
+    ];
 
     /// What `count` of it are called.
     pub fn name(self, count: usize) -> &'static str {
@@ -59,6 +89,14 @@ impl Kind {
             (Kind::Salt, _) => "salt bridges",
             (Kind::Hydrophobic, 1) => "hydrophobic contact",
             (Kind::Hydrophobic, _) => "hydrophobic contacts",
+            (Kind::Stacking, 1) => "π stack",
+            (Kind::Stacking, _) => "π stacks",
+            (Kind::Cation, 1) => "cation–π contact",
+            (Kind::Cation, _) => "cation–π contacts",
+            (Kind::Halogen, 1) => "halogen bond",
+            (Kind::Halogen, _) => "halogen bonds",
+            (Kind::Water, 1) => "water bridge",
+            (Kind::Water, _) => "water bridges",
         }
     }
 
@@ -69,6 +107,10 @@ impl Kind {
             Kind::Hydrogen => [0.110, 0.576, 0.871],
             Kind::Salt => [0.910, 0.486, 0.071],
             Kind::Hydrophobic => [0.859, 0.373, 0.659],
+            Kind::Stacking => [0.100, 0.480, 0.200],
+            Kind::Cation => [0.820, 0.740, 0.050],
+            Kind::Halogen => [0.420, 0.150, 0.800],
+            Kind::Water => [0.300, 0.850, 0.780],
         }
     }
 
@@ -78,6 +120,10 @@ impl Kind {
             Kind::Hydrogen => "blue",
             Kind::Salt => "orange",
             Kind::Hydrophobic => "pink",
+            Kind::Stacking => "green",
+            Kind::Cation => "yellow",
+            Kind::Halogen => "violet",
+            Kind::Water => "turquoise",
         }
     }
 
@@ -87,6 +133,10 @@ impl Kind {
             Kind::Hydrogen => "H···A < 2.5 Å, D–H···A > 120°: Baker & Hubbard 1984",
             Kind::Salt => "N to O < 4 Å: Barlow & Thornton 1983",
             Kind::Hydrophobic => "C to C < 4 Å: PLIP, Salentin et al. 2015",
+            Kind::Stacking => "middles < 5.5 Å, < 2 Å off, 0 or 90 ± 30°: PLIP",
+            Kind::Cation => "< 6 Å from its middle, < 2 Å off: PLIP",
+            Kind::Halogen => "X···A < 4 Å, C–X···A 165 ± 30°: PLIP",
+            Kind::Water => "a hydrogen bond to each, 71–140° apart as in PLIP",
         }
     }
 }
@@ -96,7 +146,7 @@ impl Kind {
 pub enum Which {
     /// Hydrogen bonds and salt bridges.
     Polar,
-    /// Those and the hydrophobic ones.
+    /// Those and every other kind.
     All,
 }
 
@@ -111,7 +161,7 @@ impl Which {
 
     /// Whether `kind` is one of them.
     pub fn has(self, kind: Kind) -> bool {
-        self == Which::All || kind != Kind::Hydrophobic
+        self == Which::All || matches!(kind, Kind::Hydrogen | Kind::Salt)
     }
 }
 
@@ -121,18 +171,28 @@ pub struct Contact {
     /// Of which kind.
     pub kind: Kind,
     /// The two, no hydrogens: of a hydrogen bond the one that gives first, of a salt bridge the
-    /// positive one.
+    /// positive one, of a halogen bond the halogen. Of a ring or a charge over one, the first atom of it.
     pub atoms: [u32; 2],
     /// A hydrogen bond's hydrogen, where the file has it.
     pub hydrogen: Option<u32>,
+    /// The rings, or the charge and the ring, where it is between these and not between atoms.
+    pub groups: [Option<Group>; 2],
     /// What its [criterion](Kind::criterion) goes by, Å: from the hydrogen, or between the two.
     pub length: f64,
 }
 
 impl Contact {
-    /// The atoms a line between the two is drawn from and to: a hydrogen bond's from its hydrogen.
-    pub fn ends(&self) -> [u32; 2] {
-        [self.hydrogen.unwrap_or(self.atoms[0]), self.atoms[1]]
+    /// Where a line between the two is drawn from and to, with the atoms at `positions`: a hydrogen bond's
+    /// from its hydrogen, a ring's from its middle.
+    pub fn ends(&self, positions: &[[f64; 3]]) -> [[f64; 3]; 2] {
+        let [one, other] = self
+            .groups
+            .map(|group| group.map(|group| group.middle(positions)));
+        let at = |atom: u32| positions[atom as usize];
+        [
+            one.unwrap_or_else(|| at(self.hydrogen.unwrap_or(self.atoms[0]))),
+            other.unwrap_or_else(|| at(self.atoms[1])),
+        ]
     }
 }
 
@@ -181,7 +241,8 @@ fn at_one_time(
     let takes_part = |i: &u32| {
         let i = *i as usize;
         let polar = chemistry.gives[i].is_some() || chemistry.takes[i];
-        let greasy = which == Which::All && chemistry.greasy[i];
+        let halogen = chemistry.halogen[i].is_some() || chemistry.takes_halogen[i];
+        let greasy = which == Which::All && (chemistry.greasy[i] || halogen);
         (polar || greasy || chemistry.charged[i].is_some())
             && !hidden[i]
             && positions[i].iter().all(|v| v.is_finite())
@@ -193,7 +254,7 @@ fn at_one_time(
         .filter(|&i| of[i as usize])
         .filter(takes_part)
         .collect();
-    if own.is_empty() {
+    if own.is_empty() && which == Which::Polar {
         return Vec::new();
     }
     // Few are near a ligand: the others are known by the box around it.
@@ -229,7 +290,14 @@ fn at_one_time(
         }
         found
     });
-    thinned(chemistry, found.into_iter().flatten().collect())
+    let mut found: Vec<Contact> = found.into_iter().flatten().collect();
+    if which == Which::All {
+        found.extend(rings::found(chemistry, positions, of, hidden));
+        if !is_all {
+            found.extend(water::bridges(chemistry, positions, (of, hidden), &found));
+        }
+    }
+    thinned(chemistry, found)
 }
 
 /// Adds to `found` the contacts of two atoms.
@@ -256,6 +324,7 @@ fn pair(
                     kind: Kind::Hydrogen,
                     atoms: [giver, taker],
                     hydrogen,
+                    groups: [None; 2],
                     length,
                 });
             }
@@ -273,6 +342,7 @@ fn pair(
                 kind: Kind::Salt,
                 atoms: if one.is_positive { [a, b] } else { [b, a] },
                 hydrogen: None,
+                groups: [None; 2],
                 length: apart,
             });
         }
@@ -283,12 +353,40 @@ fn pair(
             kind: Kind::Hydrophobic,
             atoms: [a, b],
             hydrogen: None,
+            groups: [None; 2],
             length: apart,
         });
+    }
+    for [halogen, taker] in [[a, b], [b, a]] {
+        let is_one = which == Which::All && is_apart && apart < HALOGEN;
+        if is_one && takes_halogen(chemistry, positions, halogen, taker) {
+            found.push(Contact {
+                kind: Kind::Halogen,
+                atoms: [halogen, taker],
+                hydrogen: None,
+                groups: [None; 2],
+                length: apart,
+            });
+        }
     }
     if found.len() > before && !chemistry.can_meet(a, b) {
         found.truncate(before);
     }
+}
+
+/// Whether `halogen` is one whose side away from its carbon is where a lone pair of `taker` is.
+fn takes_halogen(chemistry: &Chemistry, positions: &[[f64; 3]], halogen: u32, taker: u32) -> bool {
+    let Some(carbon) = chemistry.halogen[halogen as usize] else {
+        return false;
+    };
+    let is_about = |[a, at, b]: [u32; 3], angle: f64| {
+        let way = |to: u32| normalised(sub(positions[to as usize], positions[at as usize]));
+        let is = dot(way(a), way(b)).clamp(-1.0, 1.0).acos().to_degrees();
+        (is - angle).abs() < OFF
+    };
+    chemistry.takes_halogen[taker as usize]
+        && is_about([carbon, halogen, taker], AT_HALOGEN)
+        && (chemistry.heavy(taker)).all(|next| is_about([halogen, taker, next], AT_TAKER))
 }
 
 /// How far `taker` is from the hydrogen of `giver` that is bonded to it, if one is, and which one of
@@ -364,9 +462,9 @@ fn thinned(chemistry: &Chemistry, mut found: Vec<Contact>) -> Vec<Contact> {
     found.retain(|contact| {
         let [a, b] = contact.atoms;
         let ends = match contact.kind {
-            Kind::Hydrogen => return true,
             Kind::Salt => [(group(a), group(b)); 2],
             Kind::Hydrophobic => [(a, unit(b)), (b, unit(a))],
+            _ => return true,
         };
         let is_free = ends
             .iter()
@@ -666,5 +764,170 @@ mod tests {
             ..Trajectory::together(&each)
         };
         assert_eq!(found(&two, "all", "", Which::All).len(), 1);
+    }
+
+    /// Molecules, each its atoms, where they are, and its bonds with their orders (4 is aromatic), as one
+    /// system of several structures; a charge is of the atom numbered before it.
+    type Made<'a> = (
+        &'a [(&'a str, [f64; 3])],
+        &'a [[u32; 3]],
+        Option<(u32, i32)>,
+    );
+
+    fn together(molecules: &[Made]) -> Trajectory {
+        let made = molecules.iter().map(|(atoms, bonds, charge)| {
+            let mut sdf = format!(
+                "\n\n\n{:>3}{:>3}  0  0  0  0  0  0  0  0999 V2000\n",
+                atoms.len(),
+                bonds.len()
+            );
+            for (symbol, [x, y, z]) in *atoms {
+                sdf += &format!("{x:10.4}{y:10.4}{z:10.4} {symbol:<3} 0  0\n");
+            }
+            for [a, b, order] in *bonds {
+                sdf += &format!("{a:>3}{b:>3}{order:>3}  0\n");
+            }
+            if let Some((atom, charge)) = charge {
+                sdf += &format!("M  CHG  1{atom:>4}{charge:>4}\n");
+            }
+            sdf::parse(&(sdf + "M  END\n$$$$\n")).expect("it reads")
+        });
+        let made: Vec<Trajectory> = made.collect();
+        let here = crate::assembly::Operation::IDENTITY;
+        Trajectory::together(&made.iter().map(|t| (t, here)).collect::<Vec<_>>())
+    }
+
+    /// A flat ring of six carbons about `middle`, whose plane has `along` and `aside`.
+    fn hexagon(
+        middle: [f64; 3],
+        along: [f64; 3],
+        aside: [f64; 3],
+    ) -> Vec<(&'static str, [f64; 3])> {
+        let corner = |k: u32| {
+            let turn = f64::from(k) * 60f64.to_radians();
+            let [a, b] =
+                [(along, turn.cos()), (aside, turn.sin())].map(|(v, by)| scale(v, 1.39 * by));
+            ("C", add(middle, add(a, b)))
+        };
+        (0..6).map(corner).collect()
+    }
+
+    const AROUND: [[u32; 3]; 6] = [
+        [1, 2, 4],
+        [2, 3, 4],
+        [3, 4, 4],
+        [4, 5, 4],
+        [5, 6, 4],
+        [6, 1, 4],
+    ];
+    const X: [f64; 3] = [1.0, 0.0, 0.0];
+    const Y: [f64; 3] = [0.0, 1.0, 0.0];
+    const Z: [f64; 3] = [0.0, 0.0, 1.0];
+
+    fn kinds(t: &Trajectory, kind: Kind) -> usize {
+        let all = found(t, "all", "", Which::All);
+        assert!(names(&found(t, "all", "", Which::Polar), kind).is_empty());
+        names(&all, kind).len()
+    }
+
+    #[test]
+    fn rings_are_stacked_flat_or_upright_and_over_one_another() {
+        let flat = hexagon([0.0; 3], X, Y);
+        let with = |other: Vec<(&'static str, [f64; 3])>| {
+            let t = together(&[(&flat, &AROUND, None), (&other, &AROUND, None)]);
+            kinds(&t, Kind::Stacking)
+        };
+        assert_eq!(with(hexagon([1.5, 0.0, 3.5], X, Y)), 1);
+        assert_eq!(with(hexagon([2.5, 0.0, 3.5], X, Y)), 0, "beside");
+        assert_eq!(with(hexagon([0.0, 0.0, 5.0], X, Z)), 1, "on its edge");
+        assert_eq!(with(hexagon([0.0, 0.0, 5.6], X, Z)), 0, "too far");
+        let tilted = scale(add(Y, Z), 0.5f64.sqrt());
+        assert_eq!(with(hexagon([0.0, 0.0, 4.0], X, tilted)), 0, "neither");
+        // A line is drawn from middle to middle.
+        let other = hexagon([0.0, 0.0, 3.5], X, Y);
+        let t = together(&[(&flat, &AROUND, None), (&other, &AROUND, None)]);
+        let chemistry = Chemistry::of(&t, &Polymer::of(&t), &bonds::of(&t));
+        let positions = &t.frames.first().positions;
+        let (all, none) = ([true; 12], [false; 12]);
+        let found = between(&chemistry, positions, &all, &none, Which::All);
+        let stack = found.iter().find(|c| c.kind == Kind::Stacking);
+        let [from, to] = stack.expect("a stack").ends(positions);
+        assert!(length(from) < 1e-3 && length(sub(to, [0.0, 0.0, 3.5])) < 1e-3);
+    }
+
+    #[test]
+    fn rings_are_known_by_their_bonds_and_by_their_shape() {
+        let count = |t: &Trajectory| {
+            let chemistry = Chemistry::of(t, &Polymer::of(t), &bonds::of(t));
+            chemistry.rings.len()
+        };
+        // Twelve base pairs: a purine's two and a pyrimidine's one in each.
+        let dna = pdb::parse(include_str!("../tests/data/1bna.pdb")).expect("1BNA");
+        assert_eq!(count(&dna), 36);
+        // A phenylalanine and two tyrosines; its prolines' are not flat.
+        let crambin = pdb::parse(include_str!("../tests/data/1crn.pdb")).expect("1CRN");
+        assert_eq!(count(&crambin), 3);
+        assert_eq!(count(&samples::benzene()), 1);
+        // The same six with single bonds, which is no shape of theirs.
+        let single = AROUND.map(|[a, b, _]| [a, b, 1]);
+        let ring = hexagon([0.0; 3], X, Y);
+        assert_eq!(count(&together(&[(&ring, &single, None)])), 0);
+    }
+
+    #[test]
+    fn a_positive_charge_is_held_over_a_ring_and_not_beside_it() {
+        let ring = hexagon([0.0; 3], X, Y);
+        let with = |at: [f64; 3], charge: Option<(u32, i32)>| {
+            let amine = [("N", at), ("C", add(at, [0.0, 0.0, 1.47]))];
+            let t = together(&[(&ring, &AROUND, None), (&amine, &[[1, 2, 1]], charge)]);
+            kinds(&t, Kind::Cation)
+        };
+        assert_eq!(with([0.5, 0.0, 4.0], Some((1, 1))), 1);
+        assert_eq!(with([2.5, 0.0, 4.0], Some((1, 1))), 0);
+        assert_eq!(with([0.0, 0.0, 6.1], Some((1, 1))), 0);
+    }
+
+    #[test]
+    fn a_halogen_is_bonded_on_the_side_away_from_its_carbon() {
+        let with = |halogen: &'static str, at: [f64; 3], beyond: [f64; 3]| {
+            let one = [("C", [-1.74, 0.0, 0.0]), (halogen, [0.0; 3])];
+            let other = [("O", at), ("C", add(at, beyond))];
+            let t = together(&[(&one, &[[1, 2, 1]], None), (&other, &[[1, 2, 2]], None)]);
+            kinds(&t, Kind::Halogen)
+        };
+        // The carbonyl's carbon is 120° from the halogen.
+        let bent = [0.61, 1.06, 0.0];
+        assert_eq!(with("Cl", [3.1, 0.0, 0.0], bent), 1);
+        assert_eq!(with("Br", [3.1, 0.0, 0.0], bent), 1);
+        assert_eq!(
+            with("F", [3.1, 0.0, 0.0], bent),
+            0,
+            "fluorine has no such side"
+        );
+        assert_eq!(with("Cl", [0.0, 3.1, 0.0], bent), 0, "beside it");
+        assert_eq!(with("Cl", [3.1, 0.0, 0.0], [1.22, 0.0, 0.0]), 0, "end on");
+        assert_eq!(with("Cl", [4.1, 0.0, 0.0], bent), 0, "too far");
+    }
+
+    #[test]
+    fn a_water_between_two_bonds_them() {
+        let with = |other: [f64; 3]| {
+            let t = gro(&[
+                (1, "LIG", "C1", [-1.2, 0.0, 0.0]),
+                (1, "LIG", "O1", [0.0, 0.0, 0.0]),
+                (2, "SOL", "OW", [2.8, 0.0, 0.0]),
+                (3, "ASN", "CG", add(other, [0.0, 1.2, 0.0])),
+                (3, "ASN", "OD1", other),
+            ]);
+            let of = |text: &str| found(&t, text, "", Which::All);
+            let [held, all] = [of("LIG"), of("all")];
+            assert_eq!(names(&held, Kind::Hydrogen), ["2:OW 1:O1"]);
+            // Of everything they are hydrogen bonds like any other.
+            assert!(names(&all, Kind::Water).is_empty());
+            names(&held, Kind::Water).len()
+        };
+        assert_eq!(with([3.7, 2.6, 0.0]), 1);
+        assert_eq!(with([5.6, 0.0, 0.0]), 0, "across from it");
+        assert_eq!(with([4.9, 3.6, 0.0]), 0, "too far from the water");
     }
 }

@@ -105,14 +105,14 @@ with its session file; `view/documents.rs`). Add a feature to the module it is a
 |---|---|
 | The system | `model.rs` (`Trajectory`, `Frame`, `AtomLabel`), `frames.rs`, `name.rs`, `element.rs`, `bead.rs` (coarse-grained beads: their sizes, kinds and colours, and how a file without types is told to be of them), `together.rs` (several structures as one system), `assembly.rs` (biological assemblies), `conformations.rs` (alternate locations), `unit_cell.rs` |
 | Files | `formats/`: one reader a format; `common.rs` what they share, `rows.rs` the categories of CIF files however they are written (`cif.rs` text, `bcif.rs` + `msgpack.rs` BinaryCIF), `molecules.rs` what SDF and MOL2 share, `prmtop.rs` and `psf.rs` topologies, which are opened with a file of where their atoms are, `stored.rs` binary trajectories read a piece at a time; `writing.rs` + `writing/` atoms written as PDB and mmCIF; `files.rs` where every reader's bytes come from: the disk, or what a page gave (a browser has no files) |
-| Chemistry and structure | `bonds.rs`, `dictionary.rs` (bond orders of the standard residues, from the wwPDB's Chemical Component Dictionary), `chemistry.rs` (donors, acceptors, hydrogens), `polymer.rs`, `secondary.rs`, `sequence.rs`, `contacts.rs`, `area.rs` (SASA), `measure.rs`, `superpose.rs` |
+| Chemistry and structure | `bonds.rs`, `dictionary.rs` (bond orders of the standard residues, from the wwPDB's Chemical Component Dictionary), `chemistry.rs` (donors, acceptors, hydrogens) + `chemistry/rings.rs` (flat rings), `polymer.rs`, `secondary.rs`, `sequence.rs`, `contacts.rs` + `contacts/` (rings, water, the middle of a `Group`), `area.rs` (SASA), `measure.rs`, `superpose.rs` |
 | Simulations | `whole.rs`, `motion.rs` (fitting, RMSD, RMSF), `smooth.rs`, `tables.rs`, `plot.rs` |
 | Maps | `map.rs`, `contour.rs`, `net.rs` |
 | What is drawn | `select.rs` + `select/` (the selection language: read, which atoms, atoms named), `scene.rs` + `scene/plan.rs` (which part draws what), `site.rs`, `style.rs`, `colour.rs`, `cartoon.rs`, `surface.rs`, `borders.rs`, `mesh.rs`, `sky.rs`, `notes.rs`, `key.rs`, `paper.rs`, `sight.rs`, `pick.rs` |
 | Helpers | `cells.rs` (neighbour search), `vector.rs`, `parallel.rs` (on one thread where there is one, as in a browser), `samples.rs` |
 
 `core/examples/` are tools run against real files: `inspect` (what a file is read as), `archive` (every file of
-a folder read and made into shapes), `spoiled` (real files damaged thousands of ways), `rewritten` (files written as PDB and mmCIF and read again), `dssp`, `select`, `motion`.
+a folder read and made into shapes), `spoiled` (real files damaged thousands of ways), `rewritten` (files written as PDB and mmCIF and read again), `contacts` (what holds ligands, to be held against PLIP), `dssp`, `select`, `motion`.
 
 ### app
 
@@ -169,7 +169,7 @@ The code names things in plain words. Where those are not the words of the field
 | `Style` | A representation: ball and stick, space filling, licorice, cartoon, surface, `SeeThrough` (cartoon with a transparent surface). |
 | `Colouring`, `Colouring::Own` | A colour scheme; or one colour that someone chose (`Rgb`), as a scheme of its own. |
 | `Site`, `Role::Site` | A binding site: the residues within 5 Å of what is selected, found once, in the frame it was asked in. |
-| `Role::Joined` | Contacts drawn: hydrogen bonds, salt bridges, hydrophobic contacts. |
+| `Role::Joined` | Contacts drawn: hydrogen bonds, salt bridges, hydrophobic contacts, π stacks and so on. |
 | `Role::Named`, `Naming` | Labels. |
 | `Polymer`, `Backbone`, `NucleicBackbone`, `monomers` | Chains of amino acids and of nucleotides, broken where a peptide or phosphodiester bond is missing. |
 | `Secondary` | Secondary structure, from the file or from a simplified DSSP. |

@@ -250,7 +250,7 @@ picture they are dark with a white edge, to be read on any background.
 ## Hydrogen bonds and contacts
 
 **X** draws what holds what is selected to everything else, dashed: its hydrogen bonds and salt
-bridges; X again, its hydrophobic contacts too; and again, none. With nothing selected it is the
+bridges; X again, every other kind of contact too; and again, none. With nothing selected it is the
 ligands' or, where there are none, everything's, such as the bonds between a protein's strands.
 Everything's are within a chain too; a selection's are only with what is not selected, so that
 `chain A` shows what holds it to chain B. They are found again in every frame of a run, and a row in
@@ -261,8 +261,18 @@ the list turns them off. What is hidden has none.
 | hydrogen bond | blue | the hydrogen is within 2.5 Å of the nitrogen or oxygen that takes it, and the angle at it is over 120° (Baker & Hubbard 1984, as MDTraj applies it) |
 | salt bridge | orange | the nitrogen of a positive group is within 4 Å of the oxygen of a negative one (Barlow & Thornton 1983) |
 | hydrophobic contact | pink | two carbons, bonded to nothing but carbon and hydrogen, are within 4 Å (as in PLIP, Salentin et al. 2015) |
+| π stack | green | the middles of two flat rings are within 5.5 Å, one less than 2 Å off the other's axis, and the rings within 30° of flat on one another or of upright (PLIP) |
+| cation–π contact | yellow | a positive group is within 6 Å of a flat ring's middle, and less than 2 Å off its axis (PLIP) |
+| halogen bond | violet | a chlorine, a bromine or an iodine is within 4 Å of an oxygen, a nitrogen or a sulphur, 165 ± 30° from its carbon and 120 ± 30° from what the other is bonded to (PLIP) |
+| water bridge | turquoise | a water has a hydrogen bond to what is selected, in blue, and to something else, 71 to 140° from it |
 
-The corner counts each kind and says by whose criterion. Other programs use others, often wider ones,
+A line of the middle two is from a ring's middle. The rings are those of five or six atoms that all share in
+double bonds: those of phenylalanine, tyrosine, histidine and tryptophan, the bases, a ligand's. A histidine
+stacked on a ring is not also a charge over it. Fluorine makes no halogen bonds, as it has no side without
+electrons; PLIP counts it. With everything asked for, a water's bonds are hydrogen bonds like any other. A metal's
+bonds are drawn as bonds. [What PLIP finds, beside this](CHECKED.md#contacts).
+
+The corner counts each kind, says by whose criterion, and which there are none of. Other programs use others, often wider ones,
 and count more.
 
 To see the residues too, narrow the view to them with N, or name them with I:

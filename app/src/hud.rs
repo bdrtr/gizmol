@@ -2,6 +2,8 @@
 //! picked and what they measure, the residue under the pointer in the sequence panel, what went
 //! wrong, what the mouse does.
 
+use std::collections::BTreeMap;
+
 use gizmo::prelude::*;
 use gizmo::renderer::components::{Text, TextSpace};
 use gizmol_core::colour::Colouring;
@@ -299,6 +301,7 @@ fn contacts_found(view: &View) -> Vec<String> {
         _ => None,
     });
     let joined: Vec<_> = joined.collect();
+    let mut absent: BTreeMap<String, Vec<&str>> = BTreeMap::new();
     let of_kind = |kind: Kind| {
         let of = joined.iter().filter(|(which, _)| which.has(kind));
         let of = of.map(|(_, of)| if of.is_all() { "everything" } else { of.text() });
@@ -310,7 +313,8 @@ fn contacts_found(view: &View) -> Vec<String> {
         let count = found.clone().count();
         let (name, of) = (kind.name(count), for_a_line(&of));
         if count == 0 {
-            return Some(format!("no {name} of {of} · {}", kind.criterion()));
+            absent.entry(of).or_default().push(name);
+            return None;
         }
         let placed = kind == Kind::Hydrogen && found.clone().any(|c| c.hydrogen.is_none());
         let placed = if placed { ", hydrogens placed" } else { "" };
@@ -321,6 +325,16 @@ fn contacts_found(view: &View) -> Vec<String> {
         ))
     };
     let mut lines: Vec<String> = Kind::ALL.into_iter().filter_map(of_kind).collect();
+    // What there is none of, in one line.
+    let absent = absent.into_iter().map(|(of, names)| {
+        let last = names.len() - 1;
+        let names = match last {
+            0 => names[0].to_string(),
+            _ => format!("{} or {}", names[..last].join(", "), names[last]),
+        };
+        format!("no {names} of {of}")
+    });
+    lines.extend(absent);
     if view.contacts.len() > contacts::MOST {
         lines.push(format!(
             "contacts: the first {} are drawn; hide the water, or select less",
