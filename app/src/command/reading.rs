@@ -1,6 +1,8 @@
 //! What comes after a command's word, read: words, quoted or not, numbers, selections, changes to a
 //! part, sizes; and a line's remark left out.
 
+use gizmol_core::writing::Format;
+
 use super::writing::written;
 use super::*;
 
@@ -112,6 +114,18 @@ pub(super) fn read_table(
         None => (rest, None),
     };
     Ok(Command::Table(of(what)?, out))
+}
+
+/// What is written, and the file it goes into, whose name says as what.
+pub(super) fn read_write(rest: &str) -> Result<Command, String> {
+    let (of, out) = rest
+        .rsplit_once(" into ")
+        .ok_or("say the file it goes into: into FILE.pdb or .cif")?;
+    let out = PathBuf::from(one_word(out)?);
+    match Format::of(&out) {
+        Some(_) => Ok(Command::Write(selection(of.trim())?, out)),
+        None => Err(format!("{}: give a .pdb or a .cif", out.display())),
+    }
 }
 
 pub(super) fn alone(rest: &str, command: Command) -> Result<Command, String> {

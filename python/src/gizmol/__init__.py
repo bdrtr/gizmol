@@ -271,6 +271,12 @@ class View:
         self._ask(f"save {_file(path)}")
         return self
 
+    def write(self, selection: str, path: Name) -> View:
+        """Writes its atoms where they are shown, `write("chain A", "a.pdb")`, into a `.pdb` or a `.cif` for
+        other programs."""
+        self._ask(f"write {selection} into {_file(path)}")
+        return self
+
     def script(self, path: Name) -> View:
         """Does what the script at `path` says."""
         self._ask(f"run {_file(path)}")

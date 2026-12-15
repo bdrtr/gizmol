@@ -93,6 +93,7 @@ pub mod together;
 pub mod unit_cell;
 mod vector;
 pub mod whole;
+pub mod writing;
 
 pub use bead::{Bead, Particle};
 pub use element::Element;

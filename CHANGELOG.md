@@ -10,6 +10,10 @@ any of them may change how something works.
   The cartoon, surfaces, and the carbons have it. It is kept in sessions and scripts, and the key to the
   colours says what has it. A session with one is refused by earlier versions, which say that they do not know
   the colouring.
+- What is selected, or all of it, saved as PDB or mmCIF where it is drawn: Ctrl+E, the File menu, or `write
+  ligand into ligand.pdb`. A structure laid over another, an assembly with its copies, a frame of a run; with
+  the bonds and orders of ligands, and chains of one name told apart. Of 109 files written, most of them PDB
+  entries, gemmi, Biopython and PyMOL read every atom.
 
 ## [0.4.0] — 2026-12-15
 

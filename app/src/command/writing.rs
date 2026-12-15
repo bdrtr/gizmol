@@ -143,6 +143,7 @@ impl Display for Command {
                 out.iter()
                     .try_for_each(|out| write!(f, " into {}", Path(out)))
             }
+            Command::Write(of, out) => write!(f, "write {} into {}", of.text(), Path(out)),
             Command::Area(of) => write!(f, "area {of}"),
             Command::List => f.write_str("list"),
             Command::Help(None) => f.write_str("help"),

@@ -1,0 +1,92 @@
+//! Atoms written into a PDB or an mmCIF file ([`gizmol_core::writing`]), on a thread of its own while
+//! the window goes on.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use gizmol_core::polymer::Polymer;
+use gizmol_core::writing::{self, Format, Written};
+use gizmol_core::Trajectory;
+
+use crate::host::Pending;
+use crate::measuring;
+use crate::script::Said;
+
+/// What is written: those of the atoms shown that are marked, in a frame.
+pub struct Shown {
+    pub trajectory: Arc<Trajectory>,
+    pub polymer: Polymer,
+    pub bonds: Vec<(u32, u32)>,
+    pub marked: Vec<bool>,
+    pub frame: usize,
+}
+
+/// A file of atoms being written.
+pub struct Writing(Pending<Result<Said, String>>);
+
+impl Writing {
+    /// Starts writing `shown` into `out`, as `format` has it.
+    pub fn start(shown: Shown, out: PathBuf, format: Format) -> Writing {
+        Writing(Pending::awaiting(move || async move {
+            let Shown {
+                trajectory,
+                polymer,
+                bonds,
+                marked,
+                frame,
+            } = shown;
+            measuring::have_frame(&trajectory, frame).await;
+            let written = writing::write(&trajectory, &polymer, &bonds, &marked, frame, format);
+            let written = written.map_err(not_written)?;
+            let wrote = crate::host::write(&out, written.text.as_bytes());
+            wrote.map_err(|e| not_written(e.to_string()))?;
+            let what = about(&written);
+            Ok(Said::Note(format!("written: {}, {what}", out.display())))
+        }))
+    }
+
+    pub fn is_done(&self) -> bool {
+        self.0.is_done()
+    }
+
+    /// What came of it.
+    pub fn finish(self) -> Result<Said, String> {
+        let stopped = || Err(not_written("it stopped".into()));
+        self.0.finish().unwrap_or_else(|_| stopped())
+    }
+}
+
+fn not_written(why: String) -> String {
+    format!("not written: {why}")
+}
+
+/// How many atoms were `written`, and the first few that have another name there.
+fn about(written: &Written) -> String {
+    const FEW: usize = 4;
+    let renamed = &written.renamed;
+    let mut said = format!("{} atoms", written.atoms);
+    for named in renamed.iter().take(FEW) {
+        said += &format!("; {named}");
+    }
+    if renamed.len() > FEW {
+        said += &format!("; and {} more renamed", renamed.len() - FEW);
+    }
+    said
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_few_renamed_are_said() {
+        let of = |count: usize| Written {
+            text: String::new(),
+            atoms: 10,
+            renamed: (0..count).map(|k| format!("chain {k} is B")).collect(),
+        };
+        assert_eq!(about(&of(0)), "10 atoms");
+        assert_eq!(about(&of(1)), "10 atoms; chain 0 is B");
+        assert!(about(&of(6)).ends_with("chain 3 is B; and 2 more renamed"));
+    }
+}

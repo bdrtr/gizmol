@@ -1,5 +1,5 @@
 //! O and D: files chosen in the platform's file dialog, to be opened in place of what is shown, or
-//! beside it ([`crate::view::View::open`]); and one chosen there to save a session in.
+//! beside it ([`crate::view::View::open`]); and one chosen there to save a session in, or atoms.
 //!
 //! The dialog is the platform's own (`rfd`: the desktop portal on Linux, Windows' and macOS's
 //! own), shown from a thread of its own so the window goes on drawing while it is open; on macOS
@@ -16,6 +16,8 @@ use std::path::{Path, PathBuf};
 
 #[cfg(not(target_arch = "wasm32"))]
 use gizmol_core::formats::{FORMATS, MAPS, MOTIONS};
+
+use gizmol_core::writing::Format;
 
 use crate::host::Pending;
 use crate::script;
@@ -52,7 +54,7 @@ impl Choosing {
         let (title, filter) = ("Save what is shown as a session", "gizmol's sessions");
         let name = format!("{name}.{}", session::EXTENSION);
         Choosing {
-            choosing: to_save(folder, title, filter, &name, session::EXTENSION),
+            choosing: to_save(folder, title, filter, &name, &[session::EXTENSION]),
         }
     }
 
@@ -61,7 +63,17 @@ impl Choosing {
         let (title, filter) = ("Save what was done as a script", "gizmol's scripts");
         let name = format!("{name}.{}", script::EXTENSION);
         Choosing {
-            choosing: to_save(folder, title, filter, &name, script::EXTENSION),
+            choosing: to_save(folder, title, filter, &name, &[script::EXTENSION]),
+        }
+    }
+
+    /// The same for atoms, as PDB or as mmCIF; `usual` is the one they are offered as.
+    pub fn to_write(folder: &Path, name: &str, usual: Format) -> Choosing {
+        let (title, filter) = ("Save atoms as PDB or mmCIF", "PDB and mmCIF");
+        let name = format!("{name}.{}", usual.extensions()[0]);
+        let extensions = [Format::Pdb, Format::Mmcif].map(Format::extensions);
+        Choosing {
+            choosing: to_save(folder, title, filter, &name, &extensions.concat()),
         }
     }
 
@@ -91,18 +103,18 @@ fn to_open(
 }
 
 /// The file chosen in the dialog titled `title` to save in, `name` unless another is given, which
-/// lists the files of `extension` that `filter` says.
+/// lists the files of these `extensions` that `filter` says.
 #[cfg(not(target_arch = "wasm32"))]
 fn to_save(
     folder: &Path,
     title: &str,
     filter: &str,
     name: &str,
-    extension: &str,
+    extensions: &[&str],
 ) -> Pending<Option<Vec<PathBuf>>> {
     let dialog = dialog(folder, title)
         .set_file_name(name)
-        .add_filter(filter, &[extension]);
+        .add_filter(filter, extensions);
     Pending::work(move || Some(vec![dialog.save_file()?]))
 }
 
@@ -114,7 +126,13 @@ fn to_open(_: &Path, _: &str, _: &str, _: &[&'static str]) -> Pending<Option<Vec
 
 /// In a browser: the file `name` in `folder`, as if it were chosen, to be downloaded.
 #[cfg(target_arch = "wasm32")]
-fn to_save(folder: &Path, _: &str, _: &str, name: &str, _: &str) -> Pending<Option<Vec<PathBuf>>> {
+fn to_save(
+    folder: &Path,
+    _: &str,
+    _: &str,
+    name: &str,
+    _: &[&str],
+) -> Pending<Option<Vec<PathBuf>>> {
     let path = folder.join(name);
     Pending::work(move || Some(vec![path]))
 }

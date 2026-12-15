@@ -63,6 +63,7 @@ use gizmol_core::site;
 use gizmol_core::sky::Sky;
 use gizmol_core::style::{Ball, Shapes, Stick, Style};
 use gizmol_core::whole::Unmade;
+use gizmol_core::writing::{self, Format};
 use gizmol_core::{bonds, cartoon, surface, Trajectory};
 
 use crate::background::{Background, EXPOSURE};
@@ -100,6 +101,7 @@ use crate::tabling::Tabling;
 use crate::timeline;
 use crate::tour::{Stop, Trip};
 use crate::widgets;
+use crate::writing::{Shown, Writing};
 
 use documents::Documents;
 use drawn::Placed;
@@ -471,6 +473,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     view.play(dt);
     view.travel(dt);
     view.follow_table();
+    view.follow_writing();
     view.follow_script(world);
     view.keep_last(dt);
     // A gesture begun on the menus or the sequence panel is theirs: it neither moves the camera nor

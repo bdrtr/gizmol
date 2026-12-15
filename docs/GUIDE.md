@@ -683,6 +683,32 @@ Later parts lie over earlier ones. At the top, `superpose = true` lays the struc
 `box = true` draws the box, and `frame` is the one shown, counted from 1. A session of a later version of gizmol's format is refused
 by an earlier gizmol, not half shown.
 
+## Atoms for other programs
+
+**Ctrl+E** (Cmd+E on a Mac), or the last item of the File menu, writes the atoms that are selected, or with
+nothing selected all of them, into a PDB or an mmCIF file, by the name it is given: `.pdb` or `.cif`. As a
+command it is
+
+```text
+write all into both.cif
+write residues within 5 of ligand into pocket.pdb
+```
+
+They are written where gizmol draws them: a structure laid over another lies over it there too, an assembly
+has all its copies, and of a run it is the frame shown. (Where a run is smoothed, it is that frame itself and
+not the mean that is drawn.) With them go their names, numbers, B factors and charges, the helices and strands
+the file states, and the bonds another program would not find by itself: a ligand's, a disulfide's, those of
+coarse-grained beads. mmCIF has double and aromatic bonds as well; PDB has no place for those.
+
+- Two chains of one name, of two structures, get two names. In mmCIF the second `A` is `A-2`; PDB has one
+  letter for a chain, so it gets a free one, and so do an assembly's copies. What became of which is said when
+  the file is written.
+- Atoms of a file that names none, such as an SDF, are called `C1`, `C2` and so on, in a residue `UNL`.
+- PDB has no room for more than 99,999 atoms, 62 chains, or places beyond 9,999 Å. gizmol says so and writes
+  nothing; mmCIF has room for all of these.
+- A simulation's box is written. A crystal's cell is not, as its symmetry is not kept.
+- A file that is shown is not written over.
+
 ## Pictures
 
 **P** draws what the window shows into a PNG at twice its size, without the text. It goes beside the
@@ -827,6 +853,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | Measured | `measure ATOM to ATOM`, of three an angle, of four a dihedral; `measurement 1 off`, `on` or `remove` |
 | Area | `area SELECTION`, what water can touch of it in Å²; `areas` of each residue, `follow-area` in every frame |
 | Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
+| Atoms, for others | `write SELECTION into FILE.pdb` or `.cif`, [where they are shown](#atoms-for-other-programs) |
 | Maps | `level ±3 as lines`, `both-sides on`, `near SELECTION` or `nothing`, `scale 5` or `usual`, `map 1 off`; with `of 2:` before the rest, the second map |
 | The look | `background white`, `light soft`, `outlines on`, `depth-cue on`, `key on`, `size 85x60mm` |
 | The camera | `reset`, `turn 90 10` in degrees about the vertical and up, `zoom 2`, `centre SELECTION`, `camera` as a session has it |

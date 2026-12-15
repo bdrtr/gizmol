@@ -3,13 +3,14 @@
 What gizmol works out, beside what other programs say of the same entries of the PDB, and why they differ
 where they do. Anyone can repeat it; how is said under each.
 
-Last done on 11 December 2026.
+Last done on 11 December 2026; atoms written, on 16 December.
 
 | | Against | On | The same |
 |---|---|---|---|
 | Helices and strands | DSSP 4.6.1 | 47,162 amino acids of 93 entries | 99.98 %: all but 9 |
 | The area water can touch | DSSP 4.6.1 | the same | 0.70 Å² from it on average, 13 amino acids by more than 5 Å²; a whole entry by 0.33 % at most |
 | RMSD | CE, as the RCSB PDB runs it | 41 pairs of chains | all, to the hundredth of an Å it gives |
+| Atoms written as PDB and mmCIF | gemmi, Biopython, PyMOL | 109 files, each written as both | every atom, its name and its place |
 
 ## Helices and strands
 
@@ -55,6 +56,21 @@ The entries:
 1hzh 1iep 1igd 1igt 1igy 1j4n 1k4c 1lyz 1m17 1mbn 1mbo 1okc 1opj 1osa 1pga 1pgb 1pw4 1qjp 1rbp 
 1rev 1rtd 1rzl 1shg 1stm 1stp 1tim 1tup 1u19 1ubq 1ypi 2ace 2bn2 2cba 2gb1 2hyy 2itx 2lyz 2por 
 2ptc 2rh1 2src 3cln 3dfr 3eml 3og7 3oxc 3ptb 3sn6 4ake 4cha 4dfr 4hhb 4q21 5p21 7tim 
+```
+
+## Atoms written
+
+`write` makes PDB and mmCIF files for other programs, so it is they who say whether those are right. 109 files
+were read and written as both: entries of the PDB, from crambin to GroEL–GroES, a prediction
+of AlphaFold's, two proteins of a simulation, one in its water, and two of Martini's beads. [gemmi](https://gemmi.readthedocs.io) 0.7.5 reads the same atoms from the two, with the same names, numbers, letters,
+elements and places, as many as gizmol wrote; Biopython 1.88 and PyMOL read as many too. Read again by gizmol,
+every bond is there, and in mmCIF every order.
+
+PyMOL has fewer bonds than the files state: it does not take a metal's coordination for one. ChimeraX was not
+tried.
+
+```bash
+cargo run --release -p gizmol-core --example rewritten -- --into written ~/.cache/gizmol/*.cif.gz
 ```
 
 ## RMSD

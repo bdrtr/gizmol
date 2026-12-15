@@ -104,7 +104,7 @@ with its session file; `view/documents.rs`). Add a feature to the module it is a
 | Area | Modules |
 |---|---|
 | The system | `model.rs` (`Trajectory`, `Frame`, `AtomLabel`), `frames.rs`, `name.rs`, `element.rs`, `bead.rs` (coarse-grained beads: their sizes, kinds and colours, and how a file without types is told to be of them), `together.rs` (several structures as one system), `assembly.rs` (biological assemblies), `conformations.rs` (alternate locations), `unit_cell.rs` |
-| Files | `formats/`: one reader a format; `common.rs` what they share, `rows.rs` the categories of CIF files however they are written (`cif.rs` text, `bcif.rs` + `msgpack.rs` BinaryCIF), `molecules.rs` what SDF and MOL2 share, `prmtop.rs` and `psf.rs` topologies, which are opened with a file of where their atoms are, `stored.rs` binary trajectories read a piece at a time; `files.rs` where every reader's bytes come from: the disk, or what a page gave (a browser has no files) |
+| Files | `formats/`: one reader a format; `common.rs` what they share, `rows.rs` the categories of CIF files however they are written (`cif.rs` text, `bcif.rs` + `msgpack.rs` BinaryCIF), `molecules.rs` what SDF and MOL2 share, `prmtop.rs` and `psf.rs` topologies, which are opened with a file of where their atoms are, `stored.rs` binary trajectories read a piece at a time; `writing.rs` + `writing/` atoms written as PDB and mmCIF; `files.rs` where every reader's bytes come from: the disk, or what a page gave (a browser has no files) |
 | Chemistry and structure | `bonds.rs`, `dictionary.rs` (bond orders of the standard residues, from the wwPDB's Chemical Component Dictionary), `chemistry.rs` (donors, acceptors, hydrogens), `polymer.rs`, `secondary.rs`, `sequence.rs`, `contacts.rs`, `area.rs` (SASA), `measure.rs`, `superpose.rs` |
 | Simulations | `whole.rs`, `motion.rs` (fitting, RMSD, RMSF), `smooth.rs`, `tables.rs`, `plot.rs` |
 | Maps | `map.rs`, `contour.rs`, `net.rs` |
@@ -112,7 +112,7 @@ with its session file; `view/documents.rs`). Add a feature to the module it is a
 | Helpers | `cells.rs` (neighbour search), `vector.rs`, `parallel.rs` (on one thread where there is one, as in a browser), `samples.rs` |
 
 `core/examples/` are tools run against real files: `inspect` (what a file is read as), `archive` (every file of
-a folder read and made into shapes), `spoiled` (real files damaged thousands of ways), `dssp`, `select`, `motion`.
+a folder read and made into shapes), `spoiled` (real files damaged thousands of ways), `rewritten` (files written as PDB and mmCIF and read again), `dssp`, `select`, `motion`.
 
 ### app
 
@@ -123,7 +123,7 @@ a folder read and made into shapes), `spoiled` (real files damaged thousands of 
 | Drawing | `draw.rs`, `copies.rs`, `skin.rs`, `contours.rs`, `maps.rs` + `view/maps.rs`, `outline.rs`, `background.rs`, `finish.rs` (light, outlines, depth cueing), `marks.rs`, `notes.rs`, `hud.rs`, `key.rs`, `page.rs` |
 | Panels | `parts.rs` + `parts/`, `sequence.rs`, `timeline.rs`, `slider.rs`, `plots.rs`, `measuring.rs`, `tabling.rs`, `widgets.rs` |
 | Camera and time | `view/eye.rs` (`Eye`: the camera, what it turns about, what the whole view frames), `view/pointer.rs` (the mouse over the molecule: a drag, a click, the wheel), `orbit.rs`, `pace.rs` (`Playback`), `tour.rs` + `view/tour.rs` |
-| Out and in | `still.rs` (pictures), `film.rs`, `video.rs`, `mp4.rs`; `open.rs`, `fetch.rs`, `console.rs` |
+| Out and in | `still.rs` (pictures), `film.rs`, `video.rs`, `mp4.rs`, `writing.rs` (atoms); `open.rs`, `fetch.rs`, `console.rs` |
 | Its own test | `selftest.rs` + `selftest/`: the viewer driven without a window, a check at a time |
 | Kept formats | `app/formats/`: scripts and sessions as each version of their format had them, which every later gizmol has to open the same; its README says when to add to them |
 

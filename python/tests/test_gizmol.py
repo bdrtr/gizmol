@@ -94,6 +94,13 @@ class OfCrambin(unittest.TestCase):
         atoms.save(self.folder / "atoms.csv")
         self.assertEqual(len((self.folder / "atoms.csv").read_text("utf-8").splitlines()), 8)
 
+    def test_atoms_are_written_for_other_programs(self):
+        written = self.folder / "the first.pdb"
+        self.assertIs(self.view.write("1-2", written), self.view)
+        lines = written.read_text().splitlines()
+        atoms = [line for line in lines if line.startswith(("ATOM", "HETATM"))]
+        self.assertEqual(len(atoms), len(self.view.atoms("1-2")))
+
     def test_what_is_shown_is_saved_and_opened_again(self):
         self.view.style("licorice").hide("5-9").keep("the front")
         script, session = self.folder / "a figure.gzs", self.folder / "a figure.gizmol"

@@ -104,6 +104,8 @@ pub enum Action {
     Resume,
     /// Writes what was done, and leads to what is shown, into a script to be chosen.
     SaveScript,
+    /// Writes the atoms selected, or all, into a PDB or mmCIF file to be chosen.
+    Write,
     /// Draws what is shown into a picture file.
     Picture,
     /// The same with nothing behind the molecule: the picture is transparent there.
@@ -244,6 +246,7 @@ impl Action {
             self,
             Action::SaveAs
                 | Action::SaveScript
+                | Action::Write
                 | Action::Open
                 | Action::Resume
                 | Action::Add
@@ -304,6 +307,7 @@ impl Action {
             Action::SaveAs => "save as",
             Action::Resume => "resume",
             Action::SaveScript => "save script",
+            Action::Write => "write",
             Action::Picture => "picture",
             Action::CutOut => "picture transparent",
             Action::Film(of) => return format!("film {}", of.name()),
@@ -393,6 +397,7 @@ impl Action {
             Action::SaveAs => "save the session as…",
             Action::Resume => "as it was the last time",
             Action::SaveScript => "save as a script…",
+            Action::Write => "what is selected, or all, as PDB or mmCIF…",
             Action::Picture => "picture",
             Action::CutOut => "picture, transparent",
             Action::Film(Of::Turn) => "film of a full turn",
@@ -558,6 +563,12 @@ pub const BINDINGS: &[Binding] = &[
     ),
     bind_with(
         Held::Command,
+        KeyCode::KeyE,
+        Action::Write,
+        ["Cmd+E", "Ctrl+E"],
+    ),
+    bind_with(
+        Held::Command,
         KeyCode::KeyP,
         Action::Paper,
         ["Cmd+P", "Ctrl+P"],
@@ -702,6 +713,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::Save,
                 Action::SaveAs,
                 Action::SaveScript,
+                Action::Write,
             ],
         },
         Menu {

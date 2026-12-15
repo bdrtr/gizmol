@@ -19,7 +19,7 @@ use gizmol_core::{Filling, Trajectory};
 
 use crate::record::Own;
 use crate::widgets::shortened;
-use crate::{console, fetch};
+use crate::{console, fetch, host};
 
 /// The most atoms an assembly may have to be made: past it, what the file lists is shown. A virus's
 /// shell of 60 copies is a few hundred thousand; the largest there are, tens of millions, would be
@@ -386,6 +386,16 @@ impl Model {
     /// Its own file, if it is from one.
     pub fn path(&self) -> Option<&Path> {
         self.files().map(|files| files.structure.as_path())
+    }
+
+    /// Whether `path` is one of its files.
+    pub fn is_of(&self, path: &Path) -> bool {
+        let whole = |path: &Path| std::fs::canonicalize(path).or_else(|_| host::absolute(path));
+        let asked = whole(path).ok();
+        self.files().is_some_and(|files| {
+            let mut its = std::iter::once(&files.structure).chain(&files.run);
+            asked.is_some() && its.any(|file| whole(file).ok() == asked)
+        })
     }
 
     /// Opens `run` over it, `after` the run that is open or in its place; or says why it cannot be,

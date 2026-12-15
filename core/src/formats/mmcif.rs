@@ -12,7 +12,8 @@
 //!   or all are, as for PDB.
 //! - `pdbx_PDB_model_num`: one frame per model, each holding the first model's atoms.
 //! - `_struct_conn`: the bonds the file states — covalent links, disulfides, metal coordination —
-//!   drawn with the ones distances show. Hydrogen bonds and mismatched base pairs are listed
+//!   drawn with the ones distances show, and double or triple where `pdbx_value_order` says so.
+//!   Hydrogen bonds and mismatched base pairs are listed
 //!   there too and are not bonds; nor is a link to an atom of another copy of the asymmetric unit
 //!   (a symmetry other than `1_555`). Both are left out, as is a partner that names no atom read.
 //! - `_chem_comp_bond`: the bonds of each kind of residue, double and triple ones as such
@@ -31,7 +32,8 @@
 //! - `_pdbx_struct_assembly`, `_pdbx_struct_assembly_gen` and `_pdbx_struct_oper_list`: the
 //!   biological assemblies ([`crate::assembly`]) — each one's `id` and what it is, the chains it
 //!   is made of (`label_asym_id`s) and the operations that place them.
-//! - `_cell`: the crystal's unit cell, by its lengths and angles.
+//! - `_cell`: the crystal's unit cell, by its lengths and angles; or a simulation's box, in a file that
+//!   names the space group `P 1` (`_symmetry`) and no experiment (`_exptl`), as for PDB.
 //! - `_struct.title`: the frames' comment.
 //!
 //! Only the first data block is read. A small-molecule CIF, whose atoms are in fractional
@@ -54,7 +56,7 @@ use crate::{AtomLabel, Element, Filling, Name, Trajectory, UnitCell};
 mod atoms;
 mod tables;
 
-use atoms::{read_atoms, Atoms, Partner};
+use atoms::{read_atoms, Atoms, Link, Partner};
 use tables::{assemblies, span, unit_cell, Table};
 
 /// The bonds of each kind of residue, a standard one's double and triple ones alone, by its name
@@ -90,9 +92,10 @@ const TABLES: [&str; 6] = [CONF, SHEET_RANGE, ASSEMBLY, ASSEMBLY_GEN, OPER, CELL
 /// The category that states how a predicted structure's quality is measured (ModelCIF).
 const METRIC: &str = "_ma_qa_metric";
 
-fn read_links(rows: &mut impl Rows, links: &mut Vec<[Partner; 2]>) -> Result<(), ParseError> {
+fn read_links(rows: &mut impl Rows, links: &mut Vec<Link>) -> Result<(), ParseError> {
     let mut col = |item: String| rows.texts(&item);
     let kind = col("conn_type_id".into());
+    let order = col("pdbx_value_order".into());
     let partner_columns = [1, 2].map(|p| {
         let residue = [
             col(format!("ptnr{p}_label_asym_id")),
@@ -121,14 +124,15 @@ fn read_links(rows: &mut impl Rows, links: &mut Vec<[Partner; 2]>) -> Result<(),
                 continue;
             }
         }
-        links.push(
-            partner_columns.map(|(residue, name, alt, symmetry)| Partner {
+        links.push(Link {
+            partners: partner_columns.map(|(residue, name, alt, symmetry)| Partner {
                 residue: residue.map(|c| get(c).unwrap_or_default()),
                 name: get(name).unwrap_or_default(),
                 alt: get(alt),
                 is_here: get(symmetry).is_none_or(|s| s == "1_555"),
             }),
-        );
+            order: order.and_then(|c| row.text(c)).and_then(order_called),
+        });
     }
     Ok(())
 }
@@ -141,13 +145,10 @@ fn read_templates(rows: &mut impl Rows, templates: &mut Templates) -> Result<(),
         return Ok(());
     };
     while rows.advance()? {
-        let order = match rows.text(order).map(str::to_ascii_lowercase).as_deref() {
-            Some("doub") => Some(Order::Double),
-            Some("trip") => Some(Order::Triple),
-            Some("arom") => Some(Order::Aromatic),
-            _ if rows.text(residue).is_some_and(dictionary::is_standard) => continue,
-            _ => None,
-        };
+        let order = rows.text(order).and_then(order_called);
+        if order.is_none() && rows.text(residue).is_some_and(dictionary::is_standard) {
+            continue;
+        }
         let named = [residue, one, other].map(|c| rows.name(c));
         if let [Some(residue), Some(one), Some(other)] = named {
             templates
@@ -157,6 +158,16 @@ fn read_templates(rows: &mut impl Rows, templates: &mut Templates) -> Result<(),
         }
     }
     Ok(())
+}
+
+/// The order `value_order` calls so; none for a single bond.
+fn order_called(value: &str) -> Option<Order> {
+    match value.to_ascii_lowercase().as_str() {
+        "doub" => Some(Order::Double),
+        "trip" => Some(Order::Triple),
+        "arom" => Some(Order::Aromatic),
+        _ => None,
+    }
 }
 
 /// Whether a `_ma_qa_metric` category names pLDDT.
@@ -212,9 +223,12 @@ fn read(text: &str, conformations: Conformations) -> Result<Trajectory, ParseErr
 pub(super) struct Entry {
     title: String,
     atoms: Atoms,
-    links: Vec<[Partner; 2]>,
+    links: Vec<Link>,
     templates: Templates,
     confidence: bool,
+    /// Whether it names the space group `P 1`, and whether an experiment.
+    is_p1: bool,
+    is_found: bool,
     tables: [Table; TABLES.len()],
 }
 
@@ -226,6 +240,8 @@ impl Entry {
             links: Vec::new(),
             templates: Templates::new(),
             confidence: false,
+            is_p1: false,
+            is_found: false,
             tables: Default::default(),
         }
     }
@@ -243,6 +259,14 @@ impl Entry {
             read_templates(rows, &mut self.templates)?;
         } else if is(METRIC) {
             self.confidence |= read_metrics(rows)?;
+        } else if is("_exptl") {
+            self.is_found = true;
+        } else if is("_symmetry") {
+            let group = rows.texts("space_group_name_H-M");
+            if rows.advance()? {
+                let group = group.and_then(|c| rows.text(c)).unwrap_or("");
+                self.is_p1 = group.replace(' ', "") == "P1";
+            }
         } else if is("_struct") {
             let title = rows.texts("title");
             if rows.advance()? {
@@ -261,12 +285,19 @@ impl Entry {
             links,
             templates,
             confidence,
+            is_p1,
+            is_found,
             tables,
         } = self;
         atoms.gather();
-        let mut stated = atoms.linked(&links);
+        let linked = atoms.linked(&links);
+        let mut stated: Vec<(u32, u32)> = linked.iter().map(|&(bond, _)| bond).collect();
         let [conf, sheets, named, made_of, operations, cell] = &tables;
         let cell = cell.rows().next().and_then(unit_cell);
+        let cell = cell.map(|cell| match is_p1 && !is_found {
+            true => cell.filled(Filling::Box),
+            false => cell,
+        });
         atoms.models.iter_mut().for_each(|model| model.cell = cell);
         let spans = [(CONF, conf), (SHEET_RANGE, sheets)]
             .into_iter()
@@ -289,6 +320,12 @@ impl Entry {
                 .collect(),
             false => dictionary::orders(&trajectory.labels),
         };
+        for ((a, b), order) in linked {
+            if let Some(order) = order {
+                let bond = (a.min(b), a.max(b));
+                trajectory.orders.entry(bond).or_insert(order);
+            }
+        }
         trajectory.confidence = confidence;
         trajectory.alternates = alternates;
         trajectory.assemblies = assemblies;

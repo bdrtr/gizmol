@@ -136,6 +136,8 @@ pub enum Command {
     },
     /// Makes a table, into a file or as the answer.
     Table(Table, Option<PathBuf>),
+    /// Writes the atoms of something, where they are shown, into a file other programs read.
+    Write(Selection, PathBuf),
     /// Says how much of something water can touch.
     Area(Bare),
     /// Says what there is: the structures, what is drawn, the maps, the measurements, the views.
@@ -258,6 +260,7 @@ impl Command {
                 | Command::Picture { .. }
                 | Command::Film { .. }
                 | Command::Table(_, Some(_))
+                | Command::Write(..)
         )
     }
 
@@ -281,7 +284,7 @@ impl Command {
     /// The file it is for, if that is one of its own.
     fn path(&mut self) -> Option<&mut PathBuf> {
         match self {
-            Command::Save(path) | Command::Run(path) => Some(path),
+            Command::Save(path) | Command::Run(path) | Command::Write(_, path) => Some(path),
             Command::Picture { out, .. } | Command::Film { out, .. } => Some(out),
             Command::Table(_, out) => out.as_mut(),
             _ => None,
@@ -414,6 +417,8 @@ mod tests {
             ("map 1 up", "on, off or removed"),
             ("open \"a b", "not closed"),
             ("save a b", "quotation marks"),
+            ("write ligand", "into FILE.pdb or .cif"),
+            ("write ligand into it.xyz", "it.xyz: give a .pdb or a .cif"),
             ("clear all", "nothing comes after it"),
             ("smooth 4", "3, 5, 7"),
             (

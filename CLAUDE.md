@@ -63,7 +63,10 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   kaydırılınca 0,00. Yüzey potansiyele göre (`Colouring::Potential`, `colour::by_potential`): atomun değil yerin rengi, yüzeyin 1,4 Å dışında; bağımsız ölçüt
   (krambin, APBS): PQR yüklerinin Coulomb toplamıyla r = 0,97, eksenler yer değiştirince 0,05. `notes.rs`: adlar (`Role::Named`, listede bir parça; yalnız çizilen adlandırılır, en çok 500) ve kalan ölçümler
   (`Scene::measures`; atomlar numarayla değil seçimle tutulur, `select::of_atom`, dosya yeniden okununca da bulunsun diye);
-  `Spread` yazıları birbirinden kaçırır, dönerken yer değiştirmesinler diye son yerlerini korur. `vector.rs` ortak vektör işlemleri, `samples.rs`. `formats::read` `.gz`'yi açar (flate2, saf Rust; Gizmo'da zaten vardı).
+  `Spread` yazıları birbirinden kaçırır, dönerken yer değiştirmesinler diye son yerlerini korur. `writing.rs` + `writing/` (`write SEÇİM into DOSYA`, Ctrl+E): atomlar, çizildikleri yerde, PDB ya da mmCIF olarak; ikisinin ortak hazırlığı `List`: adı aynı
+  zincirler ayrılır, adsız atomlar adlandırılır, bağ yalnız başkasının bilemeyeceği yerde (PDB'de CONECT; mmCIF'te kalıntı türünün bağları `_chem_comp_bond`'a, bir kalıntının kendine
+  özgü bağı `_struct_conn`'a). PDB'ye sığmayan reddedilir. Kristalin hücresi yazılmaz: uzay grubu saklanmıyor. Ölçüt: `--example rewritten` (113 gerçek dosya, yazıp geri okuyunca atom, bağ ve
+  derece aynı) ve gemmi, Biopython, PyMOL. `vector.rs` ortak vektör işlemleri, `samples.rs`. `formats::read` `.gz`'yi açar (flate2, saf Rust; Gizmo'da zaten vardı).
 - `app/` (`gizmol`): `view.rs` durum ve kare döngüsü (yöntemleri konularına göre `view/`'da: `sessions`, `system`, `files`, `selection`, `lists`, `actions`, `pose`, `drawn`, `eye`, `commands`…), `models.rs` gösterilen yapılar (`Model`: izlenen dosyası, birimi, nereye
   yatırıldığı; `Models::system` hepsini tek `Trajectory` yapar; adlar burada tekilleşir, kapatınca değişmesin diye), `outline.rs` kutunun çizgileri (U; J `Model::whole`; bellekteki bir model — resim için alınan kopya — olduğu gibi kalır; G `Model::onto`: `moving` bütünlenmiş, `drawn` bir de yatırılmış hâli), `plots.rs` V'nin iki grafiği
   (arayüzde çizgi yok: her piksel sütunu bir kutu; `View::plotted` neyin ölçüldüğü), `measuring.rs` onların ölçümü (kendi iş parçacığında, işlemcinin dörtte
@@ -90,7 +93,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   `still.rs`'teki `a_session_is_drawn_as_it_was`; yeni bir anahtar ya da başka anlam `VERSION`'ı artırır), `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
   üstteki çubuk (menüler + kimlik ve seçim alanları; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold; önce BinaryCIF, yoksa metin: dosyanın adı indikten sonra belli olur, `found`), `hud.rs`, `view/pointer.rs` (fare molekülün üstünde: sürükleme, tıklama, tekerlek; `Gesture` basış bir panelde mi başladı, ne kadar gitti), `view/eye.rs` (`Eye`: kamera ve lamba varlıkları, döndüğü nokta, bütün görünümün çerçevesi, kırpma düzlemleri; tuşla yönlendirme, `aim`), `orbit.rs` (kamera; `eye_for` molekülü pencerenin
   panellerden, çerçeveden ve anahtardan kalan yerinin ortasına alır),
-  `selftest.rs` (`--test`, 134 denetim; `selftest.rs` ilk dosyayı, ortak yardımcıları ve sırayı tutar, her konu `selftest/` altında kendi dosyasının `check`'i: `protein.rs`, `dna.rs`, `sequence_panel.rs`, `menus.rs`, `surface.rs`, `several.rs`…; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
+  `selftest.rs` (`--test`, 135 denetim; `selftest.rs` ilk dosyayı, ortak yardımcıları ve sırayı tutar, her konu `selftest/` altında kendi dosyasının `check`'i: `protein.rs`, `dna.rs`, `sequence_panel.rs`, `menus.rs`, `surface.rs`, `several.rs`…; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
   `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son altısı yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Renk doğruluğu (`app/src/background.rs`): ton eğrisi kapalı (`TonemapCurve::None`), parıltı, kenar karartması, gren ve
@@ -115,7 +118,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
 - Komutlar ve betikler (`--run`, `--no-window`, `--pipe`): `command.rs` dilin tek tablosu (`command/table.rs`'in `WORDS`'ü + her `Action`'ın
   `Action::command`'ı; kelimeden sonrası `command/reading.rs`'te okunur, `command/writing.rs`'te yazılır); `Display` yazdığını `read` aynen geri okur (testi var), çünkü betik kaydı buna dayanır.
   `view/commands.rs` yapar (`View::run`), `script.rs` sırayla yürütür: resim, film, indirme, tablo ya da görünüme gidiş
-  sürerken (`View::is_busy`; `view/errands.rs`'in `Errands`'ı: dosya diyaloğu, indirme, resim, film, tablo, her birinden bir tane, ve sonuncunun nasıl bittiği) sonraki satır bekler. Görünümün işlevleri yapamadığını `Result` ile söyler; HUD'a yazan
+  sürerken (`View::is_busy`; `view/errands.rs`'in `Errands`'ı: dosya diyaloğu, indirme, resim, film, tablo, atom dosyası, her birinden bir tane, ve sonuncunun nasıl bittiği) sonraki satır bekler. Görünümün işlevleri yapamadığını `Result` ile söyler; HUD'a yazan
   `act`/`perform`. Sorulanın yanıtı (`Said::Answer`) stdout'a, yapılan (`Said::Note`) stderr'e gider. Pencere yokken
   `View::update` çalışmaz, `View::go_on` yeter; yazı tipi `FontId::UNRESOLVED`. Bir betiğin dosya adları betiğin kendi
   klasöründen, `run -` ile komut satırına (Enter, `prompt.rs`) yazılanlar gizmol'un başladığı klasörden görülür.
@@ -184,7 +187,7 @@ Işık `Generic`: gölge yok, bilerek (derinliği SSAO veriyor).
 
 ```bash
 cargo test --release --workspace   # çekirdek
-./target/release/gizmol --test     # görüntüleyici, 124 denetim
+./target/release/gizmol --test     # görüntüleyici, 135 denetim
 cargo fmt --all                    # biçim (rustfmt varsayılanı, 100 sütun)
 cargo clippy --workspace --all-targets -- -D warnings
 ```

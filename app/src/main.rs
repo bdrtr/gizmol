@@ -115,6 +115,7 @@ mod tour;
 mod video;
 mod view;
 mod widgets;
+mod writing;
 
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};

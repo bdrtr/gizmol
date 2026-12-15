@@ -179,7 +179,7 @@ symmetry puts beside a molecule is where gemmi puts it.
 
 - [x] A colour of one's own for what is selected, by name or as `#rrggbb`: by key, menu and command,
       kept in sessions and scripts, and in the key to the colours.
-- [ ] What is selected, or all of it, saved as PDB or mmCIF, where it is drawn: one structure laid
+- [x] What is selected, or all of it, saved as PDB or mmCIF, where it is drawn: one structure laid
       over another, an assembly, a frame of a run.
 - [ ] The contacts not found yet: aromatic rings stacked, a cation over a ring, halogen bonds.
 - [ ] How much of a run each contact is there, in percent of its frames: in a table, and beside what

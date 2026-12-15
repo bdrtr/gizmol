@@ -1,6 +1,6 @@
 //! What the view waits for while the window goes on, each made on a thread of its own: the file
-//! dialog, entries being fetched, a picture, a film, a table. One of each at a time; what each is
-//! for, and how the last a command began ended, for a script's next line to begin.
+//! dialog, entries being fetched, a picture, a film, a table, a file of atoms. One of each at a time;
+//! what each is for, and how the last a command began ended, for a script's next line to begin.
 
 use super::*;
 
@@ -18,6 +18,8 @@ pub(super) enum Then {
     Save,
     /// The script that makes it is.
     SaveScript,
+    /// These atoms are written in it.
+    Write(Selection),
 }
 
 /// What the view waits for.
@@ -33,25 +35,28 @@ pub(super) struct Errands {
     film: Option<Film>,
     /// The table being made, if one is.
     table: Option<Tabling>,
+    /// The file of atoms being written, if one is.
+    writing: Option<Writing>,
     /// How the last that a command began ended, until it is asked.
     ended: Option<Outcome>,
 }
 
 impl Errands {
-    /// Whether a script's next line waits: for entries to be fetched, or a picture, a film or a
-    /// table to be made. Not for the file dialog, which a script never opens.
+    /// Whether a script's next line waits: for entries to be fetched, or a picture, a film, a
+    /// table or a file of atoms to be made. Not for the file dialog, which a script never opens.
     pub(super) fn is_busy(&self) -> bool {
         self.fetching.is_some()
             || self.picture.is_some()
             || self.film.is_some()
             || self.table.is_some()
+            || self.writing.is_some()
     }
 
     /// What the HUD says of the file dialog, the entries being fetched or the picture being drawn.
     pub(super) fn doing(&self) -> Option<String> {
         if let Some((_, then)) = &self.choosing {
             return Some(match then {
-                Then::Save | Then::SaveScript => "save: choosing a file…".into(),
+                Then::Save | Then::SaveScript | Then::Write(_) => "save: choosing a file…".into(),
                 _ => "open: choosing files…".into(),
             });
         }
@@ -108,6 +113,17 @@ impl Errands {
         self.table = Some(table);
     }
 
+    /// Whether a file of atoms is being written.
+    pub(super) fn is_writing(&self) -> bool {
+        self.writing.is_some()
+    }
+
+    /// Writes `writing`, which no other is being.
+    pub(super) fn write(&mut self, writing: Writing) {
+        debug_assert!(self.writing.is_none());
+        self.writing = Some(writing);
+    }
+
     /// A new command begins: how the last ended is no answer to it.
     pub(super) fn begin(&mut self) {
         self.ended = None;
@@ -155,6 +171,14 @@ impl View {
                     Then::Save => self.save_in(session::named(path)?),
                     _ => self.save_script(&session::named_as(path, script::EXTENSION)?),
                 }
+            }
+            Then::Write(of) => {
+                let path = paths.first().cloned().ok_or("no file was chosen")?;
+                let out = match Format::of(&path) {
+                    Some(_) => path,
+                    None => session::named_as(path, Format::Mmcif.extensions()[0])?,
+                };
+                self.write(&of, out)
             }
         }
     }
@@ -223,6 +247,18 @@ impl View {
         if let Some(table) = self.errands.table.take_if(|table| table.is_done()) {
             self.end(table.finish());
         }
+    }
+
+    /// Takes in a file of atoms that is written.
+    pub(super) fn follow_writing(&mut self) {
+        let Some(writing) = self.errands.writing.take_if(|writing| writing.is_done()) else {
+            return;
+        };
+        let written = writing.finish();
+        if written.is_err() {
+            (self.record).let_go(|done| matches!(done, Command::Write(..)));
+        }
+        self.end(written);
     }
 
     /// Starts a picture of what is shown, at twice the window's size, unless one is being drawn;

@@ -48,6 +48,7 @@ impl View {
         self.follow_film();
         self.follow_fetching();
         self.follow_table();
+        self.follow_writing();
         self.travel(f32::MAX);
         self.take_step();
     }
@@ -299,6 +300,7 @@ impl View {
                     self.note_done(command.clone());
                 }
             }
+            Command::Write(of, out) => self.write(of, out.clone())?,
             Command::Area(of) => {
                 let (_, open) = self.open_of(of)?;
                 let area = open.whole(&self.trajectory, self.frame());
@@ -311,7 +313,7 @@ impl View {
     }
 
     /// What `of` is of what is shown, in this frame; or why it is nothing.
-    fn find(&self, of: &Selection) -> Result<Found, String> {
+    pub(super) fn find(&self, of: &Selection) -> Result<Found, String> {
         Found::new(of.clone(), &self.trajectory, &self.polymer, self.frame())
     }
 

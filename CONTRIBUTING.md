@@ -68,6 +68,10 @@ those decisions into entities and input into actions.
   is no number: a damaged file is to be refused, and say why. CI spoils the files in this repository in
   twenty thousand new ways each every week (`.github/workflows/spoiled.yml`). A real entry worth
   keeping as a test goes in `core/tests/data/`, with its source and licence in that folder's README.
+- **Something more in the files written** (`core/src/writing.rs`). It has to be read again as it was:
+  `cargo run --release -p gizmol-core --example rewritten -- FILE...` writes each file as PDB and as
+  mmCIF, reads that, and says which atom, bond or order is not the same; with `--into FOLDER` it keeps
+  the files, to be read by other programs too.
 - **Something worked out from a structure**, such as helices or an area. Hold it against a program that
   people trust, on many entries, and find out why they differ where they do: what there is so far is in
   [docs/CHECKED.md](docs/CHECKED.md), and `core/examples/dssp.rs` is one to copy.

@@ -53,6 +53,12 @@ pub(super) struct Partner {
     pub(super) is_here: bool,
 }
 
+/// A `_struct_conn` row: the bond of two atoms, and its order if it is not single.
+pub(super) struct Link {
+    pub(super) partners: [Partner; 2],
+    pub(super) order: Option<Order>,
+}
+
 impl Atoms {
     pub(super) fn new(conformations: Conformations) -> Atoms {
         Atoms {
@@ -184,7 +190,7 @@ impl Atoms {
     }
 
     /// The bonds `links` state: between two atoms that were read, in the asymmetric unit drawn.
-    pub(super) fn linked(&self, links: &[[Partner; 2]]) -> Vec<(u32, u32)> {
+    pub(super) fn linked(&self, links: &[Link]) -> Vec<((u32, u32), Option<Order>)> {
         if links.is_empty() {
             return Vec::new();
         }
@@ -225,9 +231,14 @@ impl Atoms {
                 }
             })
         };
-        let here = links.iter().filter(|link| link.iter().all(|p| p.is_here));
-        here.filter_map(|[a, b]| Some((index(a)?, index(b)?)))
-            .collect()
+        let here = links
+            .iter()
+            .filter(|link| link.partners.iter().all(|p| p.is_here));
+        let bond = |Link { partners, order }: &Link| {
+            let [a, b] = partners;
+            Some(((index(a)?, index(b)?), *order))
+        };
+        here.filter_map(bond).collect()
     }
 }
 

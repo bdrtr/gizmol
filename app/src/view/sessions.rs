@@ -92,6 +92,69 @@ impl View {
         self.errands.choose(dialog, Then::SaveScript);
     }
 
+    /// Writes the atoms selected, or all, in a file to be chosen.
+    pub(super) fn write_chosen(&mut self) {
+        let found = self.selected();
+        let (of, count) = match found {
+            Some(found) => {
+                let marked = found.set.atoms.iter().filter(|&&is| is);
+                (self.said_now(found), marked.count())
+            }
+            None => (Selection::all(), self.trajectory.elements.len()),
+        };
+        // Not the name of the file it was read from, which has more than this does.
+        let what = if found.is_some() { "selected" } else { "shown" };
+        let name = format!("{}-{what}", self.models.each()[0].called);
+        let usual = match count <= writing::MOST_IN_PDB {
+            true => Format::Pdb,
+            false => Format::Mmcif,
+        };
+        let folder = &self.folder;
+        let dialog = || Choosing::to_write(folder, &name, usual);
+        self.errands.choose(dialog, Then::Write(of));
+    }
+
+    /// What says the atoms of `found` in the frame shown: what found them, unless it goes by distances
+    /// and these are others now; then their residues.
+    fn said_now(&self, found: &Found) -> Selection {
+        let is_it = |of: &Selection| {
+            let now = of.atoms(&self.trajectory, &self.polymer, self.frame());
+            now.is_ok_and(|now| now == found.set.atoms)
+        };
+        if is_it(&found.of) {
+            return found.of.clone();
+        }
+        let atoms = (0..).zip(&found.set.atoms).filter(|(_, &is)| is);
+        let atoms: Vec<u32> = atoms.map(|(atom, _)| atom).collect();
+        let residues = select::of_residues(&self.trajectory, &atoms);
+        let residues = residues.and_then(|text| Selection::parse(&text).ok());
+        residues.filter(is_it).unwrap_or_else(|| found.of.clone())
+    }
+
+    /// Starts writing the atoms of `of`, where the frame shown has them, into `out`, whose name says as
+    /// what. Not over a file that is shown: that may have more than is written, and is all there is of it.
+    pub(super) fn write(&mut self, of: &Selection, out: PathBuf) -> Result<(), String> {
+        let format = Format::of(&out).ok_or("give a .pdb or a .cif to write")?;
+        if self.errands.is_writing() {
+            return Err("a file is being written: one at a time".into());
+        }
+        if self.models.each().iter().any(|model| model.is_of(&out)) {
+            let out = out.display();
+            return Err(format!("{out}: it is shown here, and is not written over"));
+        }
+        let shown = Shown {
+            marked: self.find(of)?.set.atoms,
+            trajectory: self.trajectory.clone(),
+            polymer: self.polymer.clone(),
+            bonds: self.bonds.clone(),
+            frame: self.frame(),
+        };
+        self.errands
+            .write(Writing::start(shown, out.clone(), format));
+        self.note_done(Command::Write(of.clone(), out));
+        Ok(())
+    }
+
     /// The file its session is in, if it was saved in one or opened from it.
     pub fn saved_in(&self) -> Option<&Path> {
         self.documents.saved_in()

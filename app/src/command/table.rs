@@ -397,6 +397,12 @@ pub(super) const WORDS: &[Word] = &[
         |rest| read_table(rest, |of| Ok(Table::Followed(Measured::read(of)?))),
     ),
     word(
+        "write",
+        "SELECTION into FILE.pdb or .cif",
+        "writes its atoms where they are shown, for other programs to read",
+        read_write,
+    ),
+    word(
         "area",
         "SELECTION [beside SELECTION]",
         "the area water can touch, as if there were nothing else but what is beside it",

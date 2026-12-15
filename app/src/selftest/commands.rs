@@ -165,6 +165,8 @@ fn without_a_window(
         done.is_ok() && whole,
     ));
 
+    writes_atoms(dir, crambin, moving, checks);
+
     let lines = format!("open {}\n\nhide 99\nstyle licorice", named(crambin));
     let (_, done, world) = run_script(dir, &lines);
     let shown = world.get_resource::<View>().expect("the view");
@@ -176,6 +178,45 @@ fn without_a_window(
         done.is_err_and(|why| why.contains("a script.gzs:3: 99: there is none of it here"))
             && style != Style::Licorice
             && ends.is_err_and(|why| why.contains("run one another")),
+    ));
+}
+
+fn writes_atoms(dir: &Path, crambin: &Path, moving: &Path, checks: &mut Vec<(&'static str, bool)>) {
+    let [part, frame, again] = ["a part.cif", "a frame.pdb", "written.gzs"].map(|f| dir.join(f));
+    let lines = format!(
+        "open {}\nwrite 1-10 into {}\nopen {}\nframe 12\nwrite all into {}\nsave {}",
+        named(crambin),
+        named(&part),
+        named(moving),
+        named(&frame),
+        named(&again)
+    );
+    let (said, done, _) = run_script(dir, &lines);
+    let atoms = |path: &Path| gizmol_core::read(path).ok();
+    let part_is_it = atoms(&part).is_some_and(|t| {
+        let count = t.elements.len();
+        let told = format!("written: {}, {count} atoms", part.display());
+        t.labels.last().is_some_and(|l| l.number.as_str() == "10") && said.contains(&note(told))
+    });
+    let stretch = samples::water_stretch(24);
+    let of_frame = stretch.frames.at(11).positions[1];
+    let frame_is_it = atoms(&frame).is_some_and(|t| {
+        let is = t.frames.at(0).positions[1];
+        t.frames.count() == 1 && (0..3).all(|k| (is[k] - of_frame[k]).abs() < 1e-3)
+    });
+    let script = std::fs::read_to_string(&again).unwrap_or_default();
+    let (_, over, _) = run_script(
+        dir,
+        &format!("open {0}\nwrite 1-10 into {0}", named(crambin)),
+    );
+    checks.push((
+        "some atoms, and a frame of a run, are written for other programs, and not over what is shown",
+        done.is_ok()
+            && part_is_it
+            && frame_is_it
+            && script.contains("write 1-10 into \"a part.cif\"")
+            && over.is_err_and(|why| why.contains("is not written over"))
+            && atoms(crambin).is_some_and(|t| t.elements.len() == 327),
     ));
 }
 
