@@ -315,6 +315,13 @@ mod tests {
         // (a style by its other names too)
         assert_eq!(read("style Surface"), read("style surface"));
         assert_eq!(read("color Chain"), read("colour chain"));
+        // A colour's number is no remark, and its name is written where it has one.
+        let own = |line: &str| read(line).to_string();
+        assert_eq!(own("colour #FFA500 # the front"), "colour orange");
+        assert_eq!(
+            own("draw ligand as licorice, #12ab0f"),
+            "draw ligand as licorice, #12ab0f"
+        );
     }
 
     #[test]
@@ -393,6 +400,7 @@ mod tests {
             ("drwa ligand as licorice", "is it draw?"),
             ("flurb", "help lists them"),
             ("style blob", "cartoon"),
+            ("colour blob", "colour blob: no colouring `blob`: standard"),
             ("draw ligand", "draw ligand: "),
             ("select ligand and", "select ligand and: "),
             ("outlines maybe", "give on or off"),

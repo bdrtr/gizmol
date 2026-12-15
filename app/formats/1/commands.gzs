@@ -119,3 +119,8 @@ text smaller
 text usual
 resume
 save script
+colour orange
+colour #12ab0f
+colour
+draw ligand as licorice, dodgerblue
+part 3 as cartoon, #d0c0a0

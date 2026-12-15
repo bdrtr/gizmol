@@ -41,6 +41,7 @@
 //!                              each residue moves (RMSF), shown as the window opens
 //! --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
 //! --colour standard | chain | rainbow | b-factor | confidence | charge | structure
+//! --colour orange | ff8c00      everything in a colour of one's own
 //! --background grey | white | black | transparent
 //!                              how FILE is first shown, in a window or an image; transparent is
 //!                              for an image
@@ -154,7 +155,8 @@ const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose
   RUN: a trajectory of the structure before it, XTC, TRR, DCD or Amber's; several are one after another
   IDENTIFIER: an entry of the PDB (4hhb), or a UniProt accession (P69905) for AlphaFold's model
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
-  COLOURING: standard, chain, rainbow, b-factor, confidence, charge, potential, structure (each of several a colour)
+  COLOURING: standard, chain, rainbow, b-factor, confidence, charge, potential, structure (each of several a colour),
+             or one for everything: orange, ff8c00
   BACKGROUND: grey, white, black, transparent (with --image)
   LIGHT: standard (a lamp's), soft (from all around: dark where it is deep), flat (none: plain colours)
   SIZE: a picture's in print, as 85x60mm, '3.5x2.5in 600dpi' (300 unless given); or its pixels, as
@@ -271,9 +273,7 @@ fn parse(args: &[String]) -> Result<Job, String> {
                 look.style = Some(Style::named(name).ok_or_else(|| format!("no style {name}"))?);
             }
             "--colour" | "--color" => {
-                let name = value("--colour")?;
-                let colouring = Colouring::named(name);
-                look.colouring = colouring.ok_or_else(|| format!("no colouring {name}"))?;
+                look.colouring = Colouring::read(value("--colour")?)?;
             }
             "--draw" => drawn.push(value("--draw")?),
             "--hide" => others.push(Part::new(selection(value("--hide")?)?, Role::Hidden, 0)),
@@ -951,7 +951,7 @@ mod tests {
             ("--size 900x600mm", "16 to 8192 a side"),
             ("--image o.png --size 85x60mm --size 800x600", "not both"),
             ("--image o.png --size 0x600", "16 to 8192"),
-            ("--colour red", "no colouring red"),
+            ("--colour reddish", "no colouring `reddish`"),
             ("--background pink", "no background pink"),
             ("--background transparent", "for --image"),
             ("--light dim", "no light dim: standard, soft or flat"),

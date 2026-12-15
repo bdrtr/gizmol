@@ -86,7 +86,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         scaled.push(hud(&run).contains("B factor: blue"));
         seen.push((
             mesh_colours(&run, view(&run).drawing.ribbons()),
-            hud(&run).contains(look(&run).1.name()),
+            hud(&run).contains(&*look(&run).1.name()),
         ));
         press(&mut run, KeyCode::KeyC);
     }

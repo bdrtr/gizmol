@@ -250,7 +250,7 @@ impl View {
         let skins = self.skins.get(
             &wanted,
             |of| surface::spheres(t, &of.round, of.frame),
-            |paint| paint.colouring.atoms(t, polymer),
+            |paint| paint.colouring.surface(t, polymer),
             draw::spacing_for(t.elements.len()),
         )?;
         let see_through = |part: usize| plan.look(part).0 == Style::SeeThrough;

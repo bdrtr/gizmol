@@ -4,9 +4,9 @@ Where gizmol is going, in the order it is meant to get there. A stage is done wh
 holds, not when its list is ticked: the list is the best guess at what that takes. Numbers are
 targets, not measurements.
 
-0.4.0 has what the stages 0.2 to 0.6, 1.1 and 1.3 list; of 1.0 all but a paper, and of 1.2 all
-but the measurements on machines of their own. What gizmol lacks is below. *(first)* marks a good first contribution: one module, with
-something beside it to copy.
+0.4.0 has what the stages 0.2 to 0.6, 1.1 and 1.3 list; of 1.0 all but a paper, and of 1.2 all but
+the measurements on machines of their own. What gizmol lacks is below. *(first)* marks a good first
+contribution: one module, with something beside it to copy.
 
 ## 0.1 — The first five minutes
 
@@ -166,6 +166,28 @@ read as it is shown; and saves a picture.
 - [x] What runs in a thread now (films, plots, surfaces) run where a browser lets it.
 - [x] A page with gizmol on it, built by CI with each release: <https://bdrtr.github.io/gizmol/>, since 0.4.0.
 
+## 1.4 — What a figure still needs another program for
+
+A reader of a paper sees chain A orange and its inhibitor green, the stacking on a tyrosine, the
+neighbour in the crystal that a loop leans on. Each of these sends whoever draws it to another
+program today, and what was laid over something else in gizmol cannot be taken there.
+
+**Done when** a figure of a ligand in its pocket, in colours of one's own, with every kind of contact
+that PLIP names between them, is made in gizmol alone; a selection or a superposed structure, saved,
+is read by PyMOL, ChimeraX and gemmi with every atom where gizmol draws it; and what a crystal's
+symmetry puts beside a molecule is where gemmi puts it.
+
+- [x] A colour of one's own for what is selected, by name or as `#rrggbb`: by key, menu and command,
+      kept in sessions and scripts, and in the key to the colours.
+- [ ] What is selected, or all of it, saved as PDB or mmCIF, where it is drawn: one structure laid
+      over another, an assembly, a frame of a run.
+- [ ] The contacts not found yet: aromatic rings stacked, a cation over a ring, halogen bonds.
+- [ ] How much of a run each contact is there, in percent of its frames: in a table, and beside what
+      is drawn.
+- [ ] Colour by hydrophobicity, of amino acids and of surfaces.
+- [ ] A crystal's neighbours: the molecules its symmetry puts within a distance of what is selected.
+- [ ] Several frames drawn at once: the models of an NMR entry, some of a run's.
+
 ## Not in 1.x
 
 Building and editing molecules, docking, running simulations: others do these well, and gizmol
@@ -182,3 +204,6 @@ After 1.0, those who run simulations first, as before: they have the files gizmo
 clusters to read them on. Then a Mac as fast as the rest, which needs a change to the engine's
 graphics layer and a Mac to measure it on. The browser last: the largest change, for those who have
 other viewers there already.
+
+Then, with 1.4, back to the figure: what other viewers draw and gizmol does not. The colours first, as
+the smallest; the rest by a guess at how many figures need it, which whoever draws them may correct.

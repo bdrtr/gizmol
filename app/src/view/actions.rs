@@ -79,6 +79,15 @@ pub(super) fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_
                 }
             },
         },
+        // (as it was, for a field left empty)
+        Some(Asked::Colour(text)) if text.is_empty() => {}
+        Some(Asked::Colour(text)) => match Colouring::read(&text) {
+            Ok(colouring) => view.perform(world, Action::Colour(colouring)),
+            Err(error) => {
+                view.notice = Some((error, NOTICE_SECONDS));
+                menu::type_colour(world, text);
+            }
+        },
         Some(Asked::Select(text)) => {
             if let Err(error) = view.select(&text) {
                 view.notice = Some((error, NOTICE_SECONDS));
@@ -249,6 +258,7 @@ impl View {
             | Action::CutOut
             | Action::Film(_)
             | Action::Paper
+            | Action::OwnColour
             | Action::Open
             | Action::Add
             | Action::Fetch
@@ -306,6 +316,13 @@ impl View {
                 let now = self.page.paper.map(|paper| paper.to_string());
                 menu::type_paper(world, now.unwrap_or_default());
             }
+            Action::OwnColour => {
+                let now = match self.look().1 {
+                    Colouring::Own(colour) => colour.to_string(),
+                    _ => String::new(),
+                };
+                menu::type_colour(world, now);
+            }
             Action::Sequence => sequence::toggle(world),
             Action::Parts => parts::toggle(world),
             Action::Corner => {
@@ -324,6 +341,7 @@ impl View {
         match action {
             Action::Style(style) => self.look().0 == style,
             Action::Colour(colouring) => self.look().1 == colouring,
+            Action::OwnColour => matches!(self.look().1, Colouring::Own(_)),
             Action::Background(background) => self.background == background,
             Action::Light(light) => self.finish.light == light,
             Action::Outlines => self.finish.outlined,

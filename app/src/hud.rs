@@ -4,6 +4,7 @@
 
 use gizmo::prelude::*;
 use gizmo::renderer::components::{Text, TextSpace};
+use gizmol_core::colour::Colouring;
 use gizmol_core::contacts::{self, Kind};
 use gizmol_core::measure::{self, Measure};
 use gizmol_core::scene::Role;
@@ -70,9 +71,9 @@ fn shown(view: &View) -> Vec<String> {
     // (a map opened by itself has none)
     if atoms > 0 || view.maps().shown().is_empty() {
         head += &format!(
-            " · {atoms} atoms · {bonds} bonds · {}, {} colours",
+            " · {atoms} atoms · {bonds} bonds · {}, {}",
             style.name(),
-            colouring.name()
+            in_words(colouring)
         );
     }
     if n > 1 {
@@ -254,12 +255,12 @@ fn asked(world: &World, view: &View) -> Vec<String> {
         };
         let atoms = found.set.atoms.iter().filter(|&&a| a).count();
         lines.push(format!(
-            "selected: {} · {}, {} · {}, {} colours · Esc: nothing",
+            "selected: {} · {}, {} · {}, {} · Esc: nothing",
             for_a_line(found.of.text()),
             count(found.set.residues, "residue"),
             count(atoms, "atom"),
             style.name(),
-            colouring.name()
+            in_words(colouring)
         ));
     }
     // The residue under the pointer in the sequence panel.
@@ -327,6 +328,14 @@ fn contacts_found(view: &View) -> Vec<String> {
         ));
     }
     lines
+}
+
+/// What everything is coloured by: `chain colours`, or the one colour it has.
+fn in_words(colouring: Colouring) -> String {
+    match colouring {
+        Colouring::Own(_) => colouring.name().into(),
+        _ => format!("{} colours", colouring.name()),
+    }
 }
 
 /// A selection's `text` as a line of this has room for it.

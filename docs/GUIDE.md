@@ -200,6 +200,22 @@ The colours of chains, the rainbow, structures, contacts, confidence and of maps
 does not see red or green as others do: their least difference is checked as it looks to eyes without the cones
 for either, not only to all three. Where a figure has few chains, the first four are the farthest apart.
 
+### A colour of your own
+
+**Ctrl+Shift+C** (Cmd+Shift+C on a Mac), or the Colour menu's last item, asks for one: one of
+[the names CSS has](https://www.w3.org/TR/css-color-4/#named-colors), as `orange` or `dark green`, or its
+numbers, as `#ff8c00`. With something selected it is for that alone, so chain A in orange and its
+ligand in green are two selections and two colours. As commands:
+
+```
+draw chain A as cartoon, orange
+draw ligand as licorice, #2e8b57
+```
+
+The cartoon has it, a surface has it all over, and of balls and sticks the carbons and beads; oxygens,
+nitrogens and the rest keep their element's colour, so that they are still seen for what they are. Where
+there is no carbon in what it is for, as in `water`, `ion` or `element S`, every atom has it. Whether two you choose are told apart by every eye is not checked.
+
 ## One part another way
 
 With something selected, the keys and menus of styles and colours are for it alone, over whatever
@@ -715,7 +731,7 @@ point thick, whatever the size and the resolution.
 ### A key to the colours
 
 **Ctrl+K** lists the colours in the lower left corner, in the window and in pictures: the chains, the
-elements, helices and strands, the levels of a map; for a B factor, a charge or a potential, the scale with
+elements, helices and strands, what has each colour of your own, the levels of a map; for a B factor, a charge or a potential, the scale with
 its ends. Only what is drawn is in it, so it follows the style, the colouring and what is hidden. The
 molecule makes room for it.
 
@@ -804,7 +820,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | Files | `open FILE or IDENTIFIER...`, `add` the same beside what is shown, `close NAME`, `call NAME NEW`, `save FILE.gizmol` or `.gzs`, `run FILE`; `fetch` asks in the window, where `resume` opens what was shown the last time |
 | Structures | `assembly 2` or `none`, `conformations all` or `first`, `superpose on` or `off` |
 | A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` in the window |
-| All of it | `style cartoon`, `colour chain`, `clear` |
+| All of it | `style cartoon`, `colour chain`, `colour orange`, `clear` |
 | Some of it | `draw SELECTION as STYLE, COLOURING`, `hide`, `label`, `label-atoms`, `contacts` and `polar-contacts SELECTION`, `around SELECTION` for the residues within 5 Å, `site SELECTION` for itself alone; `hide nothing`, and so on, takes those away |
 | What is in the list | `part 2 off`, `on`, `up`, `down`, `remove` or `as licorice, chain`; `list` says what there is |
 | Selected | `select SELECTION` or `nothing`, `extend around` or `chains`, `invert`; `style` and `colour` are then for that |
@@ -922,6 +938,7 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 
 --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
 --colour standard | chain | rainbow | b-factor | confidence | charge | potential | structure
+--colour orange | ff8c00                            everything in a colour of your own
 --background grey | white | black | transparent     transparent with --image
 --light standard | soft | flat                      a lamp's, from all around, none
 --outlines                                          lines round what is in front of something else

@@ -30,7 +30,7 @@ const fn word(
     }
 }
 
-/// The commands that say something after their word. Styles, colours, backgrounds and lights are not
+/// The commands that say something after their word. Styles, colourings, backgrounds and lights are not
 /// among them: each of those is an [`Action`].
 pub(super) const WORDS: &[Word] = &[
     word(
@@ -309,6 +309,12 @@ pub(super) const WORDS: &[Word] = &[
         "on or off",
         "has what is far fade into the background",
         |rest| turn(Action::Fade, rest),
+    ),
+    word(
+        "colour",
+        "orange, dark-green, #ff8c00…",
+        "a colour of your own: the cartoon, surfaces and carbons in it",
+        |rest| Ok(Command::Do(Action::Colour(Colouring::read(rest)?))),
     ),
     word("key", "on or off", "a key to the colours", |rest| {
         turn(Action::Key, rest)

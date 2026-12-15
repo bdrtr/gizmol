@@ -21,10 +21,13 @@
 //! - **potential**: a molecular surface by an electrostatic potential, red to blue as charges are
 //!   ([`by_potential`]). It is of places and not of atoms: these, and the cartoon, are as standard;
 //! - **structure**: where there are several, each of them a colour, as **chain** gives each chain
-//!   one: what is seen where one is laid over another.
+//!   one: what is seen where one is laid over another;
+//! - **one's own** ([`Rgb`]): the cartoon and the carbons in the colour someone chose, as **chain** has
+//!   them in the chain's (PyMOL's `util.cbag` and its like), and a surface in it all over.
 //!
 //! An atom the file does not name (XYZ) keeps its element's colour in every colouring.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
 
@@ -35,6 +38,10 @@ use crate::model::ChainOf;
 use crate::polymer::{NucleicAcid, Polymer};
 use crate::secondary::Secondary;
 use crate::Trajectory;
+
+mod rgb;
+
+pub use rgb::Rgb;
 
 /// How atoms and amino acids are coloured.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -56,6 +63,9 @@ pub enum Colouring {
     Potential,
     /// By structure, of several.
     Structure,
+    /// All in one colour, that someone chose: the cartoon, surfaces, and the carbons and beads; or,
+    /// where a part of what is drawn has neither, as water has not, all its atoms.
+    Own(Rgb),
 }
 
 /// A colour as it is written everywhere, `0xRRGGBB`, sRGB 0–1.
@@ -120,7 +130,8 @@ const RAINBOW: [[f32; 3]; 9] = [
 ];
 
 impl Colouring {
-    /// Every colouring, in the order a viewer steps through them.
+    /// Every colouring there is but for those of [one's own](Colouring::Own), in the order a viewer
+    /// steps through them.
     pub const ALL: [Colouring; 8] = [
         Colouring::Standard,
         Colouring::Chain,
@@ -132,9 +143,9 @@ impl Colouring {
         Colouring::Structure,
     ];
 
-    /// Its name, for a viewer to show.
-    pub fn name(self) -> &'static str {
-        match self {
+    /// Its name, for a viewer to show: of one's own, the colour's.
+    pub fn name(self) -> Cow<'static, str> {
+        let name = match self {
             Colouring::Standard => "standard",
             Colouring::Chain => "chain",
             Colouring::Rainbow => "rainbow",
@@ -143,13 +154,28 @@ impl Colouring {
             Colouring::Charge => "charge",
             Colouring::Potential => "potential",
             Colouring::Structure => "structure",
-        }
+            Colouring::Own(colour) => return colour.to_string().into(),
+        };
+        name.into()
     }
 
-    /// The colouring called `name`, in any case, its words apart by spaces or dashes: `b-factor`.
+    /// The colouring called `name`, in any case, its words apart by spaces or dashes: `b-factor`; or
+    /// everything in the colour it is one of ([`Rgb::read`]).
     pub fn named(name: &str) -> Option<Colouring> {
         let mut all = Colouring::ALL.into_iter();
-        all.find(|c| crate::style::is_named(c.name(), name))
+        let one = all.find(|c| crate::style::is_named(&c.name(), name));
+        one.or_else(|| Rgb::read(name).map(Colouring::Own))
+    }
+
+    /// The same, or what there is in place of what is none.
+    pub fn read(name: &str) -> Result<Colouring, String> {
+        Colouring::named(name).ok_or_else(|| {
+            format!(
+                "no colouring `{}`: {}, or a colour, as orange or #ff8c00",
+                name.trim(),
+                Colouring::ALL.map(Colouring::name).join(", ")
+            )
+        })
     }
 
     /// Whether it says something of `trajectory`: not of its B factors or charges where the file gives
@@ -168,10 +194,11 @@ impl Colouring {
         }
     }
 
-    /// The colouring after this one in [`ALL`](Self::ALL) that `suits`, the first after the last.
+    /// The colouring after this one in [`ALL`](Self::ALL) that `suits`, the first after the last and
+    /// after one that is not among them.
     pub fn next(self, suits: impl Fn(Colouring) -> bool) -> Colouring {
-        let at = Self::ALL.iter().position(|&c| c == self).unwrap_or(0);
-        let mut after = Self::ALL.iter().cycle().skip(at + 1);
+        let at = Self::ALL.iter().position(|&c| c == self);
+        let mut after = Self::ALL.iter().cycle().skip(at.map_or(0, |at| at + 1));
         after.find(|&&c| suits(c)).copied().unwrap_or_default()
     }
 
@@ -249,12 +276,25 @@ impl Colouring {
                     atoms.for_each(|i| colours[i] = CHAINS[k % CHAINS.len()]);
                 }
             }
+            Colouring::Own(own) => {
+                let painted = colours.iter_mut().enumerate().filter(|(i, _)| carbon(*i));
+                painted.for_each(|(_, colour)| *colour = own.shares());
+            }
             Colouring::Chain
             | Colouring::BFactor
             | Colouring::Confidence
             | Colouring::Structure => {}
         }
         colours
+    }
+
+    /// Each atom's colour as a surface round it has it: the same, but of a colour of one's own, which
+    /// it has everywhere.
+    pub fn surface(self, trajectory: &Trajectory, polymer: &Polymer) -> Vec<[f32; 3]> {
+        match self {
+            Colouring::Own(own) => vec![own.shares(); trajectory.elements.len()],
+            _ => self.atoms(trajectory, polymer),
+        }
     }
 
     /// Each amino acid's and nucleotide's colour as the cartoon draws it, sRGB 0–1, in the order
@@ -304,6 +344,7 @@ impl Colouring {
                 let traces = polymer.monomers().map(|(_, trace)| trace);
                 traces.map(|t| CHAINS[of(t) % CHAINS.len()]).collect()
             }
+            Colouring::Own(own) => vec![own.shares(); polymer.monomers().count()],
             Colouring::Charge | Colouring::Potential | Colouring::Structure => {
                 Colouring::Standard.residues(trajectory, polymer, structure)
             }
@@ -582,6 +623,27 @@ mod tests {
     }
 
     #[test]
+    fn one_s_own_colour_is_the_cartoon_s_the_surface_s_and_the_carbons() {
+        let t = crambin();
+        let polymer = Polymer::of(&t);
+        let orange = Colouring::named("orange").expect("a colour");
+        assert_eq!(orange.name(), "orange");
+        let own = [1.0, 165.0 / 255.0, 0.0];
+        assert_eq!(orange.residues(&t, &polymer, &[]), vec![own; 46]);
+        assert_eq!(orange.surface(&t, &polymer), vec![own; 327]);
+        for (colour, element) in orange.atoms(&t, &polymer).iter().zip(&t.elements) {
+            let is_carbon = *element == Element::C;
+            assert_eq!(*colour, if is_carbon { own } else { element.color() });
+        }
+        let why = Colouring::read("orangish").expect_err("no colour");
+        assert!(
+            why.starts_with("no colouring `orangish`: standard, chain,"),
+            "{why}"
+        );
+        assert!(why.ends_with("as orange or #ff8c00"), "{why}");
+    }
+
+    #[test]
     fn rainbow_runs_blue_to_red_along_each_chain() {
         let t = crambin();
         let polymer = Polymer::of(&t);
@@ -716,9 +778,9 @@ mod tests {
         assert_eq!(prediction.len(), 4);
         assert_eq!(prediction[3], Colouring::Confidence);
         // One chosen for the last file that does not suit this one leads back into the round.
-        assert_eq!(
-            Colouring::BFactor.next(|c| c.suits(&samples::benzene())),
-            Colouring::Standard
-        );
+        for one in [Colouring::BFactor, Colouring::Own(Rgb([1, 2, 3]))] {
+            let next = one.next(|c| c.suits(&samples::benzene()));
+            assert_eq!(next, Colouring::Standard);
+        }
     }
 }

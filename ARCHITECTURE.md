@@ -167,7 +167,7 @@ The code names things in plain words. Where those are not the words of the field
 | `smooth`, `Frame::exact` | A run drawn as a running mean over neighbouring frames; the frame as it is, which is what is measured. |
 | `Scene`, `Part`, `Role`, `Plan` | The list of representations, each a selection and what is done with it; which part draws each atom. |
 | `Style` | A representation: ball and stick, space filling, licorice, cartoon, surface, `SeeThrough` (cartoon with a transparent surface). |
-| `Colouring` | A colour scheme. |
+| `Colouring`, `Colouring::Own` | A colour scheme; or one colour that someone chose (`Rgb`), as a scheme of its own. |
 | `Site`, `Role::Site` | A binding site: the residues within 5 Å of what is selected, found once, in the frame it was asked in. |
 | `Role::Joined` | Contacts drawn: hydrogen bonds, salt bridges, hydrophobic contacts. |
 | `Role::Named`, `Naming` | Labels. |

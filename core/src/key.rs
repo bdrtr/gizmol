@@ -124,6 +124,10 @@ struct Drawn<'a> {
     has_surface: bool,
     /// Whether each atom has a number this colours by; none for a colouring by no number.
     valued: Option<Vec<bool>>,
+    /// Whether each atom drawn as a ball has the colour that someone chose for its part, and what the
+    /// parts of that colour are of.
+    own: Vec<bool>,
+    said: String,
 }
 
 impl<'a> Drawn<'a> {
@@ -139,8 +143,21 @@ impl<'a> Drawn<'a> {
         let mut atoms: Vec<bool> = plan.balls.iter().map(is_of_its).collect();
         let skins = plan.surfaces.iter().filter(|skin| is_its(skin.part));
         let has_surface = skins.clone().next().is_some();
-        // A surface coloured by a potential has none of its atoms' colours.
-        if !(colouring == Colouring::Potential && potential.is_some()) {
+        let is_own = matches!(colouring, Colouring::Own(_));
+        let (mut own, mut said) = (Vec::new(), Vec::new());
+        if is_own {
+            let whole = plan.painted_whole(trajectory);
+            let balls = plan.balls.iter().enumerate();
+            own.extend(balls.map(|(i, part)| {
+                let part = part.filter(|&k| is_its(k));
+                part.is_some_and(|k| whole[k] || trajectory.particle(i).is_painted())
+            }));
+            let parts = plan.drawing().into_iter().filter(|&k| is_its(k));
+            said.extend(parts.map(|k| plan.said(k)));
+        }
+        // A surface coloured by a potential has none of its atoms' colours, nor has one in a colour of
+        // one's own.
+        if !(is_own || colouring == Colouring::Potential && potential.is_some()) {
             for skin in skins {
                 let covered = atoms.iter_mut().zip(skin.covers());
                 covered.for_each(|(atom, covered)| *atom |= covered);
@@ -160,6 +177,8 @@ impl<'a> Drawn<'a> {
             has_surface,
             // (a file that gives none is drawn as standard)
             valued: valued.filter(|valued: &Vec<bool>| !valued.is_empty()),
+            own,
+            said: said.join(", "),
         }
     }
 
@@ -202,6 +221,12 @@ impl<'a> Drawn<'a> {
         match self.colouring {
             Colouring::Chain => return self.chains(),
             Colouring::Rainbow => return self.rainbow().into_iter().collect(),
+            Colouring::Own(own) => {
+                let is_seen =
+                    self.has_surface || self.ribbons.contains(&true) || self.own.contains(&true);
+                let line = || Entry::Colour(own.shares(), self.said.clone());
+                return is_seen.then(line).into_iter().collect();
+            }
             Colouring::Structure if t.structures.len() > 1 => {
                 let called = |k: usize| t.structures[k].name.clone();
                 return self.grouped(|i| Some(t.structure_of(i)), called, ["", ""]);
@@ -388,6 +413,7 @@ impl<'a> Drawn<'a> {
         };
         let is_by_element = |i: usize| match &self.valued {
             Some(valued) => !valued[i],
+            None if self.own.get(i) == Some(&true) => false,
             None => colours[i] == t.particle(i).color(),
         };
         let mut particles: Vec<Particle> = Vec::new();
@@ -457,7 +483,7 @@ mod tests {
             let balls = atoms.filter(|(i, _)| plan.balls[*i].is_some());
             let mut drawn: Vec<[f32; 3]> = balls.map(|(_, colour)| colour).collect();
             for skin in &plan.surfaces {
-                let colours = plan.look(skin.part).1.atoms(t, &polymer).into_iter();
+                let colours = plan.look(skin.part).1.surface(t, &polymer).into_iter();
                 let colours = colours.zip(skin.covers()).filter(|(_, covered)| **covered);
                 drawn.extend(colours.map(|(colour, _)| colour));
             }
@@ -507,6 +533,7 @@ mod tests {
             "b-factor",
             "charge",
             "structure",
+            "teal",
         ];
         for file in [CRAMBIN, DNA] {
             let t = pdb::parse(file).expect("it reads");
@@ -518,6 +545,36 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn a_colour_of_one_s_own_is_of_what_it_was_chosen_for() {
+        let t = pdb::parse(CRAMBIN).expect("crambin");
+        let figure = |parts: &[&str]| {
+            let figure = Figure::of(&t, parts);
+            assert!(figure.is_explained(), "{:?}", figure.said());
+            figure.said()
+        };
+        assert_eq!(figure(&["all as cartoon, orange"]), ["everything"]);
+        assert_eq!(
+            figure(&["all as licorice, orange"]),
+            ["everything", "N", "O", "S"]
+        );
+        // Over what is as it was: carbons in the one, and in the other, of which none is, everything.
+        let over = [
+            "all as cartoon, #d0c0a0",
+            "10-12 as licorice, teal",
+            "element S as space-filling, gold",
+        ];
+        assert_eq!(figure(&over), ["the rest", "10-12", "element S", "N", "O"]);
+        // One colour for two parts is one line, and a surface has no colour but its own.
+        let alike = ["1-20 as surface, teal", "30 as licorice, teal"];
+        assert_eq!(figure(&alike), ["1-20, 30", "N", "O"]);
+        // What no part in that colour draws is not there.
+        assert_eq!(
+            figure(&["1-20 as cartoon, teal", "all as cartoon, gold"]),
+            ["everything"]
+        );
     }
 
     #[test]

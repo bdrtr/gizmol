@@ -127,10 +127,9 @@ fn read_look(text: &str, colouring: Colouring) -> Result<Look, String> {
         format!("no {what} `{}`: {}", name.trim(), all.join(", "))
     };
     let styles = || Style::ALL.map(Style::name).to_vec();
-    let colourings = || Colouring::ALL.map(Colouring::name).to_vec();
     let style = Style::named(style).ok_or_else(|| no("style", style, styles()))?;
     let colouring = match coloured {
-        Some(name) => Colouring::named(name).ok_or_else(|| no("colouring", name, colourings()))?,
+        Some(name) => Colouring::read(name)?,
         None => colouring,
     };
     Ok((style, colouring))
@@ -297,6 +296,7 @@ impl Scene {
             ribbons: vec![None; polymer.monomers().count()],
             surfaces: Vec::new(),
             looks: self.parts.iter().map(Part::look).collect(),
+            said: self.parts.iter().map(|part| part.of.clone()).collect(),
             found,
             hidden,
             site,
@@ -702,6 +702,13 @@ mod tests {
                 Colouring::BFactor
             ))
         );
+        // One's own colour, written as it is read again, by its name or its numbers.
+        for (own, written) in [("#FFA500", "orange"), ("#1a2B3c", "#1a2b3c")] {
+            let role = read(&format!("ligand as licorice, {own}")).map(|part| part.role);
+            let role = role.expect("a colour");
+            assert_eq!(role.text(), format!("licorice, {written}"));
+            assert_eq!(Role::read(&role.text()), Ok(role));
+        }
         for (text, says) in [
             ("ligand", "as in `ligand as licorice`"),
             (
@@ -709,8 +716,8 @@ mod tests {
                 "no style `sticks`: ball and stick, space filling",
             ),
             (
-                "ligand as licorice, red",
-                "no colouring `red`: standard, chain",
+                "ligand as licorice, reddish",
+                "no colouring `reddish`: standard, chain",
             ),
             ("chain as licorice", "chain: "),
         ] {

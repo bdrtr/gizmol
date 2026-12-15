@@ -1,5 +1,6 @@
 //! A picture's page: its size on paper typed, the frame that shows it, and the key to the colours.
 
+use gizmol_core::colour::Rgb;
 use gizmol_core::key::Entry;
 use gizmol_core::paper::Paper;
 
@@ -17,6 +18,19 @@ fn command(run: &mut HeadlessFrames, key: KeyCode) {
 /// Types `text` into the field for a picture's size, in place of what it has, and presses Enter.
 fn size(run: &mut HeadlessFrames, text: &str) {
     command(run, KeyCode::KeyP);
+    command(run, KeyCode::KeyA);
+    press(run, KeyCode::Backspace);
+    run.input.on_text(text);
+    run.frame(1.0 / 60.0, view::update);
+    press(run, KeyCode::Enter);
+    seconds(run, 0.05);
+}
+
+/// Types `text` into the field for a colour, in place of what it has, and presses Enter.
+fn colour(run: &mut HeadlessFrames, text: &str) {
+    run.input.on_key_pressed(KeyCode::ShiftLeft as u32);
+    command(run, KeyCode::KeyC);
+    run.input.on_key_released(KeyCode::ShiftLeft as u32);
     command(run, KeyCode::KeyA);
     press(run, KeyCode::Backspace);
     run.input.on_text(text);
@@ -90,6 +104,38 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     checks.push((
         "Ctrl+K shows the key to the colours, and it goes with the style and the colouring",
         cartoon && chains && sticks,
+    ));
+
+    // Ctrl+Shift+C: a colour for everything, and another for what is selected; what is none is said to
+    // be, and is there to be put right.
+    let own = |run: &HeadlessFrames| match view(run).look().1 {
+        Colouring::Own(colour) => Some(colour),
+        _ => None,
+    };
+    colour(&mut run, "dark orange");
+    let everything = own(&run) == Some(Rgb([0xFF, 0x8C, 0x00]))
+        && said(&run) == ["everything", "N", "O", "S"]
+        && hud(&run).contains("licorice, darkorange");
+    with(&mut run, |view| view.select("10-12").expect("residues"));
+    colour(&mut run, "#12ab0f");
+    let parts = said(&run) == ["the rest", "10-12", "N", "O", "S"]
+        && look(&run).1 == Colouring::Own(Rgb([0xFF, 0x8C, 0x00]))
+        && own(&run) == Some(Rgb([0x12, 0xAB, 0x0F]));
+    colour(&mut run, "orangish");
+    let refused = hud(&run).contains("no colouring `orangish`") && menu::is_typing(&run.world);
+    press(&mut run, KeyCode::Escape);
+    // (left empty, as it was)
+    colour(&mut run, "");
+    let kept = own(&run) == Some(Rgb([0x12, 0xAB, 0x0F])) && !menu::is_typing(&run.world);
+    for _ in 0..2 {
+        command(&mut run, KeyCode::KeyZ);
+        run.frame(1.0 / 60.0, view::update);
+    }
+    with(&mut run, |view| view.select("").expect("nothing"));
+    run.frame(1.0 / 60.0, view::update);
+    checks.push((
+        "Ctrl+Shift+C colours what is selected, or everything, as one says; the key says what has it",
+        everything && parts && refused && kept && look(&run).1 == Colouring::Chain,
     ));
 
     // Undone as any other step; and what was laid out for it is gone, all of it.

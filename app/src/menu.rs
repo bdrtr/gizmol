@@ -42,6 +42,7 @@ const TYPED: [f32; 4] = [0.2, 0.22, 0.27, 1.0];
 /// What the fields say while they are empty.
 const IDENTIFIER: &str = "PDB or UniProt identifier";
 const PAPER: &str = "85 x 60 mm 300 dpi; nothing: as the window";
+const COLOUR: &str = "a colour: orange, dark green, #ff8c00…";
 const SELECTION: &str = "select: chain A and 40-60, ligand, within 5 of HEM…";
 
 /// The bar: its nodes, and which menu is open.
@@ -52,6 +53,8 @@ pub struct Bar {
     identifier: Entity,
     /// Where a picture's size on paper is, while it is.
     paper: Entity,
+    /// Where a colour of one's own is, while it is.
+    colour: Entity,
     /// Where a selection is.
     selection: Entity,
     /// The menu open, if one is.
@@ -94,6 +97,8 @@ pub enum Asked {
     Unknown(String),
     /// A picture's size typed, and Enter; nothing, for it to be as the window.
     Paper(String),
+    /// A colour typed, and Enter; nothing, for what there is to stay.
+    Colour(String),
     /// A selection typed, and Enter; nothing, for what is selected to be let go.
     Select(String),
 }
@@ -178,13 +183,16 @@ pub fn setup(world: &mut World, font: FontId) {
     };
     let identifier = field(FIELD, 0.0, IDENTIFIER, 0);
     let paper = field(LEAST, 1.0, PAPER, 0);
+    let colour = field(LEAST, 1.0, COLOUR, 0);
     let selection = field(LEAST, 1.0, SELECTION, 0);
     widgets::display(world, paper, false);
+    widgets::display(world, colour, false);
     world.insert_resource(Bar {
         root,
         menus,
         identifier,
         paper,
+        colour,
         selection,
         open: None,
         at: None,
@@ -361,11 +369,22 @@ pub fn type_identifier(world: &mut World, beside: bool) {
 
 /// Goes to the field for a picture's size on paper, `now` what it has, and shows it.
 pub fn type_paper(world: &mut World, now: String) {
-    let Some(field) = world.get_resource::<Bar>().map(|b| b.paper) else {
-        return;
-    };
-    widgets::display(world, field, true);
-    type_into(world, Some(field), Some(now));
+    let field = world.get_resource::<Bar>().map(|b| b.paper);
+    type_where_hidden(world, field, now);
+}
+
+/// Goes to the field for a colour of one's own, `now` what there is, and shows it.
+pub fn type_colour(world: &mut World, now: String) {
+    let field = world.get_resource::<Bar>().map(|b| b.colour);
+    type_where_hidden(world, field, now);
+}
+
+/// Goes to a `field` that is shown while it is typed in alone.
+fn type_where_hidden(world: &mut World, field: Option<Entity>, now: String) {
+    if let Some(field) = field {
+        widgets::display(world, field, true);
+        type_into(world, Some(field), Some(now));
+    }
 }
 
 /// Goes to the field for a selection (W): what is selected is there to change; or `text`, which
@@ -421,10 +440,13 @@ pub fn update(
     }
     bar.typing = bar.has_keyboard(world);
     bar.show(world, is_on);
-    // (one of the two, for the line to have room)
-    let is_sized = bar.is_typed(world, bar.paper);
-    widgets::display(world, bar.paper, is_sized);
-    widgets::display(world, bar.selection, !is_sized);
+    // (one of the three, for the line to have room)
+    let others = [bar.paper, bar.colour].map(|field| (field, bar.is_typed(world, field)));
+    for (field, is_typed) in others {
+        widgets::display(world, field, is_typed);
+    }
+    let is_free = others.iter().all(|(_, is_typed)| !is_typed);
+    widgets::display(world, bar.selection, is_free);
     let mut fields = world.query_mut::<&mut TextInput>();
     let idle = |f: &TextInput| !f.is_focused() && f.value != selected;
     if let Some(mut field) = fields.get_mut(bar.selection).filter(|f| idle(f)) {
@@ -432,7 +454,7 @@ pub fn update(
     }
     drop(fields);
     let fields = world.query::<&TextInput>();
-    let written = [bar.identifier, bar.paper, bar.selection].map(|field| {
+    let written = bar.fields().map(|field| {
         let empty = fields.get(field).is_none_or(|f| f.value.is_empty());
         (field, if empty { QUIET } else { LABEL })
     });
@@ -469,8 +491,13 @@ fn read_identifiers(typed: &str) -> Asked {
 }
 
 impl Bar {
+    /// Every field it has.
+    fn fields(&self) -> [Entity; 4] {
+        [self.identifier, self.paper, self.colour, self.selection]
+    }
+
     fn has_keyboard(&self, world: &World) -> bool {
-        let mut fields = [self.identifier, self.paper, self.selection].into_iter();
+        let mut fields = self.fields().into_iter();
         fields.any(|field| self.is_typed(world, field))
     }
 
@@ -514,6 +541,9 @@ impl Bar {
         }
         if let Some(field) = fields.get_mut(self.paper).filter(|f| f.is_submitted()) {
             return Some(Asked::Paper(field.value.trim().into()));
+        }
+        if let Some(field) = fields.get_mut(self.colour).filter(|f| f.is_submitted()) {
+            return Some(Asked::Colour(field.value.trim().into()));
         }
         let mut field = fields.get_mut(self.identifier)?;
         if !field.is_submitted() || field.value.trim().is_empty() {

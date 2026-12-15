@@ -5,6 +5,12 @@ any of them may change how something works.
 
 ## [Unreleased]
 
+- A colour of your own for what is selected, or for everything: Ctrl+Shift+C, the Colour menu, `colour
+  orange`, `draw ligand as licorice, #2e8b57`, `--colour teal`; by any of the names CSS has or as `#rrggbb`.
+  The cartoon, surfaces, and the carbons have it. It is kept in sessions and scripts, and the key to the
+  colours says what has it. A session with one is refused by earlier versions, which say that they do not know
+  the colouring.
+
 ## [0.4.0] — 2026-12-15
 
 gizmol opens in a browser, at <https://bdrtr.github.io/gizmol/>; and it opens what Amber, GROMACS, NAMD

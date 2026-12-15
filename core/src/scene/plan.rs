@@ -30,6 +30,8 @@ pub struct Plan {
     pub(super) joined: Vec<(usize, Which)>,
     /// Each part's style and colouring.
     pub(super) looks: Vec<Option<(Style, Colouring)>>,
+    /// What each part is of.
+    pub(super) said: Vec<Selection>,
 }
 
 /// A surface a part draws.
@@ -165,6 +167,28 @@ impl Plan {
         self.looks[k].expect("a part that draws has a style")
     }
 
+    /// What part `k` is of, for a key: `chain A`; of everything, what the other parts leave of it.
+    pub(crate) fn said(&self, k: usize) -> &str {
+        match (self.said[k].is_all(), self.drawing().len()) {
+            (true, 1) => "everything",
+            (true, _) => "the rest",
+            (false, _) => self.said[k].text(),
+        }
+    }
+
+    /// Whether the balls of each part are all in its colour, where it has [one of its
+    /// own](Colouring::Own): those of water, of ions and of sulphurs alone, with no carbon among them
+    /// that could have it.
+    pub(crate) fn painted_whole(&self, trajectory: &Trajectory) -> Vec<bool> {
+        let is_whole = |(look, found): (&Option<Look>, &Result<Vec<bool>, _>)| {
+            let is_own = matches!(look, Some((_, Colouring::Own(_))));
+            let atoms = found.as_deref().unwrap_or_default().iter().enumerate();
+            let mut atoms = atoms.filter(|(_, is_in)| **is_in);
+            is_own && !atoms.any(|(i, _)| trajectory.particle(i).is_painted())
+        };
+        self.looks.iter().zip(&self.found).map(is_whole).collect()
+    }
+
     /// How most of what `atoms` marks is seen: the look of the part that draws its first drawn
     /// atom, as a ball or under a ribbon or a surface. None where none of it is drawn.
     pub fn look_of(&self, polymer: &Polymer, atoms: &[bool]) -> Option<Look> {
@@ -223,7 +247,15 @@ impl Plan {
 
     /// Each atom's colour as a ball, sRGB, in its part's colouring.
     pub fn atom_colours(&self, trajectory: &Trajectory, polymer: &Polymer) -> Vec<[f32; 3]> {
-        self.coloured(&self.balls, |c| c.atoms(trajectory, polymer))
+        let mut colours = self.coloured(&self.balls, |c| c.atoms(trajectory, polymer));
+        let whole = self.painted_whole(trajectory);
+        for (colour, part) in colours.iter_mut().zip(&self.balls) {
+            let look = part.filter(|&k| whole[k]).map(|k| self.look(k));
+            if let Some((_, Colouring::Own(own))) = look {
+                *colour = own.shares();
+            }
+        }
+        colours
     }
 
     /// Each amino acid's and nucleotide's colour, sRGB, as `structure` has it: its ribbon's; with

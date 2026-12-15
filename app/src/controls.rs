@@ -94,6 +94,8 @@ pub enum Action {
     Colour(Colouring),
     /// Colours by the next colouring.
     NextColouring,
+    /// Goes to the field a colour of one's own is typed into.
+    OwnColour,
     /// Writes what is shown into the session's file, or if it has none yet into one to be chosen.
     Save,
     /// The same, into a file to be chosen.
@@ -250,6 +252,7 @@ impl Action {
                 | Action::Command
                 | Action::Words
                 | Action::Paper
+                | Action::OwnColour
                 | Action::Sequence
                 | Action::Parts
                 | Action::Corner
@@ -296,6 +299,7 @@ impl Action {
             Action::Centre => "centre",
             Action::Colour(colouring) => return format!("colour {}", colouring.name()),
             Action::NextColouring => "colour next",
+            Action::OwnColour => "colour",
             Action::Save => "save",
             Action::SaveAs => "save as",
             Action::Resume => "resume",
@@ -354,6 +358,7 @@ impl Action {
 
     /// What it does, as its menu's item says it.
     pub fn label(self) -> String {
+        let name;
         let label = match self {
             Action::Undo => "undo",
             Action::Redo => "redo",
@@ -378,8 +383,12 @@ impl Action {
             Action::Colour(Colouring::Standard) => "elements, and helices and strands",
             Action::Colour(Colouring::Structure) => "each structure, of several",
             Action::Colour(Colouring::Potential) => "electrostatic potential, of surfaces",
-            Action::Colour(colouring) => colouring.name(),
+            Action::Colour(colouring) => {
+                name = colouring.name();
+                &name
+            }
             Action::NextColouring => "the next of these",
+            Action::OwnColour => "a colour of your own…",
             Action::Save => "save the session",
             Action::SaveAs => "save the session as…",
             Action::Resume => "as it was the last time",
@@ -554,6 +563,12 @@ pub const BINDINGS: &[Binding] = &[
         ["Cmd+P", "Ctrl+P"],
     ),
     bind_with(
+        Held::CommandShift,
+        KeyCode::KeyC,
+        Action::OwnColour,
+        ["Cmd+Shift+C", "Ctrl+Shift+C"],
+    ),
+    bind_with(
         Held::Command,
         KeyCode::KeyK,
         Action::Key,
@@ -699,7 +714,9 @@ pub fn menus() -> Vec<Menu> {
         },
         Menu {
             title: "Colour",
-            actions: colours.chain([Action::NextColouring]).collect(),
+            actions: colours
+                .chain([Action::NextColouring, Action::OwnColour])
+                .collect(),
         },
         Menu {
             title: "Select",

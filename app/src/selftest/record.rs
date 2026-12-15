@@ -63,6 +63,8 @@ const LINES: &[&str] = &[
     "colour chain",
     "colour potential",
     "colour structure",
+    "colour teal",
+    "draw 12-18 as cartoon, #d0c0a0",
     "draw 10-20 as licorice",
     "draw 10-20 as space filling, charge",
     "draw residues within 6 of 12 as ball and stick",

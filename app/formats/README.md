@@ -12,6 +12,8 @@ file that one 1.x wrote opens in every later one and shows the same, and these f
 
 A key added to sessions, or one that means something else, is a new version of the format (`VERSION` in
 `app/src/session.rs`): the new gizmol reads both, and an earlier one refuses the new by name. The new version
-gets a folder of its own here, with files it wrote, and the old folders stay as they are.
+gets a folder of its own here, with files it wrote, and the old folders stay as they are. One more value for a
+key there is, as a colouring, is no new version: an earlier gizmol says that it does not know that value, and
+opens every file without it.
 
 Until 1.0 the format may still change, and folder 1 with it.
