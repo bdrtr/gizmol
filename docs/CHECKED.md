@@ -92,6 +92,10 @@ cargo run --release -p gizmol-core --example rewritten -- --into written ~/.cach
   contacts in the acetylcholine-binding protein (1UW6) with tryptophan 143, which its authors describe.
 - PLIP's three halogen bonds more are fluorine's. Those more here are to other ligands.
 
+In how much of a run a contact is there was counted again with numpy, the files read by MDAnalysis 2: the
+hydrogen bonds of 40 residues of adenylate kinase with the rest, in water (`adk_oplsaa`, 10 frames) and without
+(`adk_dims`, 98 frames). All 123 pairs of residues are there in as many frames.
+
 Hydrogen bonds and salt bridges go by narrower limits here than in PLIP, by [others' criteria](GUIDE.md#hydrogen-bonds-and-contacts),
 and water bridges by these hydrogen bonds. So they are not the same, nor meant to be. Of PLIP's hydrophobic
 contacts one was not found; here there are more, as PLIP leaves some out where a ring is stacked.

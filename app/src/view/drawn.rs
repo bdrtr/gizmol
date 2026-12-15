@@ -29,6 +29,10 @@ pub fn make_ready(world: &mut World) {
         view.wait_for_surface();
         refresh(world, &mut view);
     }
+    while view.shares.is_counting() && cfg!(not(target_arch = "wasm32")) {
+        std::thread::sleep(std::time::Duration::from_millis(1));
+        refresh(world, &mut view);
+    }
     world.insert_resource(view);
     sync_transforms(world);
 }
@@ -39,7 +43,7 @@ pub async fn ready(world: &mut World) {
         return;
     };
     refresh(world, &mut view);
-    while view.is_behind() {
+    while view.is_behind() || view.shares.is_counting() {
         crate::host::pause(std::time::Duration::from_millis(1)).await;
         refresh(world, &mut view);
     }
@@ -54,6 +58,7 @@ pub(super) fn refresh(world: &mut World, view: &mut View) {
     if view.is_stale() {
         redraw(world, view);
     }
+    view.follow_shares();
     view.show_maps(world);
     view.arrange(world);
     eye::aim(world, view);
@@ -62,14 +67,15 @@ pub(super) fn refresh(world: &mut World, view: &mut View) {
     view.marks
         .show(world, &picked, view.eye.orbit.rotation() * Vec3::X, ink);
     let background = view.inked_for.unwrap_or(view.background);
-    let noted = (view.drawn, view.boxed, background);
+    let shares = view.shares.found().map(|shares| shares.frames());
+    let noted = (view.drawn, view.boxed, background, shares);
     if view.noted != noted {
         view.noted = noted;
         let on = view.on_screen();
         view.find_contacts(&on);
         let measures = view.scene.measures.iter().map(|m| m.on);
         let (system, at) = ((&*view.trajectory, &*on.plan), (on.frame, on.centre));
-        let lines = (measures, &view.contacts[..]);
+        let lines = (measures, &view.contacts[..], view.shares.found());
         view.notes
             .take_in(world, system, lines, at, background.ink());
         let cell = view.trajectory.frames.at(on.frame).cell;
@@ -195,12 +201,9 @@ impl View {
         if !on.plan.has_contacts() {
             return;
         }
-        let trajectory = &self.trajectory;
-        let chemistry = self
-            .chemistry
-            .get_or_insert_with(|| Chemistry::of(trajectory, &self.polymer, &self.bonds));
-        let now = trajectory.frames.at(on.frame);
-        self.contacts = on.plan.contacts(chemistry, now.exact());
+        let chemistry = self.chemistry();
+        let now = self.trajectory.frames.at(on.frame);
+        self.contacts = on.plan.joining().contacts(&chemistry, now.exact());
     }
 
     /// Atom `atom`'s ball where it is on the screen; none where that frame does not have it.

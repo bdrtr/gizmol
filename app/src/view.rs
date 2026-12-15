@@ -32,6 +32,7 @@ mod pointer;
 mod pose;
 mod selection;
 mod sessions;
+mod sharing;
 mod system;
 mod tour;
 
@@ -47,7 +48,7 @@ use gizmo::renderer::text::FontId;
 use gizmo::simple::{sync_transforms, SimpleSceneState};
 use gizmol_core::colour::Colouring;
 use gizmol_core::conformations::Conformations;
-use gizmol_core::contacts::{Chemistry, Contact, Which};
+use gizmol_core::contacts::{Chemistry, Contact, Joining, Shares, Which};
 use gizmol_core::contour::Asked as AskedOfMap;
 use gizmol_core::key::{self as colour_key, Entry as KeyEntry};
 use gizmol_core::mesh::TriMesh;
@@ -78,6 +79,7 @@ use crate::hud;
 use crate::key;
 use crate::last::Last;
 use crate::marks::Marks;
+use crate::measuring::{Counted, Course};
 use crate::menu::{self, Asked};
 use crate::models::{folder_of, Files, Model, Models, Onto, Source};
 use crate::notes::Notes;
@@ -112,6 +114,7 @@ pub use maps::Mapped;
 use pointer::Gesture;
 use pose::KeyedFor;
 pub use pose::{First, Look, Pose};
+use sharing::Sharing;
 
 /// Why nothing was done that is done to what is selected.
 const NOTHING_SELECTED: &str = "nothing is selected yet: click an atom, or say it in words with W";
@@ -159,7 +162,9 @@ pub struct View {
     /// The contacts drawn, of the frame on the screen.
     pub contacts: Vec<Contact>,
     /// What contacts are found by, once any are drawn.
-    chemistry: Option<Chemistry>,
+    chemistry: Option<Arc<Chemistry>>,
+    /// In how much of the run each of them is there.
+    shares: Sharing,
     /// Whether its frames are of several molecules, one each ([`Trajectory::is_of_several`]).
     pub is_of_several: bool,
     /// Its proteins.
@@ -213,9 +218,9 @@ pub struct View {
     pub notes: Notes,
     /// The maps, and what draws them.
     mapped: Mapped,
-    /// What they were made for: the drawing's count, whether the box was drawn, and the background
-    /// their ink is for.
-    noted: (u64, bool, Background),
+    /// What they were made for: the drawing's count, whether the box was drawn, the background their ink
+    /// is for, and of how many frames the contacts' shares were.
+    noted: (u64, bool, Background, Option<usize>),
     /// The box's lines.
     pub outline: Outline,
     /// That background, if not the one there is.
@@ -352,6 +357,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         bonds: Vec::new(),
         contacts: Vec::new(),
         chemistry: None,
+        shares: Sharing::default(),
         is_of_several: false,
         polymer: Polymer::default(),
         structure: Vec::new(),
@@ -377,7 +383,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         marks: Marks::new(world, font),
         notes: Notes::new(world, font),
         mapped: Mapped::default(),
-        noted: (0, false, Background::default()),
+        noted: (0, false, Background::default(), None),
         outline: Outline::new(world),
         inked_for: None,
         letters: 1.0,

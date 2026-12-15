@@ -272,8 +272,8 @@ stacked on a ring is not also a charge over it. Fluorine makes no halogen bonds,
 electrons; PLIP counts it. With everything asked for, a water's bonds are hydrogen bonds like any other. A metal's
 bonds are drawn as bonds. [What PLIP finds, beside this](CHECKED.md#contacts).
 
-The corner counts each kind, says by whose criterion, and which there are none of. Other programs use others, often wider ones,
-and count more.
+The corner counts each kind, says by whose criterion, and which there are none of. Other programs use
+others, often wider ones, and count more.
 
 To see the residues too, narrow the view to them with N, or name them with I:
 
@@ -293,6 +293,26 @@ Of a salt bridge's two groups the two nearest atoms are joined, and a carbon is 
 contact with a residue, its nearest. Contacts through the faces of a simulation's box are not looked
 for. Of two structures laid over one another none are between the two; of a ligand or a protein docked
 to another, they are. Where the file of the protein has a ligand of its own in the same place, hide that.
+
+### Through a run
+
+**Ctrl+X** writes beside each contact that is drawn in how many of the run's frames it is there, in percent: of
+the polar ones first where none are drawn, and again, no more. They are counted while the window goes on, all
+over the run first, so that the numbers soon change little; the corner says how far that is. `--contacts-percent`
+and `--polar-contacts-percent SELECTION` draw them so in a picture, which waits for them:
+
+```bash
+gizmol md.gro md.xtc --contacts-percent ligand --around ligand --image held.png
+```
+
+A contact is the same in another frame if it is of the same kind and between the same two residues: an acid that
+turns holds on with its other oxygen. Any water is the same, so that `water` has the percentage of the frames in
+which some water is there. What is not there in the frame shown is not drawn, but it is in the table, which has
+them all, with their mean length, of the shortest in each frame:
+
+```bash
+echo 'follow-contacts ligand into held.csv' | gizmol md.gro md.xtc --no-window --run -
+```
 
 ## Densities, orbitals and potentials
 
@@ -857,12 +877,12 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | Structures | `assembly 2` or `none`, `conformations all` or `first`, `superpose on` or `off` |
 | A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` in the window |
 | All of it | `style cartoon`, `colour chain`, `colour orange`, `clear` |
-| Some of it | `draw SELECTION as STYLE, COLOURING`, `hide`, `label`, `label-atoms`, `contacts` and `polar-contacts SELECTION`, `around SELECTION` for the residues within 5 Å, `site SELECTION` for itself alone; `hide nothing`, and so on, takes those away |
+| Some of it | `draw SELECTION as STYLE, COLOURING`, `hide`, `label`, `label-atoms`, `contacts` and `polar-contacts SELECTION`, `contacts-percent` and `polar-contacts-percent SELECTION` with [how much of a run each is there](#through-a-run), `around SELECTION` for the residues within 5 Å, `site SELECTION` for itself alone; `hide nothing`, and so on, takes those away |
 | What is in the list | `part 2 off`, `on`, `up`, `down`, `remove` or `as licorice, chain`; `list` says what there is |
 | Selected | `select SELECTION` or `nothing`, `extend around` or `chains`, `invert`; `style` and `colour` are then for that |
 | Measured | `measure ATOM to ATOM`, of three an angle, of four a dihedral; `measurement 1 off`, `on` or `remove` |
 | Area | `area SELECTION`, what water can touch of it in Å²; `areas` of each residue, `follow-area` in every frame |
-| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
+| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
 | Atoms, for others | `write SELECTION into FILE.pdb` or `.cif`, [where they are shown](#atoms-for-other-programs) |
 | Maps | `level ±3 as lines`, `both-sides on`, `near SELECTION` or `nothing`, `scale 5` or `usual`, `map 1 off`; with `of 2:` before the rest, the second map |
 | The look | `background white`, `light soft`, `outlines on`, `depth-cue on`, `key on`, `size 85x60mm` |
@@ -990,6 +1010,8 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 --label-atoms "SELECTION"                           its atoms'
 --contacts "SELECTION"                              its contacts with the rest, all kinds
 --polar-contacts "SELECTION"                        its hydrogen bonds and salt bridges
+--contacts-percent, --polar-contacts-percent        the same, with the percentage of a run's frames that
+                                                    each is there in
 --measure "#12 to #40"                              a distance drawn; between three atoms an angle,
                                                     between four a dihedral
 --level "LEVEL as SHAPE around SELECTION"           where a map is drawn, as what and near what, one

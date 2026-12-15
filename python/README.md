@@ -42,7 +42,7 @@ apart["frame"], apart["distance (Å)"]                            # its columns,
 pandas.DataFrame(run.rmsf("protein"))                            # a table is rows, each a dict
 ```
 
-`follow`, `rmsd`, `rmsf`, `areas`, `follow_area` and `atoms` give such tables, which `save("apart.csv")`
+`follow`, `follow_contacts`, `rmsd`, `rmsf`, `areas`, `follow_area` and `atoms` give such tables, which `save("apart.csv")`
 writes. `area("chain A", beside="chain B")` is a number: what water can touch of the one by the other, in Å².
 `view.write("chain A", "a.pdb")` writes the atoms where they are shown, into a `.pdb` or a `.cif`.
 

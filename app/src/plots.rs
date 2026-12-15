@@ -92,7 +92,7 @@ pub struct Panel {
     plots: [Plot; 2],
     /// The count of loads and what was asked for that `course` was chosen at.
     asked: Option<(u64, (Selection, usize))>,
-    course: Option<Course>,
+    course: Option<Course<Of>>,
     /// The structure it is of, by its place among those shown.
     model: usize,
     /// What is drawn.

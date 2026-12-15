@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use gizmo::core::time::Instant;
 
+use gizmol_core::contacts::{Chemistry, Joining, Shares};
 use gizmol_core::motion::{coarse_to_fine, Fit, Measuring, Representatives};
 use gizmol_core::polymer::Polymer;
 use gizmol_core::select::Selection;
@@ -106,44 +107,95 @@ impl Motion {
     }
 }
 
+/// What can be measured of a run, a few frames at a time.
+pub trait Measurable: Clone + Send + Sync + 'static {
+    /// What is found so far, or at the end.
+    type Found: Send + Sync + 'static;
+
+    /// Measures it, saying now and then how far it is, until it is done or to `stop`, with room made
+    /// for the run while it is `played`; or says why it cannot.
+    fn measure(
+        &self,
+        stop_and_played: [&AtomicBool; 2],
+        say: &impl Fn(Self::Found),
+    ) -> impl std::future::Future<Output = Result<(), String>>;
+}
+
+/// The contacts of a run's frames, to be counted.
+#[derive(Clone)]
+pub struct Counted {
+    pub run: Arc<Trajectory>,
+    pub chemistry: Arc<Chemistry>,
+    pub joining: Arc<Joining>,
+}
+
+impl PartialEq for Counted {
+    /// Whether it is the very same run, and the same contacts.
+    fn eq(&self, other: &Counted) -> bool {
+        Arc::ptr_eq(&self.run, &other.run) && self.joining == other.joining
+    }
+}
+
+impl Measurable for Counted {
+    type Found = Shares;
+
+    async fn measure(
+        &self,
+        stop_and_played: [&AtomicBool; 2],
+        say: &impl Fn(Shares),
+    ) -> Result<(), String> {
+        let mut shares = Shares::new(&self.chemistry);
+        go_over(&self.run, stop_and_played, |frames, share, is_news| {
+            shares.count(&self.run, &self.chemistry, &self.joining, frames, share);
+            if is_news() {
+                say(shares.clone());
+            }
+        })
+        .await;
+        Ok(())
+    }
+}
+
 /// `of` measured, all of it.
-pub async fn whole(of: &Of) -> Result<Motion, String> {
-    let last = Mutex::new(Err("there is no run".into()));
+pub async fn whole<O: Measurable>(of: &O) -> Result<O::Found, String> {
+    let last = Mutex::new(None);
     let never = AtomicBool::new(false);
-    measure(of, [&never, &never], &|news| {
-        *last.lock().unwrap_or_else(PoisonError::into_inner) = news;
+    of.measure([&never, &never], &|news| {
+        *last.lock().unwrap_or_else(PoisonError::into_inner) = Some(news);
     })
     .await?;
-    last.into_inner().unwrap_or_else(PoisonError::into_inner)
+    let last = last.into_inner().unwrap_or_else(PoisonError::into_inner);
+    last.ok_or("there is no run".into())
 }
 
 /// The last there is of it, or why there is nothing; none before the first frames are measured.
-type Latest = Option<Result<Arc<Motion>, String>>;
+type Latest<Found> = Option<Result<Arc<Found>, String>>;
 
 /// A run being measured, until it is dropped.
-pub struct Course {
+pub struct Course<O: Measurable> {
     /// What is measured.
-    pub of: Of,
-    latest: Arc<Mutex<Latest>>,
+    pub of: O,
+    latest: Arc<Mutex<Latest<O::Found>>>,
     given_up: Arc<AtomicBool>,
     played: Arc<AtomicBool>,
     work: Pending<()>,
 }
 
-impl Course {
+impl<O: Measurable> Course<O> {
     /// Starts the measuring of `of`.
-    pub fn start(of: Of) -> Course {
+    pub fn start(of: O) -> Course<O> {
         let latest = Arc::new(Mutex::new(None));
         let given_up = Arc::new(AtomicBool::new(false));
         let played = Arc::new(AtomicBool::new(false));
         let (says, stop, what) = (latest.clone(), given_up.clone(), of.clone());
         let is_played = played.clone();
-        let say = move |news: Result<Motion, String>| {
+        let say = move |news: Result<O::Found, String>| {
             let mut latest = says.lock().unwrap_or_else(PoisonError::into_inner);
             *latest = Some(news.map(Arc::new));
         };
         let work = Pending::awaiting(move || async move {
-            if let Err(why) = measure(&what, [&stop, &is_played], &say).await {
+            let told = |news| say(Ok(news));
+            if let Err(why) = what.measure([&stop, &is_played], &told).await {
                 say(Err(why));
             }
         });
@@ -162,7 +214,7 @@ impl Course {
     }
 
     /// The last there is of it.
-    pub fn latest(&self) -> Latest {
+    pub fn latest(&self) -> Latest<O::Found> {
         let latest = self.latest.lock().unwrap_or_else(PoisonError::into_inner);
         latest.clone()
     }
@@ -173,36 +225,66 @@ impl Course {
     }
 }
 
-impl Drop for Course {
+impl<O: Measurable> Drop for Course<O> {
     fn drop(&mut self) {
         self.given_up.store(true, Ordering::Relaxed);
     }
 }
 
-/// Measures `of`, saying now and then how far it is, until it is done or to `stop`, with room made for
-/// the run while it is `played`; or says why it cannot.
-async fn measure(
-    of: &Of,
-    [stop, played]: [&AtomicBool; 2],
-    say: &impl Fn(Result<Motion, String>),
-) -> Result<(), String> {
-    let (run, (what, frame)) = (&*of.run, &of.what);
-    let last = run.frames.count() - 1;
-    let over = of
-        .onto
-        .as_ref()
-        .map_or(0, |(onto, ..)| onto.frame.min(last));
-    let at_once = at_once(run);
-    for k in [(*frame).min(last), over] {
-        ready(run, &[k], 1, stop).await;
+impl Measurable for Of {
+    type Found = Motion;
+
+    async fn measure(
+        &self,
+        [stop, played]: [&AtomicBool; 2],
+        say: &impl Fn(Motion),
+    ) -> Result<(), String> {
+        let (run, (what, frame)) = (&*self.run, &self.what);
+        let last = run.frames.count() - 1;
+        let over = self
+            .onto
+            .as_ref()
+            .map_or(0, |(onto, ..)| onto.frame.min(last));
+        for k in [(*frame).min(last), over] {
+            ready(run, &[k], 1, stop).await;
+        }
+        let atoms = stand_for(what, run, &Polymer::of(run), (*frame).min(last))?;
+        let (fit, by) = match &self.onto {
+            Some((onto, fit, by)) => (fit.clone(), (onto.by != *what).then(|| by.clone())),
+            None => (Fit::new(run, &atoms.atoms, 0)?, None),
+        };
+        let mut measuring = Measuring::new(run, fit, &atoms.atoms, over)?;
+        let mut through = 0;
+        go_over(run, [stop, played], |frames, share, is_news| {
+            measuring.measure(frames, share);
+            through += frames.len();
+            if is_news() {
+                say(Motion {
+                    atoms: atoms.clone(),
+                    over,
+                    by: by.clone(),
+                    rmsd: measuring.rmsd().to_vec(),
+                    times: measuring.times().to_vec(),
+                    rmsf: measuring.rmsf(),
+                    through,
+                });
+            }
+        })
+        .await;
+        Ok(())
     }
-    let atoms = stand_for(what, run, &Polymer::of(run), (*frame).min(last))?;
-    let (fit, by) = match &of.onto {
-        Some((onto, fit, by)) => (fit.clone(), (onto.by != *what).then(|| by.clone())),
-        None => (Fit::new(run, &atoms.atoms, 0)?, None),
-    };
-    let mut measuring = Measuring::new(run, fit, &atoms.atoms, over)?;
-    let order = coarse_to_fine(last + 1);
+}
+
+/// Goes over the frames of `run`, coarsely first, until it is through or to `stop`, with room made for the
+/// run while it is `played`: `measure` is given the next few, the share of the machine's threads that it
+/// has, and what says, once they are measured, whether it is time to tell of them.
+async fn go_over(
+    run: &Trajectory,
+    [stop, played]: [&AtomicBool; 2],
+    mut measure: impl FnMut(&[usize], f64, &mut dyn FnMut() -> bool),
+) {
+    let at_once = at_once(run);
+    let order = coarse_to_fine(run.frames.count());
     let (mut through, mut few) = (0, 16);
     let mut told = None::<Instant>;
     while through < order.len() && !stop.load(Ordering::Relaxed) {
@@ -213,25 +295,19 @@ async fn measure(
             true => SHARE_PLAYED,
             false => SHARE,
         };
-        measuring.measure(next, share);
         through += next.len();
+        let is_last = through == order.len();
+        measure(next, share, &mut || {
+            let is_news = is_last || told.is_none_or(|at| at.elapsed() > NEWS);
+            if is_news {
+                told = Some(Instant::now());
+            }
+            is_news
+        });
         few = next_few(few, next.len(), began.elapsed(), order.len());
-        if through == order.len() || told.is_none_or(|at| at.elapsed() > NEWS) {
-            told = Some(Instant::now());
-            say(Ok(Motion {
-                atoms: atoms.clone(),
-                over,
-                by: by.clone(),
-                rmsd: measuring.rmsd().to_vec(),
-                times: measuring.times().to_vec(),
-                rmsf: measuring.rmsf(),
-                through,
-            }));
-        }
         // (in a browser, the page draws a frame meanwhile)
         crate::host::pause(Duration::ZERO).await;
     }
-    Ok(())
 }
 
 /// What `measure` makes of each frame of `run`, in order: as many frames at a time as take a while

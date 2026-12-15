@@ -127,3 +127,7 @@ part 3 as cartoon, #d0c0a0
 write
 write all into shown.pdb
 write residues within 5 of STI into "the pocket.cif"
+contacts-percent ligand
+polar-contacts-percent chain A
+contacts-percent
+follow-contacts ligand into contacts.csv

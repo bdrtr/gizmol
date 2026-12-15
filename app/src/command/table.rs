@@ -191,13 +191,40 @@ pub(super) const WORDS: &[Word] = &[
         "contacts",
         "SELECTION or nothing",
         "draws its contacts with the rest, of all kinds",
-        |rest| have(rest, Role::Joined(Which::All), Kind::Joined),
+        |rest| have(rest, Role::Joined(Which::All, false), Kind::Joined),
     ),
     word(
         "polar-contacts",
         "SELECTION",
         "draws its hydrogen bonds and salt bridges",
-        |rest| Ok(Command::Have(selection(rest)?, Role::Joined(Which::Polar))),
+        |rest| {
+            Ok(Command::Have(
+                selection(rest)?,
+                Role::Joined(Which::Polar, false),
+            ))
+        },
+    ),
+    word(
+        "contacts-percent",
+        "SELECTION",
+        "draws all, with the percentage of the run's frames that each is there in",
+        |rest| {
+            Ok(Command::Have(
+                selection(rest)?,
+                Role::Joined(Which::All, true),
+            ))
+        },
+    ),
+    word(
+        "polar-contacts-percent",
+        "SELECTION",
+        "draws its hydrogen bonds and salt bridges, with the same",
+        |rest| {
+            Ok(Command::Have(
+                selection(rest)?,
+                Role::Joined(Which::Polar, true),
+            ))
+        },
     ),
     word(
         "part",
@@ -395,6 +422,12 @@ pub(super) const WORDS: &[Word] = &[
         "ATOM to ATOM... [into FILE.csv]",
         "a table of the distance or angle between them in every frame",
         |rest| read_table(rest, |of| Ok(Table::Followed(Measured::read(of)?))),
+    ),
+    word(
+        "follow-contacts",
+        "SELECTION [into FILE.csv]",
+        "a table of its contacts with the rest, and in how much of the run each is there",
+        |rest| read_table(rest, |of| Ok(Table::Contacts(selection(of)?))),
     ),
     word(
         "write",

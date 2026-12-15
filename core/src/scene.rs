@@ -13,7 +13,7 @@
 //! plays.
 
 use crate::colour::Colouring;
-use crate::contacts::{self, Chemistry, Contact, Which};
+use crate::contacts::{Joining, Which};
 use crate::model::ChainOf;
 use crate::notes::{self, Label, Measured, Naming};
 use crate::polymer::Polymer;
@@ -51,8 +51,9 @@ pub enum Role {
     Site,
     /// The names of their residues, or their own, are written beside them.
     Named(Naming),
-    /// What holds them to the others is drawn: hydrogen bonds, salt bridges, hydrophobic contacts.
-    Joined(Which),
+    /// What holds them to the others is drawn: hydrogen bonds, salt bridges and, if all are asked for, the
+    /// other kinds; and if so said, written beside each how much of the run it is there.
+    Joined(Which, bool),
 }
 
 impl Part {
@@ -83,7 +84,7 @@ impl Part {
     pub fn look(&self) -> Option<(Style, Colouring)> {
         match self.role {
             Role::Drawn(style, colouring) => Some((style, colouring)),
-            Role::Hidden | Role::Site | Role::Named(_) | Role::Joined(_) => None,
+            Role::Hidden | Role::Site | Role::Named(_) | Role::Joined(..) => None,
         }
     }
 }
@@ -96,7 +97,8 @@ impl Role {
             Role::Hidden => "hidden".into(),
             Role::Site => "alone".into(),
             Role::Named(naming) => naming.name().into(),
-            Role::Joined(which) => which.name().into(),
+            Role::Joined(which, false) => which.name().into(),
+            Role::Joined(which, true) => format!("{}, percent", which.name()),
         }
     }
 
@@ -107,8 +109,10 @@ impl Role {
             Role::Site,
             Role::Named(Naming::Residues),
             Role::Named(Naming::Atoms),
-            Role::Joined(Which::Polar),
-            Role::Joined(Which::All),
+            Role::Joined(Which::Polar, false),
+            Role::Joined(Which::Polar, true),
+            Role::Joined(Which::All, false),
+            Role::Joined(Which::All, true),
         ];
         match others.into_iter().find(|role| role.text() == text) {
             Some(role) => Ok(role),
@@ -230,27 +234,48 @@ impl Scene {
         self.parts.len() < before
     }
 
-    /// Which contacts of `of` are drawn, if those of that very selection are.
-    pub fn contacts(&self, of: &Selection) -> Option<Which> {
+    /// Which contacts of `of` are drawn, if those of that very selection are, and whether with how much
+    /// of the run each is there.
+    pub fn contacts(&self, of: &Selection) -> Option<(Which, bool)> {
         self.parts.iter().rev().find_map(|part| match part.role {
-            Role::Joined(which) if part.of == *of => Some(which),
+            Role::Joined(which, percent) if part.of == *of => Some((which, percent)),
             _ => None,
         })
     }
 
     /// Draws the contacts of `of`, found in frame `frame`, with all that is not of it; or none.
-    pub fn join(&mut self, of: Selection, which: Option<Which>, frame: usize) {
+    pub fn join(&mut self, of: Selection, which: Option<(Which, bool)>, frame: usize) {
         self.parts
-            .retain(|p| !matches!(p.role, Role::Joined(_)) || p.of != of);
-        let part = which.map(|which| Part::new(of, Role::Joined(which), frame));
+            .retain(|p| !matches!(p.role, Role::Joined(..)) || p.of != of);
+        let part = which.map(|(which, percent)| Part::new(of, Role::Joined(which, percent), frame));
         self.parts.extend(part);
     }
 
     /// Draws no contacts; whether there were any.
     pub fn join_nothing(&mut self) -> bool {
         let before = self.parts.len();
-        self.parts.retain(|p| !matches!(p.role, Role::Joined(_)));
+        self.parts.retain(|p| !matches!(p.role, Role::Joined(..)));
         self.parts.len() < before
+    }
+
+    /// Writes beside every contact drawn how much of the run it is there, or no more where each has it;
+    /// whether there are any contacts.
+    pub fn share(&mut self) -> bool {
+        let joined = self.parts.iter_mut().filter(|part| part.on);
+        let flags = joined.filter_map(|part| match &mut part.role {
+            Role::Joined(_, percent) => Some(percent),
+            _ => None,
+        });
+        let mut flags: Vec<&mut bool> = flags.collect();
+        let next = flags.iter().any(|percent| !**percent);
+        flags.iter_mut().for_each(|percent| **percent = next);
+        !flags.is_empty()
+    }
+
+    /// Whether how much of the run they are there is written beside any contacts drawn.
+    pub fn is_shared(&self) -> bool {
+        let mut parts = self.parts.iter();
+        parts.any(|part| part.on && matches!(part.role, Role::Joined(_, true)))
     }
 
     /// Lets every part for `role` go: hides nothing more, or narrows to no site.
@@ -328,7 +353,7 @@ impl Scene {
         let joined = self.parts.iter().enumerate().filter(|(_, part)| part.on);
         plan.joined = joined
             .filter_map(|(k, part)| match part.role {
-                Role::Joined(which) if plan.found[k].is_ok() => Some((k, which)),
+                Role::Joined(which, percent) if plan.found[k].is_ok() => Some((k, which, percent)),
                 _ => None,
             })
             .collect();

@@ -18,6 +18,9 @@ any of them may change how something works.
   criteria, each in a colour of its own, beside the hydrogen bonds, salt bridges and hydrophobic contacts. On
   61 entries every π stack that PLIP finds is found. `contacts SELECTION` and sessions that have all contacts
   draw these too; `polar-contacts` is as it was.
+- In how much of a run each contact is there, in percent: Ctrl+X writes it beside those drawn, `contacts-percent
+  SELECTION` and `--contacts-percent` too, and `follow-contacts ligand into held.csv` makes a table of all there
+  are in any frame, each with its mean length.
 
 ## [0.4.0] — 2026-12-15
 

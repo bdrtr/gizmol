@@ -293,6 +293,50 @@ fn plotted(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         "what is selected is measured instead, its numbers written as a table; V takes the plots away",
         instead && listed && !node_shown(&run, panel.root) && shown(&run).motion.is_none(),
     ));
+    shared(&mut run, checks);
+}
+
+/// How much of the same run each contact of the residues that swing is there.
+fn shared(run: &mut HeadlessFrames, checks: &mut Vec<(&'static str, bool)>) {
+    let act = |run: &mut HeadlessFrames, action: Action| {
+        if let Some(mut view) = run.world.get_resource_mut::<View>() {
+            view.act(action);
+        }
+        view::make_ready(&mut run.world);
+    };
+    if let Some(mut view) = run.world.get_resource_mut::<View>() {
+        view.select("1-11").expect("there are eleven");
+    }
+    press(run, KeyCode::Home);
+    act(run, Action::Share);
+    let written = |run: &HeadlessFrames| -> Vec<String> {
+        let view = view(run);
+        let written = view.notes.written().iter();
+        written.map(|(text, _)| text.clone()).collect()
+    };
+    let first = written(run);
+    // They swing out of the first frame's hydrogen bonds, and come by others.
+    let parts = |text: &String| text.trim_end_matches('%').parse::<usize>().ok();
+    let shares: Vec<usize> = first.iter().filter_map(parts).collect();
+    let said = hud(run).contains("percent: in how many of the 101 frames each is there");
+    press(run, KeyCode::End);
+    let last = written(run);
+    let given = run.world.get_resource_mut::<View>();
+    let given = given.is_some_and(|mut view| view.shares().is_some());
+    act(run, Action::Share);
+    press(run, KeyCode::Home);
+    let none = written(run).is_empty() && !view(run).contacts.is_empty();
+    checks.push((
+        "Ctrl+X writes beside each contact in how much of the run it is there, and takes it away",
+        shares.len() == first.len()
+            && shares.len() > 4
+            && shares.iter().all(|share| (1..100).contains(share))
+            && said
+            && last.len() > 1
+            && last != first
+            && given
+            && none,
+    ));
 }
 
 pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {

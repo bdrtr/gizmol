@@ -183,7 +183,7 @@ symmetry puts beside a molecule is where gemmi puts it.
       over another, an assembly, a frame of a run.
 - [x] The contacts not found yet: aromatic rings stacked, a cation over a ring, halogen bonds; and water
       bridges, as PLIP names these too.
-- [ ] How much of a run each contact is there, in percent of its frames: in a table, and beside what
+- [x] How much of a run each contact is there, in percent of its frames: in a table, and beside what
       is drawn.
 - [ ] Colour by hydrophobicity, of amino acids and of surfaces.
 - [ ] A crystal's neighbours: the molecules its symmetry puts within a distance of what is selected.

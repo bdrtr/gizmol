@@ -14,9 +14,11 @@ pub use crate::chemistry::Chemistry;
 use crate::chemistry::Gives;
 mod group;
 mod rings;
+mod shares;
 mod water;
 
 pub use group::Group;
+pub use shares::{Joining, Shares};
 
 use crate::vector::{across, add, any_across, cross, dot, length, normalised, scale, sub};
 
@@ -194,6 +196,12 @@ impl Contact {
             other.unwrap_or_else(|| at(self.atoms[1])),
         ]
     }
+
+    /// The middle of that line.
+    pub fn middle(&self, positions: &[[f64; 3]]) -> [f64; 3] {
+        let [from, to] = self.ends(positions);
+        scale(add(from, to), 0.5)
+    }
 }
 
 /// The contacts, `which`, between `of` and every other atom, with the atoms at `positions`; where
@@ -210,28 +218,49 @@ pub fn between(
     hidden: &[bool],
     which: Which,
 ) -> Vec<Contact> {
+    let threads = crate::parallel::threads();
+    between_on(threads, chemistry, positions, of, hidden, which)
+}
+
+/// The same, with `threads` of the machine's.
+fn between_on(
+    threads: usize,
+    chemistry: &Chemistry,
+    positions: &[[f64; 3]],
+    of: &[bool],
+    hidden: &[bool],
+    which: Which,
+) -> Vec<Contact> {
     if chemistry.alone.is_empty() {
-        return at_one_time(chemistry, positions, of, hidden, which);
+        return at_one_time(threads, chemistry, positions, of, hidden, which);
     }
     let in_one = |(is_there, chemistry): &(Vec<bool>, Chemistry)| {
         let hidden = hidden.iter().zip(is_there);
         let hidden: Vec<bool> = hidden
             .map(|(hidden, is_there)| *hidden || !is_there)
             .collect();
-        at_one_time(chemistry, positions, of, &hidden, which)
+        at_one_time(threads, chemistry, positions, of, &hidden, which)
     };
     let mut all: Vec<Contact> = chemistry.alone.iter().flat_map(in_one).collect();
+    each_once(&mut all);
+    all
+}
+
+/// Leaves each contact of `all` once, the shortest, and puts them in order: the same two may be there the
+/// other way round.
+fn each_once(all: &mut Vec<Contact>) {
     let who = |c: &Contact| {
-        let [a, b] = c.atoms;
-        (c.kind, a.min(b), a.max(b))
+        let mut ends = [0, 1].map(|k| (c.atoms[k], c.groups[k]));
+        ends.sort_unstable();
+        (c.kind, ends)
     };
     all.sort_by(|x, y| who(x).cmp(&who(y)).then(x.length.total_cmp(&y.length)));
     all.dedup_by_key(|c| who(c));
-    all
 }
 
 /// The same of a system that has one conformation of each residue.
 fn at_one_time(
+    threads: usize,
     chemistry: &Chemistry,
     positions: &[[f64; 3]],
     of: &[bool],
@@ -278,7 +307,7 @@ fn at_one_time(
         }
     };
     let cells = Cells::new(own.iter().map(|&i| positions[i as usize]), REACH);
-    let found = crate::parallel::in_parallel(others.len(), |k| {
+    let found = crate::parallel::in_parallel_on(threads, others.len(), |k| {
         let other = others[k];
         let mut found = Vec::new();
         for near in cells.near(positions[other as usize]) {

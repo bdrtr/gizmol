@@ -6,7 +6,7 @@ use crate::vector::{add, cross, normalised, scale, sub};
 const MOST: usize = 6;
 
 /// A few atoms and their middle.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Group {
     atoms: [u32; MOST],
     count: u8,

@@ -12,7 +12,7 @@ use gizmol_core::select::Selection;
 use gizmol_core::{tables, Trajectory};
 
 use crate::host::Pending;
-use crate::measuring::{self, Of, SHARE};
+use crate::measuring::{self, Counted, Of, SHARE};
 use crate::script::Said;
 
 /// What there is a table of.
@@ -28,6 +28,8 @@ pub enum Table {
     Atoms(Selection),
     /// The area of each residue of this, in the frame shown.
     Areas(Bare),
+    /// The contacts of this with the rest, and in how much of the run each is there.
+    Contacts(Selection),
     /// The area of this in each frame.
     AreaFollowed(Bare),
 }
@@ -47,6 +49,7 @@ pub enum Source {
     Atoms(Arc<Trajectory>, Vec<bool>, usize),
     Areas(Arc<Trajectory>, Vec<bool>, Open, usize),
     AreaFollowed(Arc<Trajectory>, Open),
+    Contacts(Counted),
 }
 
 impl Source {
@@ -68,6 +71,7 @@ impl Source {
                 measuring::have_frame(of, *frame).await;
                 tables::areas(of, marked, &open.of_atoms(of, *frame))
             }
+            Source::Contacts(of) => measuring::whole(of).await?.table(&of.run, &of.joining),
             Source::AreaFollowed(of, open) => {
                 let measure = |frames: &[usize]| open.followed_in(of, frames, SHARE);
                 let (areas, times): (Vec<_>, Vec<_>) =

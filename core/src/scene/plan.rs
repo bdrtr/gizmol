@@ -26,8 +26,9 @@ pub struct Plan {
     pub label_count: usize,
     /// The atoms of each measurement, on or not, or why it has none.
     pub measures: Vec<Result<Vec<u32>, String>>,
-    /// The parts whose contacts are drawn, and which of them.
-    pub(super) joined: Vec<(usize, Which)>,
+    /// The parts whose contacts are drawn, which of them, and whether with how much of the run each is
+    /// there.
+    pub(super) joined: Vec<(usize, Which, bool)>,
     /// Each part's style and colouring.
     pub(super) looks: Vec<Option<(Style, Colouring)>>,
     /// What each part is of.
@@ -58,26 +59,27 @@ impl Plan {
         !self.joined.is_empty()
     }
 
-    /// The contacts drawn, each once, with the atoms at `positions`.
-    pub fn contacts(&self, chemistry: &Chemistry, positions: &[[f64; 3]]) -> Vec<Contact> {
-        let parts = self.joined.iter().flat_map(|&(k, which)| {
-            let of = self.found[k].as_deref().unwrap_or_default();
-            contacts::between(chemistry, positions, of, &self.hidden, which)
-        });
-        let mut all: Vec<Contact> = parts.collect();
-        if self.joined.len() > 1 {
-            // (the same two the other way round, where each is of one of the parts)
-            let who = |c: &Contact| {
-                (
-                    c.kind,
-                    c.atoms[0].min(c.atoms[1]),
-                    c.atoms[0].max(c.atoms[1]),
-                )
-            };
-            all.sort_by_key(who);
-            all.dedup_by_key(|c| who(c));
+    /// The contacts drawn.
+    pub fn joining(&self) -> Joining {
+        self.joining_of(|_| true)
+    }
+
+    /// Those that have written beside them how much of the run they are there; none where none do.
+    pub fn shared(&self) -> Option<Joining> {
+        let shared = self.joining_of(|percent| percent);
+        (!shared.of.is_empty()).then_some(shared)
+    }
+
+    fn joining_of(&self, is_one: impl Fn(bool) -> bool) -> Joining {
+        let joined = self
+            .joined
+            .iter()
+            .filter(|(_, _, percent)| is_one(*percent));
+        let of = joined.map(|&(k, which, _)| (self.found[k].clone().unwrap_or_default(), which));
+        Joining {
+            of: of.collect(),
+            hidden: self.hidden.clone(),
         }
-        all
     }
 
     /// Has part `k` draw its atoms in `style`.

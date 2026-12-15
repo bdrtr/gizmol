@@ -161,11 +161,24 @@ impl View {
             }
         };
         let next = match self.scene.contacts(&of) {
-            None => Some(Which::Polar),
-            Some(Which::Polar) => Some(Which::All),
-            Some(Which::All) => None,
+            None => Some((Which::Polar, false)),
+            Some((Which::Polar, percent)) => Some((Which::All, percent)),
+            Some((Which::All, _)) => None,
         };
         self.scene.join(of, next, frame);
         self.selected.move_part(|_| None);
+    }
+
+    /// Writes beside the contacts drawn in how much of the run each is there, or no more; with none drawn,
+    /// draws the polar ones first.
+    pub(super) fn share(&mut self) -> Result<(), String> {
+        if self.trajectory.frames.count() < 2 {
+            return Err(NO_RUN.into());
+        }
+        if !self.scene.share() {
+            self.join();
+            self.scene.share();
+        }
+        Ok(())
     }
 }

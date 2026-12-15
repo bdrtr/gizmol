@@ -119,7 +119,7 @@ pub fn atoms(trajectory: &Trajectory, marked: &[bool], frame: usize) -> String {
 
 /// `text` in a column: one with a comma or a quotation mark in it, which a name in an mmCIF file may
 /// have, in quotation marks.
-fn field(text: &str) -> String {
+pub(crate) fn field(text: &str) -> String {
     match text.contains([',', '"', '\n']) {
         true => format!("\"{}\"", text.replace('"', "\"\"")),
         false => text.to_string(),

@@ -54,7 +54,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   Horn'un dördeyleri, 2 Å'dan uzak çiftler matchmaker'ın hızıyla atılır; ölçüt: numpy SVD ile son basamağa kadar aynı (4AKE/1AKE
   112/214 çiftte 1,083 Å, 1HHO/4HHB). `contacts.rs` (`Role::Joined`, X): hidrojen bağı
   (Baker–Hubbard), tuz köprüsü, hidrofobik temas; X'in ikinci basışında ayrıca π istifi, katyon–π (`contacts/rings.rs`; halkalar `chemistry/rings.rs`: 5–6 atom, hepsi çift bağa ortak),
-  halojen bağı (florsuz), su köprüsü (`contacts/water.rs`), PLIP'in ölçüleriyle; halka ve yük bir `Group`, çizgi ortasından (`Contact::ends`). Ölçüt: `--example contacts` ile PLIP 3.0.1, 61 girdi; ekrandaki karede her seferinde yeniden bulunur. `chemistry.rs` hangi atomun verip
+  halojen bağı (florsuz), su köprüsü (`contacts/water.rs`), PLIP'in ölçüleriyle; halka ve yük bir `Group`, çizgi ortasından (`Contact::ends`). Ölçüt: `--example contacts` ile PLIP 3.0.1, 61 girdi; koşunun yüzde kaçında olduğu `contacts/shares.rs` (`Shares`: kalıntı çifti başına, bütün sular bir; Ctrl+X, `view/sharing.rs` kendi iş parçacığında, `measuring.rs`'in `Course`'uyla sayar; resme koşunun kendisi `Given` ile gider), ölçüt numpy: 123/123 çift; ekrandaki karede her seferinde yeniden bulunur. `chemistry.rs` hangi atomun verip
   aldığını bağ derecelerinden çıkarır, dosyada yoksa hidrojeni yerleştirir. Bağımsız ölçüt: hidrojenli adk_oplsaa.gro'da düz
   hesapla 186/186, hidrojenleri silinince 177'si. `map.rs`: ızgaradaki sayılar (yoğunluk, orbital, potansiyel) ve bir seviyedeki yüzeyi ya da çizgileri; ağı `net.rs` kurar
   (moleküler yüzeyle ortak). `conformations.rs`: birkaç konformasyonlu kalıntılar; ilki ya da (0, `--all-conformations`) hepsi okunur. Farklı harfli iki atom hiç
@@ -94,7 +94,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   `still.rs`'teki `a_session_is_drawn_as_it_was`; yeni bir anahtar ya da başka anlam `VERSION`'ı artırır), `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
   üstteki çubuk (menüler + kimlik ve seçim alanları; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold; önce BinaryCIF, yoksa metin: dosyanın adı indikten sonra belli olur, `found`), `hud.rs`, `view/pointer.rs` (fare molekülün üstünde: sürükleme, tıklama, tekerlek; `Gesture` basış bir panelde mi başladı, ne kadar gitti), `view/eye.rs` (`Eye`: kamera ve lamba varlıkları, döndüğü nokta, bütün görünümün çerçevesi, kırpma düzlemleri; tuşla yönlendirme, `aim`), `orbit.rs` (kamera; `eye_for` molekülü pencerenin
   panellerden, çerçeveden ve anahtardan kalan yerinin ortasına alır),
-  `selftest.rs` (`--test`, 135 denetim; `selftest.rs` ilk dosyayı, ortak yardımcıları ve sırayı tutar, her konu `selftest/` altında kendi dosyasının `check`'i: `protein.rs`, `dna.rs`, `sequence_panel.rs`, `menus.rs`, `surface.rs`, `several.rs`…; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
+  `selftest.rs` (`--test`, 136 denetim; `selftest.rs` ilk dosyayı, ortak yardımcıları ve sırayı tutar, her konu `selftest/` altında kendi dosyasının `check`'i: `protein.rs`, `dna.rs`, `sequence_panel.rs`, `menus.rs`, `surface.rs`, `several.rs`…; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
   `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son altısı yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Renk doğruluğu (`app/src/background.rs`): ton eğrisi kapalı (`TonemapCurve::None`), parıltı, kenar karartması, gren ve
@@ -188,7 +188,7 @@ Işık `Generic`: gölge yok, bilerek (derinliği SSAO veriyor).
 
 ```bash
 cargo test --release --workspace   # çekirdek
-./target/release/gizmol --test     # görüntüleyici, 135 denetim
+./target/release/gizmol --test     # görüntüleyici, 136 denetim
 cargo fmt --all                    # biçim (rustfmt varsayılanı, 100 sütun)
 cargo clippy --workspace --all-targets -- -D warnings
 ```

@@ -180,6 +180,10 @@ impl View {
                 self.join();
                 self.replan();
             }
+            Action::Share => {
+                self.share()?;
+                self.replan();
+            }
             Action::Keep => {
                 let picked = self.picks().atoms();
                 let measured = Measured::new(&self.trajectory, &self.polymer, picked);
@@ -356,6 +360,7 @@ impl View {
             Action::Box => self.boxed,
             Action::Whole => self.models.are_whole() == Some(true),
             Action::Fit => self.models.are_fitted(),
+            Action::Share => self.scene.is_shared(),
             Action::Plots => self.plotted.is_some(),
             Action::Sequence => panels.sequence,
             Action::Parts => panels.parts,

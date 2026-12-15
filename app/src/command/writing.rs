@@ -137,6 +137,7 @@ impl Display for Command {
                     Table::Rmsf(of) => write!(f, "rmsf {}", of.text()),
                     Table::Atoms(of) => write!(f, "atoms {}", of.text()),
                     Table::Followed(of) => write!(f, "follow {}", Between(of)),
+                    Table::Contacts(of) => write!(f, "follow-contacts {}", of.text()),
                     Table::Areas(of) => write!(f, "areas {of}"),
                     Table::AreaFollowed(of) => write!(f, "follow-area {of}"),
                 }?;
@@ -176,8 +177,10 @@ fn word_of(role: Role) -> &'static str {
         Role::Site => "site",
         Role::Named(Naming::Residues) => "label",
         Role::Named(Naming::Atoms) => "label-atoms",
-        Role::Joined(Which::All) => "contacts",
-        Role::Joined(Which::Polar) => "polar-contacts",
+        Role::Joined(Which::All, false) => "contacts",
+        Role::Joined(Which::All, true) => "contacts-percent",
+        Role::Joined(Which::Polar, false) => "polar-contacts",
+        Role::Joined(Which::Polar, true) => "polar-contacts-percent",
     }
 }
 

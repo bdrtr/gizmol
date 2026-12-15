@@ -51,7 +51,9 @@
 //! --label "ligand"             the names of its residues written beside them; --label-atoms, its
 //!                              atoms'
 //! --contacts "ligand"          its contacts of every kind with the rest;
-//!                              --polar-contacts, hydrogen bonds and salt bridges alone
+//!                              --polar-contacts, hydrogen bonds and salt bridges alone;
+//!                              --contacts-percent and --polar-contacts-percent, with the percentage
+//!                              of a run's frames that each is there in
 //! --measure "#12 to #40"        a distance drawn and written; of three atoms an angle, of four a
 //!                              dihedral
 //! --around "ligand"            only the residues within 5 Å of some of it
@@ -145,7 +147,7 @@ const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose
 [--background BACKGROUND] [--light LIGHT] [--outlines] [--depth-cue] [--key] [--size SIZE] \
 [--assembly NUMBER] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--plot SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--level 'LEVEL as SHAPE around SELECTION'] [--scale NUMBER] \
-[--label SELECTION] [--label-atoms SELECTION] [--contacts SELECTION] [--polar-contacts SELECTION] [--measure 'ATOM to ATOM...'] \
+[--label SELECTION] [--label-atoms SELECTION] [--contacts SELECTION] [--polar-contacts SELECTION] [--contacts-percent SELECTION] [--polar-contacts-percent SELECTION] [--measure 'ATOM to ATOM...'] \
 [--around SELECTION] [--select SELECTION] [--text-size SIZE] [--image OUT.png [--interface] | --film OUT.mp4 [--film-of turn|run|views] [--seconds SECONDS]] \
 [--run SCRIPT [--no-window]] [--pipe] | --test | --version | --help
   FILE: a structure, a trajectory, or a session saved by gizmol (.gizmol), opened by itself
@@ -285,12 +287,16 @@ fn parse(args: &[String]) -> Result<Job, String> {
                 };
                 others.push(Part::new(selection(value(arg)?)?, Role::Named(naming), 0));
             }
-            "--contacts" | "--polar-contacts" => {
-                let which = match arg.as_str() {
-                    "--contacts" => Which::All,
-                    _ => Which::Polar,
+            "--contacts"
+            | "--polar-contacts"
+            | "--contacts-percent"
+            | "--polar-contacts-percent" => {
+                let which = match arg.starts_with("--polar") {
+                    true => Which::Polar,
+                    false => Which::All,
                 };
-                others.push(Part::new(selection(value(arg)?)?, Role::Joined(which), 0));
+                let role = Role::Joined(which, arg.ends_with("percent"));
+                others.push(Part::new(selection(value(arg)?)?, role, 0));
             }
             "--measure" => look.measures.push(Measured::read(value("--measure")?)?),
             "--scale" => look.scale = Some(over_zero(value("--scale")?)?),
@@ -817,7 +823,7 @@ mod tests {
         assert_eq!(
             parsed(
                 "--draw 'HEM as licorice' --around 'chain A and 87' --colour chain --hide water \
-                 --draw 'chain B as surface, rainbow' --label ligand --label-atoms HEM --contacts HEM --polar-contacts 'chain A' \
+                 --draw 'chain B as surface, rainbow' --label ligand --label-atoms HEM --contacts HEM --polar-contacts-percent 'chain A' \
                  --measure '#1 to #2'"
             ),
             Ok(Job::View(
@@ -831,8 +837,8 @@ mod tests {
                         part("water", Role::Hidden),
                         part("ligand", Role::Named(Naming::Residues)),
                         part("HEM", Role::Named(Naming::Atoms)),
-                        part("HEM", Role::Joined(Which::All)),
-                        part("chain A", Role::Joined(Which::Polar)),
+                        part("HEM", Role::Joined(Which::All, false)),
+                        part("chain A", Role::Joined(Which::Polar, true)),
                     ],
                     measures: vec![Measured::read("#1 to #2").expect("two atoms")],
                     ..plain.clone()

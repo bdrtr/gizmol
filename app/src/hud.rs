@@ -297,7 +297,7 @@ fn asked(world: &World, view: &View) -> Vec<String> {
 fn contacts_found(view: &View) -> Vec<String> {
     let parts = view.scene.parts.iter().filter(|part| part.on);
     let joined = parts.filter_map(|part| match part.role {
-        Role::Joined(which) => Some((which, &part.of)),
+        Role::Joined(which, _) => Some((which, &part.of)),
         _ => None,
     });
     let joined: Vec<_> = joined.collect();
@@ -335,6 +335,7 @@ fn contacts_found(view: &View) -> Vec<String> {
         format!("no {names} of {of}")
     });
     lines.extend(absent);
+    lines.extend(view.shares_said());
     if view.contacts.len() > contacts::MOST {
         lines.push(format!(
             "contacts: the first {} are drawn; hide the water, or select less",

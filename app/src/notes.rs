@@ -5,8 +5,8 @@
 use gizmo::prelude::*;
 use gizmo::renderer::components::{Text, TextAnchor, TextSpace};
 use gizmo::renderer::text::FontId;
-use gizmol_core::contacts::{self, Contact};
-use gizmol_core::notes::{dashes, Drawn, Spread};
+use gizmol_core::contacts::{self, Contact, Shares};
+use gizmol_core::notes::{self, dashes, Drawn, Spread};
 use gizmol_core::scene::Plan;
 use gizmol_core::style::Stick;
 use gizmol_core::Trajectory;
@@ -68,12 +68,12 @@ impl Notes {
 
     /// Takes in what `plan` writes on `trajectory` in frame `frame`, with `origin` at the origin,
     /// and draws the dashes of the measurements that are `on`, in `ink`, and of `contacts`, each in
-    /// its kind's colour.
+    /// its kind's colour; beside these, in how much of the run each is there, where `shares` says.
     pub fn take_in(
         &mut self,
         world: &mut World,
         (trajectory, plan): (&Trajectory, &Plan),
-        (on, contacts): (impl Iterator<Item = bool>, &[Contact]),
+        (on, contacts, shares): (impl Iterator<Item = bool>, &[Contact], Option<&Shares>),
         (frame, origin): (usize, [f64; 3]),
         ink: Vec4,
     ) {
@@ -111,6 +111,13 @@ impl Notes {
             lines.extend(drawn.dashes.iter().map(|dash| line(dash, DASH, ink)));
             self.written.push((drawn.value, place(drawn.at).into()));
         }
+        let seen = &contacts[..contacts.len().min(contacts::MOST)];
+        let said = shares.map_or(Vec::new(), |shares| shares.said(seen));
+        let said = said
+            .into_iter()
+            .take(notes::MOST)
+            .map(|(k, text)| (text, place(seen[k].middle(positions)).into()));
+        self.written.extend(said);
         // After the values, which have less room to move.
         let labels = plan.labels.iter().map(|label| {
             let at = Vec3::from(place(label.place(positions)));

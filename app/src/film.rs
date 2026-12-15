@@ -154,15 +154,17 @@ pub struct Film {
 impl Film {
     /// Starts drawing `tour` from what `view` shows now, on pictures like `sheet`, into `out`; what is
     /// written on them `scale` times as large.
-    pub fn start(view: &View, out: PathBuf, tour: Tour, sheet: Sheet, scale: f32) -> Film {
+    pub fn start(view: &mut View, out: PathBuf, tour: Tour, sheet: Sheet, scale: f32) -> Film {
         let (source, mut pose) = view.whole();
         pose.page.paper = sheet.paper;
         let maps = view.maps().still();
+        let shares = view.shares();
         let progress = Arc::new(Progress::default());
         let told = progress.clone();
         let drawing = Pending::awaiting(move || async move {
             let adjust = |view: &mut View| {
                 view.take_maps(maps);
+                view.take_shares(shares);
                 view.set_pose(pose);
                 view.letters = scale;
                 Ok(())

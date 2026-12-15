@@ -267,13 +267,15 @@ pub struct Picture {
 impl Picture {
     /// Starts drawing `view` as it is shown now, on `sheet`, into `out`; what is written on it `scale`
     /// times as large.
-    pub fn start(view: &View, out: PathBuf, sheet: Sheet, scale: f32) -> Picture {
+    pub fn start(view: &mut View, out: PathBuf, sheet: Sheet, scale: f32) -> Picture {
         let (source, mut pose) = view.snapshot();
         pose.page.paper = sheet.paper;
         let maps = view.maps().still();
+        let shares = view.shares();
         let drawing = Pending::awaiting(move || async move {
             let adjust = |view: &mut View| {
                 view.take_maps(maps);
+                view.take_shares(shares);
                 view.set_pose(pose);
                 view.letters = scale;
                 Ok(())

@@ -149,7 +149,9 @@ impl View {
                     Role::Hidden => scene.hide(of.clone(), frame),
                     Role::Site => scene.narrow(of.clone(), frame),
                     Role::Named(naming) => scene.write(of.clone(), Some(naming), frame),
-                    Role::Joined(which) => scene.join(of.clone(), Some(which), frame),
+                    Role::Joined(which, percent) => {
+                        scene.join(of.clone(), Some((which, percent)), frame)
+                    }
                 });
                 if *role == Role::Site {
                     self.turn_about_site();
@@ -648,7 +650,7 @@ impl View {
     }
 
     /// What `table` is of, in what is shown.
-    fn source_of(&self, table: &Table) -> Result<Source, String> {
+    fn source_of(&mut self, table: &Table) -> Result<Source, String> {
         let run = |of: &Selection| {
             let what = (self.find(of)?.of, self.frame());
             let k = self.run_with_some_of(&what).ok_or(NO_RUN)?;
@@ -672,6 +674,19 @@ impl View {
             Table::Areas(of) => {
                 let (atoms, open) = self.open_of(of)?;
                 Source::Areas(self.trajectory.clone(), atoms, open, self.frame())
+            }
+            Table::Contacts(of) => {
+                if self.trajectory.frames.count() < 2 {
+                    return Err(NO_RUN.into());
+                }
+                let atoms = self.find(of)?.set.atoms;
+                let count = atoms.len();
+                let is_massless = |atom| self.trajectory.is_massless(atom);
+                let joining = Joining {
+                    of: vec![(atoms, Which::All)],
+                    hidden: (0..count).map(is_massless).collect(),
+                };
+                Source::Contacts(self.counted(joining))
             }
             Table::AreaFollowed(of) => {
                 Source::AreaFollowed(self.trajectory.clone(), self.open_of(of)?.1)

@@ -657,7 +657,7 @@ impl Replay {
             let others = [
                 Role::Hidden,
                 Role::Named(Naming::Residues),
-                Role::Joined(Which::All),
+                Role::Joined(Which::All, false),
             ];
             let Some(role) = others.into_iter().find(|role| !takes_away(*role)) else {
                 return;
@@ -689,7 +689,7 @@ impl Replay {
             Role::Drawn(style, colouring) => self.scene.draw(of, (style, colouring), frame),
             Role::Hidden => self.scene.hide(of, frame),
             Role::Named(naming) => self.scene.write(of, Some(naming), frame),
-            Role::Joined(which) => self.scene.join(of, Some(which), frame),
+            Role::Joined(which, percent) => self.scene.join(of, Some((which, percent)), frame),
             Role::Site => {
                 self.scene.narrow(of, frame);
                 self.camera = None;

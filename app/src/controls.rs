@@ -156,6 +156,8 @@ pub enum Action {
     /// Draws what holds what is selected, or the ligands, to the others: hydrogen bonds and salt
     /// bridges, then every other kind too, then none.
     Contacts,
+    /// Writes beside the contacts drawn in how much of the run each is there, or no more.
+    Share,
     /// Keeps the measurement between the atoms picked on the molecule.
     Keep,
     /// Shows the sequence panel, or hides it.
@@ -332,6 +334,7 @@ impl Action {
             Action::Hide => "hide",
             Action::Name => "label",
             Action::Contacts => "contacts",
+            Action::Share => "contacts-percent",
             Action::Keep => "measure",
             Action::Sequence => "panel sequence",
             Action::Parts => "panel list",
@@ -424,6 +427,7 @@ impl Action {
             Action::Hide => "hide what is selected, or show all",
             Action::Name => "its residues' names, its atoms', none",
             Action::Contacts => "its hydrogen bonds, all its contacts, none",
+            Action::Share => "in how much of the run each is there",
             Action::Keep => "keep what is measured",
             Action::Sequence => "sequence",
             Action::Parts => "the list of what is drawn",
@@ -560,6 +564,12 @@ pub const BINDINGS: &[Binding] = &[
         KeyCode::KeyS,
         Action::SaveAs,
         ["Cmd+Shift+S", "Ctrl+Shift+S"],
+    ),
+    bind_with(
+        Held::Command,
+        KeyCode::KeyX,
+        Action::Share,
+        ["Cmd+X", "Ctrl+X"],
     ),
     bind_with(
         Held::Command,
@@ -747,6 +757,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::Hide,
                 Action::Name,
                 Action::Contacts,
+                Action::Share,
                 Action::Keep,
                 Action::NextAssembly,
                 Action::Conformations,
