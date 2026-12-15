@@ -92,6 +92,10 @@ cargo run --release -p gizmol-core --example rewritten -- --into written ~/.cach
   contacts in the acetylcholine-binding protein (1UW6) with tryptophan 143, which its authors describe.
 - PLIP's three halogen bonds more are fluorine's. Those more here are to other ligands.
 
+PLIP has an eighth kind, what holds a metal. In gizmol those are bonds, as files state them or as the distances
+say. In the PDB files of 59 entries where PLIP finds some, 549 of its 552 are drawn: to zinc, calcium,
+magnesium, iron, potassium, manganese, cobalt, nickel and copper. The three others are 2.77 to 2.90 Å long.
+
 In how much of a run a contact is there was counted again with numpy, the files read by MDAnalysis 2: the
 hydrogen bonds of 40 residues of adenylate kinase with the rest, in water (`adk_oplsaa`, 10 frames) and without
 (`adk_dims`, 98 frames). All 123 pairs of residues are there in as many frames.
