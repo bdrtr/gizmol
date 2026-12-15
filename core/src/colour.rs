@@ -18,6 +18,9 @@
 //!   shows it in;
 //! - **charge**: every atom from red, the most negative, through grey to blue, the most positive, as
 //!   chemistry colours them, as far on one side as on the other; the cartoon as standard;
+//! - **hydrophobicity**: each amino acid from teal, the least hydrophobic, through grey to ochre, the most, by
+//!   Kyte and Doolittle's numbers: the cartoon, the carbons and beads as **chain** has them, and a surface all
+//!   over, so that a pocket shows where it is greasy. Ligands, water and DNA are as standard;
 //! - **potential**: a molecular surface by an electrostatic potential, red to blue as charges are
 //!   ([`by_potential`]). It is of places and not of atoms: these, and the cartoon, are as standard;
 //! - **structure**: where there are several, each of them a colour, as **chain** gives each chain
@@ -39,8 +42,10 @@ use crate::polymer::{NucleicAcid, Polymer};
 use crate::secondary::Secondary;
 use crate::Trajectory;
 
+pub(crate) mod hydrophobicity;
 mod rgb;
 
+pub use hydrophobicity::hydrophobicity;
 pub use rgb::Rgb;
 
 /// How atoms and amino acids are coloured.
@@ -59,6 +64,8 @@ pub enum Colouring {
     Confidence,
     /// By [`Trajectory::charges`].
     Charge,
+    /// Each amino acid by how hydrophobic it is ([`hydrophobicity()`]).
+    Hydrophobicity,
     /// A surface by a potential's map.
     Potential,
     /// By structure, of several.
@@ -132,13 +139,14 @@ const RAINBOW: [[f32; 3]; 9] = [
 impl Colouring {
     /// Every colouring there is but for those of [one's own](Colouring::Own), in the order a viewer
     /// steps through them.
-    pub const ALL: [Colouring; 8] = [
+    pub const ALL: [Colouring; 9] = [
         Colouring::Standard,
         Colouring::Chain,
         Colouring::Rainbow,
         Colouring::BFactor,
         Colouring::Confidence,
         Colouring::Charge,
+        Colouring::Hydrophobicity,
         Colouring::Potential,
         Colouring::Structure,
     ];
@@ -152,6 +160,7 @@ impl Colouring {
             Colouring::BFactor => "B factor",
             Colouring::Confidence => "confidence",
             Colouring::Charge => "charge",
+            Colouring::Hydrophobicity => "hydrophobicity",
             Colouring::Potential => "potential",
             Colouring::Structure => "structure",
             Colouring::Own(colour) => return colour.to_string().into(),
@@ -188,6 +197,10 @@ impl Colouring {
             Colouring::BFactor => given && is_confidence(false),
             Colouring::Confidence => given && is_confidence(true),
             Colouring::Charge => !trajectory.charges.is_empty(),
+            Colouring::Hydrophobicity => {
+                let mut labels = trajectory.labels.iter();
+                labels.any(|label| hydrophobicity(&label.residue).is_some())
+            }
             Colouring::Potential => false,
             Colouring::Structure => trajectory.structures.len() > 1,
             _ => true,
@@ -207,6 +220,14 @@ impl Colouring {
         let what = match self {
             Colouring::BFactor => "B factor",
             Colouring::Confidence => "confidence",
+            Colouring::Hydrophobicity => {
+                return Some(match self.suits(trajectory) {
+                    true => "hydrophobicity: teal −4.5, arginine, through grey, ochre +4.5, isoleucine: \
+                             Kyte & Doolittle 1982"
+                        .into(),
+                    false => "hydrophobicity: there are no amino acids".into(),
+                });
+            }
             Colouring::Charge => {
                 let most = most_charged(trajectory);
                 return Some(match most > 0.0 {
@@ -276,6 +297,12 @@ impl Colouring {
                     atoms.for_each(|i| colours[i] = CHAINS[k % CHAINS.len()]);
                 }
             }
+            Colouring::Hydrophobicity => {
+                let numbers = hydrophobicity::of_atoms(trajectory);
+                for (i, colour) in colours.iter_mut().enumerate().filter(|(i, _)| carbon(*i)) {
+                    *colour = numbers[i].map_or(*colour, hydrophobicity::colour);
+                }
+            }
             Colouring::Own(own) => {
                 let painted = colours.iter_mut().enumerate().filter(|(i, _)| carbon(*i));
                 painted.for_each(|(_, colour)| *colour = own.shares());
@@ -289,10 +316,17 @@ impl Colouring {
     }
 
     /// Each atom's colour as a surface round it has it: the same, but of a colour of one's own, which
-    /// it has everywhere.
+    /// it has everywhere, and of an amino acid's hydrophobicity, which all its atoms have.
     pub fn surface(self, trajectory: &Trajectory, polymer: &Polymer) -> Vec<[f32; 3]> {
         match self {
             Colouring::Own(own) => vec![own.shares(); trajectory.elements.len()],
+            Colouring::Hydrophobicity => {
+                let numbers = hydrophobicity::of_atoms(trajectory).into_iter();
+                let colours = self.atoms(trajectory, polymer).into_iter().zip(numbers);
+                let colour =
+                    |(is, number): (_, Option<f32>)| number.map_or(is, hydrophobicity::colour);
+                colours.map(colour).collect()
+            }
             _ => self.atoms(trajectory, polymer),
         }
     }
@@ -343,6 +377,14 @@ impl Colouring {
                 let of = |trace| trajectory.structure_of(trace as usize);
                 let traces = polymer.monomers().map(|(_, trace)| trace);
                 traces.map(|t| CHAINS[of(t) % CHAINS.len()]).collect()
+            }
+            Colouring::Hydrophobicity => {
+                let numbers = hydrophobicity::of_atoms(trajectory);
+                let mut colours = Colouring::Standard.residues(trajectory, polymer, structure);
+                for ((_, trace), colour) in polymer.monomers().zip(&mut colours) {
+                    *colour = numbers[trace as usize].map_or(*colour, hydrophobicity::colour);
+                }
+                colours
             }
             Colouring::Own(own) => vec![own.shares(); polymer.monomers().count()],
             Colouring::Charge | Colouring::Potential | Colouring::Structure => {
@@ -644,6 +686,43 @@ mod tests {
     }
 
     #[test]
+    fn an_amino_acid_is_coloured_by_how_hydrophobic_it_is() {
+        let mut t = crambin();
+        // One that is modified, of which the scale says nothing.
+        let modified = Polymer::of(&t).backbones[0].residues[1].clone();
+        let atoms = modified.atoms.start as usize..modified.atoms.end as usize;
+        t.labels[atoms.clone()]
+            .iter_mut()
+            .for_each(|label| label.residue = "TPO".into());
+        let polymer = Polymer::of(&t);
+        let structure = secondary::assign(&t, &polymer, 0);
+        let by = Colouring::Hydrophobicity;
+        let expected = |atom: usize| hydrophobicity(&t.labels[atom].residue);
+        let residues = by.residues(&t, &polymer, &structure);
+        for (k, (_, trace)) in polymer.monomers().enumerate() {
+            let standard = structure[0][k].colour();
+            let number = expected(trace as usize);
+            assert_eq!(residues[k], number.map_or(standard, hydrophobicity::colour));
+            assert_eq!(number.is_none(), k == 1);
+        }
+        let [balls, surface] = [by.atoms(&t, &polymer), by.surface(&t, &polymer)];
+        for (i, element) in t.elements.iter().enumerate() {
+            let number = expected(i).map(hydrophobicity::colour);
+            assert_eq!(surface[i], number.unwrap_or(element.color()));
+            let is_carbon = *element == Element::C;
+            let of_ball = number.filter(|_| is_carbon);
+            assert_eq!(balls[i], of_ball.unwrap_or(element.color()));
+        }
+        // Isoleucine is at one end, arginine at the other.
+        let ends = ["ILE", "ARG"].map(|name| hydrophobicity(name).map(hydrophobicity::colour));
+        assert_eq!(ends, [1.0, 0.0].map(|end| Some(hydrophobicity::along(end))));
+        assert!(by.suits(&t) && !by.suits(&samples::water()));
+        let dna = pdb::parse(include_str!("../tests/data/1bna.pdb")).expect("it reads");
+        assert!(!by.suits(&dna));
+        assert_eq!(Colouring::named("hydrophobicity"), Some(by));
+    }
+
+    #[test]
     fn rainbow_runs_blue_to_red_along_each_chain() {
         let t = crambin();
         let polymer = Polymer::of(&t);
@@ -771,12 +850,13 @@ mod tests {
             seen
         };
         let mut crystal = crambin();
-        assert_eq!(round(&crystal), Colouring::ALL[..4]);
+        let by_number = [Colouring::BFactor, Colouring::Hydrophobicity];
+        assert_eq!(round(&crystal)[..3], Colouring::ALL[..3]);
+        assert_eq!(round(&crystal)[3..], by_number);
         assert_eq!(round(&samples::benzene()), Colouring::ALL[..3]);
         crystal.confidence = true;
         let prediction = round(&crystal);
-        assert_eq!(prediction.len(), 4);
-        assert_eq!(prediction[3], Colouring::Confidence);
+        assert_eq!(prediction[3..], [Colouring::Confidence, by_number[1]]);
         // One chosen for the last file that does not suit this one leads back into the round.
         for one in [Colouring::BFactor, Colouring::Own(Rgb([1, 2, 3]))] {
             let next = one.next(|c| c.suits(&samples::benzene()));

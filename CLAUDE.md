@@ -40,7 +40,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   ekrandakine bakar (`Placed`), oynatma bekler. Testte 5/H/kare sonrası `settle`. N'de yalnız sitenin yaması çizilir:
   motor arka yüzleri çizmediği için öndeki duvar kendiliğinden açık), `mesh.rs` (`TriMesh`: şerit ve yüzeyin ortak örgüsü,
   `owner` = amino asit ya da atom), `cells.rs` (27 hücrelik komşu arama, tek parça sıralı liste: bağlar, DSSP, yüzey), `colour.rs` (standart / zincir / gökkuşağı: atomların ve amino asitlerin
-  renkleri; `Colouring::Own(Rgb)` birinin seçtiği renk, `ALL`'da yok: şerit, yüzeyin tamamı ve karbonlar, karbonu olmayan parçada her atom, `Plan::painted_whole`; adlar CSS'in, `colour/rgb.rs`), `select.rs` (seçim dili; metin hâliyle
+  renkleri; `Colouring::Own(Rgb)` birinin seçtiği renk, `ALL`'da yok: şerit, yüzeyin tamamı ve karbonlar, karbonu olmayan parçada her atom, `Plan::painted_whole`; adlar CSS'in, `colour/rgb.rs`; hidrofobiklik `colour/hydrophobicity.rs`, Kyte–Doolittle, Biopython'un tablosuyla aynı), `select.rs` (seçim dili; metin hâliyle
   saklanır, tıklama da metin yazar: `of_residues`, `of_chains`), `scene.rs` (çizim listesi: `Scene` = `Part`'lar — seçim,
   rol, uzaklıkların ölçüldüğü kare — ve ondan `Plan`: her atomu ve kalıntıyı hangi parça çiziyor. Bir atomu son parçası
   çizer; top şeridi/yüzeyi silmez, şerit/yüzey topun yerini alır. Yüzey parçası, zincirlerinin yüzeyinden kesilir; aynı

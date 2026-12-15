@@ -40,7 +40,8 @@
 //! --plot "chain A" | all       the plots of how far each frame is from the first (RMSD) and how much
 //!                              each residue moves (RMSF), shown as the window opens
 //! --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
-//! --colour standard | chain | rainbow | b-factor | confidence | charge | structure
+//! --colour standard | chain | rainbow | b-factor | confidence | charge | hydrophobicity |
+//!                              structure
 //! --colour orange | ff8c00      everything in a colour of one's own
 //! --background grey | white | black | transparent
 //!                              how FILE is first shown, in a window or an image; transparent is
@@ -158,7 +159,7 @@ const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose
   RUN: a trajectory of the structure before it, XTC, TRR, DCD or Amber's; several are one after another
   IDENTIFIER: an entry of the PDB (4hhb), or a UniProt accession (P69905) for AlphaFold's model
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
-  COLOURING: standard, chain, rainbow, b-factor, confidence, charge, potential, structure (each of several a colour),
+  COLOURING: standard, chain, rainbow, b-factor, confidence, charge, hydrophobicity, potential, structure (each of several a colour),
              or one for everything: orange, ff8c00
   BACKGROUND: grey, white, black, transparent (with --image)
   LIGHT: standard (a lamp's), soft (from all around: dark where it is deep), flat (none: plain colours)

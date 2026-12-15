@@ -191,12 +191,17 @@ C steps through them.
   prediction.
 - **Charge**: every atom from red, the most negative, through grey to blue, as far on one side as on
   the other, where the file gives charges: MOL2, and SDF's whole ones.
+- **Hydrophobicity**: each amino acid from teal, the least hydrophobic, through grey to ochre, the most, by Kyte
+  and Doolittle's numbers (1982): −4.5 for arginine, +4.5 for isoleucine. The cartoon has it, a surface all
+  over, and of balls and sticks the carbons and beads. Ligands, modified amino acids and DNA are as in the
+  standard colours. Where a ligand lies in a greasy pocket is seen on the surface round it:
+  `gizmol 1iep --style surface --colour hydrophobicity`.
 - **Potential**: a surface by an electrostatic potential whose [map](#the-potential-on-a-surface) is
   open, red under zero and blue over it. Atoms and the cartoon are as in the standard colours.
 
 The text in the corner says what the ends of a scale are.
 
-The colours of chains, the rainbow, structures, contacts, confidence and of maps can be told apart by someone who
+The colours of chains, the rainbow, structures, contacts, confidence, hydrophobicity and of maps can be told apart by someone who
 does not see red or green as others do: their least difference is checked as it looks to eyes without the cones
 for either, not only to all three. Where a figure has few chains, the first four are the farthest apart.
 
@@ -994,7 +999,8 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 --plot "SELECTION"                                  the plots of how it moves, in the window
 
 --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
---colour standard | chain | rainbow | b-factor | confidence | charge | potential | structure
+--colour standard | chain | rainbow | b-factor | confidence | charge |
+         hydrophobicity | potential | structure
 --colour orange | ff8c00                            everything in a colour of your own
 --background grey | white | black | transparent     transparent with --image
 --light standard | soft | flat                      a lamp's, from all around, none

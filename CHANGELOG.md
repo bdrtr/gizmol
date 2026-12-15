@@ -21,6 +21,9 @@ any of them may change how something works.
 - In how much of a run each contact is there, in percent: Ctrl+X writes it beside those drawn, `contacts-percent
   SELECTION` and `--contacts-percent` too, and `follow-contacts ligand into held.csv` makes a table of all there
   are in any frame, each with its mean length.
+- Hydrophobicity as a colouring, of the cartoon, of carbons and of surfaces, by Kyte and Doolittle's numbers: C,
+  the Colour menu, `colour hydrophobicity`, `--colour hydrophobicity`; from teal to ochre, which eyes that do not
+  tell red from green see too.
 
 ## [0.4.0] — 2026-12-15
 

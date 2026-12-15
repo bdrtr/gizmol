@@ -79,10 +79,11 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     run.frame(1.0 / 60.0, view::update);
 
     // C steps the colouring: by structure (helix, strand, coil), by chain (crambin has one), a
-    // rainbow (an amino acid each), by B factor, its scale in the HUD, and back.
+    // rainbow (an amino acid each), by B factor, its scale in the HUD, by hydrophobicity (crambin's
+    // fifteen kinds of amino acid have thirteen numbers), and back.
     let mut seen = Vec::new();
     let mut scaled = Vec::new();
-    for _ in 0..4 {
+    for _ in 0..5 {
         scaled.push(hud(&run).contains("B factor: blue"));
         seen.push((
             mesh_colours(&run, view(&run).drawing.ribbons()),
@@ -91,11 +92,12 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         press(&mut run, KeyCode::KeyC);
     }
     checks.push((
-        "C colours the cartoon by structure, by chain, as a rainbow, by B factor, and back",
+        "C colours the cartoon by structure, by chain, as a rainbow, by two numbers, and back",
         seen[..3] == [(3, true), (1, true), (46, true)]
             && seen[3].0 > 20
             && seen[3].1
-            && scaled == [false, false, false, true]
+            && seen[4] == (13, true)
+            && scaled == [false, false, false, true, false]
             && mesh_colours(&run, view(&run).drawing.ribbons()) == 3,
     ));
 

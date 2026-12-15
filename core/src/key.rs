@@ -6,6 +6,7 @@
 use std::collections::HashMap;
 
 use crate::bead::{Kind, Size};
+use crate::colour::hydrophobicity::{self, of_atoms};
 use crate::colour::{self, Colouring, CHAINS};
 use crate::contacts::{self, Contact};
 use crate::contour::three_digits;
@@ -124,8 +125,8 @@ struct Drawn<'a> {
     has_surface: bool,
     /// Whether each atom has a number this colours by; none for a colouring by no number.
     valued: Option<Vec<bool>>,
-    /// Whether each atom drawn as a ball has the colour that someone chose for its part, and what the
-    /// parts of that colour are of.
+    /// Whether each atom drawn has the colour that someone chose for its part, or its residue's by its
+    /// hydrophobicity, and not its element's; and what the parts of the first are of.
     own: Vec<bool>,
     said: String,
 }
@@ -155,6 +156,14 @@ impl<'a> Drawn<'a> {
             let parts = plan.drawing().into_iter().filter(|&k| is_its(k));
             said.extend(parts.map(|k| plan.said(k)));
         }
+        let numbers = (colouring == Colouring::Hydrophobicity).then(|| of_atoms(trajectory));
+        if let Some(numbers) = &numbers {
+            // (of a ball its carbons have it, and of a surface every atom)
+            let has = |(i, number): (usize, &Option<f32>)| {
+                number.is_some() && (trajectory.particle(i).is_painted() || !atoms[i])
+            };
+            own.extend(numbers.iter().enumerate().map(has));
+        }
         // A surface coloured by a potential has none of its atoms' colours, nor has one in a colour of
         // one's own.
         if !(is_own || colouring == Colouring::Potential && potential.is_some()) {
@@ -166,6 +175,9 @@ impl<'a> Drawn<'a> {
         let valued = match colouring {
             Colouring::BFactor | Colouring::Confidence => Some(colouring.valued(trajectory)),
             Colouring::Charge => Some(trajectory.charges.iter().map(|q| q.is_finite()).collect()),
+            Colouring::Hydrophobicity => {
+                numbers.map(|numbers| numbers.iter().map(Option::is_some).collect())
+            }
             _ => None,
         };
         Drawn {
@@ -251,6 +263,11 @@ impl<'a> Drawn<'a> {
                     let ends = [signed(-most), signed(most)];
                     lines.push(scale("charge (e)", ends, by_charge));
                 }
+            }
+            Colouring::Hydrophobicity if self.has_values() => {
+                let ends = ["−4.5", "+4.5"].map(String::from);
+                let of = "hydrophobicity (Kyte–Doolittle)";
+                lines.push(scale(of, ends, hydrophobicity::along));
             }
             Colouring::Potential if self.has_surface => {
                 if let Some(Potential {
@@ -412,8 +429,9 @@ impl<'a> Drawn<'a> {
             None => self.colouring.atoms(t, self.polymer),
         };
         let is_by_element = |i: usize| match &self.valued {
+            _ if self.own.get(i) == Some(&true) => false,
+            Some(_) if self.colouring == Colouring::Hydrophobicity => true,
             Some(valued) => !valued[i],
-            None if self.own.get(i) == Some(&true) => false,
             None => colours[i] == t.particle(i).color(),
         };
         let mut particles: Vec<Particle> = Vec::new();
@@ -532,6 +550,7 @@ mod tests {
             "rainbow",
             "b-factor",
             "charge",
+            "hydrophobicity",
             "structure",
             "teal",
         ];
