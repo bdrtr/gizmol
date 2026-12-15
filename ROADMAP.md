@@ -4,8 +4,8 @@ Where gizmol is going, in the order it is meant to get there. A stage is done wh
 holds, not when its list is ticked: the list is the best guess at what that takes. Numbers are
 targets, not measurements.
 
-0.4.0 has what the stages 0.2 to 0.6 and 1.1 list; of 1.0 all but a DOI and a paper, of 1.2 all but
-the measurements on machines of their own; and it puts up 1.3's page. What gizmol lacks is below. *(first)* marks a good first contribution: one module, with
+0.4.0 has what the stages 0.2 to 0.6, 1.1 and 1.3 list; of 1.0 all but a DOI and a paper, and of 1.2 all
+but the measurements on machines of their own. What gizmol lacks is below. *(first)* marks a good first contribution: one module, with
 something beside it to copy.
 
 ## 0.1 — The first five minutes
@@ -163,7 +163,7 @@ read as it is shown; and saves a picture.
 - [x] Files from the page: dropped, chosen, or fetched by identifier; trajectories read a frame at a
       time from the file the person chose.
 - [x] What runs in a thread now (films, plots, surfaces) run where a browser lets it.
-- [ ] A page with gizmol on it, built by CI with each release.
+- [x] A page with gizmol on it, built by CI with each release: <https://bdrtr.github.io/gizmol/>, since 0.4.0.
 
 ## Not in 1.x
 
