@@ -17,7 +17,8 @@
 //! but a place that is not a number would be drawn); then the program ends with 1.
 //!
 //! The cases are tried in a process of their own, which says which it begins; where one ends that
-//! process, the next goes on in another.
+//! process, the next goes on in another. A file of no format gizmol reads, such as the topology a run
+//! input was made from, is said to be one and passed over.
 
 use std::io::{BufRead, BufReader, Read, Write};
 use std::panic::{self, AssertUnwindSafe};
@@ -73,6 +74,10 @@ fn main() {
     let (mut tried, mut refused, mut wrong) = (0, 0, 0);
     let end = from + cases;
     for file in &args {
+        if Kind::all_of(&unzipped_name(Path::new(file))).is_empty() {
+            println!("{file} is of no format gizmol reads");
+            continue;
+        }
         let mut next = from;
         while next < end {
             let ended = watch(file, next, end - next);
@@ -89,7 +94,9 @@ fn main() {
             }
         }
     }
-    println!("{tried} cases, {refused} refused, {wrong} wrong");
+    if tried > 0 {
+        println!("{tried} cases, {refused} refused, {wrong} wrong");
+    }
     if wrong > 0 {
         std::process::exit(1);
     }
@@ -226,6 +233,24 @@ enum Kind {
     Map,
 }
 
+impl Kind {
+    /// All that a file of this name, unzipped, is read as: none if gizmol does not read it.
+    fn all_of(name: &Path) -> Vec<Kind> {
+        let mut kinds = Vec::new();
+        kinds.extend(formats::for_path(name).map(|_| Kind::Structure));
+        kinds.extend(formats::motion_for_path(name).map(|_| Kind::Motion));
+        kinds.extend(formats::map_for_path(name).map(|_| Kind::Map));
+        kinds
+    }
+}
+
+/// The name of the file at `path`, in small letters, without the `.gz` of a zipped one.
+fn unzipped_name(path: &Path) -> PathBuf {
+    let name = path.file_name().unwrap_or_default();
+    let name = name.to_string_lossy().to_lowercase();
+    PathBuf::from(name.strip_suffix(".gz").unwrap_or(&name))
+}
+
 /// A real file, unzipped, and what it is read as.
 struct Seed {
     bytes: Vec<u8>,
@@ -244,7 +269,7 @@ impl Seed {
     fn of(path: &Path) -> Seed {
         let mut bytes = std::fs::read(path).expect("the file is read");
         let name = path.file_name().unwrap().to_string_lossy().to_lowercase();
-        let inner = PathBuf::from(name.strip_suffix(".gz").unwrap_or(&name));
+        let inner = unzipped_name(path);
         if inner != Path::new(&name) {
             let mut unzipped = Vec::new();
             flate2::read::MultiGzDecoder::new(&bytes[..])
@@ -252,10 +277,7 @@ impl Seed {
                 .expect("it unzips");
             bytes = unzipped;
         }
-        let mut kinds = Vec::new();
-        kinds.extend(formats::for_path(&inner).map(|_| Kind::Structure));
-        kinds.extend(formats::motion_for_path(&inner).map(|_| Kind::Motion));
-        kinds.extend(formats::map_for_path(&inner).map(|_| Kind::Map));
+        let kinds = Kind::all_of(&inner);
         assert!(
             !kinds.is_empty(),
             "{} is of no format gizmol reads",

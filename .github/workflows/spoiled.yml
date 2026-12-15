@@ -41,9 +41,10 @@ jobs:
           mkdir -p spoiled
           # A case that asks for more memory than this ends its process, and is said to have.
           ulimit -v 4000000
-          git ls-files core/tests/data packaging/icon.xyz | grep -v -e README -e '\.sh$' |
+          # What the test files were made from or with lies beside them, and is passed over.
+          git ls-files core/tests/data packaging/icon.xyz |
             xargs -P "$(nproc)" -I{} sh -c \
-              'target/release/examples/spoiled --from "$1" --cases "$2" "$3" > "spoiled/$(basename "$3").txt" 2>&1' \
+              'target/release/examples/spoiled --from "$1" --cases "$2" "$3" > "spoiled/$(echo "$3" | tr / -).txt" 2>&1' \
               sh "$from" "$cases" {} && status=0 || status=$?
           for out in spoiled/*.txt; do
             echo "- $(basename "$out" .txt): $(tail -n 1 "$out")"
