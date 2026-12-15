@@ -741,13 +741,57 @@ fn misgiving(renderer: &gizmo::renderer::Renderer) -> Option<&'static str> {
 fn prepare(renderer: &mut gizmo::renderer::Renderer) -> gizmo::renderer::text::FontId {
     background::plain(renderer);
     renderer.set_render_budget(None);
-    renderer.default_font()
+    let font = renderer.default_font();
+    match renderer.load_font(SYMBOLS.to_vec()) {
+        Ok(symbols) => renderer.add_font_fallback(symbols),
+        Err(e) => eprintln!("gizmol: its arrows and other signs could not be loaded: {e}"),
+    }
+    font
 }
+
+/// The signs gizmol writes that a font may lack, as the one a browser's engine has does: arrows, ≤, the
+/// circles of the lists and the tick of the menus. `packaging/symbols.py` draws them.
+const SYMBOLS: &[u8] = include_bytes!("symbols.ttf");
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use gizmol_core::paper::Paper;
+
+    #[test]
+    fn every_sign_written_has_a_shape_in_a_browser_too() {
+        use gizmo::renderer::text::{bundled, FontLibrary};
+        let mut fonts = FontLibrary::new();
+        let font = fonts.load(bundled::NOTO_SANS.to_vec()).expect("Noto Sans");
+        let symbols = fonts.load(SYMBOLS.to_vec()).expect("symbols.ttf");
+        fonts.add_fallback(symbols);
+        let has = |sign: char| {
+            let layout = fonts.layout(font, 16.0, &sign.to_string());
+            layout.is_some_and(|l| l.glyphs.iter().all(|g| g.glyph != 0))
+        };
+        // Every sign beyond ASCII in the two crates' sources, but for what is said of them.
+        let here = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut folders = vec![here.join("src"), here.join("../core/src")];
+        let mut seen = std::collections::BTreeSet::new();
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).expect("a folder of sources") {
+                let path = entry.expect("a file").path();
+                if path.is_dir() {
+                    folders.push(path);
+                } else if path.extension().is_some_and(|e| e == "rs") {
+                    let source = std::fs::read_to_string(path).expect("text");
+                    let code = source.lines().filter(|l| !l.trim_start().starts_with("//"));
+                    seen.extend(code.flat_map(str::chars).filter(|c| !c.is_ascii()));
+                }
+            }
+        }
+        assert!(seen.contains(&'↑') && seen.contains(&'≤'));
+        let without: String = seen.into_iter().filter(|&sign| !has(sign)).collect();
+        assert!(
+            without.is_empty(),
+            "no shape for {without}: packaging/symbols.py"
+        );
+    }
 
     fn parsed(line: &str) -> Result<Job, String> {
         // Words in single quotes are one argument, as in a shell.

@@ -120,6 +120,8 @@ with a picture of the window on each system among the run's artifacts to look at
 published. Try the page too (`web/build.sh`, above) in a browser with a graphics card: a machine of CI's
 has none to show it with. Published, the release puts its page up (`.github/workflows/page.yml`) and its
 Python packages on PyPI. The icon is `packaging/icon.xyz`, drawn by gizmol.
+`packaging/symbols.py` draws `app/src/symbols.ttf`, the signs a font may lack; a test names any that
+is written and has no shape there.
 
 ## Style of the code
 

@@ -32,6 +32,8 @@ any of them may change how something works.
 - Several frames drawn at once: the models of an NMR entry, or some of a run's, with Ctrl+G or the Frames menu;
   `frames all`, `frames 1-1000 by 50`, and `--frames` for a picture. Each is a structure by itself, which no bond
   nor contact joins to another: `structure "2k39 frame 3"` selects it, `colour structure` gives each its colour.
+- Fixed: in a browser, and where a computer's font has none, arrows, the circles of the list, the tick of the
+  menus, and ≤ and ≥ in the key to the colours were empty boxes. gizmol now has these signs itself.
 
 ## [0.4.0] — 2026-12-15
 

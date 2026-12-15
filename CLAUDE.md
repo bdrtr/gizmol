@@ -215,7 +215,8 @@ burada `CARGO_BUILD_JOBS=4` ile derle. Depo github.com/bdrtr/gizmol; ilk sürüm
 `packaging/pack.sh` bu sistemin paketini `dist/`'e yapar; `release.yml` etikette (`v0.4.0`) beş makinede (Linux ve Windows x86-64 ve ARM — GitHub'ın `ubuntu-22.04-arm`, `windows-11-arm`'ı —, macOS) yapıp çalıştırır; Windows'ta hedef `rustc` host'undan (Git bash ARM'da x86-64 olabilir), WARP işlemcinin klasöründen; ilk denemede beşi de geçti (2026-12-13, `manylinux_2_34_aarch64`, `win_arm64`)
 ve **taslak** sürüm açar: yayımlamadan önce çalışmanın `window-*` resimlerine bak. `packaging/licences.py` programın
 içindeki kitaplıkların lisanslarını kaynaklarından toplar, listede olmayan bir lisansta durur. Simge `packaging/icon.xyz`
-(N₃P₃ halkası), gizmol'e çizdirildi. Windows: `console.rs` çift tıklamada açılan konsolu kapatır, terminal yoksa okunamayan
+(N₃P₃ halkası), gizmol'e çizdirildi. Yazı tipinde olmayabilecek işaretler (←↑→↓≤≥○●✓; tarayıcıdaki Noto Sans'ta hiçbiri yok) `app/src/symbols.ttf`'ten, onu
+`packaging/symbols.py` çizer (fonttools); yeni bir işaret yazılırsa `every_sign_written_has_a_shape_in_a_browser_too` söyler. Windows: `console.rs` çift tıklamada açılan konsolu kapatır, terminal yoksa okunamayan
 dosyanın hatası pencerede çıkar; burada denemek için `x86_64-pc-windows-gnu` + Wine (öz-test geçiyor). macOS ve Windows
 paketleri imzasız: sertifika sahibin kararı.
 `packaging/wheel.sh` aynı programla Python paketini (wheel) yapar; `release.yml` onu da yapar, boş bir venv'e kurup Python
@@ -224,4 +225,5 @@ PyPI'de sahibin hesabında "trusted publisher" kayıtlı (2026-12-12; `bdrtr/giz
 Bu üç ad değişirse PyPI'deki kayıt da değişmeli. Yayımlanınca `page.yml` de
 web sayfasını koyar (bdrtr.github.io/gizmol); sürümden önce sayfa burada pencere açmadan denenir: `web/build.sh`
 (`WASM_BINDGEN` ile `Cargo.lock`'taki sürüm), sonra playwright ile Chrome, `--headless=new --enable-unsafe-webgpu
---enable-features=Vulkan --use-angle=vulkan` (tümleşik AMD çizer; ekran görüntüsünde tuval de var). Özellikler `docs/GUIDE.md`'de, README yeni gelen için kısa kalsın.
+--enable-features=Vulkan --use-angle=vulkan` ve `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/radeon_icd.json` (onsuz sayfa NVIDIA'yı ister, tarayıcı AMD'yle
+birleştirir: boş tuval, `VK_ERROR_OUT_OF_DEVICE_MEMORY`; tümleşik AMD çizer; ekran görüntüsünde tuval de var). Özellikler `docs/GUIDE.md`'de, README yeni gelen için kısa kalsın.
