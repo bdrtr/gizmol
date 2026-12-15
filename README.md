@@ -1,7 +1,8 @@
 # gizmol
 
 A molecular viewer for researchers: proteins, nucleic acids, small molecules and simulations. Free,
-for Linux, Windows and macOS.
+for Linux, Windows and macOS, and [in a browser](https://bdrtr.github.io/gizmol/?open=4hhb) with nothing to
+install.
 
 ![gizmol's window with haemoglobin as a cartoon, coloured by chain](docs/pictures/window.png)
 
@@ -18,7 +19,7 @@ for Linux, Windows and macOS.
   colours of its own. Several structures at once, one laid over another.
 - **Judge a ligand**: its hydrogen bonds, salt bridges and hydrophobic contacts, its fit to the electron
   density, a docking's poses one after another, the electrostatic potential on the surface.
-- **Follow a simulation**: GROMACS', NAMD's and Amber's trajectories larger than memory, molecules made whole across the
+- **Follow a simulation**: GROMACS', NAMD's, Amber's and LAMMPS's trajectories larger than memory, molecules made whole across the
   box, every frame laid over one, RMSD and RMSF as plots, distances and areas as tables. Martini's coarse-grained
   systems bead by bead, a protein's backbone beads as a cartoon.
 - **Figures and films** for papers: a size in millimetres, soft light, outlines, transparent backgrounds, a key
@@ -32,6 +33,10 @@ What it works out is [held against](docs/CHECKED.md) the programs it is usually 
 [the roadmap](ROADMAP.md) says what is to come.
 
 ## Install
+
+To look at something once, [the page](https://bdrtr.github.io/gizmol/) will do, in a browser with WebGPU: drop a
+file on it, or link to an entry, `https://bdrtr.github.io/gizmol/?open=4hhb`.
+[The guide](docs/GUIDE.md#in-a-browser) says what differs there.
 
 Take the file for your system from the [latest release](https://github.com/bdrtr/gizmol/releases/latest)
 and unpack it. There is nothing else to install. The graphics driver has to know Vulkan, DirectX 12 or

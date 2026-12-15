@@ -198,7 +198,7 @@ burada `CARGO_BUILD_JOBS=4` ile derle. Depo github.com/bdrtr/gizmol; ilk sürüm
 
 ## Sürüm
 
-`packaging/pack.sh` bu sistemin paketini `dist/`'e yapar; `release.yml` etikette (`v0.3.1`) beş makinede (Linux ve Windows x86-64 ve ARM — GitHub'ın `ubuntu-22.04-arm`, `windows-11-arm`'ı —, macOS) yapıp çalıştırır; Windows'ta hedef `rustc` host'undan (Git bash ARM'da x86-64 olabilir), WARP işlemcinin klasöründen; ilk denemede beşi de geçti (2026-12-13, `manylinux_2_34_aarch64`, `win_arm64`)
+`packaging/pack.sh` bu sistemin paketini `dist/`'e yapar; `release.yml` etikette (`v0.4.0`) beş makinede (Linux ve Windows x86-64 ve ARM — GitHub'ın `ubuntu-22.04-arm`, `windows-11-arm`'ı —, macOS) yapıp çalıştırır; Windows'ta hedef `rustc` host'undan (Git bash ARM'da x86-64 olabilir), WARP işlemcinin klasöründen; ilk denemede beşi de geçti (2026-12-13, `manylinux_2_34_aarch64`, `win_arm64`)
 ve **taslak** sürüm açar: yayımlamadan önce çalışmanın `window-*` resimlerine bak. `packaging/licences.py` programın
 içindeki kitaplıkların lisanslarını kaynaklarından toplar, listede olmayan bir lisansta durur. Simge `packaging/icon.xyz`
 (N₃P₃ halkası), gizmol'e çizdirildi. Windows: `console.rs` çift tıklamada açılan konsolu kapatır, terminal yoksa okunamayan
@@ -207,4 +207,7 @@ paketleri imzasız: sertifika sahibin kararı.
 `packaging/wheel.sh` aynı programla Python paketini (wheel) yapar; `release.yml` onu da yapar, boş bir venv'e kurup Python
 testlerini çalıştırır ve taslağa koyar. Taslak yayımlanınca `pypi.yml` wheel'leri sürüm sayfasından alıp PyPI'ye yükler:
 PyPI'de sahibin hesabında "trusted publisher" kayıtlı (2026-12-12; `bdrtr/gizmol`, `pypi.yml`, ortam `pypi`), token yok.
-Bu üç ad değişirse PyPI'deki kayıt da değişmeli. Özellikler `docs/GUIDE.md`'de, README yeni gelen için kısa kalsın.
+Bu üç ad değişirse PyPI'deki kayıt da değişmeli. Yayımlanınca `page.yml` de
+web sayfasını koyar (bdrtr.github.io/gizmol); sürümden önce sayfa burada pencere açmadan denenir: `web/build.sh`
+(`WASM_BINDGEN` ile `Cargo.lock`'taki sürüm), sonra playwright ile Chrome, `--headless=new --enable-unsafe-webgpu
+--enable-features=Vulkan --use-angle=vulkan` (tümleşik AMD çizer; ekran görüntüsünde tuval de var). Özellikler `docs/GUIDE.md`'de, README yeni gelen için kısa kalsın.

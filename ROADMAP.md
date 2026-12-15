@@ -4,8 +4,8 @@ Where gizmol is going, in the order it is meant to get there. A stage is done wh
 holds, not when its list is ticked: the list is the best guess at what that takes. Numbers are
 targets, not measurements.
 
-0.3.1 has what the stages 0.2 to 0.6 list, and of 1.0 all but a DOI and a paper; the 1.x stages
-come after. What gizmol lacks is below. *(first)* marks a good first contribution: one module, with
+0.4.0 has what the stages 0.2 to 0.6 and 1.1 list; of 1.0 all but a DOI and a paper, of 1.2 all but
+the measurements on machines of their own; and it puts up 1.3's page. What gizmol lacks is below. *(first)* marks a good first contribution: one module, with
 something beside it to copy.
 
 ## 0.1 — The first five minutes

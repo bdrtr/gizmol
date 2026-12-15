@@ -5,9 +5,16 @@ any of them may change how something works.
 
 ## [Unreleased]
 
-- In a browser, with nothing to install (ROADMAP 1.3, under way): `web/build.sh` builds a page that shows
-  gizmol's window as it is on a computer, its menus, panels and styles. Its address opens an entry,
-  `?open=4hhb`; files dropped on it, or chosen with O, are opened as the program opens them, a PSF with its
+## [0.4.0] — 2026-12-15
+
+gizmol opens in a browser, at <https://bdrtr.github.io/gizmol/>; and it opens what Amber, GROMACS, NAMD
+and LAMMPS write, with the bonds their topologies state, coarse-grained systems among them, also on
+ARM. Its engine is Gizmo 0.15.0.
+
+- In a browser, with nothing to install: [a page](https://bdrtr.github.io/gizmol/) shows gizmol's window
+  as it is on a computer, its menus, panels and styles, where the browser has WebGPU; each release puts
+  its own there, and `web/build.sh` builds one. Its address opens an entry,
+  [`?open=4hhb`](https://bdrtr.github.io/gizmol/?open=4hhb); files dropped on it, or chosen with O, are opened as the program opens them, a PSF with its
   PDB and DCD among them; what is saved, a session, a table or a picture (P), is downloaded. A picture is
   drawn as on a computer, twice the window's size, on the window's GPU. A run's file larger than 256 MiB is
   read a frame at a time, as it is shown, by a worker of the page's: a 4.5 GB DCD of 143,727 frames played
@@ -15,8 +22,7 @@ any of them may change how something works.
   on threads of its own is made by another worker while the page goes on: surfaces, maps' surfaces and
   lines, a film's coding. GroEL–GroES's surface held the page 1.9 s, now 0.3; a map's level changed, 0.3 s,
   now not at all. A film is drawn on the window's GPU between the page's frames, coded as on a computer,
-  and downloaded; plots and tables over a run are measured a few frames at a time. Not yet: the page on
-  the web.
+  and downloaded; plots and tables over a run are measured a few frames at a time.
 - For ARM too: the program, and the Python package with it, for Linux on ARM (`aarch64`, glibc 2.34 or
   later, as for x86-64: servers such as NVIDIA Grace and AWS Graviton, a Raspberry Pi 5) and for Windows on
   ARM (Snapdragon laptops). Each is built, and its checks run, on an ARM machine of that system.
@@ -55,6 +61,8 @@ any of them may change how something works.
 - A press of the mouse turns the view only by how it is moved while it is held: a cursor brought back into
   the window and pressed at once, or a click another program makes, turned it as far as it had jumped,
   and was then no click.
+
+[0.4.0]: https://github.com/bdrtr/gizmol/releases/tag/v0.4.0
 
 ## [0.3.1] — 2026-12-13
 

@@ -27,6 +27,7 @@ the window, with its key beside it. Who opens it for the first time is better of
   [made of what was done](#made-of-what-was-done), [from Python](#from-python),
   [for another program](#for-another-program)
 - [The command line](#the-command-line)
+- [In a browser](#in-a-browser)
 - [What is read from a file](#what-is-read-from-a-file)
 - [Large structures](#large-structures)
 
@@ -993,6 +994,26 @@ gizmol 1hsg --background white --image pocket.png \
   --draw "ligand as licorice" \
   --label "polymer and residues within 3.5 of ligand"
 ```
+
+## In a browser
+
+[gizmol's page](https://bdrtr.github.io/gizmol/) is the same program, with nothing to install, in a browser that
+has WebGPU: a recent Chrome, Edge or Safari, or Firefox from version 141 on Windows. What the window
+does it does, but for this:
+
+- **Opening.** Drop files on the page, or choose them with O; a topology and its run are dropped
+  together. An entry is fetched with F, or asked for by the page's address, so that a link opens it:
+  `https://bdrtr.github.io/gizmol/?open=4hhb`, and several, `?open=4ake&open=1ake`. The files stay on your
+  computer: the page reads them, and sends them nowhere.
+- **Saving.** A session, a table, a picture or a film is downloaded, and goes where the browser puts
+  downloads.
+- **Nothing is kept** from one visit to the next: not the settings, not what was fetched, and not what was
+  shown when the page was closed. Save a session to go on from it.
+- **Long runs.** A trajectory's file larger than 256 MiB is read a frame at a time, as it is shown, from the
+  file you gave. Plots, tables and films are made between the page's frames, and take longer than in
+  the window.
+
+There is no [command line](#the-command-line) there, and no Python.
 
 ## What is read from a file
 
