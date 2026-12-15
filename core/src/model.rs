@@ -126,6 +126,15 @@ pub struct Structure {
     /// Whether its [`Trajectory::b_factors`] are a prediction's confidence, as
     /// [`Trajectory::confidence`] says of one structure alone.
     pub confidence: bool,
+    /// Of one that is a frame of a run ([`Trajectory::ensemble`]), what that run is called.
+    pub run: Option<String>,
+}
+
+impl Structure {
+    /// Whether a name for which `is` holds is its own, or its run's.
+    pub fn is_called(&self, is: impl Fn(&str) -> bool) -> bool {
+        is(&self.name) || self.run.as_deref().is_some_and(is)
+    }
 }
 
 /// Which chain an atom is of: its structure's place among [`Trajectory::structures`], and the
@@ -423,6 +432,7 @@ impl Trajectory {
             atoms: 0..self.elements.len() as u32,
             states_bonds: self.states_bonds,
             confidence: self.confidence,
+            run: None,
         }];
         self
     }

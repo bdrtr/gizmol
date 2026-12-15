@@ -102,13 +102,12 @@ impl Listed {
     /// What there is of `view` to list.
     fn of(view: &View) -> Listed {
         let models = view.models().each();
-        let structures = models.iter().zip(&view.trajectory.structures);
-        let structures = structures.filter(|_| models.len() > 1).map(|(model, s)| {
+        let structures = models.iter().filter(|_| models.len() > 1).map(|model| {
             let second = match (&model.laid, model.error()) {
                 (_, Some(_)) => ("its file was refused".into(), true),
                 (Some(Err(_)), _) => ("nothing to lay it by".into(), true),
                 (Some(Ok(laid)), _) => (format!("RMSD {:.2} Å", laid.rmsd), false),
-                _ => (format!("{} atoms", s.atoms.len()), false),
+                _ => (format!("{} atoms", model.atom_count()), false),
             };
             (model.called.clone(), second)
         });

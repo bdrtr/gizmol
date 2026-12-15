@@ -191,6 +191,9 @@ impl Session {
         if let Some(around) = &arranged.around {
             text += &format!("neighbours = {}\n", quoted(&around.to_string()));
         }
+        if let Some(which) = &arranged.ensemble {
+            text += &format!("frames = {}\n", quoted(&which.to_string()));
+        }
         // (what is as usual is left out)
         text += &keys(pose, &Pose::default());
         if let Some(paper) = pose.page.paper {

@@ -19,6 +19,7 @@ use gizmol_core::colour::Colouring;
 use gizmol_core::contacts::Which;
 use gizmol_core::contour;
 use gizmol_core::crystal::Around;
+use gizmol_core::ensemble::Ensemble;
 use gizmol_core::notes::{Measured, Naming};
 use gizmol_core::paper::{Paper, SIDES};
 use gizmol_core::scene::{Part, Role};
@@ -68,6 +69,8 @@ pub enum Command {
     Neighbours(Option<Around>),
     /// Lays every frame over the one shown by this, or leaves them as they move.
     Fit(Option<Selection>),
+    /// Draws these frames of every run at once, or one at a time.
+    Ensemble(Option<Ensemble>),
     /// Draws each frame as the mean of it and so many on either side.
     Smooth(usize),
     /// Plays a run at so many frames a second.

@@ -13,6 +13,7 @@ use std::sync::Arc;
 use gizmol_core::conformations::Conformations;
 use gizmol_core::contour::{Contour, Shape};
 use gizmol_core::crystal::Around;
+use gizmol_core::ensemble::Ensemble;
 use gizmol_core::notes::Measured;
 use gizmol_core::paper::Paper;
 use gizmol_core::scene::{Part, Role, Scene};
@@ -199,6 +200,7 @@ mod tests {
                     ],
                     superposed: true,
                     around: Some(Around::read("within 4.5 of ligand").expect("it is one")),
+                    ensemble: Some(Ensemble::read("1-1000 by 50").expect("it is one")),
                 },
                 pose: Pose {
                     scene: Scene {
@@ -344,6 +346,7 @@ mod tests {
         assert_eq!(read.picked, was.picked);
         assert!(read.state.arranged.superposed);
         assert_eq!(read.state.arranged.around, was.state.arranged.around);
+        assert_eq!(read.state.arranged.ensemble, was.state.arranged.ensemble);
         let each = read.state.arranged.each.iter();
         for (read, was) in each.zip(&was.state.arranged.each) {
             let mut read = read.clone();
@@ -430,7 +433,7 @@ mod tests {
             ("gizmol = 1", "", "not a session"),
             ("gizmol = 1", "gizmol = ", "line 2"),
             ("frame = 7", "frame = 0", "counted from 1"),
-            ("frame = 7", "frames = 7", "line 5: unknown field `frames`"),
+            ("frame = 7", "fram = 7", "line 5: unknown field `fram`"),
             ("\"white\"", "\"pink\"", "no background pink"),
             ("as = \"hidden\"", "as = \"gone\"", "no style `gone`"),
             (

@@ -119,6 +119,7 @@ fn shown(view: &View) -> Vec<String> {
         };
         lines.extend(model.assembly_shown(k == goes_on).map(of));
         lines.extend(model.neighbours_shown().map(of));
+        lines.extend(model.ensemble_shown().map(of));
         lines.extend(model.conformations_shown().map(of));
     }
     let said = models.iter().map(|model| model.whole_shown());

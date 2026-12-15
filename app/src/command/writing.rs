@@ -50,6 +50,8 @@ impl Display for Command {
             Command::Neighbours(Some(around)) => write!(f, "neighbours {around}"),
             Command::Fit(None) => f.write_str("fit off"),
             Command::Fit(Some(by)) => write!(f, "fit {}", by.text()),
+            Command::Ensemble(None) => f.write_str("frames off"),
+            Command::Ensemble(Some(which)) => write!(f, "frames {which}"),
             Command::Smooth(0) => f.write_str("smooth off"),
             Command::Smooth(beside) => write!(f, "smooth {}", 2 * beside + 1),
             Command::Pace(speed) => write!(f, "pace {speed}"),

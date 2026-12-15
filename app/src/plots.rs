@@ -443,7 +443,7 @@ impl Panel {
         match (self.press, self.over) {
             (Some(Which::Frames), Some((Which::Frames, k))) => view.go_to(k),
             (Some(Which::Residues), Some((Which::Residues, k))) if pointer.pressed => {
-                let atom = motion.atoms.atoms[k] + start_of(&view.trajectory, self.model);
+                let atom = motion.atoms.atoms[k] + view.models().start_of(self.model);
                 match pointer.adding {
                     true => view.gather(atom),
                     false => view.click(Some(atom)),
@@ -474,7 +474,7 @@ impl Panel {
         };
         write(world, self.said, &said, ink);
         let system = &view.trajectory;
-        let start = start_of(system, self.model);
+        let start = view.models().start_of(self.model);
         let frame = view.frame();
         for plot in &mut self.plots {
             let over = self.over.filter(|(which, _)| *which == plot.which);
@@ -741,11 +741,6 @@ impl Plot {
 /// How far down `value` is in a plot up to `top`, pixels.
 fn down(value: f64, top: f64) -> f32 {
     (TALL - 1.0) * (1.0 - value / top) as f32
-}
-
-/// The first atom of the structure in place `model` of `system`.
-fn start_of(system: &Trajectory, model: usize) -> u32 {
-    system.structures.get(model).map_or(0, |s| s.atoms.start)
 }
 
 fn label_of(system: &Trajectory, atom: u32) -> Option<&AtomLabel> {

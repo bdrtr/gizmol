@@ -21,6 +21,8 @@ pub struct Look {
     pub whole: bool,
     /// What every frame of a run is laid over the first by, if they are.
     pub fit: Option<Selection>,
+    /// Which frames of each run are drawn at once, if any are.
+    pub ensemble: Option<Ensemble>,
     /// How many frames on either side are in the mean each is drawn as.
     pub beside: usize,
     /// What the plots are of, if they are shown.
@@ -85,6 +87,7 @@ impl Default for Look {
             boxed: false,
             whole: true,
             fit: None,
+            ensemble: None,
             beside: 0,
             plot: None,
             style: None,
@@ -223,6 +226,9 @@ impl View {
         }
         if look.beside != self.models.beside() {
             amiss.extend(self.smooth(look.beside).err());
+        }
+        if look.ensemble.is_some() {
+            amiss.extend(self.show_ensemble(look.ensemble).err());
         }
         self.plotted = look.plot.map(|of| (of, 0));
         self.replan();

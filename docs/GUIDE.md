@@ -20,7 +20,7 @@ the window, with its key beside it. Who opens it for the first time is better of
 - [Several structures](#several-structures)
 - [Biological assemblies](#biological-assemblies)
 - [What a crystal has beside it](#what-a-crystal-has-beside-it)
-- [Trajectories](#trajectories): [whole molecules](#whole-molecules-and-the-box)
+- [Trajectories](#trajectories): [whole molecules](#whole-molecules-and-the-box), [frames at once](#several-frames-at-once)
 - [Sessions](#sessions)
 - [Pictures](#pictures)
 - [Views and films](#views-and-films)
@@ -617,6 +617,26 @@ a smoothed run for how its parts move, not for its details: a methyl's hydrogens
 their mean on its axis, and water that wanders is drawn between the places it was at. So what is
 measured is not smoothed. Distances and angles, helices and strands, selections by distance, RMSD and RMSF are of each frame as it is.
 
+### Several frames at once
+
+**Ctrl+G** (Cmd+G on a Mac) draws the models of an NMR entry over one another, or the frames of a run: all
+of them or, of more than fifty, fifty at most, evenly apart. Again, it has them one at a time. Which ones is
+yours with `frames 1, 5, 12` or `frames 1-1000 by 50`, and `--frames` has them in a picture:
+
+```bash
+gizmol 2k39 --frames all --image models.png
+gizmol md.gro md.xtc --fit protein --frames "all by 100" --colour structure --image run.png
+```
+
+The models of an entry mostly lie over one another in its file; a run's frames do once G has laid them so,
+which comes first.
+
+Each frame is a structure by itself, like those of [several files](#several-structures): no bond, contact or
+surface joins two. `colour structure` gives each a colour, `structure "2k39 frame 3"` is one of them and
+`structure 2k39` all. `write all into models.cif` writes them, with a chain's name for each. While they are
+shown there is no run: nothing plays, and the plots and percentages are of one whose frames are seen one at
+a time. Frames that would have more than three million atoms between them are refused.
+
 ### Coarse-grained systems
 
 A coarse-grained system, as Martini's, is drawn bead by bead. A bead stands for about four heavy atoms
@@ -737,7 +757,8 @@ A view kept has all it says like the session itself, and needs to say only what 
 parts of its own it has those and none of the session's; `part = []` before its tables is none at all.
 
 Later parts lie over earlier ones. At the top, `superpose = true` lays the structures over the first,
-`neighbours = "within 5 of ligand"` shows what their crystals have there,
+`neighbours = "within 5 of ligand"` shows what their crystals have there, `frames = "1-1000 by 50"`
+draws those of a run at once,
 `box = true` draws the box, and `frame` is the one shown, counted from 1. A session of a later version of gizmol's format is refused
 by an earlier gizmol, not half shown.
 
@@ -903,7 +924,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 |---|---|
 | Files | `open FILE or IDENTIFIER...`, `add` the same beside what is shown, `close NAME`, `call NAME NEW`, `save FILE.gizmol` or `.gzs`, `run FILE`; `fetch` asks in the window, where `resume` opens what was shown the last time |
 | Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `conformations all` or `first`, `superpose on` or `off` |
-| A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` in the window |
+| A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `frames all`, `frames 1-1000 by 50` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` in the window |
 | All of it | `style cartoon`, `colour chain`, `colour orange`, `clear` |
 | Some of it | `draw SELECTION as STYLE, COLOURING`, `hide`, `label`, `label-atoms`, `contacts` and `polar-contacts SELECTION`, `contacts-percent` and `polar-contacts-percent SELECTION` with [how much of a run each is there](#through-a-run), `around SELECTION` for the residues within 5 Å, `site SELECTION` for itself alone; `hide nothing`, and so on, takes those away |
 | What is in the list | `part 2 off`, `on`, `up`, `down`, `remove` or `as licorice, chain`; `list` says what there is |
@@ -1031,6 +1052,7 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 --depth-cue                                         what is far fades into the background
 --key                                               a key to the colours
 --assembly 2 | none                                 the second the file states; the atoms as listed
+--frames all | "1-1000 by 50"                        these frames of a run, or models of an entry, at once
 --neighbours "within 5 of SELECTION"                 what the crystal has there, beside the file's own
 --all-conformations                                 of the residues that have several, not the first alone
 --draw "SELECTION as STYLE, COLOURING"              some of it another way, as often as you like;

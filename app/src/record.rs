@@ -254,6 +254,11 @@ impl Replay {
             each.collect()
         };
         let (is, to) = (runs(&self.arranged), runs(wanted));
+        // (a frame is the one the others are laid over where they are seen one at a time)
+        if is != to && self.arranged.ensemble.take().is_some() {
+            self.say(Command::Ensemble(None));
+            (self.frame, self.camera) = (0, None);
+        }
         if let Some((onto, beside)) = to.first() {
             if is.iter().any(|(is, _)| is != onto) {
                 if let Some(onto) = onto {
@@ -273,6 +278,10 @@ impl Replay {
         if self.arranged.superposed != wanted.superposed {
             self.say(Command::Turn(Action::Superpose, wanted.superposed));
             self.camera = None;
+        }
+        if self.arranged.ensemble != wanted.ensemble {
+            self.say(Command::Ensemble(wanted.ensemble.clone()));
+            (self.frame, self.camera) = (0, None);
         }
         self.arranged = wanted.clone();
     }
@@ -366,6 +375,7 @@ impl Replay {
             each: Vec::new(),
             superposed: false,
             around: None,
+            ensemble: None,
         };
         for (shown, own) in each.iter().zip(&moment.own) {
             let called = free_name(&own.name, |name| self.is_taken(name));

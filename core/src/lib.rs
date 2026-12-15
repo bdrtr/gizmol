@@ -28,6 +28,7 @@
 //! - [`colour`]: colourings — by element and structure, by chain, or a rainbow along each chain.
 //! - [`conformations`]: residues in several places, and what is there at the same time.
 //! - [`crystal`]: a crystal's symmetry, and the molecules it puts beside others.
+//! - [`ensemble`]: several frames of a run drawn at once.
 //! - [`contour`]: how a map is shown: at which level, as lines or a surface.
 //! - [`map`]: densities, orbitals and potentials on a grid, and their surfaces at a level.
 //! - [`pick`]: which ball the pointer is on, and the atoms a click picks.
@@ -61,6 +62,7 @@ pub mod contour;
 pub mod crystal;
 pub mod dictionary;
 pub mod element;
+pub mod ensemble;
 pub mod files;
 pub mod formats;
 pub mod frames;

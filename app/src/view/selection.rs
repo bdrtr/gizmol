@@ -173,7 +173,7 @@ impl View {
     /// draws the polar ones first.
     pub(super) fn share(&mut self) -> Result<(), String> {
         if self.trajectory.frames.count() < 2 {
-            return Err(NO_RUN.into());
+            return Err(self.no_run().into());
         }
         if !self.scene.share() {
             self.join();

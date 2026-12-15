@@ -44,7 +44,8 @@ impl View {
     pub fn assembled(&self) -> usize {
         let found = self.selected.found();
         let atom = found.and_then(|found| found.set.atoms.iter().position(|&a| a));
-        let selected = atom.map(|atom| self.trajectory.structure_of(atom));
+        let of = |atom| self.models.model_of(self.trajectory.structure_of(atom));
+        let selected = atom.map(of);
         let models = self.models.each();
         let has_several = || models.iter().position(|m| m.next_assembly().is_ok());
         selected.or_else(has_several).unwrap_or(0)
@@ -86,6 +87,43 @@ impl View {
         self.models.show_neighbours(around)?;
         self.surfaces.clear();
         // (the middle of all that is drawn is elsewhere now: the molecule would slip out of sight)
+        let centre = self.eye.centre;
+        self.read();
+        self.eye.centre = centre;
+        Ok(())
+    }
+
+    /// Why there is no run to play, to plot or to count in.
+    pub(super) fn no_run(&self) -> &'static str {
+        match self.models.has_ensemble() {
+            true => "the run's frames are drawn at once: Ctrl+G has them one at a time again",
+            false => NO_RUN,
+        }
+    }
+
+    /// Draws the frames of a run at once, all of them or, of many, fifty evenly apart; or one at a time.
+    pub(super) fn toggle_ensemble(&mut self) -> Result<(), String> {
+        let which = match self.models.has_ensemble() {
+            true => None,
+            false => Some(Ensemble::of(self.models.longest(), AT_ONCE)),
+        };
+        self.show_ensemble(which)
+    }
+
+    /// Draws the frames `which` of every run at once, or with none one at a time: the camera stays where
+    /// it is, and what is selected, an atom of a frame it may be, is let go.
+    pub(super) fn show_ensemble(&mut self, which: Option<Ensemble>) -> Result<(), String> {
+        if self.models.ensemble() == which.as_ref() {
+            return Ok(());
+        }
+        if let Some(why) = self.models.no_run().filter(|_| which.is_some()) {
+            return Err(format!("not at once: {why}"));
+        }
+        let shown = self.models.show_ensemble(which);
+        shown.map_err(|why| format!("not at once: {why}"))?;
+        self.select_nothing();
+        self.selected.forget_picks();
+        self.surfaces.clear();
         let centre = self.eye.centre;
         self.read();
         self.eye.centre = centre;

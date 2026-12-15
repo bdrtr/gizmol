@@ -51,6 +51,7 @@ use gizmol_core::conformations::Conformations;
 use gizmol_core::contacts::{Chemistry, Contact, Joining, Shares, Which};
 use gizmol_core::contour::Asked as AskedOfMap;
 use gizmol_core::crystal::Around;
+use gizmol_core::ensemble::Ensemble;
 use gizmol_core::key::{self as colour_key, Entry as KeyEntry};
 use gizmol_core::mesh::TriMesh;
 use gizmol_core::model::distance;
@@ -125,6 +126,8 @@ const NOTICE_SECONDS: f32 = 8.0;
 
 /// What is said where something needs several frames.
 const NO_RUN: &str = "there is one frame here, and no run";
+/// The most frames drawn at once where it is not said which.
+const AT_ONCE: usize = 50;
 
 /// How many frames on either side there may be in the mean a frame is drawn as: none, for each as it
 /// is.

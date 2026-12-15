@@ -38,6 +38,7 @@
 //! --as-filed                   a simulation's molecules as FILE has them, broken across its box,
 //!                              and not made whole
 //! --fit "chain A" | all        every frame laid over the first, by the alpha carbons of this
+//! --frames all | "1-1000 by 50" these frames of a run, or models of an entry, drawn at once
 //! --plot "chain A" | all       the plots of how far each frame is from the first (RMSD) and how much
 //!                              each residue moves (RMSF), shown as the window opens
 //! --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
@@ -131,6 +132,7 @@ use gizmol_core::conformations::Conformations;
 use gizmol_core::contacts::Which;
 use gizmol_core::contour::Asked;
 use gizmol_core::crystal::Around;
+use gizmol_core::ensemble::Ensemble;
 use gizmol_core::notes::{Measured, Naming};
 use gizmol_core::scene::{Part, Role};
 use gizmol_core::select::Selection;
@@ -148,7 +150,7 @@ use crate::view::First;
 
 const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose] [--style STYLE] [--colour COLOURING] \
 [--background BACKGROUND] [--light LIGHT] [--outlines] [--depth-cue] [--key] [--size SIZE] \
-[--assembly NUMBER] [--neighbours 'within DISTANCE of SELECTION'] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--plot SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
+[--assembly NUMBER] [--neighbours 'within DISTANCE of SELECTION'] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--frames 'all, 1-20 or 1-1000 by 50'] [--plot SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--level 'LEVEL as SHAPE around SELECTION'] [--scale NUMBER] \
 [--label SELECTION] [--label-atoms SELECTION] [--contacts SELECTION] [--polar-contacts SELECTION] [--contacts-percent SELECTION] [--polar-contacts-percent SELECTION] [--measure 'ATOM to ATOM...'] \
 [--around SELECTION] [--select SELECTION] [--text-size SIZE] [--image OUT.png [--interface] | --film OUT.mp4 [--film-of turn|run|views] [--seconds SECONDS]] \
@@ -317,6 +319,7 @@ fn parse(args: &[String]) -> Result<Job, String> {
                     _ => return Err(format!("--assembly {which}: give its number, or none")),
                 };
             }
+            "--frames" => look.ensemble = Some(Ensemble::read(value("--frames")?)?),
             "--neighbours" => look.around = Some(Around::read(value("--neighbours")?)?),
             "--background" => {
                 let name = value("--background")?;
@@ -863,6 +866,14 @@ mod tests {
             around: Some(Around::read("within 4.5 of chain A").expect("it is one")),
             ..plain.clone()
         };
+        let frames = view::Look {
+            ensemble: Some(Ensemble::read("1-1000 by 50").expect("it is one")),
+            ..plain.clone()
+        };
+        assert_eq!(
+            parsed("--frames '1-1000 by 50'"),
+            Ok(Job::View(Vec::new(), frames))
+        );
         assert_eq!(
             parsed("--neighbours 'within 4.5 of chain A'"),
             Ok(Job::View(Vec::new(), look))
@@ -991,6 +1002,7 @@ mod tests {
             ("--image o.png --plot all", "for a window"),
             ("--smooth 4", "3, 5, 7"),
             ("--smooth some", "3, 5, 7"),
+            ("--frames some", "every fiftieth"),
             ("a.pdb --level 1.5", "give its file too"),
             ("a.pdb --scale 5", "give its file too"),
             ("a.pdb a.dx --scale 0", "a number over 0"),

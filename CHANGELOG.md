@@ -29,6 +29,9 @@ any of them may change how something works.
   and `neighbours` as a selection. They are drawn, measured, saved and reached by contacts as the file's own atoms
   are. In 1183 files of PDB entries every one is where gemmi puts it. A session with them is refused by earlier
   versions.
+- Several frames drawn at once: the models of an NMR entry, or some of a run's, with Ctrl+G or the Frames menu;
+  `frames all`, `frames 1-1000 by 50`, and `--frames` for a picture. Each is a structure by itself, which no bond
+  nor contact joins to another: `structure "2k39 frame 3"` selects it, `colour structure` gives each its colour.
 
 ## [0.4.0] — 2026-12-15
 

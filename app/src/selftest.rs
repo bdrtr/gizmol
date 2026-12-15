@@ -7,6 +7,7 @@ mod chemistry;
 mod commands;
 mod conformations;
 mod dna;
+mod ensemble;
 mod finish;
 mod history;
 mod maps;
@@ -632,6 +633,7 @@ pub fn run() -> bool {
     dna::check(&dir, &mut checks);
     sequence_panel::check(&dir, &mut checks);
     assemblies::check(&dir, &mut checks);
+    ensemble::check(&dir, &mut checks);
     several::check(&dir, &mut checks);
     notes::check(&dir, &mut checks);
     history::check(&dir, &mut checks);

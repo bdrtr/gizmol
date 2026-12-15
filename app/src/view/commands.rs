@@ -128,6 +128,7 @@ impl View {
                 self.show_assembly(of, *which);
             }
             Command::Neighbours(around) => self.show_neighbours(around.clone())?,
+            Command::Ensemble(which) => self.show_ensemble(which.clone())?,
             Command::Fit(by) => self.fit(by.clone())?,
             Command::Smooth(beside) => self.smooth(*beside)?,
             Command::Pace(speed) => self.playback.pace.set(*speed),
@@ -266,7 +267,7 @@ impl View {
             }
             Command::Plot(of) => {
                 if self.trajectory.frames.count() < 2 {
-                    return Err(NO_RUN.into());
+                    return Err(self.no_run().into());
                 }
                 self.plotted = Some((self.find(of)?.of, self.frame()));
             }
@@ -507,6 +508,8 @@ impl View {
             .arranged
             .around
             .filter(|_| self.models.have_neighbours());
+        let ensemble = &mut state.arranged.ensemble;
+        *ensemble = ensemble.take().filter(|_| self.models.has_ensemble());
         let own: Vec<Own> = self.models.each().iter().map(Model::own).collect();
         for (shown, own) in state.arranged.each.iter_mut().zip(&own) {
             shown.whole |= !own.has_box;
@@ -658,7 +661,7 @@ impl View {
     fn source_of(&mut self, table: &Table) -> Result<Source, String> {
         let run = |of: &Selection| {
             let what = (self.find(of)?.of, self.frame());
-            let k = self.run_with_some_of(&what).ok_or(NO_RUN)?;
+            let k = self.run_with_some_of(&what).ok_or(self.no_run())?;
             let model = &self.models.each()[k];
             Ok::<_, String>((Of::new(model, what), model.moving().clone()))
         };
@@ -682,7 +685,7 @@ impl View {
             }
             Table::Contacts(of) => {
                 if self.trajectory.frames.count() < 2 {
-                    return Err(NO_RUN.into());
+                    return Err(self.no_run().into());
                 }
                 let atoms = self.find(of)?.set.atoms;
                 let count = atoms.len();
@@ -713,7 +716,7 @@ impl View {
         let each = self.models.each();
         let runs = || (0..each.len()).filter(|&k| each[k].has_run());
         let has_some = |&k: &usize| {
-            let of = |atom: usize| self.trajectory.structure_of(atom) == k;
+            let of = |atom: usize| self.models.model_of(self.trajectory.structure_of(atom)) == k;
             let atoms = what.atoms(&self.trajectory, &self.polymer, *frame);
             atoms.is_ok_and(|atoms| (0..atoms.len()).any(|atom| atoms[atom] && of(atom)))
         };

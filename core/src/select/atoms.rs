@@ -197,7 +197,7 @@ impl System<'_> {
         for pattern in names {
             let mut found: Vec<&Structure> = structures
                 .iter()
-                .filter(|s| pattern.matches(&s.name))
+                .filter(|s| s.is_called(|name| pattern.matches(name)))
                 .collect();
             if found.is_empty() {
                 let place = pattern.name.parse::<usize>().ok().filter(|_| !pattern.open);

@@ -9,6 +9,7 @@ use gizmo::app::hot_data::{HotData, Reload};
 use gizmol_core::assembly::{Assembly, Operation};
 use gizmol_core::conformations::Conformations;
 use gizmol_core::crystal::Around;
+use gizmol_core::ensemble::Ensemble;
 use gizmol_core::formats;
 use gizmol_core::motion::{representatives, Fit, Representatives};
 use gizmol_core::polymer::Polymer;
@@ -200,7 +201,13 @@ pub struct Model {
     fitted: Option<Result<(Fit, Representatives), String>>,
     /// What is shown of it before its frames are laid so.
     moving: Arc<Trajectory>,
-    /// What is shown of it, where its file has it.
+    /// Which of its frames are to be drawn at once ([`Arranged::ensemble`]).
+    ensemble: Option<Ensemble>,
+    /// Why they are not, where that was asked for.
+    unspread: Option<String>,
+    /// What is shown of it a frame at a time, where its file has it.
+    posed: Arc<Trajectory>,
+    /// What is shown of it: that, or its frames at once.
     drawn: Arc<Trajectory>,
     /// How it lies over the first, or why it does not, where that was asked for.
     pub laid: Option<Result<Laid, String>>,
@@ -270,6 +277,8 @@ pub struct Arranged {
     pub superposed: bool,
     /// Which of the molecules that crystals' symmetry puts beside them are shown, if any are.
     pub around: Option<Around>,
+    /// Which frames of each run are drawn at once, if any are.
+    pub ensemble: Option<Ensemble>,
 }
 
 impl Model {
@@ -297,6 +306,9 @@ impl Model {
             onto: None,
             fitted: None,
             moving: from.trajectory().clone(),
+            ensemble: None,
+            unspread: None,
+            posed: from.trajectory().clone(),
             drawn: from.trajectory().clone(),
             laid: None,
             from,
@@ -322,8 +334,8 @@ impl Model {
         }
     }
 
-    /// The structure as `shown` says, with what is `around` it, read from its file; or why it cannot be.
-    fn again(shown: &Shown, around: Option<&Around>) -> Result<Model, String> {
+    /// The structure as `shown` and `arranged` say, read from its file; or why it cannot be.
+    fn again(shown: &Shown, arranged: &Arranged) -> Result<Model, String> {
         let from = match &shown.from {
             Origin::File(files) => Held::File(files.clone(), Box::new(load(files)?)),
             Origin::Memory(trajectory) => Held::Memory(trajectory.clone()),
@@ -335,11 +347,14 @@ impl Model {
             whole: shown.whole,
             beside: shown.beside,
             unmade: None,
-            around: around.cloned(),
+            around: arranged.around.clone(),
             alone: None,
             onto: shown.onto.clone(),
             fitted: None,
             moving: from.trajectory().clone(),
+            ensemble: arranged.ensemble.clone(),
+            unspread: None,
+            posed: from.trajectory().clone(),
             drawn: from.trajectory().clone(),
             laid: None,
             from,
@@ -530,13 +545,51 @@ impl Model {
         }
         let onto = self.onto.as_ref().filter(|_| self.has_run());
         self.fitted = onto.map(|onto| onto.fit(&self.moving));
-        self.drawn = match &self.fitted {
+        self.posed = match &self.fitted {
             Some(Ok((fit, _))) => Arc::new(self.moving.fitted(fit)),
             _ => self.moving.clone(),
         };
         if self.beside > 0 && self.has_run() {
-            self.drawn = Arc::new(self.drawn.smoothed(self.beside));
+            self.posed = Arc::new(self.posed.smoothed(self.beside));
         }
+        self.spread();
+    }
+
+    /// Has its frames at once, if they are to be.
+    fn spread(&mut self) {
+        let wanted = self.ensemble.as_ref();
+        let made = wanted.map(|which| self.posed.ensemble(which, MOST_ATOMS));
+        (self.drawn, self.unspread) = match made {
+            Some(Ok(made)) => (Arc::new(made), None),
+            Some(Err(why)) => (self.posed.clone(), Some(why)),
+            None => (self.posed.clone(), None),
+        };
+    }
+
+    /// Whether frames of its run are drawn at once.
+    pub fn is_ensemble(&self) -> bool {
+        self.ensemble.is_some() && self.unspread.is_none()
+    }
+
+    /// What the HUD says of them, where that was asked for.
+    pub fn ensemble_shown(&self) -> Option<String> {
+        let which = self.ensemble.as_ref().filter(|_| self.has_run())?;
+        Some(match &self.unspread {
+            Some(why) => format!("one frame at a time: {why}"),
+            None => {
+                let (some, all) = (self.drawn.structures.len(), self.posed.frames.count());
+                let which = match some == all {
+                    true => String::new(),
+                    false => format!(", {which}"),
+                };
+                format!("{some} of {all} frames at once{which} · Ctrl+G: one at a time")
+            }
+        })
+    }
+
+    /// How many atoms are shown of it.
+    pub fn atom_count(&self) -> usize {
+        self.drawn.elements.len()
     }
 
     /// Calls it `name` from now on.
@@ -673,6 +726,8 @@ pub struct Models {
     superposed: bool,
     /// What each has beside it that its crystal's symmetry puts there ([`Arranged::around`]).
     around: Option<Around>,
+    /// Which frames of each run are drawn at once ([`Arranged::ensemble`]).
+    ensemble: Option<Ensemble>,
 }
 
 impl Models {
@@ -690,6 +745,7 @@ impl Models {
             each: Vec::new(),
             superposed: false,
             around: None,
+            ensemble: None,
         };
         models.arrange(arranged)?;
         Ok(models)
@@ -701,6 +757,7 @@ impl Models {
             each: vec![first],
             superposed: false,
             around: None,
+            ensemble: None,
         };
         others.into_iter().for_each(|model| models.add(model));
         models
@@ -764,6 +821,10 @@ impl Models {
             model.around = self.around.clone();
             model.make();
         }
+        if model.ensemble != self.ensemble {
+            model.ensemble = self.ensemble.clone();
+            model.spread();
+        }
         self.each.push(model);
     }
 
@@ -780,6 +841,7 @@ impl Models {
             each: self.each.iter().map(Model::shown).collect(),
             superposed: self.superposed,
             around: self.around.clone(),
+            ensemble: self.ensemble.clone(),
         }
     }
 
@@ -792,9 +854,8 @@ impl Models {
         };
         let is_here = |shown: &&Shown| self.each.iter().any(|model| is(model, shown));
         let missing = arranged.each.iter().filter(|shown| !is_here(shown));
-        let read: Result<Vec<Model>, String> = missing
-            .map(|shown| Model::again(shown, arranged.around.as_ref()))
-            .collect();
+        let read: Result<Vec<Model>, String> =
+            missing.map(|shown| Model::again(shown, arranged)).collect();
         let mut at_hand = read?;
         at_hand.append(&mut self.each);
         for shown in &arranged.each {
@@ -803,17 +864,23 @@ impl Models {
             let is_as_before = (model.assembly, model.whole) == (shown.assembly, shown.whole);
             if !is_as_before || model.around != arranged.around {
                 model.around = arranged.around.clone();
+                model.ensemble = arranged.ensemble.clone();
                 (model.whole, model.onto) = (shown.whole, shown.onto.clone());
                 model.beside = shown.beside;
                 model.show_assembly(shown.assembly);
             } else if (&model.onto, model.beside) != (&shown.onto, shown.beside) {
                 (model.onto, model.beside) = (shown.onto.clone(), shown.beside);
+                model.ensemble = arranged.ensemble.clone();
                 model.finish();
+            } else if model.ensemble != arranged.ensemble {
+                model.ensemble = arranged.ensemble.clone();
+                model.spread();
             }
             self.each.push(model);
         }
         self.superposed = arranged.superposed;
         self.around = arranged.around.clone();
+        self.ensemble = arranged.ensemble.clone();
         Ok(())
     }
 
@@ -838,6 +905,68 @@ impl Models {
             }
         }
         Ok(())
+    }
+
+    /// Which of the models the structure in place `structure` of the system is of: one whose frames are
+    /// drawn at once has several.
+    pub fn model_of(&self, structure: usize) -> usize {
+        let mut end = 0;
+        let is_past = |model: &Model| {
+            end += model.drawn.structures.len().max(1);
+            structure < end
+        };
+        let found = self.each.iter().position(is_past);
+        found.unwrap_or(self.each.len() - 1)
+    }
+
+    /// The first atom of the system that is of the one in place `k`.
+    pub fn start_of(&self, k: usize) -> u32 {
+        let before = self.each[..k].iter().map(Model::atom_count);
+        before.sum::<usize>() as u32
+    }
+
+    /// Which frames are to be drawn at once, if any are.
+    pub fn ensemble(&self) -> Option<&Ensemble> {
+        self.ensemble.as_ref()
+    }
+
+    /// Whether frames of a run are.
+    pub fn has_ensemble(&self) -> bool {
+        self.each.iter().any(Model::is_ensemble)
+    }
+
+    /// How many frames the longest run has; 1 where there is none.
+    pub fn longest(&self) -> usize {
+        let runs = self.each.iter().filter(|model| model.has_run());
+        runs.map(|model| model.moving.frames.count())
+            .max()
+            .unwrap_or(1)
+    }
+
+    /// Draws the frames `which` of every run at once, or with none one at a time; or says why none can
+    /// be, and what is shown stays.
+    pub fn show_ensemble(&mut self, which: Option<Ensemble>) -> Result<(), String> {
+        let before = std::mem::replace(&mut self.ensemble, which);
+        self.spread();
+        if self.ensemble.is_none() || self.has_ensemble() {
+            return Ok(());
+        }
+        let told = self.each.iter().find(|model| model.has_run());
+        let told = told.or(self.each.first());
+        let why = told.and_then(|model| model.unspread.clone());
+        self.ensemble = before;
+        self.spread();
+        Err(why.unwrap_or_default())
+    }
+
+    /// Has each with the frames that are to be drawn at once.
+    fn spread(&mut self) {
+        for model in &mut self.each {
+            if model.ensemble != self.ensemble {
+                model.ensemble = self.ensemble.clone();
+                model.spread();
+            }
+        }
     }
 
     /// Which of their crystals' molecules are to be beside them, if any are.
@@ -1009,16 +1138,16 @@ impl Models {
             others.iter_mut().for_each(|m| m.laid = None);
             return;
         }
-        let first = (&*first.drawn, Polymer::of(&first.drawn));
+        let first = (&*first.posed, Polymer::of(&first.posed));
         for model in others {
-            let polymer = Polymer::of(&model.drawn);
+            let polymer = Polymer::of(&model.posed);
             let posed = |trajectory, polymer| Posed {
                 trajectory,
                 polymer,
                 frame: 0,
             };
             let onto = posed(first.0, &first.1);
-            model.laid = Some(superpose::lay(posed(&model.drawn, &polymer), onto));
+            model.laid = Some(superpose::lay(posed(&model.posed, &polymer), onto));
         }
     }
 }

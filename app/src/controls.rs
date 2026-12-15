@@ -178,6 +178,8 @@ pub enum Action {
     Superpose,
     /// Draws the box of a simulation or of a crystal, or takes it away.
     Box,
+    /// Draws the frames of a run at once, or one at a time.
+    Ensemble,
     /// Has a simulation's molecules whole, or as its box breaks them.
     Whole,
     /// Lays every frame over the one shown, by what is selected; or leaves them as they move.
@@ -213,6 +215,7 @@ impl Action {
             self,
             Action::TogglePlay
                 | Action::Fit
+                | Action::Ensemble
                 | Action::Plots
                 | Action::Faster
                 | Action::Slower
@@ -351,6 +354,7 @@ impl Action {
             Action::Box => "box",
             Action::Whole => "whole",
             Action::Fit => "fit",
+            Action::Ensemble => "frames",
             Action::Plots => "plot",
             Action::Faster => "pace faster",
             Action::Slower => "pace slower",
@@ -445,6 +449,7 @@ impl Action {
             Action::Box => "the box, or the unit cell",
             Action::Whole => "molecules whole across the box",
             Action::Fit => "every frame laid over this one",
+            Action::Ensemble => "its frames, or models, at once",
             Action::Plots => "plots of how it moves",
             Action::Faster => "play faster",
             Action::Slower => "play slower",
@@ -580,6 +585,12 @@ pub const BINDINGS: &[Binding] = &[
         KeyCode::KeyB,
         Action::Neighbours,
         ["Cmd+B", "Ctrl+B"],
+    ),
+    bind_with(
+        Held::Command,
+        KeyCode::KeyG,
+        Action::Ensemble,
+        ["Cmd+G", "Ctrl+G"],
     ),
     bind_with(
         Held::Command,
@@ -833,6 +844,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::Faster,
                 Action::Slower,
                 Action::Fit,
+                Action::Ensemble,
                 Action::Smoother,
                 Action::LessSmooth,
                 Action::Plots,

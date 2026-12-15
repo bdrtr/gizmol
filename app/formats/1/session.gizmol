@@ -5,6 +5,7 @@ background = "white"
 frame = 7
 superpose = true
 neighbours = "within 4.5 of ligand"
+frames = "1-1000 by 50"
 box = true
 light = "soft"
 outlines = true

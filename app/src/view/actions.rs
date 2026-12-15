@@ -54,7 +54,8 @@ pub(super) fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_
         }
     }
     let panels = Panels::of(world);
-    let several = view.trajectory.frames.count() > 1;
+    // (the menu of a run's frames is where they are drawn at once, and one at a time again)
+    let several = view.trajectory.frames.count() > 1 || view.models.has_ensemble();
     let has_map = !view.mapped.shown().is_empty();
     let is_for = |action: Action| match action {
         action if action.needs_frames() => several,
@@ -117,8 +118,10 @@ impl View {
     fn attempt(&mut self, action: Action) -> Result<(), String> {
         self.follow_selection();
         let count = self.trajectory.frames.count();
-        if action.needs_frames() && count == 1 {
-            return Err(NO_RUN.into());
+        // (what has them at once has them one at a time again)
+        let goes_back = action == Action::Ensemble && self.models.has_ensemble();
+        if action.needs_frames() && count == 1 && !goes_back {
+            return Err(self.no_run().into());
         }
         let frame = self.frame();
         match action {
@@ -215,6 +218,7 @@ impl View {
             Action::Box => self.toggle_box()?,
             Action::Whole => self.toggle_whole()?,
             Action::Fit => self.toggle_fit()?,
+            Action::Ensemble => self.toggle_ensemble()?,
             Action::Faster => self.playback.pace.change(true),
             Action::Slower => self.playback.pace.change(false),
             Action::Smoother | Action::LessSmooth => {
@@ -362,6 +366,7 @@ impl View {
             Action::Box => self.boxed,
             Action::Whole => self.models.are_whole() == Some(true),
             Action::Fit => self.models.are_fitted(),
+            Action::Ensemble => self.models.has_ensemble(),
             Action::Share => self.scene.is_shared(),
             Action::Plots => self.plotted.is_some(),
             Action::Sequence => panels.sequence,

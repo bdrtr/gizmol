@@ -133,6 +133,15 @@ pub(super) const WORDS: &[Word] = &[
         },
     ),
     word(
+        "frames",
+        "all, 1-20, 1, 5, 12 or 1-1000 by 50, or off",
+        "draws these frames of a run at once",
+        |rest| match rest {
+            "off" => Ok(Command::Ensemble(None)),
+            rest => Ok(Command::Ensemble(Some(Ensemble::read(rest)?))),
+        },
+    ),
+    word(
         "smooth",
         "FRAMES or off",
         "draws each frame as the mean of 3, 5, 7… around it",

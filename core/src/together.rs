@@ -43,6 +43,7 @@ impl Trajectory {
                     atoms: 0..t.elements.len() as u32,
                     states_bonds: t.states_bonds,
                     confidence: t.confidence,
+                    run: None,
                 }]
             };
             let own = match t.structures.is_empty() {
@@ -58,6 +59,7 @@ impl Trajectory {
                     atoms: start + structure.atoms.start..start + structure.atoms.end,
                     states_bonds: structure.states_bonds,
                     confidence: structure.confidence,
+                    run: structure.run,
                 });
             }
             start += t.elements.len() as u32;

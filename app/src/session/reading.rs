@@ -20,6 +20,7 @@ struct File {
     #[serde(default)]
     superpose: bool,
     neighbours: Option<String>,
+    frames: Option<String>,
     #[serde(default, rename = "box")]
     boxed: bool,
     light: Option<String>,
@@ -403,12 +404,14 @@ impl Session {
         });
         let stops: Vec<Stop> = stops.collect::<Result<_, _>>()?;
         let around = file.neighbours.as_deref().map(Around::read).transpose()?;
+        let ensemble = file.frames.as_deref().map(Ensemble::read).transpose()?;
         Ok(Session {
             state: State {
                 arranged: Arranged {
                     each,
                     superposed: file.superpose,
                     around,
+                    ensemble,
                 },
                 pose,
                 chosen: Chosen {

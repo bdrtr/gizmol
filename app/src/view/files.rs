@@ -96,8 +96,8 @@ impl View {
     /// Shows `models` beside what is shown, in the style and colours of everything; what was drawn
     /// another way stays so, and is not said of the new ones.
     fn show_beside(&mut self, models: Vec<Model>) {
-        if let [alone] = &self.trajectory.structures[..] {
-            let name = alone.name.clone();
+        if let [alone] = self.models.each() {
+            let name = alone.called.clone();
             let parts = self.scene.parts.iter_mut();
             for part in parts.filter(|part| !part.of.is_all()) {
                 part.of = part.of.in_structure(&name);

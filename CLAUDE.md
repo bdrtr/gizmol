@@ -94,7 +94,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   `still.rs`'teki `a_session_is_drawn_as_it_was`; yeni bir anahtar ya da başka anlam `VERSION`'ı artırır), `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
   üstteki çubuk (menüler + kimlik ve seçim alanları; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold; önce BinaryCIF, yoksa metin: dosyanın adı indikten sonra belli olur, `found`), `hud.rs`, `view/pointer.rs` (fare molekülün üstünde: sürükleme, tıklama, tekerlek; `Gesture` basış bir panelde mi başladı, ne kadar gitti), `view/eye.rs` (`Eye`: kamera ve lamba varlıkları, döndüğü nokta, bütün görünümün çerçevesi, kırpma düzlemleri; tuşla yönlendirme, `aim`), `orbit.rs` (kamera; `eye_for` molekülü pencerenin
   panellerden, çerçeveden ve anahtardan kalan yerinin ortasına alır),
-  `selftest.rs` (`--test`, 137 denetim; `selftest.rs` ilk dosyayı, ortak yardımcıları ve sırayı tutar, her konu `selftest/` altında kendi dosyasının `check`'i: `protein.rs`, `dna.rs`, `sequence_panel.rs`, `menus.rs`, `surface.rs`, `several.rs`…; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
+  `selftest.rs` (`--test`, 139 denetim; `selftest.rs` ilk dosyayı, ortak yardımcıları ve sırayı tutar, her konu `selftest/` altında kendi dosyasının `check`'i: `protein.rs`, `dna.rs`, `sequence_panel.rs`, `menus.rs`, `surface.rs`, `several.rs`…; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
   `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son altısı yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Renk doğruluğu (`app/src/background.rs`): ton eğrisi kapalı (`TonemapCurve::None`), parıltı, kenar karartması, gren ve
@@ -143,6 +143,10 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   seçim dilinde `neighbours`); eksen üstündeki atom (kendi kopyası 0,5 Å'dan yakın) bir kez. Uygulamada tek ayar hepsinindir
   (`Arranged::around`), montajdan sonra `Model::make`'te yapılır; kamera yerinde kalır. `SCALE`/`_atom_sites` hücrenin alışılmış eksenlerini
   söylemiyorsa reddedilir. Bağımsız ölçüt: `--example neighbours` ile gemmi'nin işlemleri ve hücresi, 1183 dosya, 31 milyon atom, hepsi aynı.
+- Birkaç kare birden (`core/src/ensemble.rs`, Ctrl+G, `frames 1-1000 by 50`): `Trajectory::ensemble` her kareyi `together`'ın bir yapısı yapar
+  (`Structure::run` koşunun adı: `structure 2k39` hepsini seçer), bu yüzden bağ, temas, yüzey iki kareyi birleştirmez. Sistemdeki yapı sırası
+  artık modelin sırası değildir: `Models::model_of`, `start_of`. `Model::posed` kare kare hâli (yatırma ona bakar), `drawn` çizilen; tek ayar hepsinindir
+  (`Arranged::ensemble`). Kareler birdenken koşu tek karedir: oynatma, grafik, yüzde yok (`View::no_run` söyler).
 - Motor GitHub'dan, `Cargo.toml`'da üç yerde (motor, yamalı wgpu-hal ve naga) yazan Gizmo sürümünden (`tag`). gizmol'ün sürümleri arasında gizmol için
   motorda yapılan bir değişiklik sürüm beklemez: Gizmo'nun `main`'ine push edilir, `rev` o commit olur (sahibin kararı,
   2026-12-11). gizmol'ün bir sürümü ise Gizmo'nun bir sürümüne bağlıdır, gerekirse önce Gizmo çıkar (sahibin kararı,
@@ -194,7 +198,7 @@ Işık `Generic`: gölge yok, bilerek (derinliği SSAO veriyor).
 
 ```bash
 cargo test --release --workspace   # çekirdek
-./target/release/gizmol --test     # görüntüleyici, 137 denetim
+./target/release/gizmol --test     # görüntüleyici, 139 denetim
 cargo fmt --all                    # biçim (rustfmt varsayılanı, 100 sütun)
 cargo clippy --workspace --all-targets -- -D warnings
 ```
