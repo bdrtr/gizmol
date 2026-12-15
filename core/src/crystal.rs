@@ -117,7 +117,7 @@ impl Symmetry {
 }
 
 impl fmt::Display for Symmetry {
-    /// `-x,y+1/2,-z`, as [`parse`](Self::parse) reads it.
+    /// `-x,y+1/2,-z`, as files write it.
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
         for k in 0..3 {
             let mut row = String::new();
