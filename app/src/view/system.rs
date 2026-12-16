@@ -93,11 +93,19 @@ impl View {
         Ok(())
     }
 
+    /// Shows `system`, whose atoms are where those shown are, without a move of the camera: a centre found
+    /// anew is of what is drawn by now, with some of it hidden another than before.
+    pub(super) fn load_in_place(&mut self, system: Arc<Trajectory>) {
+        let seen = (self.eye.centre, self.eye.framed);
+        self.load(system);
+        (self.eye.centre, self.eye.framed) = seen;
+    }
+
     /// Gives the residues the values of the table `from` and colours what is selected, or everything, by
     /// them; or with none takes them away.
     pub(super) fn give_values(&mut self, from: Option<Given>) -> Result<(), String> {
         let with = self.models.give_values(from.as_ref(), &self.trajectory)?;
-        self.load(with.into());
+        self.load_in_place(with.into());
         if from.is_none() {
             return Ok(());
         }
@@ -175,16 +183,41 @@ impl View {
         shown
     }
 
-    /// Lays the structures over the first, or back where their files have them.
-    pub(super) fn superpose(&mut self) -> Result<(), String> {
-        if self.models.each().len() < 2 {
+    /// Lays the structures over the first, by what is selected or, with nothing, by their chains; or back
+    /// where their files have them.
+    pub(super) fn toggle_superposed(&mut self) -> Result<(), String> {
+        let several = self.models.each().len() > 1;
+        if several && self.models.superposed().is_some() {
+            return self.superpose(None);
+        }
+        let selected = self.selected.found().map(|found| found.of.clone());
+        let is_by_selected = selected.is_some();
+        let by = selected.map_or(By::Chains, By::Selected);
+        self.superpose(Some(by))
+            .map_err(|why| match is_by_selected {
+                true => format!("{why} · with nothing selected, M goes by whole chains"),
+                false => why,
+            })
+    }
+
+    /// Lays the structures over the first by this, or back where their files have them.
+    pub(super) fn superpose(&mut self, by: Option<By>) -> Result<(), String> {
+        if self.models.superposed() == by.as_ref() {
+            return Ok(());
+        }
+        if by.is_some() && self.models.each().len() < 2 {
             return Err(
                 "one structure is shown: add another with D, to lay it over this one".into(),
             );
         }
-        self.models.superpose(!self.models.are_superposed());
-        self.read();
-        self.hold_all();
+        let was_any = self.models.is_any_laid();
+        let laid = self.models.superpose(by);
+        laid.map_err(|why| format!("not laid over the first: {why}"))?;
+        // (what was to be laid may have been closed since: then nothing moves, nor does the camera)
+        if was_any || self.models.is_any_laid() {
+            self.read();
+            self.hold_all();
+        }
         Ok(())
     }
 

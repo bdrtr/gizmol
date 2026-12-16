@@ -46,10 +46,12 @@ use gizmol_core::{samples, Trajectory};
 use gizmol_core::style::Style;
 
 use crate::background::{Background, EXPOSURE};
+use crate::command::Command;
 use crate::controls::{Action, Choice};
 use crate::menu;
 use crate::models::Source;
 use crate::parts::{self, Does};
+use crate::script::Said;
 use crate::sequence;
 use crate::settings;
 use crate::view::{self, View};
@@ -130,6 +132,17 @@ fn press(run: &mut HeadlessFrames, key: KeyCode) {
     run.input.on_key_pressed(key as u32);
     run.frame(1.0 / 60.0, view::update);
     run.input.on_key_released(key as u32);
+}
+
+/// Does the command `line`, its files in `dir`, as a script would.
+fn does(run: &mut HeadlessFrames, dir: &Path, line: &str) -> Result<Said, String> {
+    let command = Command::read(line).expect(line).expect("a command");
+    let mut view = run.world.remove_resource::<View>().expect("the view");
+    let done = view.run(&mut run.world, &command.in_folder(dir));
+    view.take_step();
+    run.world.insert_resource(view);
+    seconds(run, 0.1);
+    done
 }
 
 /// Frames until what is on the screen is what the view asks for: at most one once the surface

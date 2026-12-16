@@ -164,6 +164,7 @@ The code names things in plain words. Where those are not the words of the field
 | `Unmade` | Why a run's molecules were left as the file has them: `NoBox`; `Turned` (the frames were fitted by rotation without their box, so the box no longer describes them); `Narrow` (a box narrower than any simulation's). |
 | `Filling::Box`, `Crystal`, `Compact` | A simulation's box; a crystal's unit cell; the Wigner–Seitz cell molecules fill once made whole (`-ur compact`). |
 | `Lattice::nearest` | The minimum image. |
+| `By`, `Laid` | What structures are laid over the first by, whole chains or a selection; how one lies there. |
 | `Fit`, `Measuring` | Frames superposed on a reference; RMSD and RMSF gathered over a run. |
 | `smooth`, `Frame::exact` | A run drawn as a running mean over neighbouring frames; the frame as it is, which is what is measured. |
 | `Scene`, `Part`, `Role`, `Plan` | The list of representations, each a selection and what is done with it; which part draws each atom. |

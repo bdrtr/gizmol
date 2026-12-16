@@ -15,8 +15,8 @@ pub struct Look {
     pub values: Option<Given>,
     /// Which conformations are read of the residues that have several.
     pub conformations: Conformations,
-    /// Whether the structures are laid over the first.
-    pub superpose: bool,
+    /// What the structures are laid over the first by, if they are.
+    pub superpose: Option<By>,
     /// Whether the box is drawn.
     pub boxed: bool,
     /// Whether a simulation's molecules are whole, and not as its box breaks them.
@@ -86,7 +86,7 @@ impl Default for Look {
             around: None,
             values: None,
             conformations: Conformations::First,
-            superpose: false,
+            superpose: None,
             boxed: false,
             whole: true,
             fit: None,
@@ -183,13 +183,12 @@ impl View {
     /// nothing the file has; the rest is shown.
     pub fn show(&mut self, look: Look) -> Result<(), String> {
         let others = |m: &Model| (m.assembly, m.whole) != (look.assembly, look.whole);
-        if self.models.each().iter().any(others) || look.superpose != self.models.are_superposed() {
+        if self.models.each().iter().any(others) {
             for k in 0..self.models.each().len() {
                 let model = self.models.get_mut(k);
                 model.whole = look.whole;
                 model.show_assembly(look.assembly);
             }
-            self.models.superpose(look.superpose);
             self.let_go();
             self.read();
         }
@@ -217,6 +216,9 @@ impl View {
         };
         self.boxed = look.boxed;
         let mut amiss = Vec::new();
+        if look.superpose.is_some() {
+            amiss.extend(self.superpose(look.superpose).err());
+        }
         if look.around.is_some() {
             amiss.extend(self.show_neighbours(look.around).err());
         }

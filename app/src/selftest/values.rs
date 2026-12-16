@@ -2,7 +2,6 @@
 //! kept by what is shown after it.
 
 use super::*;
-use crate::command::Command;
 
 pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let crambin = dir.join("valued.pdb");
@@ -22,15 +21,6 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     view::setup(&mut world, font, [Source::File(crambin.into())]).expect("crambin opens");
     let mut run = HeadlessFrames::new(world);
     seconds(&mut run, 0.1);
-    let does = |run: &mut HeadlessFrames, line: &str| {
-        let command = Command::read(line).expect(line).expect("a command");
-        let mut view = run.world.remove_resource::<View>().expect("the view");
-        let done = view.run(&mut run.world, &command.in_folder(dir));
-        view.take_step();
-        run.world.insert_resource(view);
-        seconds(run, 0.1);
-        done
-    };
     let colours = |run: &HeadlessFrames| {
         let ribbons = view(run).drawing.ribbons();
         mesh_colours(run, ribbons)
@@ -38,12 +28,12 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let standard = colours(&run);
     let says = "grade: blue 0, through grey, red 3; yellow where there is none";
 
-    let said = does(&mut run, "values \"my values.csv\"");
-    let said = matches!(said, Ok(crate::script::Said::Note(said))
+    let said = does(&mut run, dir, "values \"my values.csv\"");
+    let said = matches!(said, Ok(Said::Note(said))
         if said == "grade: 40 residues have a value, 6 have none");
     // Four values, and none.
     let drawn = look(&run).1 == Colouring::Values && colours(&run) == 5 && hud(&run).contains(says);
-    let wrong = does(&mut run, "values \"of others.csv\"").is_err_and(|why| {
+    let wrong = does(&mut run, dir, "values \"of others.csv\"").is_err_and(|why| {
         why.contains("none of its residues are here: it has 1 of chain B, for one")
     });
     let stays = colours(&run) == 5;
@@ -54,5 +44,17 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     checks.push((
         "a table's values colour the residues it has, others another colour, and a step back neither",
         said && drawn && wrong && stays && undone && standard != 5,
+    ));
+
+    // With some of it hidden its middle is elsewhere, but nothing moves for a table.
+    let centre = |run: &HeadlessFrames| view(run).state().pose.centre;
+    let before = centre(&run);
+    let hidden = does(&mut run, dir, "hide 1-20").is_ok();
+    let given = does(&mut run, dir, "values \"my values.csv\"").is_ok();
+    let with = centre(&run);
+    let taken = does(&mut run, dir, "values off").is_ok();
+    checks.push((
+        "nothing moves when a table's values are given or taken away, with some of it hidden either",
+        hidden && given && taken && with == before && centre(&run) == before,
     ));
 }

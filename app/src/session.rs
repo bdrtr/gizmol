@@ -18,6 +18,7 @@ use gizmol_core::notes::Measured;
 use gizmol_core::paper::Paper;
 use gizmol_core::scene::{Part, Role, Scene};
 use gizmol_core::select::Selection;
+use gizmol_core::superpose::By;
 use gizmol_core::values::Given;
 use serde::Deserialize;
 
@@ -199,7 +200,7 @@ mod tests {
                         shown("4hhb", fetched, Some(0)),
                         shown("run \"2\"", folder.join("md").join("run.pdb"), None),
                     ],
-                    superposed: true,
+                    superposed: Some(By::Selected(parsed("chain A and 40-60"))),
                     around: Some(Around::read("within 4.5 of ligand").expect("it is one")),
                     ensemble: Some(Ensemble::read("1-1000 by 50").expect("it is one")),
                     values: Some(Given {
@@ -350,7 +351,10 @@ mod tests {
         assert_eq!(read.state.stops, was.state.stops);
         assert_eq!(read.state.chosen.said, was.state.chosen.said);
         assert_eq!(read.picked, was.picked);
-        assert!(read.state.arranged.superposed);
+        assert_eq!(
+            read.state.arranged.superposed,
+            was.state.arranged.superposed
+        );
         assert_eq!(read.state.arranged.around, was.state.arranged.around);
         assert_eq!(read.state.arranged.ensemble, was.state.arranged.ensemble);
         assert_eq!(read.state.arranged.values, was.state.arranged.values);

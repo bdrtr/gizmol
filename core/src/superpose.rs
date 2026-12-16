@@ -8,18 +8,47 @@
 //! a loop that moved does not pull the rest away from where it agrees. Both distances are told, over
 //! the pairs kept and over all. Structures without chains in common are laid over each other atom
 //! on atom, where they have the same ones in the same order.
+//!
+//! Or they are laid by what someone selected ([`lay_by`]): a pocket on a pocket, a domain on a domain, a
+//! ligand on a ligand. The residues are those selected in the one that stays or, where none of it is, in
+//! the one that moves; each is paired with the one its sequence is aligned with. Where they are of several
+//! chains, as a pocket between two, each chain goes on the one alike that lies nearest once the first is
+//! laid: which of two alike that is, their places say and their names do not. Of fewer than three
+//! residues, and of ligands, the atoms of the same names are paired.
+
+use std::ops::Range;
 
 use crate::assembly::Operation;
 use crate::model::distance;
 use crate::polymer::Polymer;
+use crate::select::Selection;
 use crate::sequence::{self, Chain};
-use crate::Trajectory;
+use crate::{Element, Trajectory};
 
 /// How far apart, Å, the two atoms of a pair may stay to be kept in the fit: matchmaker's 2.0.
 pub const REACH: f64 = 2.0;
 
 /// The fewest pairs a fit is made of: two fix a line, and leave the turn about it open.
 const FEWEST: usize = 3;
+
+/// What structures are laid over another by.
+#[derive(Clone, Debug, PartialEq)]
+pub enum By {
+    /// The two chains most alike ([`lay`]).
+    Chains,
+    /// What is selected of them ([`lay_by`]).
+    Selected(Selection),
+}
+
+impl By {
+    /// Lays `moved` over `onto` by it.
+    pub fn lay(&self, moved: Posed, onto: Posed) -> Result<Laid, String> {
+        match self {
+            By::Chains => lay(moved, onto),
+            By::Selected(of) => lay_by(moved, onto, of),
+        }
+    }
+}
 
 /// How one structure lies over another.
 #[derive(Clone, Debug, PartialEq)]
@@ -28,6 +57,8 @@ pub struct Laid {
     pub operation: Operation,
     /// What was paired.
     pub pairs: Pairs,
+    /// The atoms paired, of the one that moved and of the other.
+    pub atoms: Vec<(u32, u32)>,
     /// How many pairs there were.
     pub all: usize,
     /// How many were kept: those that ended within [`REACH`] of each other.
@@ -41,9 +72,11 @@ pub struct Laid {
 /// The atoms paired to lay one structure over another.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Pairs {
-    /// The alpha carbons or C4′s of these two chains, of the one that moved and of the other, where
+    /// The alpha carbons or C4′s of these chains, each of the one that moved and of the other, where
     /// their sequences align.
-    Chains(String, String),
+    Chains(Vec<(String, String)>),
+    /// The atoms with the same names of these residues, each of the one that moved and of the other.
+    Residues(Vec<(String, String)>),
     /// Every atom with the one in its place.
     Atoms,
 }
@@ -52,16 +85,25 @@ impl std::fmt::Display for Laid {
     /// `RMSD 0.42 Å over 139 of 141 residues (chain A on A), 0.71 Å over all`.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let what = match self.pairs {
-            Pairs::Chains(..) => "residues",
-            Pairs::Atoms => "atoms",
+            Pairs::Chains(_) => "residues",
+            Pairs::Residues(_) | Pairs::Atoms => "atoms",
         };
         write!(f, "RMSD {:.2} Å over ", self.rmsd)?;
         if self.kept < self.all {
             write!(f, "{} of ", self.kept)?;
         }
         write!(f, "{} {what}", self.all)?;
-        if let Pairs::Chains(moved, onto) = &self.pairs {
-            write!(f, " (chain {moved} on {onto})")?;
+        let on = |each: &[(String, String)]| {
+            let each = each
+                .iter()
+                .map(|(moved, onto)| format!("{moved} on {onto}"));
+            each.collect::<Vec<_>>().join(", ")
+        };
+        match &self.pairs {
+            Pairs::Chains(chains) if chains.len() == 1 => write!(f, " (chain {})", on(chains))?,
+            Pairs::Chains(chains) => write!(f, " (chains {})", on(chains))?,
+            Pairs::Residues(residues) => write!(f, " ({})", on(residues))?,
+            Pairs::Atoms => {}
         }
         if self.kept < self.all {
             write!(f, ", {:.2} Å over all", self.rmsd_all)?;
@@ -90,6 +132,17 @@ impl Posed<'_> {
 /// Lays `moved` over `onto`. An error says why there is nothing to lay it by.
 pub fn lay(moved: Posed, onto: Posed) -> Result<Laid, String> {
     let (pairs, paired) = paired(moved, onto)?;
+    Ok(laid(moved, onto, pairs, paired))
+}
+
+/// Lays `moved` over `onto` by what is `selected` of them. An error says why it is nothing to lay it by.
+pub fn lay_by(moved: Posed, onto: Posed, selected: &Selection) -> Result<Laid, String> {
+    let (pairs, paired) = paired_by(moved, onto, selected)?;
+    Ok(laid(moved, onto, pairs, paired))
+}
+
+/// Lays `moved` over `onto` by the atoms `paired`, at least [`FEWEST`].
+fn laid(moved: Posed, onto: Posed, pairs: Pairs, paired: Vec<(u32, u32)>) -> Laid {
     let (from, to): (Vec<[f64; 3]>, Vec<[f64; 3]>) = paired
         .iter()
         .map(|&(a, b)| (moved.at(a), onto.at(b)))
@@ -109,14 +162,15 @@ pub fn lay(moved: Posed, onto: Posed) -> Result<Laid, String> {
                 let squared: Vec<f64> = pairs.map(|k| apart(k).powi(2)).collect();
                 (squared.iter().sum::<f64>() / squared.len() as f64).sqrt()
             };
-            return Ok(Laid {
+            return Laid {
                 operation,
                 pairs,
+                atoms: paired,
                 all: from.len(),
                 kept: kept.len(),
                 rmsd: mean(&mut kept.iter().copied()),
                 rmsd_all: mean(&mut (0..from.len())),
-            });
+            };
         }
         kept = far[dropped..].iter().map(|f| f.0).collect();
         kept.sort_unstable();
@@ -125,18 +179,6 @@ pub fn lay(moved: Posed, onto: Posed) -> Result<Laid, String> {
 
 /// The atoms of `moved` and of `onto` that are to lie on each other.
 fn paired(moved: Posed, onto: Posed) -> Result<(Pairs, Vec<(u32, u32)>), String> {
-    let chains = |p: Posed| -> Vec<(Chain, Vec<Letter>)> {
-        let amino = p.polymer.residue_count();
-        let chains = sequence::chains(p.trajectory, p.polymer).into_iter();
-        chains
-            .map(|chain| {
-                let letters = chain.monomers.iter();
-                let letters = letters.map(|m| Letter::new(m.letter, m.index >= amino));
-                (letters.collect(), chain)
-            })
-            .map(|(letters, chain)| (chain, letters))
-            .collect()
-    };
     let (ours, theirs) = (chains(moved), chains(onto));
     let mut best: Option<(i32, usize, usize)> = None;
     for (i, (_, a)) in ours.iter().enumerate() {
@@ -154,7 +196,7 @@ fn paired(moved: Posed, onto: Posed) -> Result<(Pairs, Vec<(u32, u32)>), String>
         let atoms = aligned.map(|(x, y)| (trace(ours, x), trace(theirs, y)));
         let atoms: Vec<(u32, u32)> = atoms.collect();
         if atoms.len() >= FEWEST {
-            let pairs = Pairs::Chains(ours.name.clone(), theirs.name.clone());
+            let pairs = Pairs::Chains(vec![(ours.name.clone(), theirs.name.clone())]);
             return Ok((pairs, atoms));
         }
     }
@@ -163,6 +205,288 @@ fn paired(moved: Posed, onto: Posed) -> Result<(Pairs, Vec<(u32, u32)>), String>
         return Ok((Pairs::Atoms, (0..a.len() as u32).map(|i| (i, i)).collect()));
     }
     Err("they have neither a chain alike nor the same atoms".into())
+}
+
+/// The chains of a structure, with their letters as they are aligned.
+fn chains(p: Posed) -> Vec<(Chain, Vec<Letter>)> {
+    let amino = p.polymer.residue_count();
+    let chains = sequence::chains(p.trajectory, p.polymer).into_iter();
+    let lettered = chains.map(|chain| {
+        let letters = chain.monomers.iter();
+        let letters = letters.map(|m| Letter::new(m.letter, m.index >= amino));
+        (letters.collect(), chain)
+    });
+    lettered.map(|(letters, chain)| (chain, letters)).collect()
+}
+
+/// How far off, Å, root mean square, another chain of a selection may lie once the first is laid, to be one
+/// of those that go together: farther, and the two structures have them arranged in other ways.
+const TOGETHER: f64 = 10.0;
+
+/// A chain with some of it selected, on one that is alike.
+struct Match {
+    /// Their places among the chains of the one that leads and of the other.
+    chains: (usize, usize),
+    /// The places in them of the residues selected, and of those aligned with them.
+    aligned: Vec<(usize, usize)>,
+    score: i32,
+}
+
+/// The atoms of `moved` and of `onto` that are to lie on each other, of what is `selected`.
+fn paired_by(
+    moved: Posed,
+    onto: Posed,
+    selected: &Selection,
+) -> Result<(Pairs, Vec<(u32, u32)>), String> {
+    let marked = |p: Posed| {
+        let marked = selected.atoms(p.trajectory, p.polymer, p.frame);
+        marked.unwrap_or_else(|_| vec![false; p.trajectory.elements.len()])
+    };
+    let (marked_moved, marked_onto) = (marked(moved), marked(onto));
+    let is_empty = |marked: &[bool]| !marked.contains(&true);
+    if is_empty(&marked_moved) && is_empty(&marked_onto) {
+        return Err(format!("nothing in either is {}", selected.text()));
+    }
+    // Of atoms that no file names, those in the same places.
+    let is_nameless = |p: Posed| p.trajectory.labels.is_empty();
+    if is_nameless(moved)
+        && is_nameless(onto)
+        && moved.trajectory.elements == onto.trajectory.elements
+    {
+        let atoms = (0..).zip(&marked_onto).filter(|(_, &is)| is);
+        let atoms: Vec<(u32, u32)> = atoms.map(|(atom, _)| (atom, atom)).collect();
+        if atoms.len() >= FEWEST {
+            return Ok((Pairs::Atoms, atoms));
+        }
+    }
+    // Which of them says what is paired: the one that stays, unless nothing of it is selected.
+    let leads = !is_empty(&marked_onto);
+    let (lead, other, marked, also) = match leads {
+        true => (onto, moved, marked_onto, marked_moved),
+        false => (moved, onto, marked_moved, marked_onto),
+    };
+    let (ours, theirs) = (chains(lead), chains(other));
+    let matches = together(lead, other, &ours, &theirs, &marked, &also);
+    let way = |(a, b): (u32, u32)| if leads { (b, a) } else { (a, b) };
+    let named = |(a, b): (String, String)| if leads { (b, a) } else { (a, b) };
+    let of = |m: &Match| {
+        let (ours, theirs) = (&ours[m.chains.0].0, &theirs[m.chains.1].0);
+        let aligned = m.aligned.iter();
+        let each = aligned.map(|&(x, y)| (ours.monomers[x].clone(), theirs.monomers[y].clone()));
+        each.collect::<Vec<_>>()
+    };
+    let residues: Vec<_> = matches.iter().flat_map(of).collect();
+    if residues.len() >= FEWEST {
+        let name = |m: &Match| {
+            let (ours, theirs) = (&ours[m.chains.0].0, &theirs[m.chains.1].0);
+            named((ours.name.clone(), theirs.name.clone()))
+        };
+        let atoms = residues.iter().map(|(a, b)| way((a.trace, b.trace)));
+        return Ok((
+            Pairs::Chains(matches.iter().map(name).collect()),
+            atoms.collect(),
+        ));
+    }
+    // Too few of those: atom on atom, of them and of a ligand.
+    let mut both: Vec<(Range<u32>, Range<u32>)> = residues
+        .into_iter()
+        .map(|(a, b)| (a.atoms, b.atoms))
+        .collect();
+    both.extend(ligand(lead, other, &marked, &also));
+    let mut atoms = Vec::new();
+    let mut names = Vec::new();
+    for (a, b) in both {
+        let on = same_names(lead.trajectory, other.trajectory, &a, &b);
+        if !on.is_empty() {
+            let called = |p: Posed, of: &Range<u32>| {
+                let label = &p.trajectory.labels[of.start as usize];
+                let parts = [&label.residue, &label.number, &label.chain];
+                let parts = parts.into_iter().filter(|part| !part.is_empty());
+                parts
+                    .map(|part| part.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            };
+            names.push(named((called(lead, &a), called(other, &b))));
+            atoms.extend(on.into_iter().map(way));
+        }
+    }
+    match atoms.len() < FEWEST {
+        true => Err(format!(
+            "what is {} in the one has too little that is alike in the other",
+            selected.text()
+        )),
+        false => Ok((Pairs::Residues(names), atoms)),
+    }
+}
+
+/// The chains of `ours`, those of `lead`, with some of them `marked`, each with the one of `theirs` that it
+/// goes on: with those that are `also` marked first. All of one turn, as far as they go together.
+fn together(
+    lead: Posed,
+    other: Posed,
+    ours: &[(Chain, Vec<Letter>)],
+    theirs: &[(Chain, Vec<Letter>)],
+    marked: &[bool],
+    also: &[bool],
+) -> Vec<Match> {
+    let is_marked = |chain: &Chain, k: usize, marked: &[bool]| {
+        let mut atoms = chain.monomers[k].atoms.clone();
+        atoms.any(|atom| marked[atom as usize])
+    };
+    let has_some = |chain: &Chain, marked: &[bool]| {
+        (0..chain.monomers.len()).any(|k| is_marked(chain, k, marked))
+    };
+    // What each marked chain can go on: those marked too, if there are any like it.
+    let mut each: Vec<Vec<Match>> = Vec::new();
+    for (i, (chain, a)) in ours.iter().enumerate() {
+        if !has_some(chain, marked) {
+            continue;
+        }
+        let on = |(j, (_, b)): (usize, &(Chain, Vec<Letter>))| {
+            let aligned = align(a, b).into_iter();
+            let aligned = aligned.filter(|&(x, _)| is_marked(chain, x, marked));
+            Match {
+                chains: (i, j),
+                aligned: aligned.collect(),
+                score: score(a, b),
+            }
+        };
+        let alike = theirs.iter().enumerate().map(on);
+        let mut alike: Vec<Match> = alike
+            .filter(|m| m.score > 0 && !m.aligned.is_empty())
+            .collect();
+        if alike.iter().any(|m| has_some(&theirs[m.chains.1].0, also)) {
+            alike.retain(|m| has_some(&theirs[m.chains.1].0, also));
+        }
+        // (in their order where they are as alike)
+        alike.sort_by_key(|m| std::cmp::Reverse(m.score));
+        if !alike.is_empty() {
+            each.push(alike);
+        }
+    }
+    each.sort_by_key(|alike| std::cmp::Reverse(alike[0].aligned.len()));
+    let Some((first, rest)) = each.split_first() else {
+        return Vec::new();
+    };
+    let points = |chosen: &[&Match]| -> (Vec<[f64; 3]>, Vec<[f64; 3]>) {
+        let pairs = chosen.iter().flat_map(|m| {
+            let (ours, theirs) = (&ours[m.chains.0].0, &theirs[m.chains.1].0);
+            let trace = |chain: &Chain, k: usize| chain.monomers[k].trace;
+            let aligned = m.aligned.iter();
+            aligned.map(move |&(x, y)| (other.at(trace(theirs, y)), lead.at(trace(ours, x))))
+        });
+        pairs.unzip()
+    };
+    let off = |operation: &Operation, m: &Match| {
+        let (from, to) = points(&[m]);
+        let both = from.iter().zip(&to);
+        let squared = both.map(|(p, q)| distance(operation.apply(*p), *q).powi(2));
+        (squared.sum::<f64>() / from.len() as f64).sqrt()
+    };
+    // Each that the first can go on as well as on the best begins a way to lay them.
+    let begins = first.iter().filter(|m| m.score * 10 >= first[0].score * 9);
+    let ways = begins.map(|begin| {
+        let mut chosen = vec![begin];
+        for alike in rest {
+            let (from, to) = points(&chosen);
+            let operation = fit(&from, &to);
+            let is_free = |m: &&Match| !chosen.iter().any(|c| c.chains.1 == m.chains.1);
+            let free = alike.iter().filter(is_free);
+            let free = free.filter(|m| m.score * 10 >= alike[0].score * 9);
+            let nearest = free.map(|m| (off(&operation, m), m));
+            let nearest = nearest.min_by(|a, b| a.0.total_cmp(&b.0));
+            chosen.extend(nearest.filter(|(off, _)| *off <= TOGETHER).map(|(_, m)| m));
+        }
+        let (from, to) = points(&chosen);
+        let operation = fit(&from, &to);
+        let squared = chosen
+            .iter()
+            .map(|m| off(&operation, m).powi(2) * m.aligned.len() as f64);
+        (from.len(), squared.sum::<f64>() / from.len() as f64, chosen)
+    });
+    let best = ways.reduce(|a, b| {
+        let is_better = b.0 > a.0 || b.0 == a.0 && b.1 < a.1 - 1e-9;
+        if is_better {
+            b
+        } else {
+            a
+        }
+    });
+    let chosen = best.map(|(_, _, chosen)| chosen).unwrap_or_default();
+    let taken = chosen.into_iter().map(|m| Match {
+        chains: m.chains,
+        aligned: m.aligned.clone(),
+        score: m.score,
+    });
+    taken.collect()
+}
+
+/// The first ligand of `lead` that is `marked` and that `other` has too, with the first of those there, or of
+/// those that are `also` marked. One alone: how two lie to each other may be another in another structure,
+/// and which of two alike is which would be a guess.
+fn ligand(
+    lead: Posed,
+    other: Posed,
+    marked: &[bool],
+    also: &[bool],
+) -> Option<(Range<u32>, Range<u32>)> {
+    let of = |p: Posed| -> Vec<Range<u32>> {
+        let mut is_chain = vec![false; p.trajectory.elements.len()];
+        for atom in p.polymer.monomers().flat_map(|(atoms, _)| atoms) {
+            is_chain[atom as usize] = true;
+        }
+        let is_one = |residue: &Range<u32>| {
+            let first = residue.start as usize;
+            let is_named = !p.trajectory.labels[first].residue.is_empty();
+            is_named && residue.len() >= FEWEST && !is_chain[first] && !p.trajectory.is_water(first)
+        };
+        p.trajectory.residues().filter(is_one).collect()
+    };
+    let has_some = |residue: &Range<u32>, marked: &[bool]| {
+        marked[residue.start as usize..residue.end as usize].contains(&true)
+    };
+    let name = |p: Posed, residue: &Range<u32>| p.trajectory.labels[residue.start as usize].residue;
+    let theirs = of(other);
+    let wanted = of(lead)
+        .into_iter()
+        .filter(|residue| has_some(residue, marked));
+    let mut found = wanted.filter_map(|residue| {
+        let alike = || {
+            theirs
+                .iter()
+                .filter(|r| name(other, r) == name(lead, &residue))
+        };
+        let found = alike()
+            .find(|r| has_some(r, also))
+            .or_else(|| alike().next())?;
+        Some((residue, found.clone()))
+    });
+    found.next()
+}
+
+/// The atoms of `a` and of `b` that have one name, but for hydrogens.
+fn same_names(
+    of_a: &Trajectory,
+    of_b: &Trajectory,
+    a: &Range<u32>,
+    b: &Range<u32>,
+) -> Vec<(u32, u32)> {
+    let is_heavy = |atom: &u32| of_a.elements[*atom as usize] != Element::H;
+    let name = |t: &Trajectory, atom: u32| t.labels[atom as usize].name;
+    let mut pairs: Vec<(u32, u32)> = Vec::new();
+    for atom in a.clone().filter(is_heavy) {
+        let is_free = |other: &u32| !pairs.iter().any(|(_, taken)| taken == other);
+        let same = |other: &u32| name(of_b, *other) == name(of_a, atom) && is_free(other);
+        if let Some(other) = b
+            .clone()
+            .find(same)
+            .filter(|_| !name(of_a, atom).is_empty())
+        {
+            pairs.push((atom, other));
+        }
+    }
+    pairs
 }
 
 /// The turn and shift that bring `from` nearest `to`, point on point, in the least squares of their
@@ -453,7 +777,7 @@ fn table(a: &[Letter], b: &[Letter], mut step: impl FnMut(usize, usize, Step)) -
 mod tests {
     use super::*;
     use crate::formats::pdb;
-    use crate::{samples, Element};
+    use crate::samples;
 
     fn crambin() -> (Trajectory, Polymer) {
         let t = pdb::parse(include_str!("../tests/data/1crn.pdb")).expect("crambin reads");
@@ -592,9 +916,133 @@ mod tests {
         let polymer = Polymer::of(&other);
         assert_eq!(polymer.backbones.len(), 2);
         let laid = lay(posed(&(other, polymer)), posed(&there)).expect("a chain alike");
-        assert_eq!(laid.pairs, Pairs::Chains("Q".into(), "A".into()));
+        assert_eq!(laid.pairs, Pairs::Chains(vec![("Q".into(), "A".into())]));
         assert_eq!((laid.all, laid.kept), (34, 34));
         assert!(laid.rmsd < 1e-9);
+    }
+
+    /// Crambin with a second chain, `B`, of it somewhere beside it.
+    fn pair(second: &Operation) -> (Trajectory, Polymer) {
+        let (one, _) = crambin();
+        let mut other = moved(&one, second);
+        other.labels.iter_mut().for_each(|l| l.chain = "B".into());
+        let both =
+            Trajectory::together(&[(&one, Operation::IDENTITY), (&other, Operation::IDENTITY)]);
+        // (as one file has them)
+        let mut both = both.named("pair");
+        both.frames = crate::frames::Frames::held(vec![(*both.frames.at(0)).clone()]);
+        let polymer = Polymer::of(&both);
+        (both, polymer)
+    }
+
+    fn by(text: &str) -> Selection {
+        Selection::parse(text).expect(text)
+    }
+
+    #[test]
+    fn what_is_selected_is_laid_on_what_is_like_it_and_the_rest_goes_along() {
+        // Residues 1–20 of crambin elsewhere than the rest, which a whole chain's fit goes by.
+        let there = crambin();
+        let mut t = moved(&there.0, &turn(120.0));
+        let swung = there.1.backbones[0].residues[20].atoms.start as usize;
+        for p in &mut t.frames.edit(0).positions[..swung] {
+            p[0] += 15.0;
+        }
+        let t = (t, there.1.clone());
+        let whole = lay(posed(&t), posed(&there)).expect("the same chain");
+        assert!(whole.kept < 30);
+        let laid = lay_by(posed(&t), posed(&there), &by("1-20")).expect("it has them");
+        assert_eq!((laid.all, laid.kept), (20, 20));
+        assert!(laid.rmsd_all < 1e-9, "{laid:?}");
+        assert_eq!(
+            laid.to_string(),
+            "RMSD 0.00 Å over 20 residues (chain A on A)"
+        );
+
+        // Numbered another way, it is the one that stays whose numbers are meant; of one that only the
+        // other has, that one's.
+        let mut other = t.clone();
+        for label in &mut other.0.labels {
+            let number: i32 = label.number.parse().expect("a number");
+            label.number = (number + 100).to_string().into();
+            label.chain = "X".into();
+        }
+        let laid = lay_by(posed(&other), posed(&there), &by("1-20")).expect("it has them");
+        assert!(laid.all == 20 && laid.rmsd_all < 1e-9, "{laid:?}");
+        let laid = lay_by(posed(&other), posed(&there), &by("101-120")).expect("it has them");
+        assert!(laid.all == 20 && laid.rmsd_all < 1e-9, "{laid:?}");
+        let none = lay_by(posed(&other), posed(&there), &by("chain Q")).expect_err("neither has");
+        assert_eq!(none, "nothing in either is chain Q");
+
+        // Of two residues, their atoms.
+        let laid = lay_by(posed(&t), posed(&there), &by("7-8")).expect("it has them");
+        let atoms = there
+            .0
+            .labels
+            .iter()
+            .filter(|l| ["7", "8"].contains(&l.number.as_str()));
+        assert_eq!(laid.all, atoms.count());
+        let said = "(ILE 7 A on ILE 7 A, VAL 8 A on VAL 8 A)";
+        assert!(
+            laid.rmsd_all < 1e-9 && laid.to_string().contains(said),
+            "{laid}"
+        );
+    }
+
+    #[test]
+    fn a_site_between_two_chains_goes_on_the_chains_that_lie_so() {
+        let aside = turn(130.0);
+        let there = pair(&aside);
+        // The same pair, whose chains a file names and lists the other way round.
+        let mut t = moved(&there.0, &turn(50.0));
+        for label in &mut t.labels {
+            label.chain = if label.chain == "A" { "B" } else { "A" }.into();
+        }
+        let other = (t, there.1.clone());
+        let laid = lay_by(posed(&other), posed(&there), &by("10-19")).expect("both have them");
+        assert_eq!((laid.all, laid.kept), (20, 20));
+        assert!(laid.rmsd_all < 1e-9, "{laid:?}");
+        assert!(
+            laid.to_string().contains("(chains B on A, A on B)"),
+            "{laid}"
+        );
+        // Said of which chain in each, it is that one, though another is as alike.
+        let one = by("chain A and 1-40");
+        let laid = lay_by(posed(&there), posed(&there), &one).expect("it has them");
+        assert_eq!(laid.pairs, Pairs::Chains(vec![("A".into(), "A".into())]));
+        // One of them elsewhere does not go with the first.
+        let far = pair(&Operation {
+            translation: [90.0, 0.0, 0.0],
+            ..turn(10.0)
+        });
+        let laid = lay_by(posed(&far), posed(&there), &by("10-19")).expect("both have them");
+        assert!(laid.all == 10 && laid.rmsd_all < 1e-9, "{laid:?}");
+    }
+
+    #[test]
+    fn a_ligand_goes_on_the_same_ligand() {
+        let there = crambin();
+        let mut t = there.0.clone();
+        // (its last residues are a ligand of a name it has once)
+        let last = there.1.backbones[0].residues[43].atoms.clone();
+        for label in &mut t.labels[last.start as usize..last.end as usize] {
+            (label.residue, label.name) = ("LIG".into(), format!("{}1", label.name).into());
+        }
+        let one = (t.clone(), Polymer::of(&t));
+        let mut other = moved(&t, &turn(75.0));
+        // Listed in another order.
+        other.labels[last.start as usize..last.end as usize].reverse();
+        other.frames.edit(0).positions[last.start as usize..last.end as usize].reverse();
+        other.elements[last.start as usize..last.end as usize].reverse();
+        let other = (other.clone(), Polymer::of(&other));
+        let laid = lay_by(posed(&other), posed(&one), &by("LIG")).expect("both have it");
+        assert!(laid.all == last.len() && laid.rmsd_all < 1e-9, "{laid:?}");
+        assert!(
+            laid.to_string().contains("atoms (LIG 44 A on LIG 44 A)"),
+            "{laid}"
+        );
+        let error = lay_by(posed(&there), posed(&one), &by("LIG")).expect_err("one has none");
+        assert!(error.contains("too little that is alike"), "{error}");
     }
 
     #[test]
@@ -611,6 +1059,8 @@ mod tests {
         assert_eq!((laid.pairs.clone(), laid.all), (Pairs::Atoms, 12));
         assert!(laid.rmsd < 1e-9);
         assert_eq!(laid.to_string(), "RMSD 0.00 Å over 12 atoms");
+        let part = lay_by(of(&turned), of(&benzene), &by("#1-4")).map(|laid| laid.all);
+        assert_eq!(part, Ok(4));
         let water = samples::water();
         assert!(lay(of(&water), of(&benzene)).is_err());
         // Two atoms leave a turn open.

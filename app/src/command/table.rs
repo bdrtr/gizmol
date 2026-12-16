@@ -116,9 +116,16 @@ pub(super) const WORDS: &[Word] = &[
     ),
     word(
         "superpose",
-        "on or off",
-        "lays the other structures over the first",
-        |rest| turn(Action::Superpose, rest),
+        "on, by SELECTION, or off",
+        "lays the other structures over the first, by their chains or by this",
+        |rest| match (rest, rest.strip_prefix("by ")) {
+            ("on", _) => Ok(Command::Superpose(Some(By::Chains))),
+            ("off", _) => Ok(Command::Superpose(None)),
+            (_, Some(of)) => Ok(Command::Superpose(Some(By::Selected(selection(
+                of.trim(),
+            )?)))),
+            _ => Err("give on, by SELECTION or off".into()),
+        },
     ),
     word(
         "box",

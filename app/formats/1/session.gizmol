@@ -3,7 +3,7 @@ gizmol = 1 # this format's version
 
 background = "white"
 frame = 7
-superpose = true
+superpose = "chain A and 40-60" # by these
 neighbours = "within 4.5 of ligand"
 frames = "1-1000 by 50"
 box = true

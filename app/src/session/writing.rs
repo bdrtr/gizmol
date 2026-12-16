@@ -185,8 +185,12 @@ impl Session {
             quoted(pose.background.name()),
             pose.frame + 1,
         );
-        if arranged.superposed {
-            text += "superpose = true\n";
+        match &arranged.superposed {
+            Some(By::Chains) => text += "superpose = true\n",
+            Some(By::Selected(of)) => {
+                text += &format!("superpose = {} # by these\n", quoted(of.text()));
+            }
+            None => {}
         }
         if let Some(around) = &arranged.around {
             text += &format!("neighbours = {}\n", quoted(&around.to_string()));

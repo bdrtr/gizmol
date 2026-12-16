@@ -16,6 +16,7 @@ use gizmol_core::notes::Naming;
 use gizmol_core::scene::{Part, Role, Scene};
 use gizmol_core::select::Selection;
 use gizmol_core::style::Style;
+use gizmol_core::superpose::By;
 use gizmol_core::together::free_name;
 
 use crate::command::{Change, Command, Kind, Name};
@@ -276,7 +277,7 @@ impl Replay {
             }
         }
         if self.arranged.superposed != wanted.superposed {
-            self.say(Command::Turn(Action::Superpose, wanted.superposed));
+            self.say(Command::Superpose(wanted.superposed.clone()));
             self.camera = None;
         }
         if self.arranged.ensemble != wanted.ensemble {
@@ -381,7 +382,7 @@ impl Replay {
         });
         self.arranged = Arranged {
             each: Vec::new(),
-            superposed: false,
+            superposed: None,
             around: None,
             ensemble: None,
             values: None,
@@ -442,7 +443,9 @@ impl Replay {
         };
         let mut kept = self.stops.iter().map(|stop| &stop.pose);
         let mut fitted = self.arranged.each.iter().filter_map(|is| is.onto.as_ref());
-        fitted.any(|onto| names_one(&onto.by))
+        let superposed = self.arranged.superposed.as_ref();
+        superposed.is_some_and(|by| matches!(by, By::Selected(of) if names_one(of)))
+            || fitted.any(|onto| names_one(&onto.by))
             || is_said(&self.scene, &self.maps)
             || kept.any(|pose| is_said(&pose.scene, &pose.maps))
     }

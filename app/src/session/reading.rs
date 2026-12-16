@@ -17,8 +17,7 @@ struct File {
     background: String,
     #[serde(default = "one")]
     frame: usize,
-    #[serde(default)]
-    superpose: bool,
+    superpose: Option<Superposed>,
     neighbours: Option<String>,
     frames: Option<String>,
     #[serde(default, rename = "box")]
@@ -54,6 +53,14 @@ struct Said {
     of: String,
     #[serde(default = "one")]
     frame: usize,
+}
+
+/// Whether the structures are laid over the first, by their chains; or what they are laid by.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Superposed {
+    Whether(bool),
+    By(String),
 }
 
 #[derive(Deserialize)]
@@ -412,6 +419,11 @@ impl Session {
             stop.map_err(|e| format!("{called}: {e}"))
         });
         let stops: Vec<Stop> = stops.collect::<Result<_, _>>()?;
+        let superposed = match file.superpose {
+            None | Some(Superposed::Whether(false)) => None,
+            Some(Superposed::Whether(true)) => Some(By::Chains),
+            Some(Superposed::By(of)) => Some(By::Selected(selection(&of)?)),
+        };
         let around = file.neighbours.as_deref().map(Around::read).transpose()?;
         let ensemble = file.frames.as_deref().map(Ensemble::read).transpose()?;
         let values = file.values.map(|of| Given {
@@ -423,7 +435,7 @@ impl Session {
             state: State {
                 arranged: Arranged {
                     each,
-                    superposed: file.superpose,
+                    superposed,
                     around,
                     ensemble,
                     values,

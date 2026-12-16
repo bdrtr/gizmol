@@ -120,6 +120,28 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         before > 20.0 && laid < 0.01 && said && again < 0.01 && apart(&run) > 20.0,
     ));
 
+    // With some of the first selected it is laid by that, and said so; with words that neither has any of,
+    // it stays where it was and that is said.
+    if let Some(mut v) = run.world.get_resource_mut::<View>() {
+        v.select("structure one and 5-10")
+            .expect("there are such residues");
+    }
+    press(&mut run, KeyCode::KeyM);
+    let by_some =
+        "two over one by structure one and 5-10: RMSD 0.00 Å over 6 residues (chain A on A)\n";
+    let laid = apart(&run) < 0.05 && hud(&run).contains(by_some);
+    press(&mut run, KeyCode::KeyM);
+    let back = apart(&run) > 20.0;
+    let wrong = does(&mut run, dir, "superpose by chain Q");
+    let kept = apart(&run) > 20.0 && view(&run).models().superposed().is_none();
+    press(&mut run, KeyCode::Escape);
+    checks.push((
+        "M lays it by what is selected, if anything is; what neither has any of moves nothing",
+        laid && back
+            && kept
+            && wrong.is_err_and(|why| why.contains("nothing in either is chain Q")),
+    ));
+
     // DNA has no chain to lay on a protein's, and is said to have none. Closed, what is drawn
     // goes back to two; then the first is, and the part that was of it alone goes with it.
     press(&mut run, KeyCode::KeyM);

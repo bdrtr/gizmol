@@ -128,6 +128,7 @@ impl View {
                 self.show_assembly(of, *which);
             }
             Command::Neighbours(around) => self.show_neighbours(around.clone())?,
+            Command::Superpose(by) => self.superpose(by.clone())?,
             Command::Values(from) => self.give_values(from.clone())?,
             Command::Ensemble(which) => self.show_ensemble(which.clone())?,
             Command::Fit(by) => self.fit(by.clone())?,
@@ -504,7 +505,11 @@ impl View {
     pub fn moment(&mut self) -> Moment {
         let mut state = self.state();
         self.keep_seen(&mut state.pose);
-        state.arranged.superposed &= state.arranged.each.len() > 1;
+        // (by what none of them has any more, none is laid)
+        let count = state.arranged.each.len();
+        let is_laid = |by: &By| *by == By::Chains || self.models.not_laid() + 1 < count;
+        let superposed = &mut state.arranged.superposed;
+        *superposed = superposed.take().filter(|by| count > 1 && is_laid(by));
         state.arranged.around = state
             .arranged
             .around
@@ -638,9 +643,8 @@ impl View {
         let before = self.unfound();
         let named = |view: &mut View, name: &str| {
             view.models.get_mut(k).call(name.into());
-            let seen = (view.eye.centre, view.eye.framed);
-            view.read();
-            (view.eye.centre, view.eye.framed) = seen;
+            let system = view.models.system();
+            view.load_in_place(system);
         };
         named(self, new);
         if self.unfound() > before {

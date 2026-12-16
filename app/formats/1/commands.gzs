@@ -144,3 +144,4 @@ values scores.csv
 values "my scores.csv" column "the grade" from 9 to -1.5
 values off
 colour values
+superpose by chain A and 40-60

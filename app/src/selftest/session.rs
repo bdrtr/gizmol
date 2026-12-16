@@ -3,10 +3,12 @@
 use crate::last::Last;
 use crate::view::Pose;
 
+use gizmol_core::superpose::By;
+
 use super::*;
 
 /// All that a session is of, to be compared.
-fn shown(run: &HeadlessFrames) -> (Pose, Vec<u32>, Option<String>, bool) {
+fn shown(run: &HeadlessFrames) -> (Pose, Vec<u32>, Option<String>, Option<By>) {
     let view = view(run);
     let state = view.state();
     let said = state.chosen.said.map(|(of, _)| of.text().to_string());

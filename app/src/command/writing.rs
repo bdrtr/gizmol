@@ -48,6 +48,9 @@ impl Display for Command {
             }
             Command::Neighbours(None) => f.write_str("neighbours off"),
             Command::Neighbours(Some(around)) => write!(f, "neighbours {around}"),
+            Command::Superpose(None) => f.write_str("superpose off"),
+            Command::Superpose(Some(By::Chains)) => f.write_str("superpose on"),
+            Command::Superpose(Some(By::Selected(of))) => write!(f, "superpose by {}", of.text()),
             Command::Values(None) => f.write_str("values off"),
             Command::Values(Some(Given { file, column, ends })) => {
                 // (without the marks it would take them away)

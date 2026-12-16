@@ -10,6 +10,10 @@ any of them may change how something works.
   Colour menu; on the cartoon, surfaces, and the carbons, with its scale in the key to the colours. A residue that
   the table has no value for is yellow, so that it is not taken for a middling one. Sessions and scripts keep
   which table it was; a session with one is refused by earlier versions.
+- Structures laid over one another by what is selected: a pocket on a pocket, a domain on a domain, a ligand on
+  the same ligand. M does it when something is selected, and by whole chains, as before, when nothing is; in
+  scripts `superpose by within 5 of ligand`, and `--superpose-by`. Residues are paired by sequence, whatever
+  their numbers, and the chains of a pocket between two by how they lie, whatever their names.
 
 ## [0.5.0] — 2026-12-16
 

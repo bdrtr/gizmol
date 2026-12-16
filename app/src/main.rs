@@ -10,6 +10,7 @@
 //!                              or topology of its atoms, its parts one after another
 //! gizmol FILE FILE             several at once, where their files have them;
 //!   [--superpose]              the others laid over the first
+//!   [--superpose-by "chain A and 40-60"]  by this, and what is like it in them
 //! gizmol 4hhb                  fetch an entry of the PDB and view it; a UniProt accession
 //!                              (P69905, AF-P69905-F1) is its structure from AlphaFold's database
 //! gizmol                       benzene, built in
@@ -140,6 +141,7 @@ use gizmol_core::scene::{Part, Role};
 use gizmol_core::select::Selection;
 use gizmol_core::site;
 use gizmol_core::style::Style;
+use gizmol_core::superpose::By;
 use gizmol_core::values::Given;
 
 use crate::background::Background;
@@ -151,7 +153,7 @@ use crate::session::Session;
 use crate::still::Sheet;
 use crate::view::First;
 
-const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose] [--style STYLE] [--colour COLOURING] \
+const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose | --superpose-by SELECTION] [--style STYLE] [--colour COLOURING] \
 [--background BACKGROUND] [--light LIGHT] [--outlines] [--depth-cue] [--key] [--size SIZE] \
 [--assembly NUMBER] [--neighbours 'within DISTANCE of SELECTION'] [--values 'TABLE column NAME from LOW to HIGH'] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--frames 'all, 1-20 or 1-1000 by 50'] [--plot SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--level 'LEVEL as SHAPE around SELECTION'] [--scale NUMBER] \
@@ -269,7 +271,10 @@ fn parse(args: &[String]) -> Result<Job, String> {
             "--run" => look.run.push(PathBuf::from(value("--run")?)),
             "--no-window" => has_window = false,
             "--pipe" => piped = true,
-            "--superpose" => look.superpose = true,
+            "--superpose" => look.superpose = Some(By::Chains),
+            "--superpose-by" => {
+                look.superpose = Some(By::Selected(selection(value("--superpose-by")?)?));
+            }
             "--box" => look.boxed = true,
             "--as-filed" => look.whole = false,
             "--all-conformations" => look.conformations = Conformations::All,
@@ -369,7 +374,7 @@ fn parse(args: &[String]) -> Result<Job, String> {
     look.parts.extend(others);
     let opened = maps::among(&files, false);
     let structures = Files::among(&opened.others).map_or(0, |each| each.len());
-    if look.superpose && structures < 2 {
+    if look.superpose.is_some() && structures < 2 {
         return Err("--superpose lays structures over the first: give two or more".into());
     }
     let session = files.iter().any(|path| session::is_one(path));
@@ -838,7 +843,7 @@ mod tests {
             Ok(Job::View(
                 vec!["4hhb".into(), "run.pdb".into()],
                 view::Look {
-                    superpose: true,
+                    superpose: Some(By::Chains),
                     ..plain.clone()
                 }
             ))

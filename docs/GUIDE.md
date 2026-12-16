@@ -477,6 +477,15 @@ than 2 Å apart are then left out a few at a time and the rest fitted again, as 
 the corner gives the RMSD over the pairs kept and over all of them. Structures with no chain alike
 are laid over each other atom on atom, if they have the same atoms in the same order.
 
+With something selected, **M** goes by that alone: a pocket on a pocket, a domain on a domain, and the rest
+goes along. `superpose by chain A and 40-60` in a script and `--superpose-by "chain A and 40-60"` do the
+same. The selection is looked for in the first structure, the one that stays, and what is paired with each
+residue is the one its sequence is aligned with, however that is numbered. If it has none of them, it is
+looked for in the one that moves. Where it is in several chains, like a pocket between the two of a dimer,
+each goes on the chain alike that lies nearest, since files do not name them in one order. Of a ligand, or of
+fewer than three residues, the atoms with the same names are paired: `superpose by HEM`. The corner says which
+chains or residues were paired.
+
 The fit is of the first frames, and a trajectory moves as a whole with it. A structure with fewer
 frames than another stays in its last while that plays.
 
@@ -797,7 +806,8 @@ as = "ball and stick, standard"
 A view kept has all it says like the session itself, and needs to say only what is not so there. With
 parts of its own it has those and none of the session's; `part = []` before its tables is none at all.
 
-Later parts lie over earlier ones. At the top, `superpose = true` lays the structures over the first,
+Later parts lie over earlier ones. At the top, `superpose = true` lays the structures over the first, and
+`superpose = "chain A and 40-60"` does by that;
 `neighbours = "within 5 of ligand"` shows what their crystals have there, `frames = "1-1000 by 50"`
 draws those of a run at once, a table `[values]` with a `file`, and a `column` and `ends = [1, 9]` if need
 be, has the [values](#values-of-your-own) that residues are coloured by,
@@ -965,7 +975,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | | |
 |---|---|
 | Files | `open FILE or IDENTIFIER...`, `add` the same beside what is shown, `close NAME`, `call NAME NEW`, `save FILE.gizmol` or `.gzs`, `run FILE`; `fetch` asks in the window, where `resume` opens what was shown the last time |
-| Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `conformations all` or `first`, `superpose on` or `off` |
+| Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `conformations all` or `first`, `superpose on`, `superpose by SELECTION` or `superpose off` |
 | A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `frames all`, `frames 1-1000 by 50` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` in the window |
 | All of it | `style cartoon`, `colour chain`, `colour orange`, `values FILE column NAME from LOW to HIGH` or `off`, `clear` |
 | Some of it | `draw SELECTION as STYLE, COLOURING`, `hide`, `label`, `label-atoms`, `contacts` and `polar-contacts SELECTION`, `contacts-percent` and `polar-contacts-percent SELECTION` with [how much of a run each is there](#through-a-run), `around SELECTION` for the residues within 5 Å, `site SELECTION` for itself alone; `hide nothing`, and so on, takes those away |
@@ -1078,6 +1088,7 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
                       [--image OUT.png ... | --film OUT.mp4 ...]
 
 --superpose                                         of several files, the others over the first
+--superpose-by "SELECTION"                          the same, by this and what is like it in them
 --box                                               the box of a simulation, or a unit cell
 --as-filed                                          molecules as a box breaks them, not whole
 --fit "SELECTION"                                   every frame of a run laid over the first by it

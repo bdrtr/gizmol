@@ -107,8 +107,8 @@ fn shown(view: &View) -> Vec<String> {
     let models = view.models().each();
     let several = models.len() > 1;
     let first = &models[0].called;
-    lines.extend(models.iter().filter_map(|model| model.laid_out(first)));
-    if view.models().are_superposed() {
+    if let Some(by) = view.models().superposed() {
+        lines.extend(models.iter().filter_map(|model| model.laid_out(first, by)));
         lines.push("M: the structures where their files have them".into());
     }
     let goes_on = view.assembled();

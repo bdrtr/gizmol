@@ -3,7 +3,7 @@
 What gizmol works out, beside what other programs say of the same entries of the PDB, and why they differ
 where they do. Anyone can repeat it; how is said under each.
 
-Last done on 11 December 2026; contacts and atoms written, on 16 December.
+Last done on 11 December 2026; contacts, atoms written and what is selected laid over another, on 16 December.
 
 | | Against | On | The same |
 |---|---|---|---|
@@ -11,6 +11,7 @@ Last done on 11 December 2026; contacts and atoms written, on 16 December.
 | The area water can touch | DSSP 4.6.1 | the same | 0.70 Å² from it on average, 13 amino acids by more than 5 Å²; a whole entry by 0.33 % at most |
 | What holds ligands: π stacks, cation–π contacts, halogen bonds | PLIP 3.0.1 | the ligands of 61 entries | every one of PLIP's 25, 16 and 26, but for one charge and three fluorines |
 | RMSD | CE, as the RCSB PDB runs it | 41 pairs of chains | all, to the hundredth of an Å it gives |
+| Laid by what is selected | numpy; PyMOL 3.2 | 25 pockets, domains and ligands; 9 of them | all, to 10⁻⁶ Å, with as many pairs kept |
 | Atoms written as PDB and mmCIF | gemmi, Biopython, PyMOL | 109 files, each written as both | every atom, its name and its place |
 
 ## Helices and strands
@@ -134,6 +135,14 @@ number, agrees to a millionth of an Å. TM-align's RMSDs are not for this: they 
 leaves out of its list.
 
 This is of the fit. Which atoms gizmol pairs is its own choice, by the two sequences, and the number it says is for those.
+
+`superpose by SELECTION` was held against others on 25 pairs of entries: the pockets of HIV proteases and of
+kinases, domains of adenylate kinase, trypsin, Ras and dihydrofolate reductase, the haems of haemoglobin and
+myoglobin. `cargo run --release -p gizmol-core --example laid -- "within 5 of ligand" 1hsg.cif.gz 1hvr.cif.gz`
+lists which atom goes on which. From their places in the files, numpy has the same RMSD over the pairs kept and
+over all, to a millionth of an Å, and keeps as many. Of the nine where the residues of both have the same
+numbers, so that PyMOL can pair them by those, it has the same pairs and the same RMSD to 10⁻⁵ Å. (The RMSD over
+all that gizmol says is with the structures as they lie, by the pairs kept; PyMOL's is of a fit to all.)
 
 The chains:
 

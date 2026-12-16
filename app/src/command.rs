@@ -26,6 +26,7 @@ use gizmol_core::scene::{Part, Role};
 use gizmol_core::select::Selection;
 use gizmol_core::site;
 use gizmol_core::style::Style;
+use gizmol_core::superpose::By;
 use gizmol_core::values::Given;
 
 use crate::controls::Action;
@@ -68,6 +69,8 @@ pub enum Command {
     Assembly(Option<usize>, Option<String>),
     /// Shows what crystals' symmetry puts beside the structures, or nothing of it.
     Neighbours(Option<Around>),
+    /// Lays the other structures over the first by this, or leaves them where their files have them.
+    Superpose(Option<By>),
     /// Gives the residues the values of a table and colours by them, or takes them away.
     Values(Option<Given>),
     /// Lays every frame over the one shown by this, or leaves them as they move.

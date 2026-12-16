@@ -14,7 +14,7 @@ use gizmol_core::formats;
 use gizmol_core::motion::{representatives, Fit, Representatives};
 use gizmol_core::polymer::Polymer;
 use gizmol_core::select::Selection;
-use gizmol_core::superpose::{self, Laid, Posed};
+use gizmol_core::superpose::{By, Laid, Posed};
 use gizmol_core::together::free_name;
 use gizmol_core::values::{Given, Table};
 use gizmol_core::whole::Unmade;
@@ -274,8 +274,8 @@ pub struct Shown {
 pub struct Arranged {
     /// Each of them.
     pub each: Vec<Shown>,
-    /// Whether the others are laid over the first.
-    pub superposed: bool,
+    /// What the others are laid over the first by, if they are.
+    pub superposed: Option<By>,
     /// Which of the molecules that crystals' symmetry puts beside them are shown, if any are.
     pub around: Option<Around>,
     /// Which frames of each run are drawn at once, if any are.
@@ -682,9 +682,13 @@ impl Model {
     }
 
     /// What the HUD says of how it lies over the `first`, where that was asked for.
-    pub fn laid_out(&self, first: &str) -> Option<String> {
+    pub fn laid_out(&self, first: &str, by: &By) -> Option<String> {
+        let by = match by {
+            By::Chains => String::new(),
+            By::Selected(of) => format!(" by {}", shortened(of.text(), (30, 20))),
+        };
         Some(match self.laid.as_ref()? {
-            Ok(laid) => format!("{} over {first}: {laid}", self.called),
+            Ok(laid) => format!("{} over {first}{by}: {laid}", self.called),
             Err(why) => format!("{} is not laid over {first}: {why}", self.called),
         })
     }
@@ -726,7 +730,7 @@ impl Model {
 pub struct Models {
     each: Vec<Model>,
     /// Whether the others are laid over the first.
-    superposed: bool,
+    superposed: Option<By>,
     /// What each has beside it that its crystal's symmetry puts there ([`Arranged::around`]).
     around: Option<Around>,
     /// Which frames of each run are drawn at once ([`Arranged::ensemble`]).
@@ -770,7 +774,7 @@ impl Models {
     pub fn of(arranged: &Arranged) -> Result<Models, String> {
         let mut models = Models {
             each: Vec::new(),
-            superposed: false,
+            superposed: None,
             around: None,
             ensemble: None,
             valued: None,
@@ -783,7 +787,7 @@ impl Models {
     pub fn new(first: Model, others: Vec<Model>) -> Models {
         let mut models = Models {
             each: vec![first],
-            superposed: false,
+            superposed: None,
             around: None,
             ensemble: None,
             valued: None,
@@ -868,7 +872,7 @@ impl Models {
     pub fn arranged(&self) -> Arranged {
         Arranged {
             each: self.each.iter().map(Model::shown).collect(),
-            superposed: self.superposed,
+            superposed: self.superposed.clone(),
             around: self.around.clone(),
             ensemble: self.ensemble.clone(),
             values: self.valued.as_ref().map(|valued| valued.from.clone()),
@@ -914,7 +918,7 @@ impl Models {
             }
             self.each.push(model);
         }
-        self.superposed = arranged.superposed;
+        self.superposed = arranged.superposed.clone();
         self.around = arranged.around.clone();
         self.ensemble = arranged.ensemble.clone();
         Ok(())
@@ -1124,14 +1128,38 @@ impl Models {
         }
     }
 
-    /// Whether the others are laid over the first.
-    pub fn are_superposed(&self) -> bool {
-        self.superposed
+    /// What the others are laid over the first by, if they are.
+    pub fn superposed(&self) -> Option<&By> {
+        self.superposed.as_ref()
     }
 
-    /// Has the others laid over the first, or left where their files have them.
-    pub fn superpose(&mut self, superposed: bool) {
-        self.superposed = superposed;
+    /// Whether any of the others lies over the first.
+    pub fn is_any_laid(&self) -> bool {
+        self.each
+            .iter()
+            .any(|model| matches!(model.laid, Some(Ok(_))))
+    }
+
+    /// How many of the others are to be laid over the first and are not.
+    pub fn not_laid(&self) -> usize {
+        let laid = self.each.iter().filter_map(|model| model.laid.as_ref());
+        laid.filter(|laid| laid.is_err()).count()
+    }
+
+    /// Has the others laid over the first by this, or left where their files have them. Or says why none
+    /// goes on it by what is selected, and leaves them as they are.
+    pub fn superpose(&mut self, by: Option<By>) -> Result<(), String> {
+        let before = std::mem::replace(&mut self.superposed, by);
+        self.lay_out();
+        let is_by_selected = matches!(self.superposed, Some(By::Selected(_)));
+        if !is_by_selected || self.each.len() < 2 || self.not_laid() + 1 < self.each.len() {
+            return Ok(());
+        }
+        let mut laid = self.each.iter().filter_map(|model| model.laid.as_ref());
+        let why = laid.find_map(|laid| laid.as_ref().err().cloned());
+        self.superposed = before;
+        self.lay_out();
+        Err(why.unwrap_or_default())
     }
 
     /// Reads again those whose files changed, looking once in a while; whether any was.
@@ -1210,15 +1238,15 @@ impl Models {
 
     /// Lays the others over the first, in their first frames, if that was asked for.
     fn lay_out(&mut self) {
-        let superposed = self.superposed;
+        let superposed = self.superposed.clone();
         let Some((first, others)) = self.each.split_first_mut() else {
             return;
         };
         first.laid = None;
-        if !superposed {
+        let Some(by) = superposed else {
             others.iter_mut().for_each(|m| m.laid = None);
             return;
-        }
+        };
         let first = (&*first.posed, Polymer::of(&first.posed));
         for model in others {
             let polymer = Polymer::of(&model.posed);
@@ -1228,7 +1256,7 @@ impl Models {
                 frame: 0,
             };
             let onto = posed(first.0, &first.1);
-            model.laid = Some(superpose::lay(posed(&model.posed, &polymer), onto));
+            model.laid = Some(by.lay(posed(&model.posed, &polymer), onto));
         }
     }
 }
