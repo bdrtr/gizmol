@@ -139,6 +139,24 @@ impl Structure {
     }
 }
 
+/// What a file says it is in the public archives.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Archived {
+    /// The entry's identifier, as the file writes it: `7A4M`.
+    pub id: String,
+    /// The maps that the Electron Microscopy Data Bank has of it, by their identifiers: `EMD-11638`. PDB
+    /// files name in the same words those of other structures that are related to it.
+    pub maps: Vec<String>,
+}
+
+impl Archived {
+    /// It, unless a file says neither.
+    pub(crate) fn stated(id: &str, maps: Vec<String>) -> Option<Archived> {
+        let id = id.trim().to_string();
+        (!id.is_empty() || !maps.is_empty()).then_some(Archived { id, maps })
+    }
+}
+
 /// Which chain an atom is of: its structure's place among [`Trajectory::structures`], and the
 /// chain's name. Two structures' chains `A` are two chains.
 pub type ChainOf<'a> = (usize, &'a str);
@@ -206,6 +224,8 @@ pub struct Trajectory {
     pub structures: Vec<Structure>,
     /// The symmetry of the crystal the file is of, where it names its space group.
     pub crystal: Option<Crystal>,
+    /// What it is in the public archives, where the file says so.
+    pub archived: Option<Archived>,
     /// What such a symmetry put beside the other atoms ([`with_neighbours`](Self::with_neighbours)).
     pub neighbours: Vec<Neighbour>,
     /// Numbers of someone's own for its residues, where a table was given
@@ -242,6 +262,7 @@ impl Trajectory {
             copied: Vec::new(),
             structures: Vec::new(),
             crystal: None,
+            archived: None,
             neighbours: Vec::new(),
             values: None,
         }
@@ -468,6 +489,7 @@ impl Trajectory {
             copied: self.copied.clone(),
             structures: self.structures.clone(),
             crystal: self.crystal.clone(),
+            archived: self.archived.clone(),
             neighbours: self.neighbours.clone(),
             values: self.values.clone(),
         }

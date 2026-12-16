@@ -462,6 +462,7 @@ impl Trajectory {
             });
         }
         Ok(Trajectory {
+            archived: self.archived.clone(),
             neighbours: there,
             ..self.made_of(&parts)
         })

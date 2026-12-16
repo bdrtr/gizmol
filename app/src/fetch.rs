@@ -1,5 +1,9 @@
 //! Structures by identifier: `gizmol 4hhb`, or F in the window — an entry of the Protein Data Bank,
-//! or a protein's predicted structure from AlphaFold's database.
+//! or a protein's predicted structure from AlphaFold's database. And maps, which are entries of their own
+//! here: the electron density of an X-ray structure and the differences to it, as PDBe works them out
+//! (`1iep-density`, `1iep-differences`), and what cryo-EM reconstructed, of the Electron Microscopy Data
+//! Bank (`EMD-11638`). These can be of hundreds of megabytes: how large they are is asked first
+//! ([`size_of`]).
 //!
 //! Nothing else in gizmol uses the network, and this only for the entry asked for. What was
 //! fetched is kept in the platform's folder for such files ([`folder`]) and read from there the
@@ -7,6 +11,8 @@
 //! is closed (`crate::host`).
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::time::Duration;
 
@@ -19,27 +25,53 @@ pub enum Entry {
     Pdb(String),
     /// AlphaFold's database's, by the protein's UniProt accession: `P69905`.
     AlphaFold(String),
+    /// The electron density of an X-ray entry of the PDB's, 2mFo−DFc, by the entry's characters.
+    Density(String),
+    /// The differences of what was measured to its model, mFo−DFc.
+    Differences(String),
+    /// The Electron Microscopy Data Bank's, by its number: `11638`.
+    Volume(String),
 }
 
 impl Entry {
     /// The entry `text` names, in any case: `4hhb` or `pdb_00004hhb`; `P69905`, `AF-P69905` or
-    /// `AF-P69905-F1`.
+    /// `AF-P69905-F1`; `1iep-density` or `1iep-2fofc`, `1iep-differences` or `1iep-fofc`; `EMD-11638`.
     pub fn parse(text: &str) -> Option<Entry> {
         let text = text.trim().to_ascii_uppercase();
         let pdb = text.strip_prefix("PDB_0000").unwrap_or(&text);
         if is_pdb(pdb) {
             return Some(Entry::Pdb(pdb.to_string()));
         }
+        if let Some((of, what)) = pdb.split_once(['-', '_']) {
+            let is_number =
+                |t: &str| (4..=6).contains(&t.len()) && t.bytes().all(|b| b.is_ascii_digit());
+            match what {
+                "DENSITY" | "2FOFC" if is_pdb(of) => return Some(Entry::Density(of.into())),
+                "DIFFERENCES" | "FOFC" if is_pdb(of) => return Some(Entry::Differences(of.into())),
+                number if of == "EMD" && is_number(number) => {
+                    return Some(Entry::Volume(number.into()))
+                }
+                _ => {}
+            }
+        }
         let protein = text.strip_prefix("AF-").unwrap_or(&text);
         let protein = protein.strip_suffix("-F1").unwrap_or(protein);
         is_accession(protein).then(|| Entry::AlphaFold(protein.to_string()))
     }
 
-    /// What it is called there: `4HHB`, `P69905`.
-    pub fn id(&self) -> &str {
+    /// What it is called: `4HHB`, `P69905`, `1IEP-density`, `EMD-11638`.
+    pub fn id(&self) -> String {
         match self {
-            Entry::Pdb(id) | Entry::AlphaFold(id) => id,
+            Entry::Pdb(id) | Entry::AlphaFold(id) => id.clone(),
+            Entry::Density(id) => format!("{id}-density"),
+            Entry::Differences(id) => format!("{id}-differences"),
+            Entry::Volume(number) => format!("EMD-{number}"),
         }
+    }
+
+    /// Whether it is a map.
+    pub fn is_map(&self) -> bool {
+        !matches!(self, Entry::Pdb(_) | Entry::AlphaFold(_))
     }
 
     /// Its name, and whose it is: `4HHB from the PDB`.
@@ -47,16 +79,52 @@ impl Entry {
         match self {
             Entry::Pdb(id) => format!("{id} from the PDB"),
             Entry::AlphaFold(protein) => format!("{protein} from AlphaFold's database"),
+            Entry::Density(_) | Entry::Differences(_) => format!("{} from PDBe", self.id()),
+            Entry::Volume(_) => format!("{} from the EMDB", self.id()),
         }
     }
 
-    /// The names of the file it is kept in: as BinaryCIF, smaller and sooner read, and as text, which
-    /// gizmol 0.1 fetched and which is fetched still where there is no other.
-    fn file_names(&self) -> [String; 2] {
-        ["bcif", "cif"].map(|kind| match self {
-            Entry::Pdb(id) => format!("{}.{kind}.gz", id.to_ascii_lowercase()),
-            Entry::AlphaFold(protein) => format!("AF-{protein}-F1.{kind}"),
-        })
+    /// Why its archive has none.
+    fn none_there(&self) -> String {
+        match self {
+            Entry::Density(_) | Entry::Differences(_) => format!(
+                "{}: there is none: it has those of X-ray structures whose data were deposited",
+                self.describe()
+            ),
+            _ => format!("{}: there is no such entry", self.describe()),
+        }
+    }
+
+    /// The names of the file it is kept in: a structure's as BinaryCIF, smaller and sooner read, and as
+    /// text, which gizmol 0.1 fetched and which is fetched still where there is no other.
+    fn file_names(&self) -> Vec<String> {
+        let each = |name: &dyn Fn(&str) -> String| ["bcif", "cif"].map(name).to_vec();
+        match self {
+            Entry::Pdb(id) => each(&|kind| format!("{}.{kind}.gz", id.to_ascii_lowercase())),
+            Entry::AlphaFold(protein) => each(&|kind| format!("AF-{protein}-F1.{kind}")),
+            Entry::Density(_) | Entry::Differences(_) => {
+                vec![format!("{}.ccp4", self.id().to_ascii_lowercase())]
+            }
+            Entry::Volume(number) => vec![format!("emd_{number}.map.gz")],
+        }
+    }
+
+    /// The name of the file that what its archive says of it is kept in: of a map of the EMDB's, the level
+    /// its authors advise.
+    fn said_name(&self) -> Option<String> {
+        match self {
+            Entry::Volume(number) => Some(format!("emd_{number}.json")),
+            _ => None,
+        }
+    }
+
+    /// Reads the file at `path` as what it is, so that it is known to be one.
+    fn check(&self, path: &Path) -> Result<(), String> {
+        let (read, what) = match self.is_map() {
+            true => (gizmol_core::formats::read_maps(path).map(|_| ()), "map"),
+            false => (gizmol_core::read(path).map(|_| ()), "structure"),
+        };
+        read.map_err(|e| format!("{}: not a {what}: {e}", self.describe()))
     }
 }
 
@@ -95,6 +163,12 @@ struct Archives {
     /// Where AlphaFold's database keeps its files: an answer that names a file elsewhere is not
     /// followed.
     alphafold_files: String,
+    /// PDBe's maps of X-ray entries, `ID.ccp4` after it, and `ID_diff.ccp4`.
+    pdbe: String,
+    /// The EMDB's files, as the wwPDB has them: the EBI's own server refuses some who ask.
+    emdb: String,
+    /// What the EMDB says of a map, `EMD-` and its number after it.
+    emdb_said: String,
 }
 
 impl Default for Archives {
@@ -106,31 +180,48 @@ impl Default for Archives {
             ],
             alphafold: "https://alphafold.ebi.ac.uk/api/prediction/".into(),
             alphafold_files: "https://alphafold.ebi.ac.uk/files/".into(),
+            pdbe: "https://www.ebi.ac.uk/pdbe/entry-files/".into(),
+            emdb: "https://files.wwpdb.org/pub/emdb/structures/".into(),
+            emdb_said: "https://www.ebi.ac.uk/emdb/api/entry/map/".into(),
         }
     }
 }
 
 impl Archives {
-    /// What is asked first, for where the files of `entry` are: AlphaFold's database's answer.
+    /// What is asked first: AlphaFold's database for where the files of `entry` are, the EMDB for what
+    /// it says of the map.
     fn asked_first(&self, entry: &Entry) -> Option<String> {
         match entry {
-            Entry::Pdb(_) => None,
             Entry::AlphaFold(protein) => Some(format!("{}{protein}", self.alphafold)),
+            Entry::Volume(_) => Some(format!("{}{}", self.emdb_said, entry.id())),
+            _ => None,
         }
     }
 
     /// Where the files of `entry` are, as [`Entry::file_names`] has them: of AlphaFold's, as its
     /// database's `answer` says, and none outside its own.
-    fn files_of(&self, entry: &Entry, answer: Option<&str>) -> Result<[Option<String>; 2], String> {
-        let Entry::AlphaFold(_) = entry else {
-            let [binary, text] = &self.pdb;
-            let id = entry.id();
-            return Ok([
-                format!("{binary}{id}.bcif.gz"),
-                format!("{text}{id}.cif.gz"),
-            ]
-            .map(Some));
+    fn files_of(&self, entry: &Entry, answer: Option<&str>) -> Result<Vec<Option<String>>, String> {
+        let pdbe = |id: &str, what: &str| {
+            let id = id.to_ascii_lowercase();
+            vec![Some(format!("{}{id}{what}.ccp4", self.pdbe))]
         };
+        match entry {
+            Entry::Pdb(id) => {
+                let [binary, text] = &self.pdb;
+                let files = [
+                    format!("{binary}{id}.bcif.gz"),
+                    format!("{text}{id}.cif.gz"),
+                ];
+                return Ok(files.map(Some).to_vec());
+            }
+            Entry::Density(id) => return Ok(pdbe(id, "")),
+            Entry::Differences(id) => return Ok(pdbe(id, "_diff")),
+            Entry::Volume(number) => {
+                let name = format!("EMD-{number}/map/emd_{number}.map.gz");
+                return Ok(vec![Some(format!("{}{name}", self.emdb))]);
+            }
+            Entry::AlphaFold(_) => {}
+        }
         let addresses = file_addresses(answer.unwrap_or_default());
         let within = |address: &&String| address.starts_with(&self.alphafold_files);
         if let Some(elsewhere) = addresses.iter().flatten().find(|a| !within(a)) {
@@ -140,7 +231,7 @@ impl Archives {
                 self.alphafold_files
             ));
         }
-        Ok(addresses)
+        Ok(addresses.to_vec())
     }
 }
 
@@ -151,8 +242,27 @@ pub fn folder() -> PathBuf {
 
 /// The file `entry` is kept in, or will be once it is fetched; but see [`found`].
 pub fn path_of(entry: &Entry) -> PathBuf {
-    let [first, _] = entry.file_names();
+    let first = entry.file_names().swap_remove(0);
     kept(&folder(), entry).unwrap_or_else(|| folder().join(first))
+}
+
+/// The level that the map at `path` is best seen at, as its authors told the archive it was fetched from.
+pub fn advised_level(path: &Path) -> Option<f64> {
+    let said = folder().join(entry_at(path)?.said_name()?);
+    level_in(&gizmol_core::files::read_to_string(&said).ok()?)
+}
+
+/// The level that the EMDB's answer has for a map: the one it is first to be seen at, or the first.
+fn level_in(answer: &str) -> Option<f64> {
+    let answer: serde_json::Value = serde_json::from_str(answer).ok()?;
+    let levels = answer
+        .get("map")?
+        .get("contour_list")?
+        .get("contour")?
+        .as_array()?;
+    let is_first = |level: &&serde_json::Value| level.get("primary").is_some_and(|p| p == true);
+    let level = levels.iter().find(is_first).or(levels.first())?;
+    level.get("level")?.as_f64().filter(|level| *level > 0.0)
 }
 
 /// The file in `folder` that `entry` is kept in, if it is.
@@ -174,39 +284,111 @@ pub fn found(path: &Path) -> PathBuf {
 pub fn entry_at(path: &Path) -> Option<Entry> {
     let name = path.file_name()?.to_str()?;
     let entry = Entry::parse(name.split('.').next()?)?;
-    let files = entry.file_names().map(|name| folder().join(name));
-    files.iter().any(|file| file == path).then_some(entry)
+    let files = entry.file_names().into_iter();
+    files
+        .map(|name| folder().join(name))
+        .any(|file| file == path)
+        .then_some(entry)
 }
 
 /// The file of `entry`, fetched unless it is kept already; or why there is none.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn fetch(entry: &Entry) -> Result<PathBuf, String> {
-    fetch_into(&folder(), &Archives::default(), entry)
+    fetch_into(&folder(), &Archives::default(), entry, &Progress::default())
+}
+
+/// How far the fetching of something has come, bytes.
+#[derive(Default)]
+struct Progress {
+    come: AtomicU64,
+    /// Of how many, or 0 where the server has not said.
+    of: AtomicU64,
+}
+
+impl Progress {
+    /// It in words, of what is worth them: ` (12 of 62 MB)`.
+    fn said(&self) -> String {
+        let [come, of] = [&self.come, &self.of].map(|bytes| bytes.load(Ordering::Relaxed));
+        match of {
+            0..1_000_000 => String::new(),
+            _ => format!(" ({} of {})", come / 1_000_000, megabytes(of)),
+        }
+    }
+}
+
+/// `bytes` in words: `62 MB`.
+pub fn megabytes(bytes: u64) -> String {
+    format!("{} MB", (bytes as f64 / 1e6).round().max(1.0))
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-fn fetch_into(folder: &Path, archives: &Archives, entry: &Entry) -> Result<PathBuf, String> {
+fn fetch_into(
+    folder: &Path,
+    archives: &Archives,
+    entry: &Entry,
+    progress: &Progress,
+) -> Result<PathBuf, String> {
     if let Some(kept) = kept(folder, entry) {
         return Ok(kept);
     }
     std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-    let answer = match archives.asked_first(entry) {
-        Some(address) => Some(
-            get(&address, entry)?
-                .read_to_string()
-                .map_err(|e| format!("{}: {e}", entry.describe()))?,
-        ),
-        None => None,
+    let answer = archives.asked_first(entry).map(|address| {
+        let said = get(&address, entry)?.read_to_string();
+        said.map_err(|e| format!("{}: {e}", entry.describe()))
+    });
+    // (a map is there without what is said of it)
+    let answer = match answer.transpose() {
+        Err(_) if entry.is_map() => None,
+        answer => answer?,
     };
     let addresses = archives.files_of(entry, answer.as_deref())?;
     // Where the first is not to be had, the other; and why not, if neither is.
     let mut fetched = Err(format!("{}: its answer names no file", entry.describe()));
     for (address, name) in addresses.iter().zip(entry.file_names()) {
         if let Some(address) = address.as_ref().filter(|_| fetched.is_err()) {
-            fetched = fetch_file(address, entry, &folder.join(name));
+            fetched = fetch_file(address, entry, &folder.join(name), progress);
         }
     }
+    if let (Ok(_), Some(answer), Some(name)) = (&fetched, answer, entry.said_name()) {
+        std::fs::write(folder.join(name), answer).ok();
+    }
     fetched
+}
+
+/// How many bytes are to be fetched for `entries`, but for those kept already.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn size_of(entries: &[Entry]) -> Result<u64, String> {
+    sizes_in(&folder(), &Archives::default(), entries)
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn sizes_in(folder: &Path, archives: &Archives, entries: &[Entry]) -> Result<u64, String> {
+    let missing = entries.iter().filter(|entry| kept(folder, entry).is_none());
+    let sizes = missing.map(|entry| {
+        let address = archives.files_of(entry, None)?.into_iter().flatten().next();
+        let Some(address) = address else {
+            return Ok(0);
+        };
+        let answer = answered(agent().head(&address).call(), entry)?;
+        let length = answer.headers().get("content-length");
+        let length = length.and_then(|length| length.to_str().ok()?.parse().ok());
+        Ok(length.unwrap_or(0))
+    });
+    sizes.sum()
+}
+
+/// The same in a browser.
+#[cfg(target_arch = "wasm32")]
+async fn size_in_browser(entries: &[Entry]) -> Result<u64, String> {
+    let (folder, archives, mut sizes) = (folder(), Archives::default(), 0);
+    for entry in entries.iter().filter(|e| kept(&folder, e).is_none()) {
+        let address = archives.files_of(entry, None)?.into_iter().flatten().next();
+        if let Some(address) = address {
+            let size = crate::host::browser::size(&address).await;
+            sizes += size.map_err(|failed| why_not(failed, entry))?;
+        }
+    }
+    Ok(sizes)
 }
 
 /// The same in a browser, which asks the network as it gets to it, and keeps what it fetched given
@@ -218,7 +400,10 @@ async fn fetch_in_browser(entry: &Entry) -> Result<PathBuf, String> {
         return Ok(kept);
     }
     let answer = match archives.asked_first(entry) {
-        Some(address) => Some(String::from_utf8_lossy(&got(&address, entry).await?).into_owned()),
+        Some(address) => match got(&address, entry).await {
+            Err(_) if entry.is_map() => None,
+            answer => Some(String::from_utf8_lossy(&answer?).into_owned()),
+        },
         None => None,
     };
     let addresses = archives.files_of(entry, answer.as_deref())?;
@@ -228,8 +413,7 @@ async fn fetch_in_browser(entry: &Entry) -> Result<PathBuf, String> {
             let kept = folder.join(name);
             fetched = got(address, entry).await.and_then(|bytes| {
                 gizmol_core::files::give(kept.clone(), bytes);
-                let read = gizmol_core::read(&kept);
-                let read = read.map_err(|e| format!("{}: not a structure: {e}", entry.describe()));
+                let read = entry.check(&kept);
                 if read.is_err() {
                     gizmol_core::files::take_back(&kept);
                 }
@@ -237,31 +421,42 @@ async fn fetch_in_browser(entry: &Entry) -> Result<PathBuf, String> {
             });
         }
     }
+    if let (Ok(_), Some(answer), Some(name)) = (&fetched, answer, entry.said_name()) {
+        gizmol_core::files::give(folder.join(name), answer.into_bytes());
+    }
     fetched
 }
 
 /// What the server at `address` sends a browser, or why not, in words.
 #[cfg(target_arch = "wasm32")]
 async fn got(address: &str, entry: &Entry) -> Result<Vec<u8>, String> {
-    use crate::host::browser::{get, Failed};
-    let what = entry.describe();
-    get(address).await.map_err(|failed| match failed {
-        Failed::Status(404) => format!("{what}: there is no such entry"),
-        Failed::Status(status) => format!("{what}: its server answers {status}"),
-        Failed::Unasked(why) => format!("{what}: {why}"),
-    })
+    let got = crate::host::browser::get(address).await;
+    got.map_err(|failed| why_not(failed, entry))
 }
 
-/// Has the file of `entry` at `address` kept in `kept`, if it is a structure.
+#[cfg(target_arch = "wasm32")]
+fn why_not(failed: crate::host::browser::Failed, entry: &Entry) -> String {
+    use crate::host::browser::Failed;
+    match failed {
+        Failed::Status(404) => entry.none_there(),
+        Failed::Status(status) => format!("{}: its server answers {status}", entry.describe()),
+        Failed::Unasked(why) => format!("{}: {why}", entry.describe()),
+    }
+}
+
+/// Has the file of `entry` at `address` kept in `kept`, if it is a structure, or a map.
 #[cfg(not(target_arch = "wasm32"))]
-fn fetch_file(address: &str, entry: &Entry, kept: &Path) -> Result<PathBuf, String> {
+fn fetch_file(
+    address: &str,
+    entry: &Entry,
+    kept: &Path,
+    progress: &Progress,
+) -> Result<PathBuf, String> {
     // Under another name until it is whole and has been read: neither half a file nor some
     // network's page in its place is kept as the entry.
     let name = kept.file_name().unwrap_or_default().to_string_lossy();
     let part = kept.with_file_name(format!("part-{}-{name}", std::process::id()));
-    let fetched = save(address, entry, &part).and_then(|()| {
-        gizmol_core::read(&part).map_err(|e| format!("{}: not a structure: {e}", entry.describe()))
-    });
+    let fetched = save(address, entry, &part, progress).and_then(|()| entry.check(&part));
     let moved = fetched
         .and_then(|_| std::fs::rename(&part, kept).map_err(|e| format!("{}: {e}", kept.display())));
     if moved.is_err() {
@@ -277,35 +472,64 @@ fn file_addresses(answer: &str) -> [Option<String>; 2] {
     ["bcifUrl", "cifUrl"].map(|name| Some(answer.get(0)?.get(name)?.as_str()?.to_string()))
 }
 
+/// What asks the servers. A large map may take an hour to come.
+#[cfg(not(target_arch = "wasm32"))]
+fn agent() -> ureq::Agent {
+    ureq::Agent::config_builder()
+        .timeout_connect(Some(Duration::from_secs(15)))
+        .timeout_recv_response(Some(Duration::from_secs(60)))
+        .timeout_recv_body(Some(Duration::from_secs(3600)))
+        .http_status_as_error(false)
+        .build()
+        .into()
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+type Answer = ureq::http::Response<ureq::Body>;
+
+/// The `answer` of a server asked for something of `entry`, or why it has none, in words.
+#[cfg(not(target_arch = "wasm32"))]
+fn answered(answer: Result<Answer, ureq::Error>, entry: &Entry) -> Result<Answer, String> {
+    let what = entry.describe();
+    let answer = answer.map_err(|e| format!("{what}: {e}"))?;
+    match answer.status() {
+        status if status.is_success() => Ok(answer),
+        status if status.as_u16() == 404 => Err(entry.none_there()),
+        status => Err(format!("{what}: its server answers {status}")),
+    }
+}
+
 /// What the server at `address` sends, or why not, in words.
 #[cfg(not(target_arch = "wasm32"))]
 fn get(address: &str, entry: &Entry) -> Result<ureq::Body, String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_connect(Some(Duration::from_secs(15)))
-        .timeout_recv_response(Some(Duration::from_secs(60)))
-        .timeout_recv_body(Some(Duration::from_secs(600)))
-        .http_status_as_error(false)
-        .build()
-        .into();
-    let what = entry.describe();
-    let answer = agent
-        .get(address)
-        .call()
-        .map_err(|e| format!("{what}: {e}"))?;
-    match answer.status() {
-        status if status.is_success() => Ok(answer.into_body()),
-        status if status.as_u16() == 404 => Err(format!("{what}: there is no such entry")),
-        status => Err(format!("{what}: its server answers {status}")),
+    let answer = answered(agent().get(address).call(), entry);
+    answer.map(|answer| answer.into_body())
+}
+
+/// What is read, with how much of it has come.
+#[cfg(not(target_arch = "wasm32"))]
+struct Counted<'a, R>(R, &'a Progress);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl<R: std::io::Read> std::io::Read for Counted<'_, R> {
+    fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+        let count = self.0.read(into)?;
+        self.1.come.fetch_add(count as u64, Ordering::Relaxed);
+        Ok(count)
     }
 }
 
 /// Writes what is at `address` to `to`.
 #[cfg(not(target_arch = "wasm32"))]
-fn save(address: &str, entry: &Entry, to: &Path) -> Result<(), String> {
+fn save(address: &str, entry: &Entry, to: &Path, progress: &Progress) -> Result<(), String> {
     let mut body = get(address, entry)?;
+    progress.come.store(0, Ordering::Relaxed);
+    progress
+        .of
+        .store(body.content_length().unwrap_or(0), Ordering::Relaxed);
     let file = std::fs::File::create(to).map_err(|e| format!("{}: {e}", to.display()))?;
     std::io::copy(
-        &mut body.as_reader(),
+        &mut Counted(body.as_reader(), progress),
         &mut std::io::BufWriter::with_capacity(1 << 16, file),
     )
     .map(|_| ())
@@ -316,14 +540,21 @@ fn save(address: &str, entry: &Entry, to: &Path) -> Result<(), String> {
 pub struct Fetching {
     entries: Vec<Entry>,
     fetching: Pending<Result<Vec<PathBuf>, String>>,
+    progress: Arc<Progress>,
 }
 
 impl Fetching {
     /// Starts fetching `entries`.
     pub fn start(entries: Vec<Entry>) -> Fetching {
         let asked = entries.clone();
+        let progress = Arc::new(Progress::default());
         #[cfg(not(target_arch = "wasm32"))]
-        let fetching = Pending::work(move || asked.iter().map(fetch).collect());
+        let fetching = {
+            let progress = progress.clone();
+            let fetch =
+                move |entry: &Entry| fetch_into(&folder(), &Archives::default(), entry, &progress);
+            Pending::work(move || asked.iter().map(fetch).collect())
+        };
         #[cfg(target_arch = "wasm32")]
         let fetching = Pending::wait_for(async move {
             let mut fetched = Vec::with_capacity(asked.len());
@@ -332,13 +563,16 @@ impl Fetching {
             }
             Ok(fetched)
         });
-        Fetching { entries, fetching }
+        Fetching {
+            entries,
+            fetching,
+            progress,
+        }
     }
 
-    /// What is being fetched, and from where.
+    /// What is being fetched, and from where; of something large, how much of it has come.
     pub fn describe(&self) -> String {
-        let entries = self.entries.iter().map(Entry::describe);
-        entries.collect::<Vec<_>>().join(", ")
+        described(&self.entries) + &self.progress.said()
     }
 
     /// Whether they are there, or will not be.
@@ -351,6 +585,51 @@ impl Fetching {
         self.fetching
             .finish()
             .unwrap_or_else(|_| Err("the fetching stopped".into()))
+    }
+}
+
+/// What `entries` are, and from where.
+pub fn described(entries: &[Entry]) -> String {
+    let entries = entries.iter().map(Entry::describe);
+    entries.collect::<Vec<_>>().join(", ")
+}
+
+/// How large entries are being asked, before they are fetched.
+pub struct Sizing {
+    /// What is asked of.
+    pub entries: Vec<Entry>,
+    sizing: Pending<Result<u64, String>>,
+}
+
+impl Sizing {
+    /// Starts asking how large `entries` are.
+    pub fn start(entries: Vec<Entry>) -> Sizing {
+        let asked = entries.clone();
+        #[cfg(not(target_arch = "wasm32"))]
+        let sizing = Pending::work(move || size_of(&asked));
+        #[cfg(target_arch = "wasm32")]
+        let sizing = Pending::wait_for(async move { size_in_browser(&asked).await });
+        Sizing { entries, sizing }
+    }
+
+    /// One of `entries` that the answer is there of.
+    #[cfg(test)]
+    pub fn of(entries: Vec<Entry>, size: Result<u64, String>) -> Sizing {
+        Sizing {
+            entries,
+            sizing: Pending::work(|| size),
+        }
+    }
+
+    /// Whether the answer is there.
+    pub fn is_done(&self) -> bool {
+        self.sizing.is_done()
+    }
+
+    /// How many bytes there are to fetch, or why they cannot be had; waits for it.
+    pub fn finish(self) -> Result<u64, String> {
+        let size = self.sizing.finish();
+        size.unwrap_or_else(|_| Err("the asking stopped".into()))
     }
 }
 
@@ -372,6 +651,17 @@ mod tests {
             ("af-p69905-f1", alphafold("P69905")),
             ("AF-Q8WZ42", alphafold("Q8WZ42")),
             ("A0A024R161", alphafold("A0A024R161")),
+            ("1iep-density", Some(Entry::Density("1IEP".into()))),
+            ("1IEP-2FOFC", Some(Entry::Density("1IEP".into()))),
+            ("1iep-fofc", Some(Entry::Differences("1IEP".into()))),
+            (
+                "pdb_00001iep-differences",
+                Some(Entry::Differences("1IEP".into())),
+            ),
+            ("emd-11638", Some(Entry::Volume("11638".into()))),
+            ("EMD_1001", Some(Entry::Volume("1001".into()))),
+            ("emd-11", None),
+            ("iep-density", None),
             // Four letters, a word, a file, a bad accession.
             ("hhbb", None),
             ("0hhb", None),
@@ -386,7 +676,13 @@ mod tests {
 
     #[test]
     fn a_file_kept_is_known_for_its_entry() {
-        for id in ["4HHB", "P69905"] {
+        for id in [
+            "4HHB",
+            "P69905",
+            "1IEP-density",
+            "1AB2-differences",
+            "EMD-11638",
+        ] {
             let entry = Entry::parse(id).expect(id);
             assert_eq!(entry.id(), id);
             assert_eq!(entry_at(&path_of(&entry)).as_ref(), Some(&entry));
@@ -456,7 +752,8 @@ mod tests {
             pdb: [address.clone(), address],
             ..Archives::default()
         };
-        let fetch = |id: &str| fetch_into(&folder, &archives, &Entry::Pdb(id.into()));
+        let come = Progress::default();
+        let fetch = |id: &str| fetch_into(&folder, &archives, &Entry::Pdb(id.into()), &come);
 
         let path = fetch("1CRN").expect("it is there");
         assert_eq!(path, folder.join("1crn.bcif.gz"));
@@ -485,6 +782,97 @@ mod tests {
         std::fs::remove_dir_all(&folder).ok();
     }
 
+    /// The least CCP4 map there is: two points a side, none of them alike.
+    fn a_map() -> Vec<u8> {
+        let mut bytes = vec![0; 1024];
+        let mut word = |k: usize, four: [u8; 4]| bytes[4 * (k - 1)..4 * k].copy_from_slice(&four);
+        (1..=3).for_each(|k| word(k, 2_i32.to_le_bytes()));
+        word(4, 2_i32.to_le_bytes());
+        (8..=10).for_each(|k| word(k, 2_i32.to_le_bytes()));
+        (11..=13).for_each(|k| word(k, 4_f32.to_le_bytes()));
+        (14..=16).for_each(|k| word(k, 90_f32.to_le_bytes()));
+        (17..=19)
+            .zip(1_i32..)
+            .for_each(|(k, axis)| word(k, axis.to_le_bytes()));
+        word(53, *b"MAP ");
+        (0..8).for_each(|k| bytes.extend((k as f32).to_le_bytes()));
+        bytes
+    }
+
+    #[test]
+    fn a_map_s_size_is_known_before_it_is_fetched_and_its_level_after() {
+        let map = a_map();
+        let zipped = {
+            let mut gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+            gz.write_all(&map).expect("in memory");
+            gz.finish().expect("in memory")
+        };
+        let answer = br#"{"map": {"contour_list": {"contour": [
+            {"primary": false, "level": 0.2}, {"primary": true, "level": 0.116}]}}}"#;
+        let (address, asked) = server(vec![
+            ("/1iep.ccp4", 200, map.clone()),
+            ("/1iep_diff.ccp4", 200, map.clone()),
+            ("/EMD-11638/map/emd_11638.map.gz", 200, zipped.clone()),
+            ("/EMD-11638", 200, answer.to_vec()),
+            // One that nothing is said of.
+            ("/EMD-1001/map/emd_1001.map.gz", 200, zipped.clone()),
+            ("/EMD-1002/map/emd_1002.map.gz", 200, b"no map".to_vec()),
+        ]);
+        let folder = std::env::temp_dir().join(format!("gizmol-maps-{}", std::process::id()));
+        let archives = Archives {
+            pdbe: address.clone(),
+            emdb: address.clone(),
+            emdb_said: address,
+            ..Archives::default()
+        };
+        let entries = |ids: &[&str]| -> Vec<Entry> {
+            ids.iter().map(|id| Entry::parse(id).expect(id)).collect()
+        };
+        let size = |ids: &[&str]| sizes_in(&folder, &archives, &entries(ids));
+        let come = Progress::default();
+        let fetch = |id: &str| fetch_into(&folder, &archives, &entries(&[id])[0], &come);
+
+        let both = ["1iep-density", "1iep-differences"];
+        assert_eq!(size(&both), Ok(2 * map.len() as u64));
+        assert_eq!(asked(), 2);
+        assert_eq!(fetch(both[0]), Ok(folder.join("1iep-density.ccp4")));
+        let [come, of] = [&come.come, &come.of].map(|bytes| bytes.load(Ordering::Relaxed));
+        assert_eq!((come, of), (map.len() as u64, map.len() as u64));
+        assert_eq!(size(&both), Ok(map.len() as u64), "the one is kept");
+        let none = size(&["1crn-density"]).expect_err("there is none");
+        assert!(
+            none.contains("X-ray structures whose data were deposited"),
+            "{none}"
+        );
+
+        assert_eq!(size(&["EMD-11638"]), Ok(zipped.len() as u64));
+        assert_eq!(fetch("EMD-11638"), Ok(folder.join("emd_11638.map.gz")));
+        let said = std::fs::read_to_string(folder.join("emd_11638.json")).expect("it is kept");
+        assert_eq!(level_in(&said), Some(0.116));
+        assert_eq!(fetch("EMD-1001"), Ok(folder.join("emd_1001.map.gz")));
+        assert!(!folder.join("emd_1001.json").exists());
+        assert!(fetch("EMD-1002").is_err_and(|e| e.contains("not a map")));
+        assert!(!folder.join("emd_1002.map.gz").exists());
+        assert!(fetch("EMD-1003").is_err_and(|e| e.contains("no such entry")));
+        assert_eq!(level_in("<html>"), None);
+        std::fs::remove_dir_all(&folder).ok();
+    }
+
+    #[test]
+    fn how_far_it_has_come_is_said_of_what_is_large() {
+        let progress = |come: u64, of: u64| Progress {
+            come: AtomicU64::new(come),
+            of: AtomicU64::new(of),
+        };
+        assert_eq!(progress(12_300_000, 62_233_797).said(), " (12 of 62 MB)");
+        assert_eq!(progress(3_000, 200_000).said(), "");
+        assert_eq!(progress(3_000_000, 0).said(), "");
+        assert_eq!(
+            (megabytes(62_233_797), megabytes(10)),
+            ("62 MB".into(), "1 MB".into())
+        );
+    }
+
     #[test]
     fn a_prediction_is_fetched_from_where_the_database_says() {
         // Where the file is depends on the port, which is known only once the server is up: two.
@@ -506,7 +894,8 @@ mod tests {
             alphafold_files: files,
             ..Archives::default()
         };
-        let fetch = |p: &str| fetch_into(&folder, &archives, &Entry::AlphaFold(p.into()));
+        let come = Progress::default();
+        let fetch = |p: &str| fetch_into(&folder, &archives, &Entry::AlphaFold(p.into()), &come);
         assert_eq!(fetch("P01542"), Ok(folder.join("AF-P01542-F1.cif")));
         assert!(fetch("P01543").is_err_and(|e| e.contains("names no file")));
         assert!(fetch("P01544").is_err_and(|e| e.contains("no such entry")));

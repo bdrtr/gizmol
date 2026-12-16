@@ -161,8 +161,10 @@ pub fn read(stored: Stored) -> Result<Vec<Map>, String> {
     let group = int(23)?;
     let symmetry_bytes = u64::try_from(int(24)?).map_err(|_| "its header is not one")?;
     let is_square = angles.iter().all(|a| (a - 90.0).abs() < 1e-3);
-    // Cryo-EM's are of group 1, as if the box were a cell, or 0; and 401 and over are stacks.
-    let is_crystal = cell.is_some() && (2..=230).contains(&group) || (group == 1 && !is_square);
+    // Cryo-EM's are of group 1, as if the box were a cell, or 0; and 401 to 630 are stacks. From 1000 on
+    // they are the CCP4's own numbers for a group along other axes than is usual: 2018 for P 21 2 21.
+    let is_one = (2..=230).contains(&group) || (1000..10_000).contains(&group);
+    let is_crystal = cell.is_some() && is_one || (group == 1 && !is_square);
 
     let points = size.iter().try_fold(1usize, |n, &k| n.checked_mul(k));
     let points = points
@@ -396,6 +398,12 @@ mod tests {
             assert!((map.at(centre).expect("it is everywhere") - most).abs() < 1e-3);
         }
         assert!((map.at([2.0, -9.0, 4.0]).unwrap() - most).abs() < 1e-3);
+        // Under the number that the CCP4 has for a group along other axes it is one too; a stack is none.
+        for (group, kind) in [(2018, Kind::Crystal), (401, Kind::Volume)] {
+            made.group = group;
+            assert_eq!(one(made.bytes(2, false, of)).expect("a map").kind, kind);
+        }
+        made.group = 4;
         // With no symmetry said it is the part that the file has.
         made.symmetry = &[];
         let part = one(made.bytes(2, false, of)).expect("a map");

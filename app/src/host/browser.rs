@@ -61,6 +61,21 @@ pub async fn get(address: &str) -> Result<Vec<u8>, Failed> {
     Ok(Uint8Array::new(&body.map_err(unasked)?).to_vec())
 }
 
+/// How many bytes there are at `address`, or 0 where its server does not say.
+pub async fn size(address: &str) -> Result<u64, Failed> {
+    let unasked = |e: JsValue| Failed::Unasked(said(&e));
+    let window = web_sys::window().ok_or_else(|| Failed::Unasked("no window".into()))?;
+    let asked = web_sys::RequestInit::new();
+    asked.set_method("HEAD");
+    let answer = JsFuture::from(window.fetch_with_str_and_init(address, &asked)).await;
+    let answer: Response = answer.map_err(unasked)?.dyn_into().map_err(unasked)?;
+    if !answer.ok() {
+        return Err(Failed::Status(answer.status()));
+    }
+    let length = answer.headers().get("content-length").ok().flatten();
+    Ok(length.and_then(|length| length.parse().ok()).unwrap_or(0))
+}
+
 /// The files chosen in the browser's dialog, given to gizmol under their names; none if it was
 /// closed. Several, if `several`.
 pub async fn choose(several: bool) -> Option<Vec<PathBuf>> {

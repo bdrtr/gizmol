@@ -40,8 +40,8 @@ can also be given on the command line.
 **An entry of an archive** (F): type its identifier into the field beside the menus and press Enter.
 `4HHB` is that entry of the Protein Data Bank; `P69905`, a UniProt accession, is the structure
 AlphaFold's database has of that protein. What was fetched is kept in the system's cache folder,
-under `gizmol`, and read from there the next time. gizmol uses the network for nothing else, but
-to fetch likewise an entry that a [session](#sessions) names.
+under `gizmol`, and read from there the next time. Its map is fetched [likewise](#the-map-of-an-entry).
+gizmol uses the network for nothing else, but to fetch an entry that a [session](#sessions) names.
 
 A file that is open is watched, and read again when it changes. If the last frame is shown, new ones
 are followed as they come, so gizmol can be pointed at the output of a running simulation. A file
@@ -370,12 +370,26 @@ level, and reads CCP4 and MRC files, Gaussian cubes and OpenDX. Open a map (O) o
 it is laid on it; open it with none, and it is shown by itself. A cube brings its own molecule.
 
 ```bash
-gizmol 1iep 1iep.ccp4 1iep_diff.ccp4 --around STI
+gizmol 1iep 1iep-density 1iep-differences --around STI
 ```
 
-The densities of most crystal structures can be had from the
-[PDBe](https://www.ebi.ac.uk/pdbe/entry/pdb/1iep): `1iep.ccp4` is what was measured and
-`1iep_diff.ccp4` how it differs from the model.
+### The map of an entry
+
+*Fetch the map of the entry shown*, in the File menu, or `fetch maps` in a script, has the map that goes with
+the structure and lays it on it: what was measured, to see the model against. Of several structures it is
+for the one selected in the list, or the first.
+
+- **Of an X-ray structure** there are two, which the [PDBe](https://www.ebi.ac.uk/pdbe/) works out from the
+  data deposited with it: the density (2mFo−DFc), and how what was measured differs from the model (mFo−DFc):
+  green where there is something that the model lacks, red where it has too much. They are also entries of
+  their own, `1iep-density` and `1iep-differences`, wherever an identifier is typed or given. Many older
+  structures have none, as their data were not deposited.
+- **Of one by cryo-EM** it is the reconstruction in the [EMDB](https://www.ebi.ac.uk/emdb/) that the
+  structure's file names, such as `EMD-11638`, first drawn at the level its authors recommend.
+
+Cryo-EM maps can be hundreds of megabytes. How large a map is, is asked first, and one of more than 30 MB is
+fetched only once you have seen that and ask again; the corner says how much of it has come. A script fetches
+what it names. A map that was fetched is kept, as a structure is.
 
 | | |
 |---|---|
@@ -399,7 +413,7 @@ unit, and σ is added for a microscope's density.
 | an electrostatic potential | 1 kT/e, blue, and −1 kT/e, red; a cube's, 0.02 | a see-through surface |
 
 These are where to begin, not what is right: a microscope's density has a level its authors
-recommend, in its entry of the EMDB. A file does not say whether it is of differences. If a name
+recommend, in its entry of the EMDB, which is where one fetched from there begins. A file does not say whether it is of differences. If a name
 misleads, turn on the level's negative.
 
 **What is near atoms.** A crystal's density goes on without end. It is drawn within 2 Å of the atoms
@@ -779,7 +793,7 @@ on = false # in the list, but turned off
 between = ["chain A and 25 and atom OD1", "chain B and 25 and atom OD1"]
 
 [[map]]
-file = "1hsg_diff.ccp4"
+file = "1hsg_diff.ccp4" # or entry = "1HSG-differences"
 # number = 2 # the second map of its file
 level = 3.0 # σ of a crystal's, else the file's own unit
 both = true # under the level's negative too
@@ -974,7 +988,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 
 | | |
 |---|---|
-| Files | `open FILE or IDENTIFIER...`, `add` the same beside what is shown, `close NAME`, `call NAME NEW`, `save FILE.gizmol` or `.gzs`, `run FILE`; `fetch` asks in the window, where `resume` opens what was shown the last time |
+| Files | `open FILE or IDENTIFIER...`, `add` the same beside what is shown, `close NAME`, `call NAME NEW`, `save FILE.gizmol` or `.gzs`, `run FILE`; `fetch maps` has [the maps](#the-map-of-an-entry) of the entry shown, `fetch` asks in the window, where `resume` opens what was shown the last time |
 | Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `conformations all` or `first`, `superpose on`, `superpose by SELECTION` or `superpose off` |
 | A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `frames all`, `frames 1-1000 by 50` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` in the window |
 | All of it | `style cartoon`, `colour chain`, `colour orange`, `values FILE column NAME from LOW to HIGH` or `off`, `clear` |

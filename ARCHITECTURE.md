@@ -185,6 +185,8 @@ The code names things in plain words. Where those are not the words of the field
 | `Pose` | All a picture shows: what is drawn and how, the frame, the camera. |
 | `Placed` | What is on the screen, which can be behind what is asked for while a surface is made. |
 | `Said::Answer`, `Said::Note` | What a command answers (to standard output) and what it reports doing (to standard error). |
+| `Archived` | What a file says it is in the public archives: its PDB entry, and the EMDB's maps of it. |
+| `Sizing` | How large entries are being asked, before they are fetched. |
 | `Errands`, `Then` | What the view waits for, each on a thread of its own (the file dialog, entries fetched, a picture, a film, a table), and what is done with files once they are chosen or fetched. |
 | `Gesture` | A press of the mouse's buttons over the molecule, to its release: a drag or a click. |
 | `Documents` | What was opened in place of what was shown before, each numbered, with the session file it is in: undo goes back to one, and saving must not write it over the next one's. |

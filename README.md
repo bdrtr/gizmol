@@ -74,6 +74,7 @@ cargo install --locked --git https://github.com/bdrtr/gizmol gizmol
 gizmol structure.pdb                           # a file
 gizmol 4hhb                                    # an entry of the PDB
 gizmol P69905                                  # AlphaFold's model of a protein
+gizmol 1iep 1iep-density --around STI          # a drug in the density that was measured
 gizmol 4hhb --colour chain --image figure.png  # a picture, without a window
 ```
 

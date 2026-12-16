@@ -140,6 +140,7 @@ impl Trajectory {
             copied: each().flat_map(numbers).collect(),
             structures,
             crystal: None,
+            archived: None,
             neighbours,
             values: None,
         }

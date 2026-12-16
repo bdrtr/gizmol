@@ -53,6 +53,7 @@ use crate::bonds::Order;
 use crate::conformations::Conformations;
 use crate::crystal::Crystal;
 use crate::dictionary;
+use crate::model::Archived;
 use crate::secondary::{Secondary, Span};
 use crate::{AtomLabel, Element, Filling, Name, Trajectory, UnitCell};
 
@@ -176,6 +177,21 @@ fn order_called(value: &str) -> Option<Order> {
     }
 }
 
+/// The entries of the Electron Microscopy Data Bank that are the maps the atoms were built in, not
+/// others that have to do with them.
+fn read_volumes(rows: &mut impl Rows) -> Result<Vec<String>, ParseError> {
+    let columns = ["db_name", "db_id", "content_type"].map(|item| rows.texts(item));
+    let mut volumes = Vec::new();
+    while rows.advance()? {
+        let [name, id, content] = columns.map(|c| c.and_then(|c| rows.text(c)).unwrap_or(""));
+        let is_its = content.eq_ignore_ascii_case("associated EM volume");
+        if name.eq_ignore_ascii_case("EMDB") && is_its && !volumes.iter().any(|v| v == id) {
+            volumes.push(id.to_string());
+        }
+    }
+    Ok(volumes)
+}
+
 /// Whether a `_ma_qa_metric` category names pLDDT.
 fn read_metrics(rows: &mut impl Rows) -> Result<bool, ParseError> {
     let names = ["name", "type"].map(|item| rows.texts(item));
@@ -235,6 +251,9 @@ pub(super) struct Entry {
     /// The space group it names, and whether it names an experiment.
     group: String,
     is_found: bool,
+    /// What it is in the archives, and the maps of it there.
+    id: String,
+    volumes: Vec<String>,
     tables: [Table; TABLES.len()],
 }
 
@@ -248,6 +267,8 @@ impl Entry {
             confidence: false,
             group: String::new(),
             is_found: false,
+            id: String::new(),
+            volumes: Vec::new(),
             tables: Default::default(),
         }
     }
@@ -265,6 +286,13 @@ impl Entry {
             read_templates(rows, &mut self.templates)?;
         } else if is(METRIC) {
             self.confidence |= read_metrics(rows)?;
+        } else if is("_entry") {
+            let id = rows.texts("id");
+            if rows.advance()? {
+                self.id = id.and_then(|c| rows.text(c)).unwrap_or("").into();
+            }
+        } else if is("_pdbx_database_related") {
+            self.volumes = read_volumes(rows)?;
         } else if is("_exptl") {
             self.is_found = true;
         } else if is("_symmetry") {
@@ -293,6 +321,8 @@ impl Entry {
             confidence,
             group,
             is_found,
+            id,
+            volumes,
             tables,
         } = self;
         atoms.gather();
@@ -336,6 +366,7 @@ impl Entry {
         trajectory.confidence = confidence;
         trajectory.alternates = alternates;
         trajectory.assemblies = assemblies;
+        trajectory.archived = Archived::stated(&id, volumes);
         trajectory.crystal = Crystal::stated(&group, cell, sites.rows().next().and_then(axes));
         Ok(trajectory)
     }
@@ -344,6 +375,30 @@ impl Entry {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn it_says_which_entry_it_is_and_which_map_is_its_own() {
+        let row = "ATOM 1 C CA . GLY A 1 1.0 2.0 3.0 1 1\n";
+        let says = "_entry.id 7A4M
+loop_
+_pdbx_database_related.db_name
+_pdbx_database_related.details
+_pdbx_database_related.db_id
+_pdbx_database_related.content_type
+EMDB 'the one' EMD-11638 'associated EM volume'
+EMDB 'a focused one' EMD-11639 'other EM volume'
+PDB . 7A6A unspecified
+";
+        let t = parse(&format!("data_x\n{says}{ATOM_SITE}{row}")).expect("it reads");
+        let archived = t.archived.expect("it says so");
+        assert_eq!(archived.id, "7A4M");
+        assert_eq!(archived.maps, ["EMD-11638"]);
+        let t = parse(&format!("data_x\n{ATOM_SITE}{row}")).expect("it reads");
+        assert_eq!(t.archived, None);
+        // An assembly, a run over it and neighbours are of the same entry.
+        let t = parse(include_str!("../../tests/data/1crn.cif")).expect("crambin reads");
+        assert_eq!(t.assembled(0).archived.expect("it stays").id, "1CRN");
+    }
 
     #[test]
     fn b_factors_are_read_and_a_prediction_s_are_its_confidence() {

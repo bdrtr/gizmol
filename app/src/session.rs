@@ -117,7 +117,16 @@ impl Session {
             }
             _ => None,
         });
-        files.collect()
+        let kept = self.state.stops.iter().flat_map(|stop| &stop.pose.maps);
+        let maps = self.state.pose.maps.iter().chain(kept);
+        let maps = maps.filter(|map| !crate::host::is_there(&map.which.file));
+        let mut entries: Vec<Entry> = files.collect();
+        for map in maps.filter_map(|map| fetch::entry_at(&map.which.file)) {
+            if !entries.contains(&map) {
+                entries.push(map);
+            }
+        }
+        entries
     }
 }
 
@@ -364,6 +373,37 @@ mod tests {
             read.name.clone_from(&was.name);
             assert!(read == *was, "{}", was.called);
         }
+    }
+
+    #[test]
+    fn structures_are_superposed_by_their_chains_in_sessions_before_there_was_another_way() {
+        let kept = include_str!("../formats/1/session.gizmol");
+        let by = "superpose = \"chain A and 40-60\" # by these";
+        assert!(kept.contains(by));
+        let read = |said: &str| {
+            let read = Session::read(&kept.replace(by, said), &std::env::temp_dir());
+            read.expect(said).state.arranged.superposed
+        };
+        assert_eq!(read("superpose = true"), Some(By::Chains));
+        assert_eq!(read("superpose = false"), None);
+    }
+
+    #[test]
+    fn a_map_of_an_archive_s_is_named_by_its_identifier_and_fetched_where_it_is_not_kept() {
+        let folder = folder("archived");
+        let mut session = whole_session(&folder);
+        // (one that there is none of, so that it is not kept here either)
+        let map = Entry::parse("EMD-999999").expect("an identifier");
+        let pose = &mut session.state.pose;
+        pose.maps[0].which.file = fetch::path_of(&map);
+        let path = folder.join("figure.gizmol");
+        session.save(&path).expect("it is written");
+        let text = std::fs::read_to_string(&path).expect("it is there");
+        assert!(text.contains("[[map]]\nentry = \"EMD-999999\"\n"), "{text}");
+        let read = Session::open(&path).expect("it is read");
+        assert_eq!(read.state.pose.maps, session.state.pose.maps);
+        assert_eq!(read.missing().last(), Some(&map));
+        std::fs::remove_dir_all(&folder).ok();
     }
 
     #[test]

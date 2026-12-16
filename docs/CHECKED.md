@@ -3,7 +3,7 @@
 What gizmol works out, beside what other programs say of the same entries of the PDB, and why they differ
 where they do. Anyone can repeat it; how is said under each.
 
-Last done on 11 December 2026; contacts, atoms written and what is selected laid over another, on 16 December.
+Last done on 11 December 2026; contacts, atoms written, maps and what is selected laid over another, on 16 December.
 
 | | Against | On | The same |
 |---|---|---|---|
@@ -12,6 +12,7 @@ Last done on 11 December 2026; contacts, atoms written and what is selected laid
 | What holds ligands: π stacks, cation–π contacts, halogen bonds | PLIP 3.0.1 | the ligands of 61 entries | every one of PLIP's 25, 16 and 26, but for one charge and three fluorines |
 | RMSD | CE, as the RCSB PDB runs it | 41 pairs of chains | all, to the hundredth of an Å it gives |
 | Laid by what is selected | numpy; PyMOL 3.2 | 25 pockets, domains and ligands; 9 of them | all, to 10⁻⁶ Å, with as many pairs kept |
+| What a map is at an atom | gemmi 0.7.5 | 22 maps of 13 entries | all, to 7·10⁻⁵ σ |
 | Atoms written as PDB and mmCIF | gemmi, Biopython, PyMOL | 109 files, each written as both | every atom, its name and its place |
 
 ## Helices and strands
@@ -157,3 +158,12 @@ The chains:
 1gnr:A, 5p21:A – 1gua:A, 5p21:A – 4q21:A
 
 ```
+
+## Maps
+
+`cargo run --release -p gizmol-core --example mapped -- 1iep.cif.gz 1iep-density.ccp4` has what a map is at each atom,
+between its points. gemmi, which reads the file and places it by itself, has the same at every atom of these: the
+densities and differences of nine crystals as PDBe has them, 1IEP, 1AKE, 2HYY, 1EJG, 3PTB, 2CBA, 1M17, 7RSA and
+1UBQ, and the reconstructions of 7A4M, 6XLU, 5IRX and 7BV2 from the EMDB. The largest difference is 7·10⁻⁵ of
+the map's standard deviation. It was this that found 1AKE's, whose space group is along other axes than is usual,
+taken for a microscope's.

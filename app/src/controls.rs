@@ -150,6 +150,8 @@ pub enum Action {
     Fetch,
     /// The same, for an entry beside what is shown.
     FetchBeside,
+    /// Fetches the maps of the entry shown, to be laid on it.
+    FetchMaps,
     /// Hides what is selected, of picked atoms their whole chains; with nothing, shows what is
     /// hidden again.
     Hide,
@@ -340,6 +342,7 @@ impl Action {
             Action::Add => "add",
             Action::Fetch => "fetch",
             Action::FetchBeside => "fetch beside",
+            Action::FetchMaps => "fetch maps",
             Action::Hide => "hide",
             Action::Name => "label",
             Action::Contacts => "contacts",
@@ -437,6 +440,7 @@ impl Action {
             Action::Add => "add files to what is shown…",
             Action::Fetch => "fetch by identifier…",
             Action::FetchBeside => "add by identifier…",
+            Action::FetchMaps => "fetch the map of the entry shown",
             Action::Hide => "hide what is selected, or show all",
             Action::Name => "its residues' names, its atoms', none",
             Action::Contacts => "its hydrogen bonds, all its contacts, none",
@@ -746,6 +750,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::Add,
                 Action::Fetch,
                 Action::FetchBeside,
+                Action::FetchMaps,
                 Action::Resume,
                 Action::Save,
                 Action::SaveAs,

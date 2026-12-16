@@ -14,6 +14,12 @@ any of them may change how something works.
   the same ligand. M does it when something is selected, and by whole chains, as before, when nothing is; in
   scripts `superpose by within 5 of ligand`, and `--superpose-by`. Residues are paired by sequence, whatever
   their numbers, and the chains of a pocket between two by how they lie, whatever their names.
+- The map of an entry, fetched: *Fetch the map of the entry shown* in the File menu, `fetch maps` in a script. Of
+  an X-ray structure its density and the differences to it, from PDBe; of one by cryo-EM what the EMDB has, at the
+  level its authors recommend. By identifier too: `1iep-density`, `1iep-differences`, `EMD-11638`. How large it
+  is, is said first. Sessions name them like other entries, and are then refused by earlier versions.
+- Fixed: a CCP4 map of a crystal described along other axes than is usual for its space group, such as P 21 2 21
+  of 1AKE, was taken for a microscope's: its level was not in σ, and it ended at the unit cell's walls.
 
 ## [0.5.0] — 2026-12-16
 

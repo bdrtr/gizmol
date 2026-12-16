@@ -61,8 +61,8 @@ fn parts(table: &str, parts: &[Part]) -> String {
 fn maps(table: &str, maps: &[Shown], folder: &Path) -> Result<String, String> {
     let mut text = String::new();
     for Shown { which, contour } in maps {
-        let file = file_in(&which.file, folder)?;
-        text += &format!("\n[[{table}]]\nfile = {file}\n");
+        let place = place(&which.file, folder)?;
+        text += &format!("\n[[{table}]]\n{place}\n");
         if which.number > 0 {
             text += &format!("number = {}\n", which.number + 1);
         }
@@ -270,11 +270,11 @@ impl Session {
     }
 }
 
-/// Where a structure's file is, as a line: an archive's entry by its name, another as
+/// Where a structure's file or a map's is, as a line: an archive's entry by its name, another as
 /// [`file_in`] says.
 fn place(path: &Path, folder: &Path) -> Result<String, String> {
     if let Some(entry) = fetch::entry_at(path) {
-        return Ok(format!("entry = {}", quoted(entry.id())));
+        return Ok(format!("entry = {}", quoted(&entry.id())));
     }
     Ok(format!("file = {}", file_in(path, folder)?))
 }

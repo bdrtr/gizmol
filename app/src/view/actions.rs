@@ -68,7 +68,7 @@ pub(super) fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_
         Some(Asked::Do(action)) => view.perform(world, action),
         Some(Asked::Fetch { entries, beside }) => {
             let then = if beside { Then::Beside } else { Then::Open };
-            view.errands.fetch(entries, then);
+            view.errands.ask_for(entries, then);
         }
         Some(Asked::Paper(text)) => match text.as_str() {
             "" => view.page.paper = None,
@@ -97,7 +97,7 @@ pub(super) fn follow_menu(world: &mut World, view: &mut View, input: &Input, on_
         }
         Some(Asked::Unknown(typed)) => {
             let text = format!(
-                "{typed}: not an identifier; one is like 4HHB (the PDB) or P69905 (UniProt)"
+                "{typed}: not an identifier; one is like 4HHB (the PDB), P69905 (UniProt) or EMD-11638"
             );
             view.notice = Some((text, NOTICE_SECONDS));
         }
@@ -198,6 +198,7 @@ impl View {
             Action::Style(style) => self.restyle((style, self.look().1)),
             Action::ClearPicks => {
                 self.trip = None;
+                self.errands.withdraw();
                 self.select_nothing();
             }
             Action::Select(choice) => self.choose(choice)?,
@@ -274,6 +275,7 @@ impl View {
             | Action::Add
             | Action::Fetch
             | Action::FetchBeside
+            | Action::FetchMaps
             | Action::Command
             | Action::Words
             | Action::Parts
@@ -323,6 +325,7 @@ impl View {
             Action::Values => self.choose_values(),
             Action::Fetch => menu::type_identifier(world, false),
             Action::FetchBeside => menu::type_identifier(world, true),
+            Action::FetchMaps => self.fetch_maps(true)?,
             Action::Command => prompt::open(world),
             Action::Words => menu::type_selection(world, None),
             Action::Paper => {

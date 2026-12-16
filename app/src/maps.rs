@@ -134,6 +134,7 @@ impl Maps {
         for file in &opened.maps {
             for (number, map) in self.read(file)?.iter().enumerate() {
                 let mut asked = asked.next().cloned().unwrap_or_default();
+                asked.level = asked.level.or(crate::fetch::advised_level(file));
                 if opened.are_alone && map.kind == Kind::Volume {
                     // There is nothing in it to be seen through it.
                     asked.shape = asked.shape.or(Some(Shape::Surface));

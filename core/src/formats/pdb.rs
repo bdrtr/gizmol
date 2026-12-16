@@ -49,6 +49,7 @@ use super::{error, ParseError};
 use crate::assembly::{Assembly, Operation};
 use crate::conformations::Conformations;
 use crate::crystal::Crystal;
+use crate::model::Archived;
 use crate::secondary::{Secondary, Span};
 use crate::{bead, dictionary};
 use crate::{AtomLabel, Element, Filling, Trajectory};
@@ -234,6 +235,13 @@ fn assemblies(lines: &[&str], chains: &[&str]) -> Vec<Assembly> {
     made.filter(|a| a.atom_count() > 0).collect()
 }
 
+/// The entry of the Electron Microscopy Data Bank that a `REMARK 900` line names.
+fn volume(line: &str) -> Option<String> {
+    let (_, related) = line.split_once("RELATED ID:")?;
+    let (id, archive) = related.split_once("RELATED DB:")?;
+    (archive.trim() == "EMDB").then(|| id.trim().to_string())
+}
+
 /// Reads a PDB file: its atoms, one frame per model, its CONECT bonds, its helices and strands,
 /// and its assemblies. Of a residue in several conformations, the first.
 pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
@@ -258,6 +266,7 @@ fn read(text: &str, conformations: Conformations) -> Result<Trajectory, ParseErr
     let mut conect: Vec<&str> = Vec::new();
     let mut secondary = Vec::new();
     let mut remark_350: Vec<&str> = Vec::new();
+    let (mut id, mut volumes) = ("", Vec::new());
     let is_left_justified = is_left_justified(text);
     let (mut cell, mut is_crystal) = (None, false);
     let mut group = String::new();
@@ -276,6 +285,7 @@ fn read(text: &str, conformations: Conformations) -> Result<Trajectory, ParseErr
                     title += part;
                 }
             }
+            "HEADER" => id = columns(line, 63, 66),
             "EXPDTA" => is_crystal = true,
             "CRYST1" => {
                 let number = |(from, to)| columns(line, from, to).trim().parse::<f64>();
@@ -346,6 +356,7 @@ fn read(text: &str, conformations: Conformations) -> Result<Trajectory, ParseErr
             "REMARK" if columns(line, 8, 10) == "350" => {
                 remark_350.push(line.get(10..).unwrap_or(""));
             }
+            "REMARK" if columns(line, 8, 10) == "900" => volumes.extend(volume(line)),
             "CONECT" => conect.push(line),
             "HELIX" => secondary.extend(span(
                 line,
@@ -394,6 +405,7 @@ fn read(text: &str, conformations: Conformations) -> Result<Trajectory, ParseErr
     trajectory.orders = dictionary::orders(&trajectory.labels);
     let chains: Vec<&str> = trajectory.labels.iter().map(|l| l.chain.as_str()).collect();
     trajectory.assemblies = assemblies(&remark_350, &chains);
+    trajectory.archived = Archived::stated(id, volumes);
     let cell = trajectory.frames.first().cell;
     let has_axes = axes.iter().flatten().all(|v| v.is_finite());
     trajectory.crystal = Crystal::stated(&group, cell, has_axes.then_some(axes));
@@ -406,6 +418,22 @@ fn read(text: &str, conformations: Conformations) -> Result<Trajectory, ParseErr
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn it_says_which_entry_it_is_and_which_maps_there_are() {
+        let crambin = parse(include_str!("../../tests/data/1crn.pdb")).expect("it reads");
+        let archived = crambin.archived.expect("it says so");
+        assert_eq!((archived.id.as_str(), archived.maps.len()), ("1CRN", 0));
+        let atom = "ATOM      1  CA  GLY A   1       0.000   0.000   0.000  1.00  1.00           C";
+        assert_eq!(parse(atom).expect("it reads").archived, None);
+        let related = "\
+REMARK 900 RELATED ENTRIES
+REMARK 900 RELATED ID: 7A6A   RELATED DB: PDB
+REMARK 900 RELATED ID: EMD-11638   RELATED DB: EMDB
+";
+        let t = parse(&format!("{related}{atom}")).expect("it reads");
+        assert_eq!(t.archived.expect("it says so").maps, ["EMD-11638"]);
+    }
 
     #[test]
     fn b_factors_are_read_and_a_prediction_s_are_its_confidence() {

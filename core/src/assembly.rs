@@ -243,6 +243,7 @@ impl Trajectory {
             },
             structures: Vec::new(),
             crystal: None,
+            archived: self.archived.clone(),
             neighbours: Vec::new(),
             values: None,
         };

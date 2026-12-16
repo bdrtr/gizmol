@@ -245,10 +245,14 @@ impl Alone {
             0 => {
                 let actions = Action::every();
                 let action = actions[lot.draw(actions.len())];
-                // (the files are compared by their names, each written once)
+                // (the files are compared by their names, each written once; and nothing is fetched)
                 let writes = matches!(
                     action,
-                    Action::Picture | Action::CutOut | Action::Film(_) | Action::Save
+                    Action::Picture
+                        | Action::CutOut
+                        | Action::Film(_)
+                        | Action::Save
+                        | Action::FetchMaps
                 );
                 if !writes && !action.needs_a_window() {
                     self.run(&Command::Do(action)).ok();

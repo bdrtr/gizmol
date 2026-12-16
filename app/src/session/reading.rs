@@ -171,19 +171,27 @@ struct Structure {
     smooth: usize,
 }
 
+/// Where something is that is in `file`, seen from `folder`, or is an `entry` of an archive: one of these.
+fn path_of(
+    file: &Option<String>,
+    entry: &Option<String>,
+    folder: &Path,
+) -> Result<PathBuf, String> {
+    match (file, entry) {
+        (Some(file), None) => Ok(find(file, folder)),
+        (None, Some(entry)) => {
+            let found = Entry::parse(entry);
+            let found = found.ok_or_else(|| format!("no entry is called {entry}"))?;
+            Ok(fetch::path_of(&found))
+        }
+        _ => Err("give its `file`, or its `entry`".into()),
+    }
+}
+
 impl Structure {
     fn shown(self, folder: &Path) -> Result<models::Shown, String> {
-        let path = match (&self.file, &self.entry) {
-            (Some(file), None) => find(file, folder),
-            (None, Some(entry)) => {
-                let found = Entry::parse(entry);
-                fetch::path_of(&found.ok_or_else(|| format!("no entry is called {entry}"))?)
-            }
-            _ => {
-                let called = &self.called;
-                return Err(format!("{called}: give its `file`, or its `entry`"));
-            }
-        };
+        let path = path_of(&self.file, &self.entry, folder);
+        let path = path.map_err(|why| format!("{}: {why}", self.called))?;
         let files = Files {
             structure: path,
             run: self.run.iter().map(|file| find(file, folder)).collect(),
@@ -257,7 +265,8 @@ impl PartOf {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct MapOf {
-    file: String,
+    file: Option<String>,
+    entry: Option<String>,
     #[serde(default = "one")]
     number: usize,
     level: f64,
@@ -275,20 +284,22 @@ struct MapOf {
 
 impl MapOf {
     fn shown(self, folder: &Path) -> Result<Shown, String> {
+        let file = path_of(&self.file, &self.entry, folder);
+        let file = file.map_err(|why| format!("a map: {why}"))?;
+        let called = self.file.or(self.entry).unwrap_or_default();
         let shape = Shape::named(&self.shape);
-        let shape =
-            shape.ok_or_else(|| format!("{}: no map is drawn as {}", self.file, self.shape));
+        let shape = shape.ok_or_else(|| format!("{called}: no map is drawn as {}", self.shape));
         if !(self.level.is_finite() && self.level >= 0.0) {
-            return Err(format!("{}: a level is not under 0", self.file));
+            return Err(format!("{called}: a level is not under 0"));
         }
         if self.scale.is_some_and(|v| !(v.is_finite() && v > 0.0)) {
-            return Err(format!("{}: a scale is over 0", self.file));
+            return Err(format!("{called}: a scale is over 0"));
         }
         let near = self.near.as_deref().map(selection).transpose()?;
         let frame = from_one(self.frame)?;
         Ok(Shown {
             which: Which {
-                file: find(&self.file, folder),
+                file,
                 number: from_one(self.number)?,
             },
             contour: Contour {

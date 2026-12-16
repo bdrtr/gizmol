@@ -12,7 +12,8 @@
 //!   [--superpose]              the others laid over the first
 //!   [--superpose-by "chain A and 40-60"]  by this, and what is like it in them
 //! gizmol 4hhb                  fetch an entry of the PDB and view it; a UniProt accession
-//!                              (P69905, AF-P69905-F1) is its structure from AlphaFold's database
+//!                              (P69905, AF-P69905-F1) is its structure from AlphaFold's database;
+//!                              1iep-density, 1iep-differences and EMD-11638 are maps
 //! gizmol                       benzene, built in
 //! gizmol FILE --image OUT.png  draw FILE without a window into OUT.png, as the viewer first shows
 //!   [--size WIDTHxHEIGHT]      it but with no text, then exit (1600x1000 unless given);
@@ -166,7 +167,8 @@ const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose
   SHAPE: lines, surface, see-through-surface
   SCRIPT: commands, one to a line; - for standard input. `help` among them says what there are
   RUN: a trajectory of the structure before it, XTC, TRR, DCD or Amber's; several are one after another
-  IDENTIFIER: an entry of the PDB (4hhb), or a UniProt accession (P69905) for AlphaFold's model
+  IDENTIFIER: an entry of the PDB (4hhb), or a UniProt accession (P69905) for AlphaFold's model,
+  or a map: 1iep-density, 1iep-differences (PDBe), EMD-11638 (the EMDB)
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
   COLOURING: standard, chain, rainbow, b-factor, confidence, charge, hydrophobicity, values (of --values), potential,
              structure (each of several a colour),             or one for everything: orange, ff8c00
@@ -372,6 +374,13 @@ fn parse(args: &[String]) -> Result<Job, String> {
         look.parts.push(Part::read(text, look.colouring)?);
     }
     look.parts.extend(others);
+    // An archive's maps are named by their identifiers, unless there is a file of that name.
+    for file in files.iter_mut().filter(|file| !file.exists()) {
+        let entry = file.to_str().and_then(fetch::Entry::parse);
+        if let Some(entry) = entry.filter(fetch::Entry::is_map) {
+            *file = fetch::path_of(&entry);
+        }
+    }
     let opened = maps::among(&files, false);
     let structures = Files::among(&opened.others).map_or(0, |each| each.len());
     if look.superpose.is_some() && structures < 2 {
@@ -526,6 +535,15 @@ fn source(mut files: Files, look: &view::Look) -> Result<Source, String> {
 
 /// What the command line asks to be shown: the structures, and how they are.
 fn opened(files: Vec<PathBuf>, look: view::Look) -> Result<(Models, First), String> {
+    // (a structure's are fetched as it is read: `source`)
+    #[cfg(not(target_arch = "wasm32"))]
+    for map in files.iter().filter(|path| !path.exists()) {
+        if let Some(entry) = fetch::entry_at(map).filter(fetch::Entry::is_map) {
+            let size = fetch::size_of(std::slice::from_ref(&entry))?;
+            eprintln!("gizmol: {}, {}", entry.describe(), fetch::megabytes(size));
+            fetch::fetch(&entry)?;
+        }
+    }
     let Some(path) = session::among(&files)? else {
         let opened = maps::among(&files, true);
         let mut maps = maps::Maps::default();

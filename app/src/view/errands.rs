@@ -2,7 +2,14 @@
 //! dialog, entries being fetched, a picture, a film, a table, a file of atoms. One of each at a time;
 //! what each is for, and how the last a command began ended, for a script's next line to begin.
 
+use gizmol_core::model::Archived;
+
 use super::*;
+use crate::fetch::{described, megabytes, Sizing};
+
+/// More bytes than this are fetched only once someone has seen how many they are: half a minute's, of a
+/// slow network.
+const LARGE: u64 = 30_000_000;
 
 /// What is done with files once they are chosen or fetched.
 pub(super) enum Then {
@@ -31,6 +38,10 @@ pub(super) struct Errands {
     choosing: Option<(Choosing, Then)>,
     /// The entries being fetched, if some are, and the same of them.
     fetching: Option<(Fetching, Then)>,
+    /// The entries whose size is being asked, if some are, and the same of them.
+    sizing: Option<(Sizing, Then)>,
+    /// Those that are large, and how many bytes: fetched if they are asked for once more.
+    offered: Option<(Vec<Entry>, u64)>,
     /// The picture being drawn, if one is.
     picture: Option<Picture>,
     /// The film being drawn, if one is.
@@ -66,6 +77,18 @@ impl Errands {
         if let Some((fetching, _)) = &self.fetching {
             return Some(format!("fetching {}…", fetching.describe()));
         }
+        if let Some((sizing, _)) = &self.sizing {
+            return Some(format!(
+                "asking how large {} is…",
+                described(&sizing.entries)
+            ));
+        }
+        if let Some((entries, size)) = &self.offered {
+            let (what, size) = (described(entries), megabytes(*size));
+            return Some(format!(
+                "{what}: {size} · ask for it again to fetch it, Esc not to"
+            ));
+        }
         self.picture.as_ref().map(|_| "picture: drawing…".into())
     }
 
@@ -85,8 +108,39 @@ impl Errands {
     /// Starts fetching `entries`, for `then` to be done once they are there; not while others are.
     pub(super) fn fetch(&mut self, entries: Vec<Entry>, then: Then) {
         if self.fetching.is_none() {
+            (self.sizing, self.offered) = (None, None);
             self.fetching = Some((Fetching::start(entries), then));
         }
+    }
+
+    /// Fetches `entries` as [`fetch`](Self::fetch) does, but for maps, which may be large: how large is
+    /// asked first, and one that is has to be asked for twice.
+    pub(super) fn ask_for(&mut self, entries: Vec<Entry>, then: Then) {
+        let is_offered = self.offered.as_ref().is_some_and(|(o, _)| *o == entries);
+        if is_offered || !entries.iter().any(Entry::is_map) {
+            self.fetch(entries, then);
+        } else if self.fetching.is_none() && self.sizing.is_none() {
+            (self.sizing, self.offered) = (Some((Sizing::start(entries), then)), None);
+        }
+    }
+
+    /// Takes back the offer of what is large.
+    pub(super) fn withdraw(&mut self) {
+        self.offered = None;
+    }
+
+    /// Takes in how large what was asked for is: fetches it, unless it `is_large`. Or says why it is not
+    /// to be had.
+    fn weigh(&mut self) -> Result<(), String> {
+        let Some((sizing, then)) = self.sizing.take_if(|(sizing, _)| sizing.is_done()) else {
+            return Ok(());
+        };
+        let entries = sizing.entries.clone();
+        match sizing.finish()? {
+            size if size > LARGE => self.offered = Some((entries, size)),
+            _ => self.fetch(entries, then),
+        }
+        Ok(())
     }
 
     /// Whether a picture is being drawn.
@@ -130,6 +184,33 @@ impl Errands {
     /// A new command begins: how the last ended is no answer to it.
     pub(super) fn begin(&mut self) {
         self.ended = None;
+    }
+}
+
+/// The maps of the structure that is the `entry` fetched, or that its file says it is: what cryo-EM
+/// reconstructed, or an X-ray structure's density and the differences to it.
+fn maps_of(entry: Option<Entry>, stated: Option<&Archived>) -> Result<Vec<Entry>, String> {
+    let stated_entry = stated.and_then(|archived| Entry::parse(&archived.id));
+    if let Some(Entry::AlphaFold(_)) = entry.as_ref().or(stated_entry.as_ref()) {
+        return Err("it is a prediction: no map was measured of it".into());
+    }
+    let volumes = stated.map_or(&[][..], |archived| &archived.maps[..]);
+    match volumes {
+        [] => {}
+        [one] => {
+            let found = Entry::parse(one).filter(Entry::is_map);
+            return Ok(vec![found.ok_or_else(|| format!("no map is called {one}"))?]);
+        }
+        several => {
+            return Err(format!(
+                "its file names several maps: fetch its own by identifier, of {}",
+                several.join(", ")
+            ))
+        }
+    }
+    match entry.or(stated_entry) {
+        Some(Entry::Pdb(id)) => Ok(vec![Entry::Density(id.clone()), Entry::Differences(id)]),
+        _ => Err("its file does not say which entry of the PDB it is".into()),
     }
 }
 
@@ -222,8 +303,37 @@ impl View {
         }
     }
 
+    /// Fetches the maps of the structure that is selected in the list or, with none, of the first, and lays
+    /// them on it. What is large has `to_be_asked_for` twice.
+    pub(super) fn fetch_maps(&mut self, to_be_asked_for: bool) -> Result<(), String> {
+        let model = &self.models.each()[self.chosen_structure().unwrap_or(0)];
+        let entry = model.path().and_then(crate::fetch::entry_at);
+        let maps = maps_of(entry, model.file().archived.as_ref());
+        let maps = maps.map_err(|why| format!("{}: {why}", model.called))?;
+        let is_shown = |map: &Entry| {
+            let path = crate::fetch::path_of(map);
+            let mut shown = self.mapped.shown().iter();
+            shown.any(|shown| shown.which.file == path)
+        };
+        let maps: Vec<Entry> = maps.into_iter().filter(|map| !is_shown(map)).collect();
+        if maps.is_empty() {
+            return Err(format!("{}: its map is shown", model.called));
+        }
+        match to_be_asked_for {
+            true => self.errands.ask_for(maps, Then::Beside),
+            false if self.errands.is_fetching() => {
+                return Err("other entries are being fetched: one command at a time".into());
+            }
+            false => self.errands.fetch(maps, Then::Beside),
+        }
+        Ok(())
+    }
+
     /// Opens the entries once they are fetched; says why, if they are not.
     pub(super) fn follow_fetching(&mut self) {
+        if let Err(why) = self.errands.weigh() {
+            self.say(format!("not fetched: {why}"));
+        }
         let fetched = self.errands.fetching.take_if(|(f, _)| f.is_done());
         let Some((done, then)) = fetched else {
             return;
@@ -297,5 +407,62 @@ impl View {
         };
         let out = still::free_path(&self.folder, &self.models.names(), "png");
         self.draw_picture(out, sheet, page::USUAL / high.max(1.0))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_entry_s_maps_are_those_its_file_names_or_its_density() {
+        let ids = |entry: Option<&str>, id: &str, volumes: &[&str]| {
+            let stated = Archived {
+                id: id.into(),
+                maps: volumes.iter().map(|v| v.to_string()).collect(),
+            };
+            let maps = maps_of(entry.and_then(Entry::parse), Some(&stated));
+            maps.map(|maps| maps.iter().map(Entry::id).collect::<Vec<_>>())
+        };
+        let both = vec!["1IEP-density".to_string(), "1IEP-differences".into()];
+        assert_eq!(ids(Some("1iep"), "1IEP", &[]), Ok(both.clone()));
+        assert_eq!(ids(None, "1iep", &[]), Ok(both), "a file of one's own");
+        let volume = ids(Some("7a4m"), "7A4M", &["EMD-11638"]);
+        assert_eq!(volume, Ok(vec!["EMD-11638".into()]));
+        for (entry, id, volumes, says) in [
+            (Some("P69905"), "AF-P69905-F1", &[][..], "a prediction"),
+            (None, "model", &[], "does not say which entry"),
+            (None, "7A4M", &["EMD-1", "EMD-2"], "several maps"),
+            (None, "7A4M", &["elsewhere"], "no map is called elsewhere"),
+        ] {
+            let why = ids(entry, id, volumes).expect_err(id);
+            assert!(why.contains(says), "{why}");
+        }
+        assert!(maps_of(None, None).is_err());
+    }
+
+    #[test]
+    fn what_is_large_is_asked_for_twice() {
+        let map = || vec![Entry::Volume("11638".into())];
+        let mut errands = Errands::default();
+        let answered = |errands: &mut Errands, size: Result<u64, String>| {
+            errands.sizing = Some((Sizing::of(map(), size), Then::Beside));
+            while !errands.sizing.as_ref().is_some_and(|(s, _)| s.is_done()) {
+                std::thread::yield_now();
+            }
+            errands.weigh()
+        };
+        let none = answered(&mut errands, Err("there is none".into()));
+        assert_eq!(none, Err("there is none".into()));
+        assert!(errands.doing().is_none());
+        assert_eq!(answered(&mut errands, Ok(62_233_797)), Ok(()));
+        assert!(!errands.is_fetching());
+        let said = errands.doing().expect("it says so");
+        assert!(
+            said.starts_with("EMD-11638 from the EMDB: 62 MB · ask for it again"),
+            "{said}"
+        );
+        errands.withdraw();
+        assert!(errands.doing().is_none() && !errands.is_busy());
     }
 }

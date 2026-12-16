@@ -202,7 +202,7 @@ database, MolProbity or GROMACS gives.
 - [x] Colour by values of one's own: a table with a number for each residue, such as how conserved it
       is, drawn on the cartoon and on surfaces, with its key.
 - [x] Structures laid over one another by what is selected: a pocket on a pocket, a domain on a domain.
-- [ ] An entry's map fetched with its identifier, of X-ray and of cryo-EM entries; how large it is
+- [x] An entry's map fetched with its identifier, of X-ray and of cryo-EM entries; how large it is
       said first.
 - [ ] AlphaFold's predicted aligned error as a plot, where what is marked is selected on the model.
 - [ ] A Ramachandran plot: the residues whose backbone is doubtful, a click away.

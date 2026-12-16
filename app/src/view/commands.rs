@@ -94,7 +94,11 @@ impl View {
                 if !menu::is_there(world) && (action.needs_a_window() || to_choose) {
                     return Err(format!("{command}: there is no window here to ask in"));
                 }
-                self.attempt_in(world, *action)?;
+                match action {
+                    // (asked for in so many words, whatever its size)
+                    Action::FetchMaps => self.fetch_maps(false)?,
+                    action => self.attempt_in(world, *action)?,
+                }
             }
             Command::Turn(action, on) => {
                 let panels = Panels::of(world);
