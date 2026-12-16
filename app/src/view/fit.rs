@@ -67,10 +67,10 @@ impl Fitting {
 }
 
 impl View {
-    /// How many times the Q-scores that residues are coloured by changed: what has their colours and is not
-    /// drawn with them goes by it.
-    pub fn fitted(&self) -> u64 {
-        self.fitting.count()
+    /// How many times what residues are coloured by and gizmol works out itself, their Q-scores and
+    /// displacements, changed: what has those colours and is not drawn with them goes by it.
+    pub fn worked_out(&self) -> u64 {
+        self.fitting.count() + self.displacing.count()
     }
 
     /// What the Q-scores are to be of, if something is coloured by them and there is a density.

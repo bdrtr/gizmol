@@ -80,6 +80,8 @@ const LINES: &[&str] = &[
     "colour potential",
     "colour hydrophobicity",
     "colour q-score",
+    "colour displacement",
+    "draw 12-18 as surface, displacement",
     "draw 12-18 as surface, q-score",
     "colour structure",
     "colour teal",

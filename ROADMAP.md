@@ -210,6 +210,24 @@ database, MolProbity or GROMACS gives.
 - [x] What is drawn as a 3D model, GLB and STL, for slides and for printers.
 - [x] How well a model fits its map, residue by residue: the Q-score, as the EMDB gives it.
 
+## 1.6 — What differs between two structures, and where something could bind
+
+An enzyme open and closed, a mutant beside its wild type, a protein with a drug and without: two structures
+are laid over one another today, and what differs is then looked for by eye. And the question before any
+of it, where there is room for a drug, takes another program.
+
+**Done when** someone with two structures of one protein can say from gizmol alone which parts moved, how
+far and what they touch now, and where its pockets are; and every number shown for it is the one that the
+wwPDB's reports, MDAnalysis or fpocket gives, or why not is said.
+
+- [x] How far each residue lies from its like in the structure it is laid over: as a colour and as a table.
+- [ ] From one structure to another as a film: the way between two that are alike.
+- [ ] Side chains that are bent as hardly any is, as the Ramachandran plot has it for backbones.
+- [ ] A map of contacts: which residue is near which, in one structure, and what differs in two.
+- [ ] Sugars as the symbols that papers draw them by (SNFG).
+- [ ] Where water, ions or a ligand are through a run, as a density.
+- [ ] Pockets and cavities: where, how large, between which residues, and through a run.
+
 ## Not in 1.x
 
 Building and editing molecules, docking, running simulations: others do these well, and gizmol
@@ -232,3 +250,7 @@ the smallest; the rest by a guess at how many figures need it, which whoever dra
 
 1.5 turns from showing to judging. The two small ones first, which anyone may need; then by how often
 the answer is looked up elsewhere, again a guess.
+
+1.6 goes from the smallest to the largest. Clashes between atoms are left out, as MolProbity finds them only
+once it has placed every hydrogen its own way; so are working out a potential, which APBS does, and a
+ligand drawn flat.

@@ -420,6 +420,7 @@ impl Action {
             Action::Colour(Colouring::Potential) => "electrostatic potential, of surfaces",
             Action::Colour(Colouring::Values) => "values of your own",
             Action::Colour(Colouring::QScore) => "Q-score: how well it fits its density",
+            Action::Colour(Colouring::Displacement) => "displacement from the first structure",
             Action::Colour(colouring) => {
                 name = colouring.name();
                 &name

@@ -8,6 +8,7 @@ mod chemistry;
 mod clusters;
 mod commands;
 mod conformations;
+mod displaced;
 mod dna;
 mod ensemble;
 mod finish;
@@ -673,6 +674,7 @@ pub fn run() -> bool {
     maps::check(&dir, &mut checks);
     menus::check(&dir, &mut checks);
     fit::check(&dir, &mut checks);
+    displaced::check(&dir, &mut checks);
     surface::check(&dir, &mut checks);
     checks.push((
         "all that is in a window is where it should be on a dense screen, what is written large",

@@ -233,6 +233,9 @@ pub struct Trajectory {
     pub values: Option<Arc<Values>>,
     /// How well its residues fit a map, once that was worked out of one frame ([`crate::map_fit`]).
     pub fit: Option<Arc<Values>>,
+    /// How far its residues lie from their like in the first structure, once that was measured in one frame
+    /// ([`crate::displaced`]).
+    pub displaced: Option<Arc<Values>>,
 }
 
 impl Trajectory {
@@ -268,6 +271,7 @@ impl Trajectory {
             neighbours: Vec::new(),
             values: None,
             fit: None,
+            displaced: None,
         }
     }
 
@@ -496,6 +500,7 @@ impl Trajectory {
             neighbours: self.neighbours.clone(),
             values: self.values.clone(),
             fit: None,
+            displaced: None,
         }
     }
 }

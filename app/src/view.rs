@@ -22,6 +22,7 @@
 mod actions;
 mod clusters;
 mod commands;
+mod displaced;
 mod documents;
 mod drawn;
 mod errands;
@@ -116,6 +117,7 @@ use crate::widgets;
 use crate::writing::{Shown, Writing};
 
 pub use clusters::Clustered;
+use displaced::Displacing;
 use documents::Documents;
 use drawn::Placed;
 pub use drawn::{make_ready, ready};
@@ -219,6 +221,8 @@ pub struct View {
     pub clustered: Option<Clustered>,
     /// How well what is shown fits the density it is shown with, where something is coloured by that.
     fitting: Fitting,
+    /// How far its residues lie from their like in the first structure, where something is coloured by that.
+    displacing: Displacing,
     /// What the colours drawn say ([`Colouring::legend`]).
     pub legend: Vec<String>,
     /// The key to them, while it is shown; whether some of a surface is beyond the potential's map
@@ -400,6 +404,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         bends: false,
         clustered: None,
         fitting: Fitting::default(),
+        displacing: Displacing::default(),
         legend: Vec::new(),
         key: Vec::new(),
         is_beyond: false,

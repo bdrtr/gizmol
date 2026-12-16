@@ -530,6 +530,12 @@ pub(super) const WORDS: &[Word] = &[
         |rest| read_table(rest, |of| Ok(Table::QScores(selection(of)?))),
     ),
     word(
+        "displacements",
+        "SELECTION [into FILE.csv]",
+        "a table of how far each residue lies from its like in the first structure",
+        |rest| read_table(rest, |of| Ok(Table::Displacements(selection(of)?))),
+    ),
+    word(
         "follow-area",
         "SELECTION [beside SELECTION] [into FILE.csv]",
         "a table of the area in every frame",

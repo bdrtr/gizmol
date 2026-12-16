@@ -12,6 +12,7 @@ Last done on 11 December 2026; contacts, atoms written, maps, the fit to them an
 | What holds ligands: π stacks, cation–π contacts, halogen bonds | PLIP 3.0.1 | the ligands of 61 entries | every one of PLIP's 25, 16 and 26, but for one charge and three fluorines |
 | RMSD | CE, as the RCSB PDB runs it | 41 pairs of chains | all, to the hundredth of an Å it gives |
 | Laid by what is selected | numpy; PyMOL 3.2 | 25 pockets, domains and ligands; 9 of them | all, to 10⁻⁶ Å, with as many pairs kept |
+| How far each residue lies from its like | numpy, of places gemmi read | 3093 residues of 9 pairs of entries | all, to the thousandth of an Å it gives |
 | What a map is at an atom | gemmi 0.7.5 | 22 maps of 13 entries | all, to 7·10⁻⁵ σ |
 | How well residues fit a map: the Q-score | the EMDB | 6028 residues of 3 entries | all but 11, to the thousandth it gives |
 | The predicted aligned error | numpy | a dimer by ColabFold, five models, and p53 of AlphaFold's database | all, to 6·10⁻⁷ Å |
@@ -149,6 +150,11 @@ lists which atom goes on which. From their places in the files, numpy has the sa
 over all, to a millionth of an Å, and keeps as many. Of the nine where the residues of both have the same
 numbers, so that PyMOL can pair them by those, it has the same pairs and the same RMSD to 10⁻⁵ Å. (The RMSD over
 all that gizmol says is with the structures as they lie, by the pairs kept; PyMOL's is of a fit to all.)
+
+`--example displaced -- 1ake.cif.gz 4ake.cif.gz` lists how far each residue then lies from its like. Nine pairs were
+held against numpy, which laid them by the same rule out of the places gemmi reads: 1AKE – 4AKE both ways, 4HHB – 1HHO, 1HSG – 1HVR, 1IEP –
+2HYY, 1IEP – 1M17, 2LAO – 1LST, 1LFG – 1LFH and 1BNA – itself. All 3093 distances are the same, to the 0.001 Å that the table has.
+In all but 1IEP – 1M17, which are numbered otherwise, each residue goes with the one of its own number.
 
 The chains:
 

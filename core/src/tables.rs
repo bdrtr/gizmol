@@ -2,6 +2,7 @@
 //! residue moves, and the atoms themselves. Frames and atoms are counted from 1, as files do.
 
 use crate::clusters::{Clusters, Distances};
+use crate::displaced::{self, Like};
 use crate::map_fit;
 use crate::ramachandran::Bend;
 use crate::Trajectory;
@@ -131,6 +132,40 @@ pub fn backbone(trajectory: &Trajectory, marked: &[bool], bends: &[Bend]) -> Str
             bend.share * 100.0,
             bend.verdict().name()
         );
+    }
+    table
+}
+
+/// How far each of `likes` ([`crate::displaced`]) is apart `at` where the atoms are, of those with an atom
+/// `marked` on either side.
+pub fn displacements(
+    trajectory: &Trajectory,
+    marked: &[bool],
+    likes: &[Like],
+    at: &[[f64; 3]],
+) -> String {
+    let who = "chain,residue,number,structure,its chain,its residue,its number,its structure";
+    let mut table = format!("{who},{}\n", displaced::NAME);
+    let is_marked = |like: &&Like| {
+        let mut atoms = like.atoms.iter().flat_map(|atoms| atoms.clone());
+        atoms.any(|atom| marked[atom as usize])
+    };
+    for like in likes.iter().filter(is_marked) {
+        let apart = like.apart(at);
+        if apart.is_nan() {
+            continue;
+        }
+        for atom in like.traces.map(|atom| atom as usize) {
+            let label = &trajectory.labels[atom];
+            let structure = trajectory.structures.get(trajectory.structure_of(atom));
+            for part in [&label.chain, &label.residue, &label.number] {
+                table += &field(part);
+                table.push(',');
+            }
+            table += &structure.map_or(String::new(), |s| field(&s.name));
+            table.push(',');
+        }
+        table += &format!("{apart:.3}\n");
     }
     table
 }

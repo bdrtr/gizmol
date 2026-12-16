@@ -74,6 +74,8 @@ pub enum Colouring {
     Values,
     /// Each residue by how well it fits a map ([`Trajectory::fit`]).
     QScore,
+    /// Each residue by how far it lies from its like in the first structure ([`Trajectory::displaced`]).
+    Displacement,
     /// A surface by a potential's map.
     Potential,
     /// By structure, of several.
@@ -147,7 +149,7 @@ const RAINBOW: [[f32; 3]; 9] = [
 impl Colouring {
     /// Every colouring there is but for those of [one's own](Colouring::Own), in the order a viewer
     /// steps through them.
-    pub const ALL: [Colouring; 11] = [
+    pub const ALL: [Colouring; 12] = [
         Colouring::Standard,
         Colouring::Chain,
         Colouring::Rainbow,
@@ -157,6 +159,7 @@ impl Colouring {
         Colouring::Hydrophobicity,
         Colouring::Values,
         Colouring::QScore,
+        Colouring::Displacement,
         Colouring::Potential,
         Colouring::Structure,
     ];
@@ -173,6 +176,7 @@ impl Colouring {
             Colouring::Hydrophobicity => "hydrophobicity",
             Colouring::Values => "values",
             Colouring::QScore => "Q-score",
+            Colouring::Displacement => "displacement",
             Colouring::Potential => "potential",
             Colouring::Structure => "structure",
             Colouring::Own(colour) => return colour.to_string().into(),
@@ -204,6 +208,7 @@ impl Colouring {
         match self {
             Colouring::Values => trajectory.values.as_deref(),
             Colouring::QScore => trajectory.fit.as_deref(),
+            Colouring::Displacement => trajectory.displaced.as_deref(),
             _ => None,
         }
     }
@@ -222,7 +227,9 @@ impl Colouring {
                 let mut labels = trajectory.labels.iter();
                 labels.any(|label| hydrophobicity(&label.residue).is_some())
             }
-            Colouring::Values | Colouring::QScore => self.given(trajectory).is_some(),
+            Colouring::Values | Colouring::QScore | Colouring::Displacement => {
+                self.given(trajectory).is_some()
+            }
             Colouring::Potential => false,
             Colouring::Structure => trajectory.structures.len() > 1,
             _ => true,
@@ -257,6 +264,11 @@ impl Colouring {
             Colouring::QScore => {
                 let said = trajectory.fit.as_ref().map(|fit| fit.said());
                 return Some(said.unwrap_or_else(|| "Q-score: there is no density to fit".into()));
+            }
+            Colouring::Displacement => {
+                let said = trajectory.displaced.as_ref().map(|values| values.said());
+                let none = || "displacement: there is no structure beside the first".into();
+                return Some(said.unwrap_or_else(none));
             }
             Colouring::Charge => {
                 let most = most_charged(trajectory);
@@ -333,7 +345,7 @@ impl Colouring {
                     *colour = numbers[i].map_or(*colour, hydrophobicity::colour);
                 }
             }
-            Colouring::Values | Colouring::QScore => {
+            Colouring::Values | Colouring::QScore | Colouring::Displacement => {
                 let by_value = values::colours(self.given(trajectory), trajectory, polymer);
                 for (i, colour) in colours.iter_mut().enumerate().filter(|(i, _)| carbon(*i)) {
                     *colour = by_value[i].unwrap_or(*colour);
@@ -363,7 +375,7 @@ impl Colouring {
                     |(is, number): (_, Option<f32>)| number.map_or(is, hydrophobicity::colour);
                 colours.map(colour).collect()
             }
-            Colouring::Values | Colouring::QScore => {
+            Colouring::Values | Colouring::QScore | Colouring::Displacement => {
                 let by_value =
                     values::colours(self.given(trajectory), trajectory, polymer).into_iter();
                 let colours = self.atoms(trajectory, polymer).into_iter().zip(by_value);
@@ -428,7 +440,7 @@ impl Colouring {
                 }
                 colours
             }
-            Colouring::Values | Colouring::QScore => {
+            Colouring::Values | Colouring::QScore | Colouring::Displacement => {
                 let by_value = values::colours(self.given(trajectory), trajectory, polymer);
                 let mut colours = Colouring::Standard.residues(trajectory, polymer, structure);
                 for ((_, trace), colour) in polymer.monomers().zip(&mut colours) {

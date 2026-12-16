@@ -17,7 +17,7 @@ the window, with its key beside it. Who opens it for the first time is better of
 - [Sites and hidden parts](#sites-and-hidden-parts)
 - [Undo](#undo)
 - [The sequence](#the-sequence)
-- [Several structures](#several-structures)
+- [Several structures](#several-structures): [what moved](#what-moved)
 - [Biological assemblies](#biological-assemblies)
 - [What a crystal has beside it](#what-a-crystal-has-beside-it)
 - [Trajectories](#trajectories): [whole molecules](#whole-molecules-and-the-box), [frames at once](#several-frames-at-once)
@@ -201,12 +201,14 @@ C steps through them.
 - **Values**: each residue by [a number of your own](#values-of-your-own), out of a table.
 - **Q-score**: each residue by [how well it fits](#how-well-a-model-fits) the density that is open, blue where it
   does and red where it does not.
+- **Displacement**: each residue by [how far it lies from its like](#what-moved) in the first of several structures,
+  blue where it does not and red from 5 Å on.
 - **Potential**: a surface by an electrostatic potential whose [map](#the-potential-on-a-surface) is
   open, red under zero and blue over it. Atoms and the cartoon are as in the standard colours.
 
 The text in the corner says what the ends of a scale are.
 
-The colours of chains, the rainbow, values, Q-scores, structures, contacts, confidence, hydrophobicity and of maps can be told apart by someone who
+The colours of chains, the rainbow, values, Q-scores, displacements, structures, contacts, confidence, hydrophobicity and of maps can be told apart by someone who
 does not see red or green as others do: their least difference is checked as it looks to eyes without the cones
 for either, not only to all three. Where a figure has few chains, the first four are the farthest apart.
 
@@ -535,6 +537,30 @@ chains or residues were paired.
 
 The fit is of the first frames, and a trajectory moves as a whole with it. A structure with fewer
 frames than another stays in its last while that plays.
+
+### What moved
+
+With one laid over the other, colour them by displacement (C, or the Colour menu): each residue by how far its alpha carbon,
+or its C4′ in DNA and RNA, lies from that of its like in the first structure. Blue is where the two agree,
+red is 5 Å and more.
+
+```bash
+gizmol 1ake 4ake --superpose --colour displacement --key
+```
+
+Adenylate kinase with its inhibitor and without: the core is blue, and the two parts that close over the inhibitor are red.
+`displacements all into moved.csv` has the numbers, a line for each residue with its like; `displacements chain A
+and 40-60` a few of them.
+
+- Chains go together by their sequences, and of several that are alike the nearest two; residues as those are
+  aligned, however they are numbered. What has no like in the other, such as a loop that one of them lacks, is yellow.
+- In the first structure each residue has the farthest of all that are like it.
+- It is of the structures as they lie. Laid by everything, what moved is what does not agree with the rest; laid by a
+  domain (select it, then M), it is how the others stand to that. Chains that two crystals have arranged otherwise
+  are far apart all along: that is how they are arranged, and not a change in any. Not laid over one another, the
+  corner says so.
+- Through a run it is of the frame shown. With [several frames at once](#several-frames-at-once) each is held to the
+  first of them.
 
 ## How far to trust a prediction
 
@@ -1123,7 +1149,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | | |
 |---|---|
 | Files | `open FILE or IDENTIFIER...`, `add` the same beside what is shown, `close NAME`, `call NAME NEW`, `save FILE.gizmol` or `.gzs`, `run FILE`; `fetch maps` has [the maps](#the-map-of-an-entry) of the entry shown, `fetch` asks in the window, where `resume` opens what was shown the last time |
-| Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `conformations all` or `first`, `superpose on`, `superpose by SELECTION` or `superpose off` |
+| Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `conformations all` or `first`, `superpose on`, `superpose by SELECTION` or `superpose off`; `displacements SELECTION into FILE.csv`, [how far each residue lies](#what-moved) from its like in the first |
 | A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `frames all`, `frames 1-1000 by 50` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` and `clusters SELECTION within 2` or `off` in the window: [what it comes down to](#what-a-run-comes-down-to) |
 | A prediction | `pae`, `pae FILE`, `pae P69905` or `pae off`: [how far to trust it](#how-far-to-trust-a-prediction), in the window |
 | A protein | `ramachandran on` or `off`: [which residues are doubtful](#which-residues-are-doubtful), in the window; `backbone SELECTION`, the same as a table |
@@ -1251,7 +1277,7 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 
 --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
 --colour standard | chain | rainbow | b-factor | confidence | charge |
-         hydrophobicity | values | q-score | potential | structure
+         hydrophobicity | values | q-score | displacement | potential | structure
 --colour orange | ff8c00                            everything in a colour of your own
 --values "TABLE column NAME from LOW to HIGH"       residues by the numbers a table has for them
 --background grey | white | black | transparent     transparent with --image

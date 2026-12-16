@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gizmol_core::area::Open;
+use gizmol_core::displaced::Like;
 use gizmol_core::map::Map;
 use gizmol_core::measure::Measure;
 use gizmol_core::motion::followed_in;
@@ -34,6 +35,8 @@ pub enum Table {
     Backbone(Selection),
     /// How well each residue of this fits the density shown, in the frame shown.
     QScores(Selection),
+    /// How far each residue of this lies from its like in the first structure, in the frame shown.
+    Displacements(Selection),
     /// The area of each residue of this, in the frame shown.
     Areas(Bare),
     /// The contacts of this with the rest, and in how much of the run each is there.
@@ -66,6 +69,7 @@ pub enum Source {
     Clusters(Alike, Option<f64>),
     Backbone(Arc<Trajectory>, Arc<Polymer>, Vec<bool>, usize),
     QScores(Arc<Trajectory>, Arc<Map>, Vec<bool>, usize),
+    Displacements(Arc<Trajectory>, Arc<Vec<Like>>, Vec<bool>, usize),
     Areas(Arc<Trajectory>, Vec<bool>, Open, usize),
     AreaFollowed(Arc<Trajectory>, Open),
     Contacts(Counted),
@@ -105,6 +109,11 @@ impl Source {
                     return Err(format!("none of its atoms is in {}", map.name));
                 }
                 tables::q_scores(of, &q)
+            }
+            Source::Displacements(of, likes, marked, frame) => {
+                measuring::have_frame(of, *frame).await;
+                let now = of.frames.at(*frame);
+                tables::displacements(of, marked, likes, now.exact())
             }
             Source::Areas(of, marked, open, frame) => {
                 measuring::have_frame(of, *frame).await;

@@ -56,8 +56,8 @@ pub struct Paint {
     pub colouring: Colouring,
     /// What gives its places theirs instead, if that is a potential.
     pub potential: Option<Potential>,
-    /// How many times those changed that its atoms have by how well they fit a map, if they have such.
-    pub fitted: u64,
+    /// How many times what its atoms are coloured by had changed, if gizmol works that out itself.
+    pub worked_out: u64,
     /// Whether each atom's part of it is drawn; `None`, all of it.
     pub shown: Option<Vec<bool>>,
     /// Whether each place is as dark as it lies deep ([`gizmol_core::sky`]).
@@ -365,7 +365,7 @@ mod tests {
     const WHOLE: Paint = Paint {
         colouring: Colouring::Standard,
         potential: None,
-        fitted: 0,
+        worked_out: 0,
         shown: None,
         shaded: false,
         centre: [0.0; 3],

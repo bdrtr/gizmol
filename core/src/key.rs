@@ -163,10 +163,12 @@ impl<'a> Drawn<'a> {
                 let numbers = of_atoms(trajectory);
                 Some(numbers.iter().map(Option::is_some).collect())
             }
-            Colouring::Values | Colouring::QScore => colouring.given(trajectory).map(|given| {
-                let colours = values::colours(Some(given), trajectory, polymer);
-                colours.iter().map(Option::is_some).collect()
-            }),
+            Colouring::Values | Colouring::QScore | Colouring::Displacement => {
+                colouring.given(trajectory).map(|given| {
+                    let colours = values::colours(Some(given), trajectory, polymer);
+                    colours.iter().map(Option::is_some).collect()
+                })
+            }
             _ => None,
         };
         if let Some(coloured) = &of_residues {
@@ -278,7 +280,9 @@ impl<'a> Drawn<'a> {
                 let of = "hydrophobicity (Kyte–Doolittle)";
                 lines.push(scale(of, ends, hydrophobicity::along));
             }
-            Colouring::Values | Colouring::QScore if self.has_values() => {
+            Colouring::Values | Colouring::QScore | Colouring::Displacement
+                if self.has_values() =>
+            {
                 if let Some(values) = self.colouring.given(t) {
                     let is_coloured = |i: &usize| self.own[*i];
                     let atoms = (0..self.atoms.len()).filter(|&i| self.atoms[i]);
@@ -459,7 +463,10 @@ impl<'a> Drawn<'a> {
             Some(_)
                 if matches!(
                     self.colouring,
-                    Colouring::Hydrophobicity | Colouring::Values | Colouring::QScore
+                    Colouring::Hydrophobicity
+                        | Colouring::Values
+                        | Colouring::QScore
+                        | Colouring::Displacement
                 ) =>
             {
                 true

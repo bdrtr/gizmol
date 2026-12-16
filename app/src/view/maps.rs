@@ -276,6 +276,7 @@ impl View {
             Colouring::QScore => {
                 self.mapped.density().is_some() && !self.trajectory.elements.is_empty()
             }
+            Colouring::Displacement => self.trajectory.structures.len() > 1,
             _ => colouring.suits(&self.trajectory),
         }
     }

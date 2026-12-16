@@ -168,3 +168,6 @@ follow-clusters chain A within 2 into clusters.csv
 colour Q-score
 q-scores chain A
 q-scores all into fit.csv
+colour displacement
+displacements chain A
+displacements all into moved.csv

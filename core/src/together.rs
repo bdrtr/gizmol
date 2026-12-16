@@ -144,6 +144,7 @@ impl Trajectory {
             neighbours,
             values: None,
             fit: None,
+            displaced: None,
         }
     }
 }

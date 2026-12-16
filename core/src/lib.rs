@@ -11,6 +11,7 @@
 //! - [`assembly`]: the biological assemblies a file states, and their making.
 //! - [`together`]: several structures as one system, and none of them joined to another.
 //! - [`superpose`]: one structure laid over another, and how near they come.
+//! - [`displaced`]: how far each residue then lies from its like.
 //! - [`motion`]: a run's frames laid over one of them, and how far and how much it moves.
 //! - [`clusters`]: a run's frames in clusters that are alike, and what stands for each.
 //! - [`tables`]: what is measured in each frame, and the atoms, as CSV.
@@ -68,6 +69,7 @@ pub mod contacts;
 pub mod contour;
 pub mod crystal;
 pub mod dictionary;
+pub mod displaced;
 pub mod element;
 pub mod ensemble;
 pub mod files;

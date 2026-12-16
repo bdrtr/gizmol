@@ -209,9 +209,13 @@ fn paired(moved: Posed, onto: Posed) -> Result<(Pairs, Vec<(u32, u32)>), String>
 
 /// The chains of a structure, with their letters as they are aligned.
 fn chains(p: Posed) -> Vec<(Chain, Vec<Letter>)> {
-    let amino = p.polymer.residue_count();
-    let chains = sequence::chains(p.trajectory, p.polymer).into_iter();
-    let lettered = chains.map(|chain| {
+    letters(sequence::chains(p.trajectory, p.polymer), p.polymer)
+}
+
+/// `chains`, those of `polymer`, with their letters as they are aligned.
+pub(crate) fn letters(chains: Vec<Chain>, polymer: &Polymer) -> Vec<(Chain, Vec<Letter>)> {
+    let amino = polymer.residue_count();
+    let lettered = chains.into_iter().map(|chain| {
         let letters = chain.monomers.iter();
         let letters = letters.map(|m| Letter::new(m.letter, m.index >= amino));
         (letters.collect(), chain)
@@ -590,7 +594,7 @@ fn greatest(mut m: [[f64; 4]; 4]) -> [f64; 4] {
 }
 
 /// An amino acid or a nucleotide, as sequences are aligned.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Letter {
     /// An amino acid, by its place in BLOSUM62's table.
     Amino(u8),

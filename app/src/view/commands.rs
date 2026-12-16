@@ -704,6 +704,10 @@ impl View {
                 let (map, atoms) = (self.density()?, self.find(of)?.set.atoms);
                 Source::QScores(self.trajectory.clone(), map, atoms, self.frame())
             }
+            Table::Displacements(of) => {
+                let (likes, atoms) = (self.likes()?, self.find(of)?.set.atoms);
+                Source::Displacements(self.trajectory.clone(), likes, atoms, self.frame())
+            }
             Table::Areas(of) => {
                 let (atoms, open) = self.open_of(of)?;
                 Source::Areas(self.trajectory.clone(), atoms, open, self.frame())

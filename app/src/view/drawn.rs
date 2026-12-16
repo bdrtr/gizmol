@@ -56,6 +56,7 @@ pub(super) fn refresh(world: &mut World, view: &mut View) {
     view.follow_selection();
     view.follow_potential();
     view.follow_fit();
+    view.follow_displacement();
     // (while those are worked out again, what is on the screen stays)
     if view.is_stale() && !view.fitting.is_at_work() {
         redraw(world, view);
@@ -115,6 +116,9 @@ fn redraw(world: &mut World, view: &mut View) {
     };
     let wanted = view.wanted();
     let shapes = view.shapes(&wanted);
+    let displacement = view
+        .is_coloured_by(Colouring::Displacement)
+        .then(|| view.displacement_said());
     let (t, plan) = (&view.trajectory, &view.plan);
     let colours = plan.atom_colours(t, &view.polymer);
     let legends = plan.drawing().into_iter().map(|part| plan.look(part).1);
@@ -124,6 +128,7 @@ fn redraw(world: &mut World, view: &mut View) {
         Colouring::Potential => Some(view.potential_said(is_beyond)),
         Colouring::Values => view.models.without_values().or_else(|| c.legend(t)),
         Colouring::QScore => Some(view.fit_said()),
+        Colouring::Displacement => displacement.clone(),
         c => c.legend(t),
     });
     let mut legend: Vec<String> = legends.collect();
@@ -264,8 +269,8 @@ impl View {
                 .clone()
                 .filter(|_| colouring == Colouring::Potential)
         };
-        let fitted = |colouring| match colouring {
-            Colouring::QScore => self.fitting.count(),
+        let worked_out = |colouring| match colouring {
+            Colouring::QScore | Colouring::Displacement => self.worked_out(),
             _ => 0,
         };
         let wanted = plan.surfaces.iter().map(|skin| Wanted {
@@ -277,7 +282,7 @@ impl View {
             paint: Paint {
                 colouring: plan.look(skin.part).1,
                 potential: by(plan.look(skin.part).1),
-                fitted: fitted(plan.look(skin.part).1),
+                worked_out: worked_out(plan.look(skin.part).1),
                 shown: skin.shown.clone(),
                 shaded: self.finish.light == Light::Soft,
                 centre: self.eye.centre,
