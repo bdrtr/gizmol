@@ -113,7 +113,7 @@ those decisions into entities and input into actions.
 `.github/workflows/release.yml` runs it on the three, Linux and Windows on x86-64 and on ARM. To
 release: set the version in `Cargo.toml`, `CITATION.cff` (with the date) and
 `python/src/gizmol/__init__.py`, write its part of `CHANGELOG.md` (what changed for someone who uses
-gizmol) and what the README says of the program, and push the tag, `v0.5.0`. The engine must be at a
+gizmol) and what the README says of the program, and push the tag, `v0.6.0`. The engine must be at a
 release of Gizmo then (`tag`, in all three places in `Cargo.toml`), not at a commit of its main: if
 gizmol needs what is not released yet, Gizmo is released first. That makes a draft of the release,
 with a picture of the window on each system among the run's artifacts to look at before it is

@@ -5,6 +5,13 @@ any of them may change how something works.
 
 ## [Unreleased]
 
+## [0.6.0] — 2026-12-16
+
+How far a structure can be trusted, and what it says: AlphaFold's predicted aligned error, the Ramachandran
+plot, how well a model fits its map, the few frames that stand for a run, and values of your own on the
+residues. What is drawn can go on into slides as a 3D model. Its engine is Gizmo 0.15.0, as 0.5.0's. Sessions of
+0.5.0 open as they were.
+
 - Residues coloured by values of your own, out of a table: how conserved each is, what its mutations do, or the
   RMSF and areas that gizmol writes itself. `values scores.csv column grade from 1 to 9`, `--values`, or the
   Colour menu; on the cartoon, surfaces, and the carbons, with its scale in the key to the colours. A residue that
@@ -38,6 +45,8 @@ any of them may change how something works.
   q.csv` has them as a table. Of 6028 residues of three entries all but eleven have the number the EMDB has.
 - Fixed: a CCP4 map of a crystal described along other axes than is usual for its space group, such as P 21 2 21
   of 1AKE, was taken for a microscope's: its level was not in σ, and it ended at the unit cell's walls.
+
+[0.6.0]: https://github.com/bdrtr/gizmol/releases/tag/v0.6.0
 
 ## [0.5.0] — 2026-12-16
 

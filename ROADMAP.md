@@ -4,7 +4,7 @@ Where gizmol is going, in the order it is meant to get there. A stage is done wh
 holds, not when its list is ticked: the list is the best guess at what that takes. Numbers are
 targets, not measurements.
 
-0.5.0 has what the stages 0.2 to 0.6, 1.1, 1.3 and 1.4 list; of 1.0 all but a paper, and of 1.2 all but
+0.6.0 has what the stages 0.2 to 0.6, 1.1 and 1.3 to 1.5 list; of 1.0 all but a paper, and of 1.2 all but
 the measurements on machines of their own. What gizmol lacks is below. *(first)* marks a good first
 contribution: one module, with something beside it to copy.
 
