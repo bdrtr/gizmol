@@ -51,6 +51,8 @@ const PADDING: f32 = 10.0;
 /// The width of a number under a plot, and how far apart two are or so.
 const NUMBER: f32 = 90.0;
 const APART: f32 = 108.0;
+/// The least there is between two residues' numbers.
+const ROOM: f32 = 52.0;
 /// How thick the line is, and how large the dot where it is marked.
 const THICK: f32 = 2.0;
 const DOT: f32 = 8.0;
@@ -773,6 +775,20 @@ fn name(system: &Trajectory, atom: u32) -> String {
     }
 }
 
+/// What the residue that `atom` stands for is called, shorter: `THR 30`, or `A THR 30` where its chain has a
+/// name and is not the only one.
+pub fn residue_at(system: &Trajectory, atom: u32) -> String {
+    let Some(label) = label_of(system, atom) else {
+        return unnamed(system, atom);
+    };
+    let said = format!("{} {}", label.residue, label.number);
+    let is_alone = || (system.labels.iter()).all(|other| other.chain == label.chain);
+    match label.chain.is_empty() || is_alone() {
+        true => said,
+        false => format!("{} {said}", label.chain),
+    }
+}
+
 /// Which of the atoms measured stands for the residue of `atom`, or is it.
 fn place_of(atom: u32, motion: &Motion, system: &Trajectory, start: u32) -> Option<usize> {
     let atoms = &motion.atoms.atoms;
@@ -824,29 +840,51 @@ fn residues_along(
     system: &Trajectory,
     start: u32,
 ) -> Vec<(f32, String)> {
-    let atoms = &motion.atoms.atoms;
+    let atoms: Vec<u32> = motion.atoms.atoms.iter().map(|a| start + a).collect();
+    match motion.atoms.kind {
+        Kind::Atoms => atoms_along(&atoms, width, system),
+        _ => numbers_along(&atoms, width, system),
+    }
+}
+
+/// The names of `atoms` along a `width`, of those that have room there, and how far along each is.
+fn atoms_along(atoms: &[u32], width: f32, system: &Trajectory) -> Vec<(f32, String)> {
+    let each = (width - 1.0) / (atoms.len().max(2) - 1) as f32;
+    let mut marks: Vec<(f32, String)> = Vec::new();
+    for (k, &atom) in atoms.iter().enumerate() {
+        let x = k as f32 * each;
+        if marks.last().is_none_or(|(before, _)| x - before >= ROOM) {
+            let name = label_of(system, atom).map(|label| label.name.to_string());
+            marks.push((x, name.unwrap_or_else(|| unnamed(system, atom))));
+        }
+    }
+    marks
+}
+
+/// What an atom that has no name is called.
+fn unnamed(system: &Trajectory, atom: u32) -> String {
+    format!("#{}", system.number_of(atom as usize))
+}
+
+/// The round numbers of the residues that `atoms` of `system` stand for along a `width`, with their chains
+/// where there are several, and how far along each is, pixels.
+pub fn numbers_along(atoms: &[u32], width: f32, system: &Trajectory) -> Vec<(f32, String)> {
     let each = (width - 1.0) / (atoms.len().max(2) - 1) as f32;
     // One, two or five times a power of ten residues are at least this far apart.
-    let room = 52.0;
     let tens = (0..).flat_map(|k| [1, 2, 5].map(|m| m * 10_i64.pow(k)));
-    let step = tens.take(18).find(|step| *step as f32 * each >= room);
+    let step = tens.take(18).find(|step| *step as f32 * each >= ROOM);
     let step = step.unwrap_or(i64::MAX);
-    let several =
-        (1..atoms.len()).any(|k| are_apart(system, start + atoms[k - 1], start + atoms[k]));
+    let several = (1..atoms.len()).any(|k| are_apart(system, atoms[k - 1], atoms[k]));
     let (mut marks, mut last): (Vec<(f32, String)>, _) = (Vec::new(), None);
     for (k, &atom) in atoms.iter().enumerate() {
         let x = k as f32 * each;
-        if marks.last().is_some_and(|(before, _)| x - before < room) {
+        if marks.last().is_some_and(|(before, _)| x - before < ROOM) {
             continue;
         }
-        let Some(label) = label_of(system, start + atom) else {
-            marks.push((x, format!("#{}", system.number_of((start + atom) as usize))));
+        let Some(label) = label_of(system, atom) else {
+            marks.push((x, unnamed(system, atom)));
             continue;
         };
-        if motion.atoms.kind == Kind::Atoms {
-            marks.push((x, label.name.to_string()));
-            continue;
-        }
         let number = label.number.parse::<i64>().ok();
         if number.is_none_or(|number| number % step != 0) {
             continue;

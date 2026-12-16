@@ -109,7 +109,7 @@ with its session file; `view/documents.rs`). Add a feature to the module it is a
 | Chemistry and structure | `bonds.rs`, `dictionary.rs` (bond orders of the standard residues, from the wwPDB's Chemical Component Dictionary), `chemistry.rs` (donors, acceptors, hydrogens) + `chemistry/rings.rs` (flat rings), `polymer.rs`, `secondary.rs`, `sequence.rs`, `contacts.rs` + `contacts/` (rings, water, the middle of a `Group`, `Shares` of a run), `area.rs` (SASA), `measure.rs`, `superpose.rs` |
 | Simulations | `whole.rs`, `motion.rs` (fitting, RMSD, RMSF), `smooth.rs`, `tables.rs`, `plot.rs` |
 | Maps | `map.rs`, `contour.rs`, `net.rs` |
-| What is drawn | `select.rs` + `select/` (the selection language: read, which atoms, atoms named), `scene.rs` + `scene/plan.rs` (which part draws what), `site.rs`, `style.rs`, `colour.rs`, `values.rs` (numbers of someone's own for the residues, out of a table: `Given` says which, `Table` is it read, `Values` are the atoms'), `cartoon.rs`, `surface.rs`, `borders.rs`, `mesh.rs`, `sky.rs`, `notes.rs`, `key.rs`, `paper.rs`, `sight.rs`, `pick.rs` |
+| What is drawn | `select.rs` + `select/` (the selection language: read, which atoms, atoms named), `scene.rs` + `scene/plan.rs` (which part draws what), `site.rs`, `style.rs`, `colour.rs`, `values.rs` (numbers of someone's own for the residues, out of a table: `Given` says which, `Table` is it read, `Values` are the atoms'), `cartoon.rs`, `surface.rs`, `borders.rs`, `mesh.rs`, `sky.rs`, `notes.rs`, `aligned_error.rs` (how far a prediction trusts where its parts lie), `key.rs`, `paper.rs`, `sight.rs`, `pick.rs` |
 | Helpers | `cells.rs` (neighbour search), `vector.rs`, `parallel.rs` (on one thread where there is one, as in a browser), `samples.rs` |
 
 `core/examples/` are tools run against real files: `inspect` (what a file is read as), `archive` (every file of
@@ -122,7 +122,7 @@ a folder read and made into shapes), `spoiled` (real files damaged thousands of 
 | The state | `view.rs` + `view/`, `models.rs`, `history.rs`, `session.rs` + `session/` (the file read, the file written), `last.rs` (what is shown, kept every few seconds), `settings.rs` |
 | Commands | `command.rs` + `command/` (the table, reading, writing), `script.rs`, `prompt.rs`, `record.rs`, `controls.rs` (every action, its key and its menu, in one table), `menu.rs` |
 | Drawing | `draw.rs`, `copies.rs`, `skin.rs`, `contours.rs`, `maps.rs` + `view/maps.rs`, `outline.rs`, `background.rs`, `finish.rs` (light, outlines, depth cueing), `marks.rs`, `notes.rs`, `hud.rs`, `key.rs`, `page.rs` |
-| Panels | `parts.rs` + `parts/`, `sequence.rs`, `timeline.rs`, `slider.rs`, `plots.rs`, `measuring.rs`, `tabling.rs`, `widgets.rs` |
+| Panels | `parts.rs` + `parts/`, `sequence.rs`, `timeline.rs`, `slider.rs`, `plots.rs`, `trust.rs` (the predicted aligned error), `measuring.rs`, `tabling.rs`, `widgets.rs` |
 | Camera and time | `view/eye.rs` (`Eye`: the camera, what it turns about, what the whole view frames), `view/pointer.rs` (the mouse over the molecule: a drag, a click, the wheel), `orbit.rs`, `pace.rs` (`Playback`), `tour.rs` + `view/tour.rs` |
 | Out and in | `still.rs` (pictures), `film.rs`, `video.rs`, `mp4.rs`, `writing.rs` (atoms); `open.rs`, `fetch.rs`, `console.rs` |
 | Its own test | `selftest.rs` + `selftest/`: the viewer driven without a window, a check at a time |
@@ -186,6 +186,7 @@ The code names things in plain words. Where those are not the words of the field
 | `Placed` | What is on the screen, which can be behind what is asked for while a surface is made. |
 | `Said::Answer`, `Said::Note` | What a command answers (to standard output) and what it reports doing (to standard error). |
 | `Archived` | What a file says it is in the public archives: its PDB entry, and the EMDB's maps of it. |
+| `AlignedError`, `Trust` | AlphaFold's predicted aligned error (PAE), as its file has it; and it shown, with the atom that stands for each of its residues. |
 | `Sizing` | How large entries are being asked, before they are fetched. |
 | `Errands`, `Then` | What the view waits for, each on a thread of its own (the file dialog, entries fetched, a picture, a film, a table), and what is done with files once they are chosen or fetched. |
 | `Gesture` | A press of the mouse's buttons over the molecule, to its release: a drag or a click. |

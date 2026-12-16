@@ -467,7 +467,7 @@ pub(crate) fn on_scale(along: f32) -> [f32; 3] {
 }
 
 /// The colour `along` `steps`, from 0 at the first, 1 a step.
-fn between(steps: &[[f32; 3]], along: f32) -> [f32; 3] {
+pub(crate) fn between(steps: &[[f32; 3]], along: f32) -> [f32; 3] {
     let from = (along.max(0.0) as usize).min(steps.len() - 2);
     let by = along - from as f32;
     [0, 1, 2].map(|k| steps[from][k] * (1.0 - by) + steps[from + 1][k] * by)

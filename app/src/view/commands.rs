@@ -271,6 +271,8 @@ impl View {
                 let k = self.stop_called(name)?;
                 self.change_stop(k, change)?;
             }
+            Command::Trust(None) => self.trust = None,
+            Command::Trust(Some(path)) => self.show_trust_of(path)?,
             Command::Plot(of) => {
                 if self.trajectory.frames.count() < 2 {
                     return Err(self.no_run().into());

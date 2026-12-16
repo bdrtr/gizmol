@@ -430,6 +430,15 @@ pub(super) const WORDS: &[Word] = &[
         "goes to a view kept; or way or stay SECONDS, called NAME, up, down, remove",
         read_view,
     ),
+    word(
+        "pae",
+        "[FILE or ACCESSION], or off",
+        "how far a prediction trusts where its parts lie to one another",
+        |rest| match rest {
+            "off" => Ok(Command::Trust(None)),
+            rest => Ok(Command::Trust(Some(one_word(rest)?.into()))),
+        },
+    ),
     word("plot", "SELECTION", "the plots of how it moves", |rest| {
         Ok(Command::Plot(selection(rest)?))
     }),

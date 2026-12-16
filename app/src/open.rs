@@ -55,6 +55,14 @@ impl Choosing {
         }
     }
 
+    /// Opens the dialog, in `folder`, for a prediction's predicted aligned error.
+    pub fn of_aligned_error(folder: &Path) -> Choosing {
+        let (title, filter) = ("Show a predicted aligned error", "Predicted aligned errors");
+        Choosing {
+            choosing: to_open(folder, title, filter, in_both_cases(["json"])),
+        }
+    }
+
     /// Opens the dialog, in `folder`, for a file to save a session in, `name` unless another is
     /// given.
     pub fn to_save(folder: &Path, name: &str) -> Choosing {

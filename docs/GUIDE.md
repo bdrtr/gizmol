@@ -503,6 +503,29 @@ chains or residues were paired.
 The fit is of the first frames, and a trajectory moves as a whole with it. A structure with fewer
 frames than another stays in its last while that plays.
 
+## How far to trust a prediction
+
+AlphaFold says two things about what it predicts. How sure it is of each residue's surroundings is its pLDDT, which
+the *confidence* colours show. How sure it is of where the parts lie to one another is its **predicted aligned
+error**: two domains may each be right, and how they are drawn together mean nothing.
+
+*Predicted aligned error (PAE)*, in the Show menu, or `pae` in a script, shows that as a square at the foot of
+the window, as AlphaFold's database does. For every two residues it is how far, in Å, the one along the square
+may be off once the prediction is laid on the truth by the one down its side: dark is sure. Dark squares along
+the diagonal are domains; where it is dark away from it too, two domains, or two chains, lie as drawn.
+
+- The **pointer** says it of the two residues it is over.
+- A **drag** marks a rectangle, selects the residues along both its sides on the model, and has their mean.
+  From corner to corner of a dark square it selects a domain; with **Ctrl** it adds to what is selected.
+- A **click** selects the two residues.
+- What is **selected**, there or anywhere else, is marked in yellow along the top and the left.
+
+A prediction fetched from AlphaFold's database has its error fetched too. Of your own, gizmol looks for the file
+beside the structure's, as ColabFold (`…_scores_rank_001_….json`), AlphaFold 3 (`…_confidences.json`), its
+server (`…_full_data_0.json`) and the database name it; elsewhere the menu asks for the file, or a script names
+it: `pae scores.json`. One of another structure, with more residues or fewer, is refused. `--pae FILE` opens it
+from the command line, `--pae P69905` the database's.
+
 ## Biological assemblies
 
 A crystal's file lists only what is different in it, which can be half of the molecule, or two of
@@ -991,6 +1014,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | Files | `open FILE or IDENTIFIER...`, `add` the same beside what is shown, `close NAME`, `call NAME NEW`, `save FILE.gizmol` or `.gzs`, `run FILE`; `fetch maps` has [the maps](#the-map-of-an-entry) of the entry shown, `fetch` asks in the window, where `resume` opens what was shown the last time |
 | Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `conformations all` or `first`, `superpose on`, `superpose by SELECTION` or `superpose off` |
 | A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `frames all`, `frames 1-1000 by 50` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` in the window |
+| A prediction | `pae`, `pae FILE`, `pae P69905` or `pae off`: [how far to trust it](#how-far-to-trust-a-prediction), in the window |
 | All of it | `style cartoon`, `colour chain`, `colour orange`, `values FILE column NAME from LOW to HIGH` or `off`, `clear` |
 | Some of it | `draw SELECTION as STYLE, COLOURING`, `hide`, `label`, `label-atoms`, `contacts` and `polar-contacts SELECTION`, `contacts-percent` and `polar-contacts-percent SELECTION` with [how much of a run each is there](#through-a-run), `around SELECTION` for the residues within 5 Å, `site SELECTION` for itself alone; `hide nothing`, and so on, takes those away |
 | What is in the list | `part 2 off`, `on`, `up`, `down`, `remove` or `as licorice, chain`; `list` says what there is |
@@ -1108,6 +1132,7 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 --fit "SELECTION"                                   every frame of a run laid over the first by it
 --smooth 5                                          each frame drawn as the mean of five
 --plot "SELECTION"                                  the plots of how it moves, in the window
+--pae FILE | P69905                                 how far a prediction trusts how its parts lie
 
 --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
 --colour standard | chain | rainbow | b-factor | confidence | charge |

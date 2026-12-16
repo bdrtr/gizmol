@@ -37,6 +37,7 @@
 //! - [`contacts`]: hydrogen bonds, salt bridges, hydrophobic contacts, π stacks, cation–π contacts, halogen
 //!   bonds and water bridges, by published criteria.
 //! - [`key`]: what the colours of a drawing mean, for the key beside a figure.
+//! - [`aligned_error`]: how far a prediction trusts where its parts lie to one another.
 //! - [`paper`]: a picture's size in print: millimetres, and dots an inch.
 //! - [`site`]: the residues within reach of picked ones — a ligand's binding pocket.
 //! - [`sky`]: how much of the light from all around reaches each place of a drawing.
@@ -47,6 +48,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod aligned_error;
 pub mod area;
 pub mod assembly;
 pub mod bead;

@@ -253,6 +253,7 @@ impl Alone {
                         | Action::Film(_)
                         | Action::Save
                         | Action::FetchMaps
+                        | Action::Trust
                 );
                 if !writes && !action.needs_a_window() {
                     self.run(&Command::Do(action)).ok();

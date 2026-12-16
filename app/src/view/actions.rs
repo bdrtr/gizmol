@@ -276,6 +276,7 @@ impl View {
             | Action::Fetch
             | Action::FetchBeside
             | Action::FetchMaps
+            | Action::Trust
             | Action::Command
             | Action::Words
             | Action::Parts
@@ -326,6 +327,7 @@ impl View {
             Action::Fetch => menu::type_identifier(world, false),
             Action::FetchBeside => menu::type_identifier(world, true),
             Action::FetchMaps => self.fetch_maps(true)?,
+            Action::Trust => self.toggle_trust(menu::is_there(world))?,
             Action::Command => prompt::open(world),
             Action::Words => menu::type_selection(world, None),
             Action::Paper => {
@@ -374,6 +376,7 @@ impl View {
             Action::Ensemble => self.models.has_ensemble(),
             Action::Share => self.scene.is_shared(),
             Action::Plots => self.plotted.is_some(),
+            Action::Trust => self.trust.is_some(),
             Action::Sequence => panels.sequence,
             Action::Parts => panels.parts,
             Action::Corner => panels.corner,

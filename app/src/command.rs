@@ -128,6 +128,8 @@ pub enum Command {
     View(Name),
     /// Changes one.
     Kept(Name, Change),
+    /// Shows the predicted aligned error in a file, or of a protein of AlphaFold's database; or no more.
+    Trust(Option<PathBuf>),
     /// Shows the plots of how a run moves, of this.
     Plot(Selection),
     /// Draws what is shown into a picture's file, what is written on it so many times as large as is
@@ -299,6 +301,7 @@ impl Command {
             Command::Save(path) | Command::Run(path) | Command::Write(_, path) => Some(path),
             Command::Picture { out, .. } | Command::Film { out, .. } => Some(out),
             Command::Table(_, out) => out.as_mut(),
+            Command::Trust(path) => path.as_mut(),
             Command::Values(from) => from.as_mut().map(|from| &mut from.file),
             _ => None,
         }

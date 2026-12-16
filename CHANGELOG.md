@@ -18,6 +18,10 @@ any of them may change how something works.
   an X-ray structure its density and the differences to it, from PDBe; of one by cryo-EM what the EMDB has, at the
   level its authors recommend. By identifier too: `1iep-density`, `1iep-differences`, `EMD-11638`. How large it
   is, is said first. Sessions name them like other entries, and are then refused by earlier versions.
+- How far to trust a prediction: AlphaFold's predicted aligned error, as the square its database shows. `pae`, or
+  the Show menu; fetched for what is from the database, and found beside the structures of ColabFold and
+  AlphaFold 3. A drag over it selects those residues on the model and has their mean error, and what is selected
+  is marked along its sides.
 - Fixed: a CCP4 map of a crystal described along other axes than is usual for its space group, such as P 21 2 21
   of 1AKE, was taken for a microscope's: its level was not in σ, and it ended at the unit cell's walls.
 

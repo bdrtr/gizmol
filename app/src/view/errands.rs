@@ -23,6 +23,8 @@ pub(super) enum Then {
     These(Vec<PathBuf>, bool),
     /// The table in the one has the values that are coloured by.
     Values,
+    /// The predicted aligned error in the one is shown.
+    Trust,
     /// What is shown is saved in the one.
     Save,
     /// The script that makes it is.
@@ -70,6 +72,7 @@ impl Errands {
         if let Some((_, then)) = &self.choosing {
             return Some(match then {
                 Then::Values => "values: choosing a table…".into(),
+                Then::Trust => "predicted aligned error: choosing a file…".into(),
                 Then::Save | Then::SaveScript | Then::Write(_) => "save: choosing a file…".into(),
                 _ => "open: choosing files…".into(),
             });
@@ -264,6 +267,7 @@ impl View {
                     ends: None,
                 }))
             }
+            Then::Trust => self.show_trust(paths.first().ok_or("no file was chosen")?),
             Then::Save | Then::SaveScript => {
                 let path = paths.first().cloned().ok_or("no file was chosen")?;
                 match then {

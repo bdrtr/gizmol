@@ -128,6 +128,10 @@ impl Display for Command {
             Command::Keep(name) => write!(f, "keep {}", quoted(name)),
             Command::View(name) => write!(f, "view {name}"),
             Command::Kept(name, change) => write!(f, "view {name} {change}"),
+            Command::Trust(None) => f.write_str("pae off"),
+            // (without the marks it would take it away)
+            Command::Trust(Some(file)) if file.as_os_str() == "off" => f.write_str("pae \"off\""),
+            Command::Trust(Some(file)) => write!(f, "pae {}", Path(file)),
             Command::Plot(of) => write!(f, "plot {}", of.text()),
             Command::Picture {
                 out,

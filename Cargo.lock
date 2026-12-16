@@ -1304,6 +1304,8 @@ name = "gizmol-core"
 version = "0.5.0"
 dependencies = [
  "flate2",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

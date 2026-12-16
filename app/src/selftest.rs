@@ -24,6 +24,7 @@ mod simulation;
 mod surface;
 mod timeline;
 mod tour;
+mod trust;
 mod values;
 
 use std::cell::Cell;
@@ -655,6 +656,7 @@ pub fn run() -> bool {
     session::check(&dir, &mut checks);
     simulation::check(&dir, &mut checks);
     timeline::check(&dir, &mut checks);
+    trust::check(&dir, &mut checks);
     chemistry::check(&dir, &mut checks);
     conformations::check(&dir, &mut checks);
     finish::check(&dir, &mut checks);
@@ -698,6 +700,7 @@ fn on_a_dense_screen(dir: &Path) -> bool {
     notes::check(&dir, &mut checks);
     simulation::check(&dir, &mut checks);
     timeline::check(&dir, &mut checks);
+    trust::check(&dir, &mut checks);
     page::check(&dir, &mut checks);
     prompt::check(&dir, &mut checks);
     maps::check(&dir, &mut checks);

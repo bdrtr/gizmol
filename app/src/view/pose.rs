@@ -29,6 +29,9 @@ pub struct Look {
     pub beside: usize,
     /// What the plots are of, if they are shown.
     pub plot: Option<Selection>,
+    /// The file with a prediction's predicted aligned error, or the protein of AlphaFold's database that it
+    /// is fetched for, if that is shown.
+    pub trust: Option<PathBuf>,
     /// The style, if not the default for what is shown ([`Style::default_for`]).
     pub style: Option<Style>,
     /// The colouring.
@@ -93,6 +96,7 @@ impl Default for Look {
             ensemble: None,
             beside: 0,
             plot: None,
+            trust: None,
             style: None,
             colouring: Colouring::default(),
             parts: Vec::new(),
@@ -243,6 +247,9 @@ impl View {
         }
         self.plotted = look.plot.map(|of| (of, 0));
         self.replan();
+        if let Some(path) = &look.trust {
+            amiss.extend(self.show_trust_of(path).err());
+        }
         match self.plan.site.is_some() {
             true => self.turn_about_site(),
             false => self.hold_all(),

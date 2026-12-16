@@ -13,6 +13,7 @@ Last done on 11 December 2026; contacts, atoms written, maps and what is selecte
 | RMSD | CE, as the RCSB PDB runs it | 41 pairs of chains | all, to the hundredth of an Å it gives |
 | Laid by what is selected | numpy; PyMOL 3.2 | 25 pockets, domains and ligands; 9 of them | all, to 10⁻⁶ Å, with as many pairs kept |
 | What a map is at an atom | gemmi 0.7.5 | 22 maps of 13 entries | all, to 7·10⁻⁵ σ |
+| The predicted aligned error | numpy | a dimer by ColabFold, five models, and p53 of AlphaFold's database | all, to 6·10⁻⁷ Å |
 | Atoms written as PDB and mmCIF | gemmi, Biopython, PyMOL | 109 files, each written as both | every atom, its name and its place |
 
 ## Helices and strands
@@ -158,6 +159,15 @@ The chains:
 1gnr:A, 5p21:A – 1gua:A, 5p21:A – 4q21:A
 
 ```
+
+## The predicted aligned error
+
+`cargo run --release -p gizmol-core --example aligned -- STRUCTURE ERROR.json` has the mean error of each residue,
+laid by all, and of each chain by each. numpy has the same of the file for the five models that ColabFold made of
+[8R7A](https://www.rbvi.ucsf.edu/chimerax/data/wynton-colabfold-feb2024/colabfold_wynton.html), two chains of 151
+and 145 residues, and for AlphaFold's P04637, and gemmi has the same residues in the same order. The square
+drawn is the one that ColabFold drew of it, the same way up. AlphaFold 3's files are read as their description
+says they are; no real one was at hand.
 
 ## Maps
 

@@ -35,6 +35,7 @@ mod sessions;
 mod sharing;
 mod system;
 mod tour;
+mod trust;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -119,6 +120,7 @@ use pointer::Gesture;
 use pose::KeyedFor;
 pub use pose::{First, Look, Pose};
 use sharing::Sharing;
+pub use trust::Trust;
 
 /// Why nothing was done that is done to what is selected.
 const NOTHING_SELECTED: &str = "nothing is selected yet: click an atom, or say it in words with W";
@@ -202,6 +204,8 @@ pub struct View {
     pub boxed: bool,
     /// What the plots are of and the frame its distances are measured in, while they are shown.
     pub plotted: Option<(Selection, usize)>,
+    /// How far a prediction trusts where its parts lie to one another, while that is shown.
+    pub trust: Option<Trust>,
     /// What the colours drawn say ([`Colouring::legend`]).
     pub legend: Vec<String>,
     /// The key to them, while it is shown; whether some of a surface is beyond the potential's map
@@ -379,6 +383,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         page: Page::default(),
         boxed: false,
         plotted: None,
+        trust: None,
         legend: Vec::new(),
         key: Vec::new(),
         is_beyond: false,
@@ -426,6 +431,7 @@ pub fn setup_panels(world: &mut World, font: FontId) {
     timeline::setup(world, font);
     prompt::setup(world, font);
     parts::setup(world, font);
+    crate::trust::setup(world, font);
     menu::setup(world, font);
     page::setup(world);
 }
@@ -494,6 +500,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
         || parts::covers(world, at)
         || prompt::covers(world, at)
         || plots::covers(world, at)
+        || crate::trust::covers(world, at)
         || timeline::covers(world, at)
         || sequence::covers(world, at);
     pointer::follow(world, &mut view, input, dt, over_panel);
@@ -514,6 +521,8 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     };
     parts::update(world, &mut view, pointer);
     plots::update(world, &mut view, pointer);
+    view.follow_trust();
+    crate::trust::update(world, &mut view, pointer);
     timeline::update(world, &mut view, pointer);
     view.history.follow(view.state());
 

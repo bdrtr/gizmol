@@ -25,6 +25,9 @@ pub enum Entry {
     Pdb(String),
     /// AlphaFold's database's, by the protein's UniProt accession: `P69905`.
     AlphaFold(String),
+    /// How far that prediction trusts where its parts lie to one another, by the same accession. It is not
+    /// shown by itself, so nobody names it.
+    AlignedError(String),
     /// The electron density of an X-ray entry of the PDB's, 2mFo−DFc, by the entry's characters.
     Density(String),
     /// The differences of what was measured to its model, mFo−DFc.
@@ -66,19 +69,25 @@ impl Entry {
             Entry::Density(id) => format!("{id}-density"),
             Entry::Differences(id) => format!("{id}-differences"),
             Entry::Volume(number) => format!("EMD-{number}"),
+            Entry::AlignedError(protein) => format!("the predicted aligned error of {protein}"),
         }
     }
 
     /// Whether it is a map.
     pub fn is_map(&self) -> bool {
-        !matches!(self, Entry::Pdb(_) | Entry::AlphaFold(_))
+        matches!(
+            self,
+            Entry::Density(_) | Entry::Differences(_) | Entry::Volume(_)
+        )
     }
 
     /// Its name, and whose it is: `4HHB from the PDB`.
     pub fn describe(&self) -> String {
         match self {
             Entry::Pdb(id) => format!("{id} from the PDB"),
-            Entry::AlphaFold(protein) => format!("{protein} from AlphaFold's database"),
+            Entry::AlphaFold(_) | Entry::AlignedError(_) => {
+                format!("{} from AlphaFold's database", self.id())
+            }
             Entry::Density(_) | Entry::Differences(_) => format!("{} from PDBe", self.id()),
             Entry::Volume(_) => format!("{} from the EMDB", self.id()),
         }
@@ -106,6 +115,7 @@ impl Entry {
                 vec![format!("{}.ccp4", self.id().to_ascii_lowercase())]
             }
             Entry::Volume(number) => vec![format!("emd_{number}.map.gz")],
+            Entry::AlignedError(protein) => vec![format!("AF-{protein}-F1-pae.json")],
         }
     }
 
@@ -120,6 +130,9 @@ impl Entry {
 
     /// Reads the file at `path` as what it is, so that it is known to be one.
     fn check(&self, path: &Path) -> Result<(), String> {
+        if let Entry::AlignedError(_) = self {
+            return gizmol_core::aligned_error::AlignedError::read(path).map(|_| ());
+        }
         let (read, what) = match self.is_map() {
             true => (gizmol_core::formats::read_maps(path).map(|_| ()), "map"),
             false => (gizmol_core::read(path).map(|_| ()), "structure"),
@@ -192,7 +205,9 @@ impl Archives {
     /// it says of the map.
     fn asked_first(&self, entry: &Entry) -> Option<String> {
         match entry {
-            Entry::AlphaFold(protein) => Some(format!("{}{protein}", self.alphafold)),
+            Entry::AlphaFold(protein) | Entry::AlignedError(protein) => {
+                Some(format!("{}{protein}", self.alphafold))
+            }
             Entry::Volume(_) => Some(format!("{}{}", self.emdb_said, entry.id())),
             _ => None,
         }
@@ -220,9 +235,13 @@ impl Archives {
                 let name = format!("EMD-{number}/map/emd_{number}.map.gz");
                 return Ok(vec![Some(format!("{}{name}", self.emdb))]);
             }
-            Entry::AlphaFold(_) => {}
+            Entry::AlphaFold(_) | Entry::AlignedError(_) => {}
         }
-        let addresses = file_addresses(answer.unwrap_or_default());
+        let named: &[&str] = match entry {
+            Entry::AlignedError(_) => &["paeDocUrl"],
+            _ => &["bcifUrl", "cifUrl"],
+        };
+        let addresses = file_addresses(answer.unwrap_or_default(), named);
         let within = |address: &&String| address.starts_with(&self.alphafold_files);
         if let Some(elsewhere) = addresses.iter().flatten().find(|a| !within(a)) {
             return Err(format!(
@@ -231,7 +250,7 @@ impl Archives {
                 self.alphafold_files
             ));
         }
-        Ok(addresses.to_vec())
+        Ok(addresses)
     }
 }
 
@@ -465,11 +484,12 @@ fn fetch_file(
     moved.map(|()| kept.to_path_buf())
 }
 
-/// The addresses of the first prediction's files, as [`Entry::file_names`] has them, in the database's
-/// answer, a list of predictions.
-fn file_addresses(answer: &str) -> [Option<String>; 2] {
+/// The addresses of the first prediction's files in the database's answer, a list of predictions, which has
+/// them under the names `named`.
+fn file_addresses(answer: &str, named: &[&str]) -> Vec<Option<String>> {
     let answer: serde_json::Value = serde_json::from_str(answer).unwrap_or_default();
-    ["bcifUrl", "cifUrl"].map(|name| Some(answer.get(0)?.get(name)?.as_str()?.to_string()))
+    let address = |name: &&str| Some(answer.get(0)?.get(*name)?.as_str()?.to_string());
+    named.iter().map(address).collect()
 }
 
 /// What asks the servers. A large map may take an hour to come.
@@ -877,8 +897,14 @@ mod tests {
     fn a_prediction_is_fetched_from_where_the_database_says() {
         // Where the file is depends on the port, which is known only once the server is up: two.
         let crambin = include_str!("../../core/tests/data/1crn.cif");
-        let (files, _) = server(vec![("/model.cif", 200, crambin.into())]);
-        let answer = format!(r#"[{{"entryId":"AF-P01542-F1","cifUrl":"{files}model.cif"}}]"#);
+        let error = r#"[{"predicted_aligned_error":[[0,5],[6,0]]}]"#;
+        let (files, _) = server(vec![
+            ("/model.cif", 200, crambin.into()),
+            ("/error.json", 200, error.into()),
+        ]);
+        let answer = format!(
+            r#"[{{"entryId":"AF-P01542-F1","cifUrl":"{files}model.cif","paeDocUrl":"{files}error.json"}}]"#
+        );
         let (api, _) = server(vec![
             ("/P01542", 200, answer.into_bytes()),
             ("/P01543", 200, b"[]".to_vec()),
@@ -897,6 +923,9 @@ mod tests {
         let come = Progress::default();
         let fetch = |p: &str| fetch_into(&folder, &archives, &Entry::AlphaFold(p.into()), &come);
         assert_eq!(fetch("P01542"), Ok(folder.join("AF-P01542-F1.cif")));
+        let error = Entry::AlignedError("P01542".into());
+        let error = fetch_into(&folder, &archives, &error, &come);
+        assert_eq!(error, Ok(folder.join("AF-P01542-F1-pae.json")));
         assert!(fetch("P01543").is_err_and(|e| e.contains("names no file")));
         assert!(fetch("P01544").is_err_and(|e| e.contains("no such entry")));
         // An answer that sends it elsewhere is not followed, and says where.

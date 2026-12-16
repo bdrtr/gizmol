@@ -202,6 +202,8 @@ pub enum Action {
     Higher,
     /// Lowers it.
     Lower,
+    /// Shows how far a prediction trusts where its parts lie to one another; or no more.
+    Trust,
     /// Draws that map as lines, or a surface.
     Shape(Shape),
     /// Draws it as the next of these.
@@ -363,6 +365,7 @@ impl Action {
             Action::Fit => "fit",
             Action::Ensemble => "frames",
             Action::Plots => "plot",
+            Action::Trust => "pae",
             Action::Faster => "pace faster",
             Action::Slower => "pace slower",
             Action::Smoother => "smooth more",
@@ -461,6 +464,7 @@ impl Action {
             Action::Fit => "every frame laid over this one",
             Action::Ensemble => "its frames, or models, at once",
             Action::Plots => "plots of how it moves",
+            Action::Trust => "predicted aligned error (PAE)",
             Action::Faster => "play faster",
             Action::Slower => "play slower",
             Action::Smoother => "smoother: the mean of more frames",
@@ -797,6 +801,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::Superpose,
                 Action::Box,
                 Action::Whole,
+                Action::Trust,
                 Action::Parts,
                 Action::Sequence,
                 Action::Corner,
