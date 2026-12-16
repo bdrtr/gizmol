@@ -21,6 +21,7 @@ use std::ops::Range;
 
 use crate::dictionary::is_standard;
 use crate::model::distance;
+use crate::sugars::{self, Sugar};
 use crate::{AtomLabel, Element, Trajectory};
 
 /// The longest a peptide bond, carbonyl carbon to the next nitrogen, is taken to be, Å: 1.33 in a
@@ -115,6 +116,9 @@ pub struct Polymer {
     pub nucleic: Vec<NucleicBackbone>,
     /// Whether each atom belongs to an amino acid or nucleotide of one of the backbones.
     pub members: Vec<bool>,
+    /// The sugars that have a symbol ([`crate::sugars`]), in file order: alone, in a chain or a tree of their
+    /// own, or on a protein.
+    pub sugars: Vec<Sugar>,
 }
 
 impl Polymer {
@@ -134,7 +138,9 @@ impl Polymer {
         let chain_of = |atom: u32| trajectory.chain_of(atom as usize);
         let mut protein: Vec<Residue> = Vec::new();
         let mut nucleic: Vec<Nucleotide> = Vec::new();
-        for atoms in trajectory.sites() {
+        let sites = trajectory.sites();
+        polymer.sugars = sugars::of(trajectory, &sites);
+        for atoms in sites {
             if let Some(residue) = amino_acid(trajectory, atoms.clone()) {
                 let bond = match residue.is_bead() {
                     true => BACKBONE_BEADS,
@@ -189,6 +195,14 @@ impl Polymer {
             if owner != k && polymer.members[residues[owner].start as usize] {
                 let (from, to) = (residues[k].start as usize, residues[k].end as usize);
                 polymer.members[from..to].fill(true);
+            }
+            let is_owner = |s: &&mut Sugar| s.atoms.contains(&residues[owner].start);
+            if owner != k && !polymer.sugars.is_empty() {
+                let sugar = polymer.sugars.iter_mut().find(is_owner);
+                let hydrogens = residues[k].clone();
+                if let Some(sugar) = sugar.filter(|s| !s.atoms.contains(&hydrogens.start)) {
+                    sugar.under.extend(hydrogens);
+                }
             }
         }
         polymer

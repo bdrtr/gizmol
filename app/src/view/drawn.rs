@@ -136,8 +136,8 @@ fn redraw(world: &mut World, view: &mut View) {
     legend.dedup();
     view.legend = legend;
     view.structure.clear();
-    let ribbons = match view.has_ribbons() {
-        true => view.ribbons_drawn(),
+    let ribbons = match view.has_ribbons() || view.has_symbols() {
+        true => view.cartoon_drawn(),
         false => TriMesh::default(),
     };
     let sky = (wanted.light == Light::Soft).then(|| view.sky(&shapes, &ribbons));
@@ -147,7 +147,7 @@ fn redraw(world: &mut World, view: &mut View) {
         true => Vec::new(),
         false => {
             let (t, polymer) = (&view.trajectory, &view.polymer);
-            view.plan.residue_colours(t, polymer, &view.structure)
+            view.plan.cartoon_colours(t, polymer, &view.structure)
         }
     };
     view.drawing
@@ -224,7 +224,8 @@ impl View {
     /// Atom `atom`'s ball where it is on the screen; none where that frame does not have it.
     pub fn ball(&self, atom: u32) -> Option<Ball> {
         let on = self.on_screen();
-        let ball = on.plan.ball(&self.trajectory, on.frame, on.centre, atom);
+        let (t, polymer) = (&self.trajectory, &self.polymer);
+        let ball = on.plan.ball(t, polymer, on.frame, on.centre, atom);
         ball.centre.iter().all(|v| v.is_finite()).then_some(ball)
     }
 
@@ -301,17 +302,20 @@ impl View {
         self.plan.ribbons.iter().any(Option::is_some)
     }
 
-    /// The cartoon's ribbons and tubes of this frame, about what is drawn at the origin; notes their
+    /// Whether it draws sugars as their symbols.
+    pub fn has_symbols(&self) -> bool {
+        self.plan.symbols.iter().any(Option::is_some)
+    }
+
+    /// The cartoon's ribbons, tubes and symbols of this frame, about what is drawn at the origin; notes its
     /// helices and strands, which the HUD names.
-    fn ribbons_drawn(&mut self) -> TriMesh {
+    fn cartoon_drawn(&mut self) -> TriMesh {
         let (t, polymer) = (&self.trajectory, &self.polymer);
         self.structure = secondary::assign(t, polymer, self.frame());
-        let drawn: Vec<bool> = self.plan.ribbons.iter().map(Option::is_some).collect();
-        cartoon::ribbons(
+        self.plan.cartoon(
             t,
             polymer,
             &self.structure,
-            &drawn,
             self.frame(),
             self.eye.centre,
             draw::resolution_for(polymer.ribbon_size()),

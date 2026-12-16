@@ -25,6 +25,7 @@ mod sequence_panel;
 mod session;
 mod several;
 mod simulation;
+mod sugars;
 mod surface;
 mod timeline;
 mod touching;
@@ -677,6 +678,7 @@ pub fn run() -> bool {
     menus::check(&dir, &mut checks);
     fit::check(&dir, &mut checks);
     displaced::check(&dir, &mut checks);
+    sugars::check(&dir, &mut checks);
     surface::check(&dir, &mut checks);
     checks.push((
         "all that is in a window is where it should be on a dense screen, what is written large",

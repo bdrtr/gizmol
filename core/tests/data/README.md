@@ -9,5 +9,7 @@ all copyright restrictions (CC0 1.0).
 | `1crn.pdb`, `1crn.cif`, `1crn.bcif.gz` | 1CRN, crambin (Teeter, M. M., 1984): 327 atoms, three disulfides |
 | `1bna.pdb` | 1BNA, the Drew–Dickerson dodecamer (Drew, H. R. et al., 1981): B-DNA, two strands of 12 nucleotides, 80 waters |
 | `1ejg_19-27.pdb` | 1EJG, crambin at 0.54 Å (Jelsch, C. et al., 2000), residues 19 to 27 alone: four of them in several conformations, two of those as two kinds of residue |
+| `3d11_glycan.pdb` | 3D11, the Nipah virus's G glycoprotein (Xu, K. et al., 2008), residues 304 to 308 of chain A and the five sugars on the third of them |
+| `1axm_heparin.pdb` | 1AXM, a dimer of fibroblast growth factor joined by heparin (DiGabriele, A. D. et al., 1998), the first two sugars of the heparin |
 
 The same entry in three formats: `tests/entries.rs` checks that all read alike.

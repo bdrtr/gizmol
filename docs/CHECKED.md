@@ -3,7 +3,8 @@
 What gizmol works out, beside what other programs say of the same entries of the PDB, and why they differ
 where they do. Anyone can repeat it; how is said under each.
 
-Last done on 11 December 2026; contacts, atoms written, maps, the fit to them and what is selected laid over another, on 16 December.
+Last done on 11 December 2026; contacts, atoms written, maps, the fit to them and what is selected laid over another, on 16 December;
+sugars, on 17 December.
 
 | | Against | On | The same |
 |---|---|---|---|
@@ -14,6 +15,7 @@ Last done on 11 December 2026; contacts, atoms written, maps, the fit to them an
 | Laid by what is selected | numpy; PyMOL 3.2 | 25 pockets, domains and ligands; 9 of them | all, to 10⁻⁶ Å, with as many pairs kept |
 | How far each residue lies from its like | numpy, of places gemmi read | 3093 residues of 9 pairs of entries | all, to the thousandth of an Å it gives |
 | Which residues touch, and where two structures differ in it | scipy, of places gemmi read | 61,767 pairs of residues in 25 entries; 10,400 in 9 pairs of entries | all, and how far apart to the hundredth of an Å it gives |
+| Sugars as symbols: which, where and what joins them | Mol* 5.14.0 | 490 sugars of 31 entries | every one that Mol* knows, 441, and where each is; the links between them but one, which the file states |
 | The bonds on the way from one structure to another | what lies between the two, by numpy of what gemmi reads | 6 pairs of entries, 61 frames each | within 0.01 Å, root mean square in every frame; 0.17 Å at most |
 | What a map is at an atom | gemmi 0.7.5 | 22 maps of 13 entries | all, to 7·10⁻⁵ σ |
 | How well residues fit a map: the Q-score | the EMDB | 6028 residues of 3 entries | all but 11, to the thousandth it gives |
@@ -304,6 +306,23 @@ not judged in the reports, which leave out some stretches of 1FBI, 1QNC, 4MWZ, 9
 
 The shares are the Top8000's too: Hintze B. J. et al. (2016), *Proteins* 84, 1177–1189. The names are
 [cctbx](https://github.com/cctbx/cctbx_project)'s.
+
+## Sugars as symbols
+
+`cargo run --release -p gizmol-core --example sugared -- FILE` has which residues are drawn as which symbol, where, and what is
+joined to what. [Mol*](https://molstar.org) works the same out to draw them, and was asked for it outside its window, from the same
+mmCIF files: 31 entries with glycans, among them antibodies, a spike, heparin and blood group antigens. Both
+draw 490 sugars, in the same places to 0.002 Å.
+
+- 441 are the same sugar in both. The other 49 Mol* draws as a white hexagon, which stands for any it does not know:
+  modified ones, as heparin's sulphated glucosamine (SGN) and iduronic acid (IDS). gizmol goes by the base of their names in
+  the wwPDB's Chemical Component Dictionary.
+- Five more Mol* draws so, of 4Y9V, 1CAP and 1HV6: the nomenclature has no symbol for them, and gizmol draws
+  their atoms. The five links to those are missing between symbols here, and go to the atoms.
+- Of the other 309 links one is here alone: between the two sialic acids of 1FV2, which the file states (`LINK`).
+  All 150 to a protein or a ligand are the same.
+
+The same entries read from PDB files give the same symbols and links.
 
 ## Maps
 

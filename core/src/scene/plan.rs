@@ -18,6 +18,8 @@ pub struct Plan {
     /// The part that draws each amino acid and nucleotide ([`Polymer::monomers`]) as ribbon, if one
     /// does.
     pub ribbons: Vec<Option<usize>>,
+    /// The part that draws each sugar ([`Polymer::sugars`]) as its symbol, if one does.
+    pub symbols: Vec<Option<usize>>,
     /// The surfaces drawn.
     pub surfaces: Vec<Skin>,
     /// The names written, the first [`notes::MOST`] of them.
@@ -107,6 +109,19 @@ impl Plan {
             let in_site = self.site.as_ref().map(|s| s.atoms[i]);
             let drawn = !under && style.draws_atom(trajectory, polymer, in_site, i as u32);
             *ball = drawn.then_some(k);
+        }
+        // The last part that has a sugar draws it: as its symbol, or as what that part makes of it.
+        let in_site = |atom: u32| self.site.as_ref().is_some_and(|s| s.atoms[atom as usize]);
+        for (symbol, sugar) in self.symbols.iter_mut().zip(&polymer.sugars) {
+            if !shown[sugar.trace() as usize] {
+                continue;
+            }
+            let is_one = style == Style::Symbols && !in_site(sugar.trace());
+            *symbol = is_one.then_some(k);
+            if is_one {
+                let under = sugar.under.iter();
+                under.for_each(|&atom| self.balls[atom as usize] = None);
+            }
         }
         if style.has_ribbons(self.site.is_some()) {
             // (a residue's whose first conformation is hidden, and not all, is drawn still)
@@ -203,17 +218,24 @@ impl Plan {
         let ribbon = || traced.find_map(|((_, trace), k)| k.filter(|_| atoms[trace as usize]));
         let covers = |skin: &&Skin| skin.covers().iter().zip(atoms).any(|(s, a)| *s && *a);
         let surface = || self.surfaces.iter().find(covers).map(|skin| skin.part);
-        let part = ball.or_else(ribbon).or_else(surface);
+        let mut symbols = polymer.sugars.iter().zip(&self.symbols);
+        let symbol = || symbols.find_map(|(sugar, k)| k.filter(|_| atoms[sugar.trace() as usize]));
+        let part = ball.or_else(ribbon).or_else(symbol).or_else(surface);
         part.map(|k| self.look(k))
     }
 
-    /// Whether each atom is seen: as a ball, or as its residue's ribbon or its patch of a surface.
+    /// Whether each atom is seen: as a ball, or as its residue's ribbon or symbol, or its
+    /// patch of a surface.
     pub fn drawn(&self, polymer: &Polymer) -> Vec<bool> {
         let mut drawn: Vec<bool> = self.balls.iter().map(Option::is_some).collect();
         for ((atoms, _), ribbon) in polymer.monomers().zip(&self.ribbons) {
             if ribbon.is_some() {
                 drawn[atoms.start as usize..atoms.end as usize].fill(true);
             }
+        }
+        for sugar in self.symbols_drawn(polymer) {
+            let under = sugar.under.iter();
+            under.for_each(|&atom| drawn[atom as usize] = true);
         }
         for skin in &self.surfaces {
             let covers = skin.covers().iter();
@@ -222,9 +244,69 @@ impl Plan {
         drawn
     }
 
+    /// The sugars that are drawn as their symbols.
+    pub fn symbols_drawn<'a>(&'a self, polymer: &'a Polymer) -> impl Iterator<Item = &'a Sugar> {
+        let sugars = polymer.sugars.iter().zip(&self.symbols);
+        sugars.filter_map(|(sugar, part)| part.map(|_| sugar))
+    }
+
+    /// The part that draws what `owner` says of a cartoon's mesh ([`Plan::cartoon`]): a residue's ribbon or a
+    /// sugar's symbol.
+    pub fn part_of(&self, owner: u32) -> Option<usize> {
+        let owner = owner as usize;
+        match owner.checked_sub(self.ribbons.len()) {
+            None => self.ribbons[owner],
+            Some(beyond) => self.symbols[beyond / 2],
+        }
+    }
+
+    /// The ribbons and the symbols of frame `frame`, positions relative to `origin` (Å): every vertex drawn for an
+    /// amino acid or a nucleotide ([`Polymer::monomers`]) or, after all of those, for a sugar in its colour and
+    /// the next in white.
+    pub fn cartoon(
+        &self,
+        trajectory: &Trajectory,
+        polymer: &Polymer,
+        structure: &[Vec<Secondary>],
+        frame: usize,
+        origin: [f64; 3],
+        resolution: Resolution,
+    ) -> TriMesh {
+        let drawn: Vec<bool> = self.ribbons.iter().map(Option::is_some).collect();
+        let mut mesh = match drawn.contains(&true) {
+            true => cartoon::ribbons(
+                trajectory, polymer, structure, &drawn, frame, origin, resolution,
+            ),
+            false => TriMesh::default(),
+        };
+        let drawn: Vec<bool> = self.symbols.iter().map(Option::is_some).collect();
+        if drawn.contains(&true) {
+            let now = trajectory.frames.at(frame);
+            let first = self.ribbons.len() as u32;
+            let (sugars, at) = (&polymer.sugars, &now.positions);
+            sugars::put(sugars, &drawn, at, origin, first, &mut mesh);
+        }
+        mesh
+    }
+
+    /// The colours of what [`Plan::cartoon`] has: the residues', and after them each sugar's and its white. A
+    /// sugar's is the nomenclature's whatever else is coloured by: in another it would be another sugar.
+    pub fn cartoon_colours(
+        &self,
+        trajectory: &Trajectory,
+        polymer: &Polymer,
+        structure: &[Vec<Secondary>],
+    ) -> Vec<[f32; 3]> {
+        let mut colours = self.residue_colours(trajectory, polymer, structure);
+        let sugars = polymer.sugars.iter();
+        colours.extend(sugars.flat_map(|sugar| [sugar.symbol.colour(), sugars::WHITE]));
+        colours
+    }
+
     /// The parts that draw something, each once, in the list's order.
     pub fn drawing(&self) -> Vec<usize> {
-        let drawn = self.balls.iter().chain(&self.ribbons).flatten().copied();
+        let drawn = self.balls.iter().chain(&self.ribbons).chain(&self.symbols);
+        let drawn = drawn.flatten().copied();
         let mut draws = vec![false; self.looks.len()];
         drawn.for_each(|k| draws[k] = true);
         self.surfaces.iter().for_each(|s| draws[s.part] = true);
@@ -243,15 +325,28 @@ impl Plan {
     ) -> Shapes {
         let style = |atom: u32| self.balls[atom as usize].map(|k| self.look(k).0);
         let traces = polymer.monomers().zip(&self.ribbons);
-        let traces = traces.filter_map(|((_, trace), part)| part.map(|_| trace));
-        shapes(style, traces, trajectory, bonds, frame, origin)
+        let drawn = Drawn {
+            traces: traces
+                .filter_map(|(residue, part)| part.map(|_| residue))
+                .collect(),
+            symbols: self.symbols_drawn(polymer).collect(),
+            covers: self.surfaces.iter().map(Skin::covers).collect(),
+        };
+        shapes(style, &drawn, trajectory, bonds, frame, origin)
     }
 
-    /// Each atom's colour as a ball, sRGB, in its part's colouring.
+    /// Each atom's colour as a ball, sRGB, in its part's colouring; and that of the carbon each symbol stands at, which
+    /// its links have.
     pub fn atom_colours(&self, trajectory: &Trajectory, polymer: &Polymer) -> Vec<[f32; 3]> {
-        let mut colours = self.coloured(&self.balls, |c| c.atoms(trajectory, polymer));
+        let mut parts = self.balls.clone();
+        for (sugar, part) in polymer.sugars.iter().zip(&self.symbols) {
+            if part.is_some() {
+                parts[sugar.trace() as usize] = *part;
+            }
+        }
+        let mut colours = self.coloured(&parts, |c| c.atoms(trajectory, polymer));
         let whole = self.painted_whole(trajectory);
-        for (colour, part) in colours.iter_mut().zip(&self.balls) {
+        for (colour, part) in colours.iter_mut().zip(&parts) {
             let look = part.filter(|&k| whole[k]).map(|k| self.look(k));
             if let Some((_, Colouring::Own(own))) = look {
                 *colour = own.shares();
@@ -281,11 +376,24 @@ impl Plan {
     }
 
     /// Atom `atom`'s ball in frame `frame`, relative to `origin` (Å), as large as the part that
-    /// draws it has it; of one that no part draws as a ball, as large as under a cartoon.
-    pub fn ball(&self, trajectory: &Trajectory, frame: usize, origin: [f64; 3], atom: u32) -> Ball {
+    /// draws it has it; of one that no part draws as a ball, as large as under a cartoon; and of the one that a
+    /// symbol is picked by, the symbol.
+    pub fn ball(
+        &self,
+        trajectory: &Trajectory,
+        polymer: &Polymer,
+        frame: usize,
+        origin: [f64; 3],
+        atom: u32,
+    ) -> Ball {
+        let now = trajectory.frames.at(frame);
+        let mut symbols = self.symbols_drawn(polymer);
+        if let Some(sugar) = symbols.find(|sugar| sugar.trace() == atom) {
+            return sugar.reached(&now.positions, origin);
+        }
         let part = self.balls[atom as usize];
         let style = part.map_or(Style::Cartoon, |k| self.look(k).0);
-        let position = trajectory.frames.at(frame).positions[atom as usize];
+        let position = now.positions[atom as usize];
         style.ball(trajectory.particle(atom as usize), position, origin, atom)
     }
 

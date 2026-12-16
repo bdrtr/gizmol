@@ -14,6 +14,7 @@
 //! | `protein`, `dna`, `rna`, `nucleic`, `polymer` | the chains a cartoon is drawn along |
 //! | `water`, `ion` | an ion is a residue of one atom |
 //! | `ligand` | everything else: cofactors, drugs, sugars, lipids |
+//! | `sugar` | of those, the sugars that papers have a symbol for ([`crate::sugars`]) |
 //! | `backbone`, `sidechain` | of proteins, and of coarse-grained ones their `BB` beads and the rest; of DNA and RNA, the sugars and phosphates, and the bases |
 //! | `helix`, `strand`, `coil` | of proteins, as drawn in the frame |
 //! | `chain A`, `chain A, B` | |
@@ -99,6 +100,7 @@ enum Expression {
     All,
     None,
     Kind(Kind),
+    Sugar,
     Backbone,
     Sidechain,
     Structure(Secondary),

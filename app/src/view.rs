@@ -76,7 +76,7 @@ use gizmol_core::superpose::By;
 use gizmol_core::values::Given;
 use gizmol_core::whole::Unmade;
 use gizmol_core::writing::{self, Format};
-use gizmol_core::{bonds, cartoon, surface, Trajectory};
+use gizmol_core::{bonds, surface, Trajectory};
 
 use crate::background::{Background, EXPOSURE};
 use crate::bends::{self, Angles};

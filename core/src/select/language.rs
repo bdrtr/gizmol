@@ -168,6 +168,7 @@ fn word(text: &str) -> Option<Word> {
         "water" | "waters" | "solvent" => kind(Kind::Water),
         "ion" | "ions" => kind(Kind::Ion),
         "ligand" | "ligands" => kind(Kind::Ligand),
+        "sugar" | "sugars" => is(Expression::Sugar),
         "backbone" | "mainchain" => is(Expression::Backbone),
         "sidechain" | "sidechains" => is(Expression::Sidechain),
         "helix" | "helices" => structure(Secondary::Helix),

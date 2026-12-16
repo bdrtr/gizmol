@@ -29,7 +29,7 @@ install.
   tables. Martini's coarse-grained
   systems bead by bead, a protein's backbone beads as a cartoon.
 - **Figures and films** for papers: a size in millimetres, soft light, outlines, transparent backgrounds, a key
-  to the colours; MP4 films of a turn, a run, or from view to view.
+  to the colours, glycans as the symbols that papers draw sugars by; MP4 films of a turn, a run, or from view to view.
 - **On to other programs**: what is selected, or all of it as it lies, saved as PDB or mmCIF; what is drawn, as a 3D
   model for slides and printers.
 - **Once, and then by itself**: what was done in the window saves as a script that does it again, without a

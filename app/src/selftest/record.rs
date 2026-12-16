@@ -31,6 +31,10 @@ const LINES: &[&str] = &[
     "open broken.dcd",
     "add crambin.pdb",
     "add dna.pdb",
+    "add glycan.pdb",
+    "style sugar-symbols",
+    "draw sugar as sugar symbols, chain",
+    "draw sugar and 3 as licorice",
     "add density.ccp4",
     "add potential.dx",
     "close crambin",
@@ -403,6 +407,11 @@ REMARK 350   BIOMT3   2  0.000000  0.000000  1.000000        0.00000";
     write(
         &dir.join("dna.pdb"),
         include_str!("../../../core/tests/data/1bna.pdb"),
+        0,
+    );
+    write(
+        &dir.join("glycan.pdb"),
+        include_str!("../../../core/tests/data/3d11_glycan.pdb"),
         0,
     );
     write(

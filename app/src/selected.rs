@@ -256,7 +256,7 @@ impl Selected {
 }
 
 /// Where what is selected is marked: a dot on each of its atoms drawn as a ball, and one on the
-/// trace of each of its residues seen as ribbon or surface alone. `ball` is an atom's, as drawn, or
+/// trace of each of its residues seen as ribbon or surface alone, and in each of its symbols. `ball` is an atom's, as drawn, or
 /// none where the frame does not have it.
 pub fn dots(
     found: &Found,
@@ -287,6 +287,11 @@ pub fn dots(
         let balls = own.any(|i| atoms[i] && plan.balls[i].is_some());
         if selected && !balls && (ribbon.is_some() || covered(trace as usize)) {
             dot(trace, &|_| TRACE_DOT);
+        }
+    }
+    for sugar in plan.symbols_drawn(polymer) {
+        if sugar.under.iter().any(|&i| atoms[i as usize]) {
+            dot(sugar.trace(), &|_| TRACE_DOT);
         }
     }
     dots

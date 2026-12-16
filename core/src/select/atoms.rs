@@ -71,6 +71,15 @@ impl System<'_> {
                 let kinds = self.kinds();
                 self.of_residues(|r, _| kind.includes(kinds[r]))
             }
+            Expression::Sugar => {
+                self.needs_names()?;
+                let mut atoms = vec![false; count];
+                for sugar in &self.polymer.sugars {
+                    mark(&mut atoms, &sugar.atoms);
+                    sugar.under.iter().for_each(|&i| atoms[i as usize] = true);
+                }
+                atoms
+            }
             Expression::Backbone | Expression::Sidechain => {
                 self.needs_names()?;
                 let wanted = *expression == Expression::Backbone;

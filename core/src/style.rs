@@ -3,7 +3,8 @@
 //! the index each shape carries, so how atoms are coloured can change apart from how they are
 //! drawn. The cartoon draws proteins as ribbons ([`crate::cartoon`]), the surface as what water can
 //! touch of them ([`crate::surface`]), and both the rest as balls and sticks; the see-through
-//! surface is the one inside the other. Ball and stick, and the cartoon's ligands, draw a double or
+//! surface is the one inside the other, and the sugar symbols a cartoon whose sugars are the solids that papers
+//! draw them as ([`crate::sugars`]). Ball and stick, and the cartoon's ligands, draw a double or
 //! triple bond the file states ([`Trajectory::orders`]) as two or three thinner sticks side by side,
 //! and one it calls aromatic as two, the one on the ring's side broken in the middle.
 //!
@@ -13,10 +14,12 @@
 //! [`Style::ball_radius`] and [`Style::stick_radius`].
 
 use std::collections::{BTreeMap, HashMap};
+use std::ops::Range;
 
 use crate::bonds::Order;
 use crate::model::distance;
 use crate::polymer::Polymer;
+use crate::sugars::{self, Sugar};
 use crate::vector::{across, add, any_across, length, normalised, scale, sub};
 use crate::{Particle, Trajectory};
 
@@ -42,17 +45,22 @@ pub enum Style {
     /// chain runs under its surface, and what its pockets hold. Narrowed to a site, its atoms
     /// alone: the ribbons would stand before the pocket.
     SeeThrough,
+    /// The cartoon, its sugars as the symbols of the nomenclature for them, joined by sticks
+    /// ([`crate::sugars`]): a ball for a hexose, a cube for an N-acetylated one. Narrowed to a site, those of the
+    /// site are atoms.
+    Symbols,
 }
 
 impl Style {
     /// Every style, in the order a viewer offers them.
-    pub const ALL: [Style; 6] = [
+    pub const ALL: [Style; 7] = [
         Style::BallAndStick,
         Style::SpaceFilling,
         Style::Licorice,
         Style::Cartoon,
         Style::Surface,
         Style::SeeThrough,
+        Style::Symbols,
     ];
 
     /// What a system is first shown in: a cartoon if it has a protein, DNA or RNA, else ball and
@@ -74,6 +82,7 @@ impl Style {
             Style::Cartoon => "cartoon",
             Style::Surface => "surface",
             Style::SeeThrough => "see-through surface",
+            Style::Symbols => "sugar symbols",
         }
     }
 
@@ -85,7 +94,7 @@ impl Style {
     /// Whether the style draws the proteins, DNA and RNA as ribbons ([`crate::cartoon`]), drawn all
     /// or narrowed to a site (`in_site`).
     pub fn has_ribbons(self, in_site: bool) -> bool {
-        self == Style::Cartoon || self == Style::SeeThrough && !in_site
+        matches!(self, Style::Cartoon | Style::Symbols) || self == Style::SeeThrough && !in_site
     }
 
     /// Whether the style draws the molecular surface ([`crate::surface`]).
@@ -102,20 +111,18 @@ impl Style {
             Particle::Bead(_) => 0.4,
         };
         match self {
-            Style::BallAndStick | Style::Cartoon | Style::Surface | Style::SeeThrough => {
-                part * whole
-            }
             Style::SpaceFilling => whole,
             Style::Licorice => LICORICE * thickness(particle),
+            _ => part * whole,
         }
     }
 
     /// A bond's stick, Å, between atoms; `None` when the style draws no sticks.
     pub fn stick_radius(self) -> Option<f32> {
         match self {
-            Style::BallAndStick | Style::Cartoon | Style::Surface | Style::SeeThrough => Some(0.12),
             Style::SpaceFilling => None,
             Style::Licorice => Some(LICORICE),
+            _ => Some(0.12),
         }
     }
 
@@ -148,7 +155,7 @@ impl Style {
         let water = trajectory.is_water(i);
         let is_own = !(polymer.members[i] || water);
         match self {
-            Style::Cartoon => in_site == Some(true) || is_own,
+            Style::Cartoon | Style::Symbols => in_site == Some(true) || is_own,
             Style::SeeThrough => in_site.unwrap_or(is_own),
             Style::Surface => !polymer.members[i] && in_site.unwrap_or(!water),
             _ => in_site.unwrap_or(true),
@@ -157,11 +164,11 @@ impl Style {
 }
 
 /// The balls and sticks of frame `frame`, positions relative to `origin` (Å), each atom in the
-/// style `style` gives it, if it is drawn as a ball and is in that frame; and the amino acids and nucleotides drawn as
-/// ribbon that can be picked, by the atoms `traces` their ribbon passes through.
+/// style `style` gives it, if it is drawn as a ball and is in that frame; the sticks
+/// between the symbols of `drawn`; and the atoms that the residues drawn as ribbon, and the symbols, are picked by.
 pub(crate) fn shapes(
     style: impl Fn(u32) -> Option<Style>,
-    traces: impl Iterator<Item = u32>,
+    drawn: &Drawn,
     trajectory: &Trajectory,
     bonds: &[(u32, u32)],
     frame: usize,
@@ -241,10 +248,112 @@ pub(crate) fn shapes(
             }
         }
     }
+    drawn.join(&styles, trajectory, bonds, positions, origin, &mut sticks);
+    let symbols = drawn.symbols.iter().filter(|s| s.is_in(positions));
+    let reached = symbols.map(|sugar| sugar.reached(positions, origin));
+    let traces = drawn.traces.iter().map(|&(_, trace)| trace);
     Shapes {
         balls: balls.collect(),
         sticks,
-        handles: traces.map(handle).collect(),
+        handles: traces.map(handle).chain(reached).collect(),
+    }
+}
+
+/// What is drawn and not as balls: the residues a ribbon goes through, and the sugars that are symbols.
+pub(crate) struct Drawn<'a> {
+    /// The atoms of each such residue, and the one its ribbon passes through.
+    pub traces: Vec<(Range<u32>, u32)>,
+    /// The sugars.
+    pub symbols: Vec<&'a Sugar>,
+    /// Which atoms each surface covers.
+    pub covers: Vec<&'a [bool]>,
+}
+
+/// What a bond ends in that is not between two balls.
+#[derive(Clone, Copy, PartialEq)]
+enum End {
+    /// The middle of this sugar's symbol.
+    Symbol(usize),
+    /// A place: an atom's that is a ball or under a surface, or where a ribbon goes through the atom's residue.
+    Place([f64; 3]),
+}
+
+impl Drawn<'_> {
+    /// Adds to `sticks` those from each symbol to what its sugar is bonded to: the middle of another, an atom that
+    /// is drawn in one of `styles`, the ribbon through the residue that the atom is of, or the atom under a surface.
+    fn join(
+        &self,
+        styles: &[Option<Style>],
+        trajectory: &Trajectory,
+        bonds: &[(u32, u32)],
+        positions: &[[f64; 3]],
+        origin: [f64; 3],
+        sticks: &mut Vec<Stick>,
+    ) {
+        if self.symbols.is_empty() {
+            return;
+        }
+        let mut under: HashMap<u32, usize> = HashMap::new();
+        for (k, sugar) in self.symbols.iter().enumerate() {
+            under.extend(sugar.under.iter().map(|&atom| (atom, k)));
+        }
+        let mut traces: Vec<&(Range<u32>, u32)> = self.traces.iter().collect();
+        traces.sort_by_key(|(atoms, _)| atoms.start);
+        let now = |atom: u32| Some(positions[atom as usize]).filter(|p| p[0].is_finite());
+        let end = |atom: u32| {
+            if let Some(&k) = under.get(&atom) {
+                return self.symbols[k].is_in(positions).then_some(End::Symbol(k));
+            }
+            if styles[atom as usize].is_some() {
+                return now(atom).map(End::Place);
+            }
+            let next = traces.partition_point(|(atoms, _)| atoms.start <= atom);
+            let before = next.checked_sub(1).map(|k| traces[k]);
+            if let Some((_, trace)) = before.filter(|(atoms, _)| atoms.contains(&atom)) {
+                return now(*trace).map(End::Place);
+            }
+            let is_covered = self.covers.iter().any(|covers| covers[atom as usize]);
+            now(atom).filter(|_| is_covered).map(End::Place)
+        };
+        for &(i, j) in bonds {
+            let is_one = |atom| under.contains_key(&atom);
+            if !(is_one(i) || is_one(j)) {
+                continue;
+            }
+            let (Some(a), Some(b)) = (end(i), end(j)) else {
+                continue;
+            };
+            if a == b {
+                continue;
+            }
+            let place = |end: End| match end {
+                End::Symbol(k) => self.symbols[k].centre(positions),
+                End::Place(place) => place,
+            };
+            let [from, to] = [a, b].map(|end| relative(place(end), origin));
+            let half = [0, 1, 2].map(|k| (from[k] + to[k]) / 2.0);
+            // Each half in the colour of its sugar's link; that of what is no symbol, in the other's.
+            let owner = |one: End, other: End| match (one, other) {
+                (End::Symbol(k), _) | (_, End::Symbol(k)) => self.symbols[k].trace(),
+                _ => i,
+            };
+            // To an atom, such as a sulphate's oxygen, as thin as its own bonds.
+            let is_ball = |atom: u32| styles[atom as usize].is_some() && !is_one(atom);
+            let ball = [i, j].into_iter().find(|&atom| is_ball(atom));
+            let thin = ball.and_then(|atom| {
+                let particle = trajectory.particle(atom as usize);
+                styles[atom as usize]?.stick_radius_at(particle)
+            });
+            let radius = thin.unwrap_or(sugars::LINK);
+            for (atom, from, to) in [(owner(a, b), from, half), (owner(b, a), half, to)] {
+                sticks.push(Stick {
+                    atom,
+                    from,
+                    to,
+                    radius,
+                });
+            }
+        }
     }
 }
 
@@ -397,7 +506,7 @@ impl<'a> Orders<'a> {
 }
 
 /// `p` relative to `origin`, as drawn.
-fn relative(p: [f64; 3], origin: [f64; 3]) -> [f32; 3] {
+pub(crate) fn relative(p: [f64; 3], origin: [f64; 3]) -> [f32; 3] {
     [0, 1, 2].map(|k| (p[k] - origin[k]) as f32)
 }
 
@@ -501,7 +610,8 @@ pub struct Shapes {
     /// Two per line of each bond drawn, or none.
     pub sticks: Vec<Stick>,
     /// Atoms that can be picked though no ball is drawn for them: in a cartoon, each amino acid's
-    /// alpha carbon and each nucleotide's C4′, where the band passes. Not drawn.
+    /// alpha carbon and each nucleotide's C4′, where the band passes, and the carbon that a sugar's symbol
+    /// stands at. Not drawn.
     pub handles: Vec<Ball>,
 }
 
@@ -596,7 +706,7 @@ mod tests {
         assert_eq!(inside, plain);
         for style in Style::ALL {
             let ribbons = (style.has_ribbons(false), style.has_ribbons(true));
-            assert_eq!(ribbons.1, style == Style::Cartoon);
+            assert_eq!(ribbons.1, [Style::Cartoon, Style::Symbols].contains(&style));
             assert_eq!(ribbons.0 && style.has_surface(), style == Style::SeeThrough);
         }
     }

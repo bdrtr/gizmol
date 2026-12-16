@@ -114,6 +114,7 @@ The words:
 | `protein`, `dna`, `rna`, `nucleic`, `polymer` | the chains a cartoon is drawn along |
 | `water`, `ion` | an ion is a residue of one atom |
 | `ligand` | everything else: cofactors, drugs, sugars, lipids |
+| `sugar` | of those, the sugars that [have a symbol](#sugars-as-symbols) |
 | `neighbours` | what [the crystal has beside it](#what-a-crystal-has-beside-it), where that is shown |
 | `backbone`, `sidechain` | of proteins; of DNA and RNA, the sugars and phosphates, and the bases |
 | `helix`, `strand`, `coil` | of proteins, as drawn in the frame |
@@ -141,7 +142,8 @@ selected while a trajectory plays.
 
 ## Styles
 
-Ball and stick, space filling, licorice, cartoon, surface and see-through surface, on keys 1 to 6.
+Ball and stick, space filling, licorice, cartoon, surface and see-through surface, on keys 1 to 6, and sugar symbols,
+on Ctrl+4.
 
 Double and triple bonds are drawn as two or three thin sticks in ball and stick, and for the ligands
 of a cartoon or a surface. Aromatic rings are in the Kekulé form the wwPDB's dictionary writes them
@@ -160,6 +162,28 @@ GroEL–GroES (1AON) 95 % of residues come out as deposited. The text in the cor
 
 DNA and RNA are a tube through their sugars with a rung to each base, so that the rungs of a base
 pair meet. DNA is violet and RNA magenta.
+
+### Sugars as symbols
+
+Ctrl+4, *Sugar symbols* in the Style menu, is the cartoon with each sugar as the symbol that papers draw it by, the
+[Symbol Nomenclature for Glycans](https://www.ncbi.nlm.nih.gov/glycans/snfg.html) (SNFG): glucose a blue ball, mannose
+a green one, *N*-acetylglucosamine a blue cube, fucose a red cone, sialic acid (Neu5Ac) a purple diamond. Sticks join those
+that are bonded, and the first to the protein it is on. Which symbols there are, the key to the colours says (Ctrl+K), and
+the text in the corner how many of each.
+
+```bash
+gizmol 6vxx --style sugar-symbols --key --image spike.png
+gizmol 3d11 --draw "sugar as sugar symbols, chain"
+```
+
+The colours are always the nomenclature's, since in another colour a symbol is another sugar; the sticks have the
+part's. Where half of a symbol is white, as of an acid, the outlines (7) keep it apart from a white background. A click takes
+a sugar whole, and `sugar` selects all that have a symbol. Narrowed to a site, with N, its sugars are atoms.
+
+A sulphate or a phosphate on a sugar is drawn as atoms beside the symbol, as a paper writes 6S there; a methyl or an
+acetyl on one of its oxygens is not seen. A sugar is known by its name: the PDB's, 276 of them, or those that CHARMM36
+and GLYCAM06 give them in simulations. One that has no symbol, or whose ring is not whole, stays in ball and
+stick, as does a residue that is a sugar and more, such as sucrose or a detergent.
 
 ### Surface
 
@@ -1357,7 +1381,7 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 --rotamers                                          the same of its side chain
 --contact-map                                       which residues touch which, and where two structures differ in it
 
---style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
+--style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface | sugar-symbols
 --colour standard | chain | rainbow | b-factor | confidence | charge |
          hydrophobicity | values | q-score | displacement | potential | structure
 --colour orange | ff8c00                            everything in a colour of your own

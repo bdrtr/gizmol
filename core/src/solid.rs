@@ -11,6 +11,7 @@ use serde_json::{json, Value};
 
 use crate::colour::linear;
 use crate::mesh::TriMesh;
+use crate::polymer::Polymer;
 use crate::scene::Plan;
 use crate::style::{Ball, Shapes, Stick};
 use crate::vector::{add, cross, dot, length, normalised, scale, sub};
@@ -95,6 +96,7 @@ fn triangles_of((times, sides): (u32, usize)) -> (usize, usize) {
 /// colour of `colours` (sRGB); or why they are none.
 pub fn balls_and_sticks(
     plan: &Plan,
+    polymer: &Polymer,
     shapes: &Shapes,
     colours: &[[f32; 3]],
 ) -> Result<Vec<Piece>, String> {
@@ -112,7 +114,11 @@ pub fn balls_and_sticks(
     }
     let unit = Unit::ball(round.0);
     let mut meshes = vec![TriMesh::default(); plan.found.len()];
-    let part_of = |atom: u32| plan.balls[atom as usize];
+    // (a link between symbols is of the carbon that one stands at)
+    let at_symbol: HashMap<u32, usize> = (polymer.sugars.iter().zip(&plan.symbols))
+        .filter_map(|(sugar, part)| Some((sugar.trace(), (*part)?)))
+        .collect();
+    let part_of = |atom: u32| plan.balls[atom as usize].or(at_symbol.get(&atom).copied());
     for (ball, part) in shapes
         .balls
         .iter()
@@ -142,16 +148,19 @@ pub fn balls_and_sticks(
     Ok(pieces.collect())
 }
 
-/// The cartoon's `ribbons`, each part of `plan` that draws some a piece, every residue in its colour of
-/// `colours` (sRGB).
+/// The cartoon's `ribbons` and symbols ([`Plan::cartoon`]), each part of `plan` that draws some a piece of either,
+/// every residue in its colour of `colours` (sRGB).
 pub fn ribbons(plan: &Plan, ribbons: &TriMesh, colours: &[[f32; 3]]) -> Vec<Piece> {
-    let mut parts: Vec<(usize, TriMesh, HashMap<u32, u32>)> = Vec::new();
+    // (the ribbons or the symbols of a part, and where each vertex went)
+    type Its = ((usize, bool), TriMesh, HashMap<u32, u32>);
+    let mut parts: Vec<Its> = Vec::new();
     for tri in &ribbons.triangles {
         // (where one part's ribbon goes on in another's, the triangles between are the first's)
         let owner = ribbons.owner[tri[0] as usize];
-        let Some(part) = plan.ribbons[owner as usize] else {
+        let Some(part) = plan.part_of(owner) else {
             continue;
         };
+        let part = (part, owner as usize >= plan.ribbons.len());
         let at = parts.iter().position(|(of, ..)| *of == part);
         let at = at.unwrap_or_else(|| {
             parts.push((part, TriMesh::default(), HashMap::new()));
@@ -170,12 +179,17 @@ pub fn ribbons(plan: &Plan, ribbons: &TriMesh, colours: &[[f32; 3]]) -> Vec<Piec
         mesh.triangles.push(tri);
     }
     parts.sort_by_key(|(part, ..)| *part);
-    let pieces = parts.into_iter().map(|(part, mesh, _)| Piece {
-        name: format!("{}, ribbons", plan.said(part)),
-        colours: by_owner(&mesh, colours),
-        mesh,
-        opacity: 1.0,
-    });
+    let pieces = parts
+        .into_iter()
+        .map(|((part, is_symbols), mesh, _)| Piece {
+            name: match is_symbols {
+                true => format!("{}, sugars", plan.said(part)),
+                false => format!("{}, ribbons", plan.said(part)),
+            },
+            colours: by_owner(&mesh, colours),
+            mesh,
+            opacity: 1.0,
+        });
     pieces.collect()
 }
 
@@ -797,7 +811,7 @@ mod tests {
         assert_eq!(count, whole.triangles.len());
         let bonds = bonds::of(&t);
         let shapes = plan.shapes(&t, &bonds, &polymer, 0, [0.0; 3]);
-        let atoms = balls_and_sticks(&plan, &shapes, &plan.atom_colours(&t, &polymer));
+        let atoms = balls_and_sticks(&plan, &polymer, &shapes, &plan.atom_colours(&t, &polymer));
         let atoms = atoms.expect("they are few");
         assert_eq!(atoms.len(), 1);
         assert_eq!(atoms[0].name, "residue 40-42, atoms");

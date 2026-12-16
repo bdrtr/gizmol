@@ -715,6 +715,12 @@ pub const BINDINGS: &[Binding] = &[
     bind(KeyCode::Digit4, Action::Style(Style::ALL[3]), "4"),
     bind(KeyCode::Digit5, Action::Style(Style::ALL[4]), "5"),
     bind(KeyCode::Digit6, Action::Style(Style::ALL[5]), "6"),
+    bind_with(
+        Held::Command,
+        KeyCode::Digit4,
+        Action::Style(Style::Symbols),
+        ["Cmd+4", "Ctrl+4"],
+    ),
     bind(KeyCode::KeyC, Action::NextColouring, "C"),
     bind(KeyCode::KeyR, Action::ResetView, "R"),
     bind(KeyCode::KeyN, Action::Site, "N"),

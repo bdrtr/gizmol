@@ -174,6 +174,19 @@ fn shown(view: &View) -> Vec<String> {
         }
         lines.push(line);
     }
+    if view.has_symbols() {
+        // Each kind once, in the order that the first of it has.
+        let mut kinds: Vec<(&str, usize)> = Vec::new();
+        for sugar in view.plan.symbols_drawn(polymer) {
+            let name = sugar.symbol.name;
+            match kinds.iter_mut().find(|(of, _)| *of == name) {
+                Some((_, count)) => *count += 1,
+                None => kinds.push((name, 1)),
+            }
+        }
+        let said = kinds.iter().map(|(name, count)| format!("{count} {name}"));
+        lines.push(format!("sugars: {}", said.collect::<Vec<_>>().join(", ")));
+    }
     if !view.plan.surfaces.is_empty() {
         lines.push(if view.is_stale() {
             "surface: being made…".to_string()

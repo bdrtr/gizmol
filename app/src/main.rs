@@ -53,7 +53,8 @@
 //! --contact-map                which residues touch which and, of two structures, where that differs
 //! --clusters "all within 2"     which frames of a run are alike, within 2 Å of one, and the few that stand for
 //!                              all, shown as the window opens; without `within` the distance is found
-//! --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
+//! --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface |
+//!                              sugar-symbols
 //! --colour standard | chain | rainbow | b-factor | confidence | charge | hydrophobicity |
 //!                              q-score (how well each residue fits the density given) |
 //!                              displacement (how far it lies from its like in the first) | structure
@@ -186,7 +187,7 @@ const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose
   RUN: a trajectory of the structure before it, XTC, TRR, DCD or Amber's; several are one after another
   IDENTIFIER: an entry of the PDB (4hhb), or a UniProt accession (P69905) for AlphaFold's model,
   or a map: 1iep-density, 1iep-differences (PDBe), EMD-11638 (the EMDB)
-  STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
+  STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface, sugar-symbols
   COLOURING: standard, chain, rainbow, b-factor, confidence, charge, hydrophobicity, values (of --values), q-score (how well it fits
              its density), displacement (how far it is from its like in the first), potential, structure (each of several
              a colour), or one for everything: orange, ff8c00

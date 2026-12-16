@@ -15,6 +15,7 @@ use crate::measure::signed;
 use crate::polymer::{NucleicAcid, Polymer};
 use crate::scene::Plan;
 use crate::secondary::Secondary;
+use crate::sugars::{Symbol, SYMBOLS};
 use crate::values;
 use crate::{Bead, Element, Particle, Trajectory};
 
@@ -78,6 +79,12 @@ pub fn of(
     particles.sort_by_key(|p: &Particle| (place_of(*p), p.named()));
     let particles = particles.into_iter();
     key.extend(particles.map(|p| Entry::Colour(p.color(), p.named().to_string())));
+    let drawn: Vec<&Symbol> = plan.symbols_drawn(polymer).map(|s| s.symbol).collect();
+    let symbols = SYMBOLS.iter().filter(|symbol| drawn.contains(symbol));
+    key.extend(symbols.map(|symbol| {
+        let said = format!("{} ({})", symbol.name, symbol.shape.name());
+        Entry::Colour(symbol.colour(), said)
+    }));
     without_repeats(key)
 }
 
@@ -122,6 +129,8 @@ struct Drawn<'a> {
     atoms: Vec<bool>,
     /// Whether each amino acid and nucleotide is, as a ribbon.
     ribbons: Vec<bool>,
+    /// Whether each sugar is, as its symbol: its links have this colouring.
+    symbols: Vec<bool>,
     /// Whether a surface is.
     has_surface: bool,
     /// Whether each atom has a number this colours by; none for a colouring by no number.
@@ -197,6 +206,7 @@ impl<'a> Drawn<'a> {
             polymer,
             atoms,
             ribbons: plan.ribbons.iter().map(is_of_its).collect(),
+            symbols: plan.symbols.iter().map(is_of_its).collect(),
             has_surface,
             // (a file that gives none is drawn as standard)
             valued: valued.filter(|valued: &Vec<bool>| !valued.is_empty()),
@@ -224,11 +234,14 @@ impl<'a> Drawn<'a> {
         atoms.map(|(i, _)| i).chain(self.traces())
     }
 
-    /// Those of the ribbons' residues alone.
+    /// Those of the ribbons' residues and the symbols' sugars alone.
     fn traces(&self) -> impl Iterator<Item = usize> + '_ {
         let traces = self.polymer.monomers().zip(&self.ribbons);
         let traces = traces.filter(|(_, drawn)| **drawn);
-        traces.map(|((_, trace), _)| trace as usize)
+        let sugars = self.polymer.sugars.iter().zip(&self.symbols);
+        let sugars = sugars.filter(|(_, drawn)| **drawn);
+        let sugars = sugars.map(|(sugar, _)| sugar.trace() as usize);
+        traces.map(|((_, trace), _)| trace as usize).chain(sugars)
     }
 
     /// Whether any of what is drawn has a number it is coloured by.
@@ -245,8 +258,8 @@ impl<'a> Drawn<'a> {
             Colouring::Chain => return self.chains(),
             Colouring::Rainbow => return self.rainbow().into_iter().collect(),
             Colouring::Own(own) => {
-                let is_seen =
-                    self.has_surface || self.ribbons.contains(&true) || self.own.contains(&true);
+                let seen = [&self.ribbons, &self.symbols, &self.own];
+                let is_seen = self.has_surface || seen.iter().any(|s| s.contains(&true));
                 let line = || Entry::Colour(own.shares(), self.said.clone());
                 return is_seen.then(line).into_iter().collect();
             }

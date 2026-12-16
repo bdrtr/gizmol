@@ -44,6 +44,7 @@
 //! - [`key`]: what the colours of a drawing mean, for the key beside a figure.
 //! - [`ramachandran`]: whether a protein's backbone is bent as backbones are.
 //! - [`aligned_error`]: how far a prediction trusts where its parts lie to one another.
+//! - [`sugars`]: which residues are which sugars, and the symbols papers draw them by.
 //! - [`paper`]: a picture's size in print: millimetres, and dots an inch.
 //! - [`site`]: the residues within reach of picked ones — a ligand's binding pocket.
 //! - [`sky`]: how much of the light from all around reaches each place of a drawing.
@@ -108,6 +109,7 @@ pub mod sky;
 pub mod smooth;
 pub mod solid;
 pub mod style;
+pub mod sugars;
 pub mod superpose;
 pub mod surface;
 pub mod tables;

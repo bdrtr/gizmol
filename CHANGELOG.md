@@ -18,6 +18,10 @@ any of them may change how something works.
 - A contact map: which residues touch which, as a square at the foot of the window, and, of two structures, what
   touches in both, in the first alone and in the second alone, with a button that selects the residues of what differs.
   *Contact map* in the Show menu, `contact-map` or `--contact-map`; `touching all into touching.csv` has it as a table.
+- Sugars as the symbols that papers draw them by (SNFG): *Sugar symbols* in the Style menu, Ctrl+4, or
+  `--style sugar-symbols` is the cartoon with a blue cube for each GlcNAc and a green ball for each mannose, joined by
+  sticks to one another and to the protein. The sugars of the PDB are known, modified ones too, and CHARMM's and
+  GLYCAM's. `sugar` selects them. Sessions and scripts with this style are refused by earlier versions.
 
 ## [0.6.0] — 2026-12-16
 

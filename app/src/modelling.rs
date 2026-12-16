@@ -3,7 +3,6 @@
 
 use std::sync::Arc;
 
-use gizmol_core::cartoon;
 use gizmol_core::polymer::Polymer;
 use gizmol_core::scene::Plan;
 use gizmol_core::secondary;
@@ -38,7 +37,7 @@ impl Drawn {
         measuring::have_frame(t, self.frame).await;
         let shapes = plan.shapes(t, &self.bonds, polymer, self.frame, self.centre);
         let colours = plan.atom_colours(t, polymer);
-        let mut pieces = solid::balls_and_sticks(plan, &shapes, &colours)?;
+        let mut pieces = solid::balls_and_sticks(plan, polymer, &shapes, &colours)?;
         pieces.extend(self.ribbons());
         let wanted: Vec<_> = self.skins.iter().map(|(wanted, _)| wanted).collect();
         let surfaces = skin::bare(
@@ -81,23 +80,12 @@ impl Drawn {
         })
     }
 
+    /// The ribbons and the sugars' symbols.
     fn ribbons(&self) -> Vec<Piece> {
         let (t, polymer, plan) = (&*self.trajectory, &self.polymer, &*self.plan);
-        let drawn: Vec<bool> = plan.ribbons.iter().map(Option::is_some).collect();
-        if !drawn.contains(&true) {
-            return Vec::new();
-        }
         let structure = secondary::assign(t, polymer, self.frame);
         let resolution = draw::resolution_for(polymer.ribbon_size());
-        let mesh = cartoon::ribbons(
-            t,
-            polymer,
-            &structure,
-            &drawn,
-            self.frame,
-            self.centre,
-            resolution,
-        );
-        solid::ribbons(plan, &mesh, &plan.residue_colours(t, polymer, &structure))
+        let mesh = plan.cartoon(t, polymer, &structure, self.frame, self.centre, resolution);
+        solid::ribbons(plan, &mesh, &plan.cartoon_colours(t, polymer, &structure))
     }
 }

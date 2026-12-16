@@ -224,7 +224,7 @@ wwPDB's reports, MDAnalysis or fpocket gives, or why not is said.
 - [x] From one structure to another as a film: the way between two that are alike.
 - [x] Side chains that are bent as hardly any is, as the Ramachandran plot has it for backbones.
 - [x] A map of contacts: which residue is near which, in one structure, and what differs in two.
-- [ ] Sugars as the symbols that papers draw them by (SNFG).
+- [x] Sugars as the symbols that papers draw them by (SNFG).
 - [ ] Where water, ions or a ligand are through a run, as a density.
 - [ ] Pockets and cavities: where, how large, between which residues, and through a run.
 

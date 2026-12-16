@@ -33,11 +33,12 @@ use gizmol_core::colour::Colouring;
 use gizmol_core::contour::Contour;
 use gizmol_core::formats::{self, Stored};
 use gizmol_core::map::{Cut, Map};
+use gizmol_core::mesh::TriMesh;
 use gizmol_core::polymer::Polymer;
 use gizmol_core::scene::Scene;
 use gizmol_core::style::Style;
 use gizmol_core::unit_cell::Filling;
-use gizmol_core::{bonds, secondary, Trajectory};
+use gizmol_core::{bonds, secondary, sugars, Trajectory};
 
 /// How long a case may take.
 const SLOW: Duration = Duration::from_secs(10);
@@ -460,13 +461,35 @@ fn drawn(t: &Trajectory) -> Result<(), String> {
         }
     }
     let bonds = bonds::of(t);
-    for style in [Style::BallAndStick, Style::Cartoon, Style::SpaceFilling] {
+    for style in [
+        Style::BallAndStick,
+        Style::Cartoon,
+        Style::SpaceFilling,
+        Style::Symbols,
+    ] {
         let plan = Scene::of_all(style, Colouring::Standard).plan(t, &polymer);
         let shapes = plan.shapes(t, &bonds, &polymer, last, origin);
         let bad = shapes.sticks.iter().filter(|s| odd(&s.from) || odd(&s.to));
         let bad = bad.count() + shapes.balls.iter().filter(|b| odd(&b.centre)).count();
         if bad > 0 {
             return Err(format!("{bad} balls and sticks in {}", style.name()));
+        }
+        if style == Style::Symbols {
+            let mut symbols = TriMesh::default();
+            let drawn: Vec<bool> = plan.symbols.iter().map(Option::is_some).collect();
+            let frame = t.frames.at(last);
+            sugars::put(
+                &polymer.sugars,
+                &drawn,
+                &frame.positions,
+                origin,
+                0,
+                &mut symbols,
+            );
+            let bad = symbols.positions.iter().filter(|p| odd(p)).count();
+            if bad > 0 {
+                return Err(format!("{bad} of its sugars' vertices"));
+            }
         }
     }
     Ok(())

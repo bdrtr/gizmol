@@ -12,15 +12,18 @@
 //! found in the frame its part was made in, so that a part is the same atoms as the trajectory
 //! plays.
 
+use crate::cartoon::{self, Resolution};
 use crate::colour::Colouring;
 use crate::contacts::{Joining, Which};
+use crate::mesh::TriMesh;
 use crate::model::ChainOf;
 use crate::notes::{self, Label, Measured, Naming};
 use crate::polymer::Polymer;
 use crate::secondary::Secondary;
 use crate::select::{SelectError, Selection};
 use crate::site::Site;
-use crate::style::{shapes, Ball, Shapes, Style};
+use crate::style::{shapes, Ball, Drawn, Shapes, Style};
+use crate::sugars::{self, Sugar};
 use crate::Trajectory;
 
 mod plan;
@@ -319,6 +322,7 @@ impl Scene {
         let mut plan = Plan {
             balls: vec![None; count],
             ribbons: vec![None; polymer.monomers().count()],
+            symbols: vec![None; polymer.sugars.len()],
             surfaces: Vec::new(),
             looks: self.parts.iter().map(Part::look).collect(),
             said: self.parts.iter().map(|part| part.of.clone()).collect(),
@@ -435,8 +439,8 @@ mod tests {
             let shapes = plan.shapes(&t, &bonds, &polymer, 0, [0.0; 3]);
             // The ligand and the ion are a cartoon's own, and a surface's; its water is left out.
             let expected: Vec<u32> = match style {
-                Style::Cartoon | Style::Surface | Style::SeeThrough => (48..52).collect(),
-                _ => (0..54).collect(),
+                Style::BallAndStick | Style::SpaceFilling | Style::Licorice => (0..54).collect(),
+                _ => (48..52).collect(),
             };
             let balls: Vec<u32> = shapes.balls.iter().map(|b| b.atom).collect();
             assert_eq!(balls, expected, "{}", style.name());
