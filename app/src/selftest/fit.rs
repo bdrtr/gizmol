@@ -22,7 +22,9 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         checks.push(("crambin is read to be held to its density", false));
         return;
     }
-    let mut run = HeadlessFrames::new(world);
+    sequence::setup(&mut world, font);
+    a_window(&mut world);
+    let mut run = HeadlessFrames::new(world).add_plugin(gizmo::ui::UiPlugin);
     seconds(&mut run, 0.1);
     let (there, moved): (Vec<_>, Vec<_>) = {
         let view = view(&run);
@@ -60,9 +62,15 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let fits = of_each.len() == 46 && of_each.iter().enumerate().all(is_half);
     let says = "Q-score: blue ≥ 0.8, through grey, red ≤ 0.2; yellow where there is none (half; 0.";
     let coloured = colours(&run) == 3 && hud(&run).contains(says);
+    run.frame(1.0 / 60.0, view::update);
+    let cells = sequence::shown(&run.world).expect("the panel").cells;
+    let letter = |k: usize| node_colours(&run, cells[k]).1;
+    let is_blue = |colour: Vec4| colour.z > colour.x;
+    let lettered = (0..HALF).all(|k| is_blue(letter(k))) && !is_blue(letter(HALF + 6));
     checks.push((
-        "coloured by Q-score, the half of crambin that its density has fits and the rest does not",
-        opened && fits && coloured,
+        "coloured by Q-score, the half of crambin that its density has fits and the rest does not, its \
+         letters too",
+        opened && fits && coloured && lettered,
     ));
 
     let table = does(&mut run, dir, "q-scores 1-3 into q.csv").is_ok();

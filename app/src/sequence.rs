@@ -68,6 +68,8 @@ struct Coloured {
     chain: usize,
     plan: Arc<Plan>,
     structure: Vec<Vec<Secondary>>,
+    /// How many times the Q-scores had changed ([`View::fitted`]).
+    fitted: u64,
 }
 
 /// The panel: its nodes, and what they show.
@@ -485,7 +487,7 @@ impl Panel {
     /// structure the file states or hydrogen bonds show.
     fn colour(&mut self, world: &mut World, view: &View) {
         let fresh = self.coloured.as_ref().is_some_and(|c| {
-            (c.loaded, c.chain) == (view.loaded, self.chosen)
+            (c.loaded, c.chain, c.fitted) == (view.loaded, self.chosen, view.fitted())
                 && Arc::ptr_eq(&c.plan, &view.plan)
                 && (view.structure.is_empty() || c.structure == view.structure)
         });
@@ -513,6 +515,7 @@ impl Panel {
             chain: self.chosen,
             plan: view.plan.clone(),
             structure: view.structure.clone(),
+            fitted: view.fitted(),
         });
     }
 
