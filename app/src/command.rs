@@ -20,6 +20,7 @@ use gizmol_core::contacts::Which;
 use gizmol_core::contour;
 use gizmol_core::crystal::Around;
 use gizmol_core::ensemble::Ensemble;
+use gizmol_core::morph;
 use gizmol_core::notes::{Measured, Naming};
 use gizmol_core::paper::{Paper, SIDES};
 use gizmol_core::scene::{Part, Role};
@@ -156,6 +157,8 @@ pub enum Command {
     Write(Selection, PathBuf),
     /// Writes what is drawn into a file, as a 3D model.
     Model(PathBuf),
+    /// Writes the way from each structure to the next into a file, with so many steps between two.
+    Morph(PathBuf, usize),
     /// Says how much of something water can touch.
     Area(Bare),
     /// Says what there is: the structures, what is drawn, the maps, the measurements, the views.
@@ -280,6 +283,7 @@ impl Command {
                 | Command::Table(_, Some(_))
                 | Command::Write(..)
                 | Command::Model(_)
+                | Command::Morph(..)
         )
     }
 
@@ -306,7 +310,8 @@ impl Command {
             Command::Save(path)
             | Command::Run(path)
             | Command::Write(_, path)
-            | Command::Model(path) => Some(path),
+            | Command::Model(path)
+            | Command::Morph(path, _) => Some(path),
             Command::Picture { out, .. } | Command::Film { out, .. } => Some(out),
             Command::Table(_, out) => out.as_mut(),
             Command::Trust(path) => path.as_mut(),

@@ -59,6 +59,7 @@ use gizmol_core::ensemble::Ensemble;
 use gizmol_core::key::{self as colour_key, Entry as KeyEntry};
 use gizmol_core::mesh::TriMesh;
 use gizmol_core::model::distance;
+use gizmol_core::morph;
 use gizmol_core::notes::{Measured, Naming};
 use gizmol_core::paper::Paper;
 use gizmol_core::pick::{self, Picks};
@@ -114,7 +115,7 @@ use crate::tabling::{Grouping, Tabling};
 use crate::timeline;
 use crate::tour::{Stop, Trip};
 use crate::widgets;
-use crate::writing::{Shown, Writing};
+use crate::writing::{Morphed, Shown, Writing};
 
 pub use clusters::Clustered;
 use displaced::Displacing;

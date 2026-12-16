@@ -315,6 +315,7 @@ impl View {
             }
             Command::Write(of, out) => self.write(of, out.clone())?,
             Command::Model(out) => self.export(out.clone())?,
+            Command::Morph(out, steps) => self.morph(out.clone(), *steps)?,
             Command::Area(of) => {
                 let (_, open) = self.open_of(of)?;
                 let area = open.whole(&self.trajectory, self.frame());

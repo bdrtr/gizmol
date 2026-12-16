@@ -494,6 +494,12 @@ pub(super) const WORDS: &[Word] = &[
         read_write,
     ),
     word(
+        "morph",
+        "into FILE.pdb or .cif [with 60 steps]",
+        "writes the way from each structure to the next, where they lie, as frames",
+        read_morph,
+    ),
+    word(
         "export",
         "FILE.glb or .stl",
         "writes what is drawn as a 3D model, for slides and printers",

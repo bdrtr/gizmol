@@ -23,31 +23,43 @@ pub(super) fn text(list: &List) -> Result<String, String> {
         );
         put(&mut text, &line);
     }
-    // The atoms' numbers, as the ends of the chains take some too.
+    let mut serials = Vec::new();
+    for (model, places) in (1..).zip(&list.models) {
+        let is_one = list.models.len() == 1;
+        if !is_one {
+            put(&mut text, &format!("MODEL     {model:>4}"));
+        }
+        serials = atoms(&mut text, list, places)?;
+        if !is_one {
+            put(&mut text, "ENDMDL");
+        }
+    }
+    bonds(&mut text, list, &serials);
+    put(&mut text, "END");
+    Ok(text)
+}
+
+/// Writes the atoms where `places` has them: their numbers, as the ends of the chains take some too.
+fn atoms(text: &mut String, list: &List, places: &[[f64; 3]]) -> Result<Vec<usize>, String> {
     let mut serials = Vec::with_capacity(list.atoms.len());
     let mut serial = 0;
     for (k, atom) in list.atoms.iter().enumerate() {
         serial += 1;
         serials.push(serial);
-        put(&mut text, &atom_line(list, atom, serial)?);
+        put(text, &atom_line(list, atom, places[k], serial)?);
         let of = |k: usize| &list.residues[list.atoms[k].residue];
         let (is, next) = (of(k), (k + 1 < list.atoms.len()).then(|| of(k + 1)));
         let goes_on = |next: &Residue| next.kind == Kind::Polymer && next.chain == is.chain;
         if is.kind == Kind::Polymer && !next.is_some_and(goes_on) {
             serial += 1;
-            put(
-                &mut text,
-                &format!("TER   {serial:>5}      {}", who(list, is)?),
-            );
+            put(text, &format!("TER   {serial:>5}      {}", who(list, is)?));
         }
     }
     // (the ends of the chains have numbers too)
     if serial > MOST_IN_PDB {
         return Err(too_large(&format!("{} atoms", list.atoms.len())));
     }
-    bonds(&mut text, list, &serials);
-    put(&mut text, "END");
-    Ok(text)
+    Ok(serials)
 }
 
 fn too_large(what: &str) -> String {
@@ -98,7 +110,7 @@ fn who(list: &List, residue: &Residue) -> Result<String, String> {
     Ok(format!("{name}{chain}{:>4}{insertion}", residue.number))
 }
 
-fn atom_line(list: &List, atom: &Atom, serial: usize) -> Result<String, String> {
+fn atom_line(list: &List, atom: &Atom, place: [f64; 3], serial: usize) -> Result<String, String> {
     let residue = &list.residues[atom.residue];
     let record = match residue.kind == Kind::Polymer && residue.is_standard {
         true => "ATOM",
@@ -111,7 +123,7 @@ fn atom_line(list: &List, atom: &Atom, serial: usize) -> Result<String, String> 
         (0..=4, _) => format!("{:<4}", atom.name),
         _ => return Err(too_large(&format!("an atom's name like {}", atom.name))),
     };
-    let places = atom.position.map(|v| format!("{v:8.3}"));
+    let places = place.map(|v| format!("{v:8.3}"));
     if places.iter().any(|place| place.len() > 8) {
         return Err(too_large("an atom so far from the origin"));
     }

@@ -518,14 +518,33 @@ pub fn fit(from: &[[f64; 3]], to: &[[f64; 3]]) -> Operation {
             }
         }
     }
+    let rotation = rotation(turn(s));
+    let turn = Operation {
+        rotation,
+        translation: [0.0; 3],
+    };
+    let turned = turn.apply(a);
+    Operation {
+        rotation,
+        translation: [0, 1, 2].map(|k| b[k] - turned[k]),
+    }
+}
+
+/// The turn, as a unit quaternion, that brings vectors nearest others: `s` has the sum over them of each
+/// part of the one by each of the other. Horn's, as [`fit`] goes by it.
+pub(crate) fn turn(s: [[f64; 3]; 3]) -> [f64; 4] {
     let [[xx, xy, xz], [yx, yy, yz], [zx, zy, zz]] = s;
-    let [w, x, y, z] = greatest([
+    greatest([
         [xx + yy + zz, yz - zy, zx - xz, xy - yx],
         [yz - zy, xx - yy - zz, xy + yx, zx + xz],
         [zx - xz, xy + yx, yy - xx - zz, yz + zy],
         [xy - yx, zx + xz, yz + zy, zz - xx - yy],
-    ]);
-    let rotation = [
+    ])
+}
+
+/// The matrix of a turn given as a unit quaternion.
+fn rotation([w, x, y, z]: [f64; 4]) -> [[f64; 3]; 3] {
+    [
         [
             w * w + x * x - y * y - z * z,
             2.0 * (x * y - w * z),
@@ -541,16 +560,7 @@ pub fn fit(from: &[[f64; 3]], to: &[[f64; 3]]) -> Operation {
             2.0 * (z * y + w * x),
             w * w - x * x - y * y + z * z,
         ],
-    ];
-    let turn = Operation {
-        rotation,
-        translation: [0.0; 3],
-    };
-    let turned = turn.apply(a);
-    Operation {
-        rotation,
-        translation: [0, 1, 2].map(|k| b[k] - turned[k]),
-    }
+    ]
 }
 
 /// The unit eigenvector of the greatest eigenvalue of a symmetric matrix, by Jacobi's rotations.

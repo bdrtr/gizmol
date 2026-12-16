@@ -110,6 +110,8 @@ pub enum Action {
     Write,
     /// Asks for a file what is drawn is written in, as a 3D model.
     Export,
+    /// Shows the way from each structure to the next as a run, written in a file.
+    Morph,
     /// Draws what is shown into a picture file.
     Picture,
     /// The same with nothing behind the molecule: the picture is transparent there.
@@ -332,6 +334,7 @@ impl Action {
             Action::SaveScript => "save script",
             Action::Write => "write",
             Action::Export => "export",
+            Action::Morph => "morph",
             Action::Picture => "picture",
             Action::CutOut => "picture transparent",
             Action::Film(of) => return format!("film {}", of.name()),
@@ -434,6 +437,7 @@ impl Action {
             Action::SaveScript => "save as a script…",
             Action::Write => "what is selected, or all, as PDB or mmCIF…",
             Action::Export => "what is drawn, as a 3D model…",
+            Action::Morph => "a morph of the structures, as a run",
             Action::Picture => "picture",
             Action::CutOut => "picture, transparent",
             Action::Film(Of::Turn) => "film of a full turn",
@@ -816,6 +820,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::Neighbours,
                 Action::Conformations,
                 Action::Superpose,
+                Action::Morph,
                 Action::Box,
                 Action::Whole,
                 Action::Ramachandran,

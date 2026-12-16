@@ -86,7 +86,28 @@ pub fn write(
     format: Format,
 ) -> Result<Written, String> {
     let shown = trajectory.frames.at(frame);
-    let listed = List::new(trajectory, polymer, bonds, marked, &shown, format)?;
+    write_frames(trajectory, polymer, bonds, marked, &[&shown], format)
+}
+
+/// The same in each of `frames`, which have the atoms of `trajectory`, as the models of one file. What the first
+/// has is written of all.
+pub fn write_frames(
+    trajectory: &Trajectory,
+    polymer: &Polymer,
+    bonds: &[(u32, u32)],
+    marked: &[bool],
+    frames: &[&Frame],
+    format: Format,
+) -> Result<Written, String> {
+    let (first, others) = frames.split_first().ok_or("there is no frame to write")?;
+    let mut listed = List::new(trajectory, polymer, bonds, marked, first, format)?;
+    let is_written = |i: &usize| marked[*i] && first.has(*i);
+    let written: Vec<usize> = (0..marked.len()).filter(is_written).collect();
+    let places = others.iter().map(|frame| {
+        let at = frame.exact();
+        written.iter().map(|&i| at[i]).collect()
+    });
+    listed.models.extend(places);
     let text = match format {
         Format::Pdb => pdb::text(&listed)?,
         Format::Mmcif => mmcif::text(&listed),
@@ -101,7 +122,6 @@ pub fn write(
 /// An atom as it is written.
 struct Atom {
     element: Element,
-    position: [f64; 3],
     name: String,
     /// The letter of its conformation.
     alternate: Option<char>,
@@ -168,6 +188,8 @@ struct List {
     /// What the first structure is called.
     called: String,
     atoms: Vec<Atom>,
+    /// Where they are in each frame, the first of them first.
+    models: Vec<Vec<[f64; 3]>>,
     residues: Vec<Residue>,
     chains: Vec<Chain>,
     /// The bonds between what is written.
@@ -216,6 +238,7 @@ impl List {
             title: ascii(&frame.comment),
             called: t.structures.first().map_or("", |s| &s.name).into(),
             atoms: Vec::with_capacity(written.len()),
+            models: vec![written.iter().map(|&i| positions[i]).collect()],
             residues: Vec::new(),
             chains: Vec::new(),
             bonds: Vec::new(),
@@ -253,7 +276,6 @@ impl List {
             places[i] = Some(list.atoms.len());
             list.atoms.push(Atom {
                 element: t.elements[i],
-                position: positions[i],
                 name: ascii(&label.name).replace(' ', ""),
                 alternate: label.alternate,
                 residue: list.residues.len() - 1,

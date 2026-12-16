@@ -8,6 +8,9 @@ any of them may change how something works.
 - How far each residue lies from its like in the structure it is laid over: what moves when a ligand binds, or where
   a mutant is another than its wild type. `--colour displacement`, C or the Colour menu, with two structures or
   more: blue where they agree, red from 5 Å on. `displacements all into moved.csv` has them as a table.
+- A morph from one structure to the next: *a morph of the structures* in the Show menu shows it as a run, to be
+  played and made a film of, and `morph into way.pdb` writes it for other programs too. What turns turns as a
+  whole, and bonds keep their lengths on the way.
 
 ## [0.6.0] — 2026-12-16
 

@@ -54,6 +54,8 @@ pub(super) struct Errands {
     table: Option<Tabling>,
     /// The file for other programs being written, if one is.
     writing: Option<Writing>,
+    /// Where it is written, if it is to be shown then.
+    opening: Option<PathBuf>,
     /// How the last that a command began ended, until it is asked.
     ended: Option<Outcome>,
 }
@@ -180,6 +182,11 @@ impl Errands {
     /// Whether a file for other programs is being written.
     pub(super) fn is_writing(&self) -> bool {
         self.writing.is_some()
+    }
+
+    /// Has what is being written into `out` shown once it is there.
+    pub(super) fn open_written(&mut self, out: PathBuf) {
+        self.opening = Some(out);
     }
 
     /// Writes `writing`, which no other is being.
@@ -399,9 +406,18 @@ impl View {
         };
         let written = writing.finish();
         if written.is_err() {
-            (self.record).let_go(|done| matches!(done, Command::Write(..) | Command::Model(_)));
+            let is_one = |done: &Command| {
+                matches!(
+                    done,
+                    Command::Write(..) | Command::Model(_) | Command::Morph(..)
+                )
+            };
+            self.record.let_go(is_one);
         }
-        self.end(written);
+        let opening = self.errands.opening.take();
+        let opening = opening.filter(|_| written.is_ok());
+        let opened = opening.map_or(Ok(()), |path| self.open(&[path], false));
+        self.end(opened.and(written));
     }
 
     /// Starts a picture of what is shown, at twice the window's size, unless one is being drawn;

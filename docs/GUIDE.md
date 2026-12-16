@@ -17,7 +17,7 @@ the window, with its key beside it. Who opens it for the first time is better of
 - [Sites and hidden parts](#sites-and-hidden-parts)
 - [Undo](#undo)
 - [The sequence](#the-sequence)
-- [Several structures](#several-structures): [what moved](#what-moved)
+- [Several structures](#several-structures): [what moved](#what-moved), [from one to another](#from-one-to-another)
 - [Biological assemblies](#biological-assemblies)
 - [What a crystal has beside it](#what-a-crystal-has-beside-it)
 - [Trajectories](#trajectories): [whole molecules](#whole-molecules-and-the-box), [frames at once](#several-frames-at-once)
@@ -561,6 +561,32 @@ and 40-60` a few of them.
   corner says so.
 - Through a run it is of the frame shown. With [several frames at once](#several-frames-at-once) each is held to the
   first of them.
+
+### From one to another
+
+*A morph of the structures*, in the Show menu, has the first become the second, and that the third if there is
+one, as a run of 60 steps from each to the next. Lay them over one another first (M): it goes from where the
+one lies to where the other does. Space plays it, and *film of every frame* in the Frames menu makes a film
+of it. It is written as a file beside where pictures go (`4ake-to-1ake-1.cif`), and shown in place of the structures.
+
+```bash
+echo 'superpose on
+morph into adk.pdb with 90 steps' | gizmol 4ake 1ake --no-window --run -
+gizmol adk.pdb --film adk.mp4
+```
+
+It is a drawing of what differs, and **not how the molecule moves**: nothing in it knows of energies, and what
+happens halfway is made up. For that there are simulations.
+
+- What is near each atom turns with it, so that a domain swings as a whole, and then the distances are brought to
+  what lies between the two structures'. Bonds stay [within a hundredth of an Å](CHECKED.md#from-one-structure-to-another) of that, root mean square.
+- It has the atoms that are in all of the structures: of residues that are [alike](#what-moved) those with the same names, and
+  ligands and ions of one name that lie beside each other. What only one has, water among it, is left out. The names are
+  the first structure's, so that of a mutation it has the side chain as far as the two have it in common.
+- Chains that the two have arranged otherwise may pass through each other on the way. Show an assembly of one chain (A), where the
+  file has one.
+- An end of a chain that lies elsewhere altogether, and now and then the end of a side chain that turns half round,
+  may go there in a jump halfway.
 
 ## How far to trust a prediction
 
@@ -1149,7 +1175,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | | |
 |---|---|
 | Files | `open FILE or IDENTIFIER...`, `add` the same beside what is shown, `close NAME`, `call NAME NEW`, `save FILE.gizmol` or `.gzs`, `run FILE`; `fetch maps` has [the maps](#the-map-of-an-entry) of the entry shown, `fetch` asks in the window, where `resume` opens what was shown the last time |
-| Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `conformations all` or `first`, `superpose on`, `superpose by SELECTION` or `superpose off`; `displacements SELECTION into FILE.csv`, [how far each residue lies](#what-moved) from its like in the first |
+| Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `conformations all` or `first`, `superpose on`, `superpose by SELECTION` or `superpose off`; `displacements SELECTION into FILE.csv`, [how far each residue lies](#what-moved) from its like in the first; `morph into FILE.pdb with 60 steps`, [the way](#from-one-to-another) from each to the next |
 | A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `frames all`, `frames 1-1000 by 50` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` and `clusters SELECTION within 2` or `off` in the window: [what it comes down to](#what-a-run-comes-down-to) |
 | A prediction | `pae`, `pae FILE`, `pae P69905` or `pae off`: [how far to trust it](#how-far-to-trust-a-prediction), in the window |
 | A protein | `ramachandran on` or `off`: [which residues are doubtful](#which-residues-are-doubtful), in the window; `backbone SELECTION`, the same as a table |

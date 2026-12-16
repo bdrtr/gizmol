@@ -171,3 +171,5 @@ q-scores all into fit.csv
 colour displacement
 displacements chain A
 displacements all into moved.csv
+morph into way.pdb
+morph into "the way.cif" with 20 steps

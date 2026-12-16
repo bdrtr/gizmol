@@ -13,6 +13,7 @@ Last done on 11 December 2026; contacts, atoms written, maps, the fit to them an
 | RMSD | CE, as the RCSB PDB runs it | 41 pairs of chains | all, to the hundredth of an Å it gives |
 | Laid by what is selected | numpy; PyMOL 3.2 | 25 pockets, domains and ligands; 9 of them | all, to 10⁻⁶ Å, with as many pairs kept |
 | How far each residue lies from its like | numpy, of places gemmi read | 3093 residues of 9 pairs of entries | all, to the thousandth of an Å it gives |
+| The bonds on the way from one structure to another | what lies between the two, by numpy of what gemmi reads | 6 pairs of entries, 61 frames each | within 0.01 Å, root mean square in every frame; 0.17 Å at most |
 | What a map is at an atom | gemmi 0.7.5 | 22 maps of 13 entries | all, to 7·10⁻⁵ σ |
 | How well residues fit a map: the Q-score | the EMDB | 6028 residues of 3 entries | all but 11, to the thousandth it gives |
 | The predicted aligned error | numpy | a dimer by ColabFold, five models, and p53 of AlphaFold's database | all, to 6·10⁻⁷ Å |
@@ -169,6 +170,30 @@ The chains:
 1gnr:A, 5p21:A – 1gua:A, 5p21:A – 4q21:A
 
 ```
+
+## From one structure to another
+
+There is no right way between two structures to hold a morph against, as what happens halfway is made up. What can be
+looked at is whether it stays a molecule. `cargo run --release -p gizmol-core --example morphed -- way.cif 60 1ake.cif.gz 4ake.cif.gz`
+writes one; in each frame the length of each bond, and the distance of each two atoms bonded to the same one, were held
+against what lies as far between the two ends'.
+
+| | Atoms | Farthest moved, Å | Bonds off, Å: root mean square, most | Over an angle | Residues that jump |
+|---|---|---|---|---|---|
+| 1AKE – 4AKE | 3312 | 62.1 | 0.005, 0.17 | 0.013, 0.30 | 0 |
+| 1LFG – 1LFH | 5322 | 30.6 | 0.004, 0.13 | 0.011, 0.28 | 0 |
+| 2LAO – 1LST | 1797 | 25.9 | 0.003, 0.13 | 0.009, 0.35 | 0 |
+| 4HHB – 1HHO | 2278 | 11.2 | 0.005, 0.17 | 0.012, 0.31 | 1 |
+| 1HSG – 1HVR | 1510 | 10.2 | 0.005, 0.16 | 0.012, 0.26 | 0 |
+| 1IEP – 1M17 | 1809 | 39.8 | 0.006, 0.11 | 0.016, 0.25 | 3 |
+
+With atoms that go straight from the one place to the other, bonds are off by 0.16 to 0.20 Å halfway, root mean square, and
+some by more than 1.2. A residue jumps if an atom of it goes three times as far in one step as it does in the mean, and
+half an Å more: an oxygen of an aspartate of 4HHB, and three residues at a break in a chain of 1IEP that lie
+28 Å elsewhere in 1M17, another kinase. Pairs of atoms less than 2.6 Å apart that are neither
+bonded nor over an angle are never more than at the one end in three of the six, and two more in 2LAO – 1LST. In 1IEP –
+1M17 there are 241 where the ends have 39 and 46; in 1AKE – 4AKE 741, where the ends have 14 and 28, as the second
+chains go through the first: the two crystals have them in other places.
 
 ## The predicted aligned error
 

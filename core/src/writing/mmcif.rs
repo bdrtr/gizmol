@@ -430,7 +430,12 @@ fn atoms(text: &mut String, list: &List, archived: &[Archived]) {
         "pdbx_PDB_model_num",
     ];
     begin(text, "_atom_site", &items);
-    for (k, atom) in (1..).zip(&list.atoms) {
+    let models = (1..).zip(&list.models);
+    let each = models.flat_map(|(model, places)| {
+        let atoms = list.atoms.iter().zip(places);
+        atoms.map(move |(atom, place)| (model, atom, place))
+    });
+    for (k, (model, atom, [x, y, z])) in (1..).zip(each) {
         let (residue, who) = (&list.residues[atom.residue], &archived[atom.residue]);
         let group = match residue.kind == Kind::Polymer && residue.is_standard {
             true => "ATOM",
@@ -441,11 +446,10 @@ fn atoms(text: &mut String, list: &List, archived: &[Archived]) {
             0 => "?".into(),
             charge => charge.to_string(),
         };
-        let [x, y, z] = atom.position;
         let _ = writeln!(
             text,
             "{group} {k} {} {name} {} {kind} {} {} {} {} {x:.3} {y:.3} {z:.3} {:.2} {:.2} {charge} \
-             {} {kind} {} {name} 1",
+             {} {kind} {} {name} {model}",
             atom.element.symbol().to_uppercase(),
             letter(atom.alternate, "."),
             who.asym,

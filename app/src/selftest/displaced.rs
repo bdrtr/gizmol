@@ -1,5 +1,6 @@
 //! How far residues lie from their like in the first structure: crambin beside itself turned, with a stretch
-//! of it moved by 6 Å, coloured by that and as a table; and alone, with nothing to lie off.
+//! of it moved by 6 Å, coloured by that and as a table; alone, with nothing to lie off; and the morph from the
+//! one to the other, written and shown.
 
 use super::*;
 
@@ -87,19 +88,54 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         "displacements structure moved and 19-20 into d.csv",
     )
     .is_ok();
-    for _ in 0..500 {
-        if !view(&run).is_busy() {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(2));
-        seconds(&mut run, 0.02);
-    }
+    until_written(&mut run);
     let written = std::fs::read_to_string(dir.join("d.csv")).unwrap_or_default();
     let rows = "A,PRO,19,moved,A,PRO,19,still,0.000\nA,GLY,20,moved,A,GLY,20,still,6.000\n";
     checks.push((
         "the table of displacements has each residue, its like and how far apart they are",
         table && written.lines().count() == 3 && written.ends_with(rows),
     ));
+
+    let asked = does(&mut run, dir, "morph into way.pdb with 4 steps").is_ok();
+    until_written(&mut run);
+    let way = gizmol_core::formats::read(&dir.join("way.pdb"));
+    let way = way.is_ok_and(|t| t.frames.count() == 5 && t.elements.len() == 327);
+    let again = does(&mut run, dir, "morph into still.pdb");
+    let kept = again.is_err_and(|why| why.contains("is not written over"));
+    // From the menu it is written where pictures go, and shown in place of the two.
+    let shown = does(&mut run, dir, "morph").is_ok();
+    until_written(&mut run);
+    settle(&mut run);
+    let (name, frames, atoms) = {
+        let view = view(&run);
+        let t = &view.trajectory;
+        let name = view.models().names();
+        (name, t.frames.count(), t.elements.len())
+    };
+    let swings = frames == 61 && {
+        let view = view(&run);
+        let frames = &view.trajectory.frames;
+        let at = |k: usize| frames.at(k).positions[150];
+        let [first, half, last] = [0, 30, 60].map(at);
+        let far = |a, b| gizmol_core::model::distance(a, b);
+        far(first, half) > 1.0 && far(half, last) > 1.0 && far(first, last) < 6.1
+    };
+    checks.push((
+        "a morph goes from the one to the other, as a file and, from the menu, as a run that is shown",
+        asked && way && kept && shown && name == "still-to-moved-1.cif" && atoms == 327
+            && frames == 61 && swings,
+    ));
+}
+
+/// Lets frames pass until what is being written is.
+fn until_written(run: &mut HeadlessFrames) {
+    for _ in 0..2000 {
+        if !view(run).is_busy() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        seconds(run, 0.02);
+    }
 }
 
 /// How far each residue is from its like, as it is coloured, in order; none where they are not.

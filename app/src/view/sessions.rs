@@ -134,14 +134,7 @@ impl View {
     /// Starts writing the atoms of `of`, where the frame shown has them, into `out`, whose name says as
     /// what. Not over a file that is shown: that may have more than is written, and is all there is of it.
     pub(super) fn write(&mut self, of: &Selection, out: PathBuf) -> Result<(), String> {
-        let format = Format::of(&out).ok_or("give a .pdb or a .cif to write")?;
-        if self.errands.is_writing() {
-            return Err("a file is being written: one at a time".into());
-        }
-        if self.models.each().iter().any(|model| model.is_of(&out)) {
-            let out = out.display();
-            return Err(format!("{out}: it is shown here, and is not written over"));
-        }
+        let format = self.can_be_written(&out)?;
         let shown = Shown {
             marked: self.find(of)?.set.atoms,
             trajectory: self.trajectory.clone(),
@@ -153,6 +146,51 @@ impl View {
             .write(Writing::start(shown, out.clone(), format));
         self.note_done(Command::Write(of.clone(), out));
         Ok(())
+    }
+
+    /// Starts writing the way from each structure shown to the next into `out`, whose name says as what.
+    pub(super) fn morph(&mut self, out: PathBuf, steps: usize) -> Result<(), String> {
+        let format = self.can_be_written(&out)?;
+        if self.trajectory.structures.len() < 2 {
+            return Err("a morph is from one structure to another: add one (D)".into());
+        }
+        // (of what has no chains, the atoms go by their order)
+        let likes = self.likes().unwrap_or_default();
+        let morphed = Morphed {
+            trajectory: self.trajectory.clone(),
+            polymer: self.polymer.clone(),
+            bonds: self.bonds.clone(),
+            likes,
+            frame: self.frame(),
+            steps,
+        };
+        self.errands
+            .write(Writing::start_morph(morphed, out.clone(), format));
+        self.note_done(Command::Morph(out, steps));
+        Ok(())
+    }
+
+    /// The same beside where pictures go, and shows it once it is written, in place of what is.
+    pub(super) fn show_morph(&mut self) -> Result<(), String> {
+        let names = self.models.each().iter().map(|model| &*model.called);
+        let names = names.collect::<Vec<_>>().join("-to-");
+        let out = still::free_path(&self.folder, &names, Format::Mmcif.extensions()[0]);
+        self.morph(out.clone(), morph::USUAL)?;
+        self.errands.open_written(out);
+        Ok(())
+    }
+
+    /// What the name of `out` says atoms are to be written as; or why they cannot be in that file now.
+    fn can_be_written(&self, out: &Path) -> Result<Format, String> {
+        let format = Format::of(out).ok_or("give a .pdb or a .cif to write")?;
+        if self.errands.is_writing() {
+            return Err("a file is being written: one at a time".into());
+        }
+        if self.models.each().iter().any(|model| model.is_of(out)) {
+            let out = out.display();
+            return Err(format!("{out}: it is shown here, and is not written over"));
+        }
+        Ok(format)
     }
 
     /// Writes what is drawn as a 3D model, in a file to be chosen.

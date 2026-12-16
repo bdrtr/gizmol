@@ -4,10 +4,12 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use gizmol_core::displaced::Like;
+use gizmol_core::morph::Way;
 use gizmol_core::polymer::Polymer;
 use gizmol_core::solid;
 use gizmol_core::writing::{self, Format, Written};
-use gizmol_core::Trajectory;
+use gizmol_core::{Frame, Trajectory};
 
 use crate::host::Pending;
 use crate::measuring;
@@ -21,6 +23,17 @@ pub struct Shown {
     pub bonds: Vec<(u32, u32)>,
     pub marked: Vec<bool>,
     pub frame: usize,
+}
+
+/// What is written of the way from each structure shown to the next.
+pub struct Morphed {
+    pub trajectory: Arc<Trajectory>,
+    pub polymer: Polymer,
+    pub bonds: Vec<(u32, u32)>,
+    pub likes: Arc<Vec<Like>>,
+    pub frame: usize,
+    /// How many steps there are from one to the next.
+    pub steps: usize,
 }
 
 /// A file being written.
@@ -44,6 +57,38 @@ impl Writing {
             wrote.map_err(|e| not_written(e.to_string()))?;
             let what = about(&written);
             Ok(Said::Note(format!("written: {}, {what}", out.display())))
+        }))
+    }
+
+    /// Starts writing the way that `morphed` has into `out`, as `format` has it: a frame for each step.
+    pub fn start_morph(morphed: Morphed, out: PathBuf, format: Format) -> Writing {
+        Writing(Pending::awaiting(move || async move {
+            let Morphed {
+                trajectory: t,
+                polymer,
+                bonds,
+                likes,
+                frame,
+                steps,
+            } = morphed;
+            measuring::have_frame(&t, frame).await;
+            let way = Way::through(&t, &polymer, &likes, &bonds, frame, steps);
+            let way = way.map_err(not_written)?;
+            let frames = frames_of(&way).await;
+            let frames: Vec<&Frame> = frames.iter().collect();
+            let written =
+                writing::write_frames(&t, &polymer, &bonds, &way.marked(), &frames, format);
+            let written = written.map_err(not_written)?;
+            let wrote = crate::host::write(&out, written.text.as_bytes());
+            wrote.map_err(|e| not_written(e.to_string()))?;
+            // (a browser's page has no files but those it is given)
+            #[cfg(target_arch = "wasm32")]
+            gizmol_core::files::give(out.clone(), written.text.as_bytes().to_vec());
+            let (what, count) = (about(&written), frames.len());
+            let out = out.display();
+            Ok(Said::Note(format!(
+                "written: {out}, {count} frames of {what}"
+            )))
         }))
     }
 
@@ -75,6 +120,21 @@ impl Writing {
         let stopped = || Err(not_written("it stopped".into()));
         self.0.finish().unwrap_or_else(|_| stopped())
     }
+}
+
+/// The frames of `way`: one after another in a browser, for its page to go on between them.
+async fn frames_of(way: &Way) -> Vec<Frame> {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let mut frames = Vec::new();
+        for k in 0..way.count() {
+            frames.push(way.frame(k));
+            crate::host::pause(std::time::Duration::ZERO).await;
+        }
+        frames
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    way.frames()
 }
 
 fn not_written(why: String) -> String {

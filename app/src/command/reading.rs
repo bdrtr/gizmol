@@ -182,6 +182,29 @@ pub(super) fn read_write(rest: &str) -> Result<Command, String> {
     }
 }
 
+/// The file the way from each structure to the next goes into, and how many steps that has if it is said.
+pub(super) fn read_morph(rest: &str) -> Result<Command, String> {
+    let rest = rest.strip_prefix("into ");
+    let rest = rest.ok_or("say the file it goes into: into FILE.pdb or .cif")?;
+    let words = split(rest)?;
+    let (out, steps) = match &words[..] {
+        [out] => (out, morph::USUAL),
+        [out, with, steps, of] if with == "with" && of == "steps" => {
+            let count = steps.parse().ok().filter(|count| *count > 0);
+            (
+                out,
+                count.ok_or_else(|| format!("{steps} is no number of steps"))?,
+            )
+        }
+        _ => return Err("into FILE.pdb, and after it as in: with 60 steps".into()),
+    };
+    let out = PathBuf::from(out);
+    match Format::of(&out) {
+        Some(_) => Ok(Command::Morph(out, steps)),
+        None => Err(format!("{}: give a .pdb or a .cif", out.display())),
+    }
+}
+
 /// The file what is drawn is written into, whose name says as what.
 pub(super) fn read_export(rest: &str) -> Result<Command, String> {
     let out = PathBuf::from(one_word(rest)?);

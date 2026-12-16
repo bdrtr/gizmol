@@ -268,6 +268,7 @@ impl View {
             | Action::SaveScript
             | Action::Write
             | Action::Export
+            | Action::Morph
             | Action::Picture
             | Action::CutOut
             | Action::Film(_)
@@ -342,6 +343,7 @@ impl View {
             Action::SaveScript => self.save_as_script(),
             Action::Write => self.write_chosen(),
             Action::Export => self.choose_export(),
+            Action::Morph => self.show_morph()?,
             Action::Picture => self.start_picture(world, false)?,
             Action::CutOut => self.start_picture(world, true)?,
             Action::Film(what) => self.start_film(world, what)?,

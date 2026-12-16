@@ -178,6 +178,13 @@ impl Display for Command {
             }
             Command::Write(of, out) => write!(f, "write {} into {}", of.text(), Path(out)),
             Command::Model(out) => write!(f, "export {}", Path(out)),
+            Command::Morph(out, steps) => {
+                write!(f, "morph into {}", Path(out))?;
+                match *steps {
+                    morph::USUAL => Ok(()),
+                    steps => write!(f, " with {steps} steps"),
+                }
+            }
             Command::Area(of) => write!(f, "area {of}"),
             Command::List => f.write_str("list"),
             Command::Help(None) => f.write_str("help"),
