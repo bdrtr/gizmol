@@ -36,14 +36,14 @@ use crate::models::beside_of;
 use crate::orbit::Orbit;
 use crate::script;
 use crate::session::seen_from;
-use crate::tabling::{Bare, Table};
+use crate::tabling::{Bare, Grouping, Table};
 
 mod reading;
 mod table;
 mod writing;
 
+pub use reading::{grouping, read_size, read_values};
 use reading::{read_action, without_remark};
-pub use reading::{read_size, read_values};
 pub use table::help;
 use table::{unknown, WORDS};
 
@@ -132,6 +132,8 @@ pub enum Command {
     Trust(Option<PathBuf>),
     /// Shows the plots of how a run moves, of this.
     Plot(Selection),
+    /// Shows the clusters of the run; or no more.
+    Clusters(Option<Grouping>),
     /// Draws what is shown into a picture's file, what is written on it so many times as large as is
     /// usual.
     Picture {

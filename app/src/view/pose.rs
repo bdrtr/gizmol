@@ -34,6 +34,8 @@ pub struct Look {
     pub trust: Option<PathBuf>,
     /// Whether the Ramachandran plot is shown.
     pub bends: bool,
+    /// What the clusters of the run are by, if they are shown.
+    pub clusters: Option<Grouping>,
     /// The style, if not the default for what is shown ([`Style::default_for`]).
     pub style: Option<Style>,
     /// The colouring.
@@ -100,6 +102,7 @@ impl Default for Look {
             plot: None,
             trust: None,
             bends: false,
+            clusters: None,
             style: None,
             colouring: Colouring::default(),
             parts: Vec::new(),
@@ -251,6 +254,9 @@ impl View {
         self.plotted = look.plot.map(|of| (of, 0));
         self.replan();
         self.bends = look.bends;
+        if let Some(by) = &look.clusters {
+            amiss.extend(self.show_clusters(Some(by)).err());
+        }
         if let Some(path) = &look.trust {
             amiss.extend(self.show_trust_of(path).err());
         }

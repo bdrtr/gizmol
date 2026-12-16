@@ -233,6 +233,7 @@ impl View {
                 }
             }
             Action::Ramachandran => self.show_bends(!self.bends)?,
+            Action::Clusters => self.toggle_clusters()?,
             Action::Plots => {
                 self.plotted = match self.plotted {
                     Some(_) => None,
@@ -310,8 +311,10 @@ impl View {
         if shown && !self.polymer.backbones.iter().any(is_whole) {
             return Err("there is no protein here, with its backbone".into());
         }
+        if shown {
+            self.clear_corner();
+        }
         self.bends = shown;
-        self.trust = self.trust.take().filter(|_| !shown);
         Ok(())
     }
 
@@ -397,6 +400,7 @@ impl View {
             Action::Plots => self.plotted.is_some(),
             Action::Trust => self.trust.is_some(),
             Action::Ramachandran => self.bends,
+            Action::Clusters => self.clustered.is_some(),
             Action::Sequence => panels.sequence,
             Action::Parts => panels.parts,
             Action::Corner => panels.corner,

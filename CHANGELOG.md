@@ -27,6 +27,10 @@ any of them may change how something works.
   menu. A click on a dot picks the residue, and the arrows under the plot go from one doubtful one to the next.
   `backbone all into angles.csv` has the angles and verdicts as a table. Of 193,575 residues of 273 entries all but
   62 are judged as in the wwPDB's validation reports.
+- What a long run comes down to: its frames in clusters that are alike, the share of the run in each, and the frame
+  that stands for it, by the method `gromos` of GROMACS's `cluster`. `clusters all within 1.5`, `--clusters`, or the
+  Frames menu; without a distance one is found. A click goes to a frame, the few that stand for all can be
+  drawn at once, and `follow-clusters all into clusters.csv` has the cluster of each frame.
 - Fixed: a CCP4 map of a crystal described along other axes than is usual for its space group, such as P 21 2 21
   of 1AKE, was taken for a microscope's: its level was not in σ, and it ended at the unit cell's walls.
 

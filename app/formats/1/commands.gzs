@@ -155,3 +155,10 @@ ramachandran on
 ramachandran off
 backbone chain A
 backbone all into angles.csv
+clusters
+clusters all
+clusters chain A and 40-60 within 1.5
+clusters residues within 5 of ligand
+clusters off
+follow-clusters all
+follow-clusters chain A within 2 into clusters.csv

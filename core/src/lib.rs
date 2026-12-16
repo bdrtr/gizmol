@@ -12,6 +12,7 @@
 //! - [`together`]: several structures as one system, and none of them joined to another.
 //! - [`superpose`]: one structure laid over another, and how near they come.
 //! - [`motion`]: a run's frames laid over one of them, and how far and how much it moves.
+//! - [`clusters`]: a run's frames in clusters that are alike, and what stands for each.
 //! - [`tables`]: what is measured in each frame, and the atoms, as CSV.
 //! - [`plot`]: the numbers along a plot's axes, and the pixels its line passes.
 //! - [`bonds`]: bonds from distances, and the file's own.
@@ -58,6 +59,7 @@ pub mod borders;
 pub mod cartoon;
 mod cells;
 mod chemistry;
+pub mod clusters;
 pub mod colour;
 pub mod conformations;
 pub mod contacts;

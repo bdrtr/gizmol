@@ -717,6 +717,32 @@ shows at once. CSV, by each plot, writes its numbers beside the file: `md-rmsd.c
 `--plot all` opens the plots from the command line, and with `--interface` draws them into a picture.
 A [script](#scripts) writes the same tables, and those of a distance or an angle in every frame.
 
+### What a run comes down to
+
+A long run goes back and forth between a few shapes. *Clusters: the frames that are alike*, in the Frames menu, or
+`clusters all` in a script, finds them: which frames belong together, how much of the run each cluster has, and
+the one frame that stands for it. They are by the alpha carbons and C4′s of what is selected, or of everything: by a
+loop, say, or a ligand, of which it is all atoms but hydrogens.
+
+In the **square** every frame is against every other, the first at the upper left. Above the diagonal it is the
+darker the more alike two are, so a run that stays in one shape is a dark block and one that comes back to it
+another dark block away from the diagonal. Below it, two frames in one cluster have its colour. The pointer says how
+far two are apart; a click, or a drag, goes to the frame along the square.
+
+Under it are the five largest clusters, with the share of the run that each has; a click goes to the frame that stands
+for it. *draw them at once* draws those frames over one another, as [`frames`](#several-frames-at-once) does, laid by
+what the clusters are by if the run is not laid already; again, the run goes on one frame at a time.
+
+How near the frames of a cluster are to one of them decides how many there are: − and + change it, and
+`clusters chain A within 2` says it. Without one, gizmol takes the smallest at which five clusters have nine frames
+in ten. Any number is a choice, so give it with the clusters, as you would for a paper.
+
+The method is the one of Daura *et al.* (1999), `gromos` in GROMACS's `cluster`: the frame with the most others within
+the distance makes a cluster with them, they are set aside, and so on. The one that stands for a cluster is
+the nearest on average to the others in it. Of a run of more than 4000 frames, as many evenly apart are
+compared, and of very large systems fewer; the panel says so. `follow-clusters all within 2 into clusters.csv`
+writes the cluster of each frame, and `--clusters "all within 2"` shows them from the command line.
+
 ### Smoothing
 
 Atoms shake faster than a protein moves. **E**, or the last button beside the timeline, draws each
@@ -1038,7 +1064,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 |---|---|
 | Files | `open FILE or IDENTIFIER...`, `add` the same beside what is shown, `close NAME`, `call NAME NEW`, `save FILE.gizmol` or `.gzs`, `run FILE`; `fetch maps` has [the maps](#the-map-of-an-entry) of the entry shown, `fetch` asks in the window, where `resume` opens what was shown the last time |
 | Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `conformations all` or `first`, `superpose on`, `superpose by SELECTION` or `superpose off` |
-| A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `frames all`, `frames 1-1000 by 50` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` in the window |
+| A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `frames all`, `frames 1-1000 by 50` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` and `clusters SELECTION within 2` or `off` in the window: [what it comes down to](#what-a-run-comes-down-to) |
 | A prediction | `pae`, `pae FILE`, `pae P69905` or `pae off`: [how far to trust it](#how-far-to-trust-a-prediction), in the window |
 | A protein | `ramachandran on` or `off`: [which residues are doubtful](#which-residues-are-doubtful), in the window; `backbone SELECTION`, the same as a table |
 | All of it | `style cartoon`, `colour chain`, `colour orange`, `values FILE column NAME from LOW to HIGH` or `off`, `clear` |
@@ -1047,7 +1073,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | Selected | `select SELECTION` or `nothing`, `extend around` or `chains`, `invert`; `style` and `colour` are then for that |
 | Measured | `measure ATOM to ATOM`, of three an angle, of four a dihedral; `measurement 1 off`, `on` or `remove` |
 | Area | `area SELECTION`, what water can touch of it in Å²; `areas` of each residue, `follow-area` in every frame |
-| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
+| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
 | Atoms, for others | `write SELECTION into FILE.pdb` or `.cif`, [where they are shown](#atoms-for-other-programs) |
 | Maps | `level ±3 as lines`, `both-sides on`, `near SELECTION` or `nothing`, `scale 5` or `usual`, `map 1 off`; with `of 2:` before the rest, the second map |
 | The look | `background white`, `light soft`, `outlines on`, `depth-cue on`, `key on`, `size 85x60mm` |
@@ -1158,6 +1184,7 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 --fit "SELECTION"                                   every frame of a run laid over the first by it
 --smooth 5                                          each frame drawn as the mean of five
 --plot "SELECTION"                                  the plots of how it moves, in the window
+--clusters "SELECTION [within N]"                   which of its frames are alike, and what stands for them
 --pae FILE | P69905                                 how far a prediction trusts how its parts lie
 --ramachandran                                      how each amino acid's backbone is bent, and which are doubtful
 

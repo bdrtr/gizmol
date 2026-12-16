@@ -56,6 +56,7 @@ impl View {
         self.mapped.open(&opened)?;
         self.playback.rewind();
         self.plotted = self.plotted.take().map(|_| (Selection::all(), 0));
+        self.clustered = None;
         self.let_go();
         (self.stops, self.stop, self.trip) = (Arc::default(), None, None);
         let colouring = self.scene.look().1;

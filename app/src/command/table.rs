@@ -440,6 +440,15 @@ pub(super) const WORDS: &[Word] = &[
         },
     ),
     word(
+        "clusters",
+        "SELECTION [within N], or off",
+        "which frames are alike, N Å from one, and what stands for them",
+        |rest| match rest {
+            "off" => Ok(Command::Clusters(None)),
+            rest => Ok(Command::Clusters(Some(grouping(rest)?))),
+        },
+    ),
+    word(
         "ramachandran",
         "on or off",
         "how each amino acid's backbone is bent, over how others are",
@@ -495,6 +504,12 @@ pub(super) const WORDS: &[Word] = &[
         "SELECTION [beside SELECTION] [into FILE.csv]",
         "a table of that of each of its residues",
         |rest| read_table(rest, |of| Ok(Table::Areas(bare(of)?))),
+    ),
+    word(
+        "follow-clusters",
+        "SELECTION [within N] [into FILE.csv]",
+        "a table of the cluster each frame is in",
+        |rest| read_table(rest, |of| Ok(Table::Clusters(grouping(of)?))),
     ),
     word(
         "backbone",

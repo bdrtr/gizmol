@@ -206,7 +206,7 @@ database, MolProbity or GROMACS gives.
       said first.
 - [x] AlphaFold's predicted aligned error as a plot, where what is marked is selected on the model.
 - [x] A Ramachandran plot: the residues whose backbone is doubtful, a click away.
-- [ ] The clusters of a run: a few frames that stand for all, and how much of the run each does.
+- [x] The clusters of a run: a few frames that stand for all, and how much of the run each does.
 - [ ] What is drawn as a 3D model, GLB and STL, for slides and for printers.
 
 ## Not in 1.x

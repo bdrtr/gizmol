@@ -13,7 +13,7 @@ use gizmol_core::select::Selection;
 use gizmol_core::{tables, Trajectory};
 
 use crate::host::Pending;
-use crate::measuring::{self, Counted, Of, SHARE};
+use crate::measuring::{self, Alike, Counted, Of, SHARE};
 use crate::script::Said;
 
 /// What there is a table of.
@@ -27,6 +27,8 @@ pub enum Table {
     Followed(Measured),
     /// The atoms of this, in the frame shown.
     Atoms(Selection),
+    /// The cluster of the run that each frame is in.
+    Clusters(Grouping),
     /// How each amino acid of this is bent, in the frame shown.
     Backbone(Selection),
     /// The area of each residue of this, in the frame shown.
@@ -35,6 +37,14 @@ pub enum Table {
     Contacts(Selection),
     /// The area of this in each frame.
     AreaFollowed(Bare),
+}
+
+/// What the clusters of a run are by: the atoms whose places are compared, and how near the frames of one
+/// are to one of them, Å; with none, that is found.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Grouping {
+    pub of: Selection,
+    pub within: Option<f64>,
 }
 
 /// What the area is of that water can touch, as if there were nothing else but what is `beside` it.
@@ -50,6 +60,7 @@ pub enum Source {
     Rmsf(Of, Arc<Trajectory>),
     Followed(Arc<Trajectory>, Vec<u32>),
     Atoms(Arc<Trajectory>, Vec<bool>, usize),
+    Clusters(Alike, Option<f64>),
     Backbone(Arc<Trajectory>, Arc<Polymer>, Vec<bool>, usize),
     Areas(Arc<Trajectory>, Vec<bool>, Open, usize),
     AreaFollowed(Arc<Trajectory>, Open),
@@ -70,6 +81,12 @@ impl Source {
             Source::Atoms(of, marked, frame) => {
                 measuring::have_frame(of, *frame).await;
                 tables::atoms(of, marked, *frame)
+            }
+            Source::Clusters(of, within) => {
+                let found = measuring::whole(of).await?;
+                let clusters = found.clusters(*within).ok_or("its frames were not read")?;
+                let distances = found.distances.as_ref().ok_or("its frames were not read")?;
+                tables::clusters(distances, &clusters)
             }
             Source::Backbone(of, polymer, marked, frame) => {
                 measuring::have_frame(of, *frame).await;

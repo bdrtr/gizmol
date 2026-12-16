@@ -122,6 +122,29 @@ pub fn read_values(text: &str) -> Result<Given, String> {
     })
 }
 
+/// What a run's clusters are by, and within what distance, as `chain A within 2`.
+pub fn grouping(text: &str) -> Result<Grouping, String> {
+    let is_distance = |text: &str| {
+        text.trim()
+            .trim_end_matches('Å')
+            .trim_end()
+            .parse::<f64>()
+            .ok()
+    };
+    let (of, within) = match text.rsplit_once(" within ") {
+        // (or that is of the selection, `residues within 5 of ligand`)
+        Some((of, within)) if is_distance(within).is_some() => (of, is_distance(within)),
+        _ => (text, None),
+    };
+    if within.is_some_and(|within| !(within > 0.0 && within.is_finite())) {
+        return Err("a cluster is within more than 0 Å".into());
+    }
+    Ok(Grouping {
+        of: selection(of)?,
+        within,
+    })
+}
+
 /// What an area is of, and what is beside it.
 pub(super) fn bare(text: &str) -> Result<Bare, String> {
     let (of, beside) = match text.rsplit_once(" beside ") {

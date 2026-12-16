@@ -132,6 +132,8 @@ impl Display for Command {
             // (without the marks it would take it away)
             Command::Trust(Some(file)) if file.as_os_str() == "off" => f.write_str("pae \"off\""),
             Command::Trust(Some(file)) => write!(f, "pae {}", Path(file)),
+            Command::Clusters(None) => f.write_str("clusters off"),
+            Command::Clusters(Some(by)) => write!(f, "clusters {by}"),
             Command::Plot(of) => write!(f, "plot {}", of.text()),
             Command::Picture {
                 out,
@@ -164,6 +166,7 @@ impl Display for Command {
                     Table::Atoms(of) => write!(f, "atoms {}", of.text()),
                     Table::Followed(of) => write!(f, "follow {}", Between(of)),
                     Table::Contacts(of) => write!(f, "follow-contacts {}", of.text()),
+                    Table::Clusters(by) => write!(f, "follow-clusters {by}"),
                     Table::Backbone(of) => write!(f, "backbone {}", of.text()),
                     Table::Areas(of) => write!(f, "areas {of}"),
                     Table::AreaFollowed(of) => write!(f, "follow-area {of}"),
@@ -177,6 +180,15 @@ impl Display for Command {
             Command::Help(None) => f.write_str("help"),
             Command::Help(Some(word)) => write!(f, "help {word}"),
         }
+    }
+}
+
+impl Display for Grouping {
+    fn fmt(&self, f: &mut Formatter) -> fmt::Result {
+        f.write_str(self.of.text())?;
+        self.within
+            .iter()
+            .try_for_each(|n| write!(f, " within {n}"))
     }
 }
 

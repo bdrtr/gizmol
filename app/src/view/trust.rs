@@ -92,7 +92,7 @@ impl View {
             let model = &self.models.each()[k];
             match self.fit_of(&error, k) {
                 Ok(atoms) => {
-                    self.bends = false;
+                    (self.bends, self.clustered) = (false, None);
                     self.trust = Some(Trust {
                         error: Arc::new(error),
                         atoms,

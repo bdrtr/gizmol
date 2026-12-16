@@ -8,7 +8,7 @@ use gizmol_core::measure::Measure;
 
 use crate::command::{self, Change, Command, Kind, Name, Size};
 use crate::film::{self, Film};
-use crate::measuring::Of;
+use crate::measuring::{Alike, Of};
 use crate::models::file_name;
 use crate::orbit;
 use crate::pace::Pace;
@@ -273,6 +273,7 @@ impl View {
             }
             Command::Trust(None) => self.trust = None,
             Command::Trust(Some(path)) => self.show_trust_of(path)?,
+            Command::Clusters(by) => self.show_clusters(by.as_ref())?,
             Command::Plot(of) => {
                 if self.trajectory.frames.count() < 2 {
                     return Err(self.no_run().into());
@@ -692,6 +693,7 @@ impl View {
                 let atoms = self.find(of)?.set.atoms;
                 Source::Atoms(self.trajectory.clone(), atoms, self.frame())
             }
+            Table::Clusters(by) => Source::Clusters(Alike(run(&by.of)?.0), by.within),
             Table::Backbone(of) => {
                 let atoms = self.find(of)?.set.atoms;
                 let polymer = Arc::new(self.polymer.clone());

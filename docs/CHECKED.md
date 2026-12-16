@@ -14,6 +14,7 @@ Last done on 11 December 2026; contacts, atoms written, maps and what is selecte
 | Laid by what is selected | numpy; PyMOL 3.2 | 25 pockets, domains and ligands; 9 of them | all, to 10⁻⁶ Å, with as many pairs kept |
 | What a map is at an atom | gemmi 0.7.5 | 22 maps of 13 entries | all, to 7·10⁻⁵ σ |
 | The predicted aligned error | numpy | a dimer by ColabFold, five models, and p53 of AlphaFold's database | all, to 6·10⁻⁷ Å |
+| The clusters of a run | GROMACS 2026.3 | a run of 2001 frames and an NMR entry of 116 models, within 14 distances | each cluster, but for which of several as large comes first |
 | Whether a backbone is bent as others are | MolProbity, in the wwPDB's validation reports | 193,575 amino acids of 273 entries | 99.97 %: all but 62 |
 | Atoms written as PDB and mmCIF | gemmi, Biopython, PyMOL | 109 files, each written as both | every atom, its name and its place |
 
@@ -169,6 +170,22 @@ laid by all, and of each chain by each. numpy has the same of the file for the f
 and 145 residues, and for AlphaFold's P04637, and gemmi has the same residues in the same order. The square
 drawn is the one that ColabFold drew of it, the same way up. AlphaFold 3's files are read as their description
 says they are; no real one was at hand.
+
+## The clusters of a run
+
+`cargo run --release -p gizmol-core --example clustered -- STRUCTURE RUN WITHIN...` has the size, the middle and the
+members of each cluster. GROMACS's `cluster -method gromos` was given the same: 2 ns of crambin in a vacuum at 400 K,
+2001 frames, by its alpha carbons within nine distances from 0.5 to 2 Å, and the 116 models of 2K39 within
+five from 0.4 to 1.5 Å. Every two frames are as far apart at most as GROMACS says, 3.326 Å. The largest three
+clusters of crambin and their middles are the same at each distance, and at 1 Å and from 1.2 Å on all are.
+
+Where they differ, several frames had as many others near them, and the two programs take another of
+those first: gizmol the earliest, GROMACS whichever its sorting leaves in front. That this is all there is to it was
+tried with numpy, which worked out the distances by itself: at each step, of every run and distance, the cluster
+GROMACS made is one of the largest there were then. As in GROMACS, and unlike a strict reading of Daura *et al.*,
+a frame that is in a cluster already can still be the one that the next is gathered round.
+
+GROMACS weighs atoms by their mass and gizmol counts them alike, which is the same for alpha carbons.
 
 ## The Ramachandran plot
 

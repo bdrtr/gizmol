@@ -24,7 +24,8 @@ install.
   and a click from either to the residues in question.
 - **See an NMR entry whole**: its models over one another, or frames of a run.
 - **Follow a simulation**: GROMACS', NAMD's, Amber's and LAMMPS's trajectories larger than memory, molecules made whole across the
-  box, every frame laid over one, RMSD and RMSF as plots, distances and areas as tables. Martini's coarse-grained
+  box, every frame laid over one, RMSD and RMSF as plots, the few frames that stand for all, distances and areas as
+  tables. Martini's coarse-grained
   systems bead by bead, a protein's backbone beads as a cartoon.
 - **Figures and films** for papers: a size in millimetres, soft light, outlines, transparent backgrounds, a key
   to the colours; MP4 films of a turn, a run, or from view to view.

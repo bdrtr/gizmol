@@ -20,6 +20,7 @@
 //! [`errands`], [`documents`], [`tour`] and [`maps`].
 
 mod actions;
+mod clusters;
 mod commands;
 mod documents;
 mod drawn;
@@ -105,12 +106,13 @@ use crate::session::{self, Session};
 use crate::settings;
 use crate::skin::{Of, Paint, Skin, Skins, Wanted};
 use crate::still::{self, Picture, Sheet};
-use crate::tabling::Tabling;
+use crate::tabling::{Grouping, Tabling};
 use crate::timeline;
 use crate::tour::{Stop, Trip};
 use crate::widgets;
 use crate::writing::{Shown, Writing};
 
+pub use clusters::Clustered;
 use documents::Documents;
 use drawn::Placed;
 pub use drawn::{make_ready, ready};
@@ -209,6 +211,8 @@ pub struct View {
     pub trust: Option<Trust>,
     /// Whether the Ramachandran plot is shown; never with that.
     pub bends: bool,
+    /// What the clusters of the run are by, if they are shown; never with those.
+    pub clustered: Option<Clustered>,
     /// What the colours drawn say ([`Colouring::legend`]).
     pub legend: Vec<String>,
     /// The key to them, while it is shown; whether some of a surface is beyond the potential's map
@@ -388,6 +392,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         plotted: None,
         trust: None,
         bends: false,
+        clustered: None,
         legend: Vec::new(),
         key: Vec::new(),
         is_beyond: false,
@@ -437,6 +442,7 @@ pub fn setup_panels(world: &mut World, font: FontId) {
     parts::setup(world, font);
     crate::trust::setup(world, font);
     bends::setup(world, font);
+    crate::clusters::setup(world, font);
     menu::setup(world, font);
     page::setup(world);
 }
@@ -507,6 +513,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
         || plots::covers(world, at)
         || crate::trust::covers(world, at)
         || bends::covers(world, at)
+        || crate::clusters::covers(world, at)
         || timeline::covers(world, at)
         || sequence::covers(world, at);
     pointer::follow(world, &mut view, input, dt, over_panel);
@@ -530,6 +537,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     view.follow_trust();
     crate::trust::update(world, &mut view, pointer);
     bends::update(world, &mut view, pointer);
+    crate::clusters::update(world, &mut view, pointer);
     timeline::update(world, &mut view, pointer);
     view.history.follow(view.state());
 

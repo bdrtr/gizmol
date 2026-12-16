@@ -1,6 +1,7 @@
 //! Tables to be read by other programs, as CSV: what is measured in every frame of a run, how much each
 //! residue moves, and the atoms themselves. Frames and atoms are counted from 1, as files do.
 
+use crate::clusters::{Clusters, Distances};
 use crate::ramachandran::Bend;
 use crate::Trajectory;
 
@@ -12,14 +13,39 @@ pub fn over_frames(heading: &str, values: &[f64], times: &[Option<f64>]) -> Stri
     let mut table = format!("frame,{time}{heading}\n");
     for (k, value) in values.iter().enumerate().filter(|(_, v)| !v.is_nan()) {
         let time = times.get(k).copied().flatten();
-        let time = match (timed, time) {
-            // (one a file has in 32 bits is written as short as it was: 100, not 100.00000762939453)
-            (true, Some(time)) if f64::from(time as f32) == time => format!("{},", time as f32),
-            (true, Some(time)) => format!("{time},"),
-            (true, None) => ",".into(),
-            (false, _) => String::new(),
-        };
+        let time = column_of(time, timed);
         table += &format!("{},{time}{value:.4}\n", k + 1);
+    }
+    table
+}
+
+/// A frame's `time`, ps, with the comma after it, in a table whose frames are `timed`.
+fn column_of(time: Option<f64>, timed: bool) -> String {
+    match (timed, time) {
+        // (one a file has in 32 bits is written as short as it was: 100, not 100.00000762939453)
+        (true, Some(time)) if f64::from(time as f32) == time => format!("{},", time as f32),
+        (true, Some(time)) => format!("{time},"),
+        (true, None) => ",".into(),
+        (false, _) => String::new(),
+    }
+}
+
+/// The cluster that each frame compared is in, the largest being 1; the frame that stands for that, and how
+/// far it is from it.
+pub fn clusters(distances: &Distances, clusters: &Clusters) -> String {
+    let timed = distances.times.iter().any(Option::is_some);
+    let time = if timed { "time (ps)," } else { "" };
+    let mut table = format!("frame,{time}cluster,middle,RMSD to it (Å)\n");
+    for (k, &of) in clusters.of.iter().enumerate() {
+        let middle = clusters.each[of].middle;
+        table += &format!(
+            "{},{}{},{},{:.4}\n",
+            distances.frames[k] + 1,
+            column_of(distances.times[k], timed),
+            of + 1,
+            distances.frames[middle] + 1,
+            distances.at(k, middle)
+        );
     }
     table
 }
@@ -180,6 +206,31 @@ mod tests {
         assert_eq!(
             over_frames("RMSD (Å)", &rmsd, &[None; 3]),
             "frame,RMSD (Å)\n1,0.0000\n3,1.2346\n"
+        );
+    }
+
+    #[test]
+    fn each_frame_has_its_cluster_and_how_far_it_is_from_the_middle() {
+        // Three corners of a triangle that is pulled out in the last frame, 0.1 ps after the second.
+        let frame = |side: f64, time| crate::Frame {
+            positions: vec![[0.0; 3], [side, 0.0, 0.0], [0.0, side, 0.0]],
+            time: Some(time),
+            ..crate::Frame::default()
+        };
+        let frames = vec![frame(2.0, 0.0), frame(2.0, 0.1), frame(5.0, 0.2)];
+        let mut run =
+            Trajectory::single("", vec![crate::Element::C; 3], frames[0].positions.clone());
+        run.frames = crate::frames::Frames::held(frames);
+        let mut comparing = crate::clusters::Comparing::new(&run, &[0, 1, 2]).expect("comparable");
+        let chosen = comparing.chosen().to_vec();
+        comparing.take(&chosen, 1.0);
+        comparing.compare(1, 1.0);
+        let distances = comparing.done();
+        let table = clusters(&distances, &distances.clusters(0.5));
+        assert_eq!(
+            table,
+            "frame,time (ps),cluster,middle,RMSD to it (Å)\n\
+             1,0,1,1,0.0000\n2,0.1,1,1,0.0000\n3,0.2,2,3,0.0000\n"
         );
     }
 

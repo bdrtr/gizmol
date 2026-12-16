@@ -11,6 +11,7 @@ use std::time::Duration;
 
 use gizmo::core::time::Instant;
 
+use gizmol_core::clusters::{Clusters, Comparing, Distances};
 use gizmol_core::contacts::{Chemistry, Joining, Shares};
 use gizmol_core::motion::{coarse_to_fine, Fit, Measuring, Representatives};
 use gizmol_core::polymer::Polymer;
@@ -271,6 +272,90 @@ impl Measurable for Of {
             }
         })
         .await;
+        Ok(())
+    }
+}
+
+/// The frames of a run, to be compared, each with every other.
+#[derive(Clone, PartialEq)]
+pub struct Alike(pub Of);
+
+/// How alike the frames of a run are.
+pub struct Likeness {
+    /// The atoms compared, by their place in their own structure.
+    pub atoms: Representatives,
+    /// How much of the comparing is done, 1 being all.
+    pub done: f64,
+    /// How far each two are apart, once it is.
+    pub distances: Option<Arc<Distances>>,
+    /// The distance that was found to cluster them within, Å.
+    found: f64,
+}
+
+impl Likeness {
+    /// The clusters within `within` Å, or the distance found; none before all is compared.
+    pub fn clusters(&self, within: Option<f64>) -> Option<Clusters> {
+        let distances = self.distances.as_ref()?;
+        Some(distances.clusters(within.unwrap_or(self.found)))
+    }
+}
+
+impl Measurable for Alike {
+    type Found = Likeness;
+
+    async fn measure(
+        &self,
+        [stop, played]: [&AtomicBool; 2],
+        say: &impl Fn(Likeness),
+    ) -> Result<(), String> {
+        let (run, (what, frame)) = (&*self.0.run, &self.0.what);
+        let frame = (*frame).min(run.frames.count() - 1);
+        ready(run, &[frame], 1, stop).await;
+        let atoms = stand_for(what, run, &Polymer::of(run), frame)?;
+        let mut comparing = Comparing::new(run, &atoms.atoms)?;
+        let share = || match played.load(Ordering::Relaxed) {
+            true => SHARE_PLAYED,
+            false => SHARE,
+        };
+        let (chosen, at_once) = (comparing.chosen().to_vec(), at_once(run));
+        let (mut taken, mut few, mut done) = (0, 16, 0.0);
+        // Taking them is told as the first half of it, comparing them as the other.
+        while done < 1.0 {
+            if stop.load(Ordering::Relaxed) {
+                return Ok(());
+            }
+            let began = Instant::now();
+            if taken < chosen.len() {
+                let next = &chosen[taken..chosen.len().min(taken + few)];
+                let next = &next[..ready(run, next, at_once, stop).await];
+                comparing.take(next, share());
+                taken += next.len();
+                few = next_few(few, next.len(), began.elapsed(), chosen.len());
+                done = 0.5 * taken as f64 / chosen.len() as f64;
+            } else {
+                let compared = comparing.compare(few, share());
+                few = next_few(few, few, began.elapsed(), chosen.len());
+                done = 0.5 + 0.5 * compared;
+            }
+            say(Likeness {
+                atoms: atoms.clone(),
+                done,
+                distances: None,
+                found: 0.0,
+            });
+            // (in a browser, the page draws a frame meanwhile)
+            crate::host::pause(Duration::ZERO).await;
+        }
+        let distances = comparing.done();
+        if distances.frames.is_empty() {
+            return Err("none of its frames could be read".into());
+        }
+        say(Likeness {
+            atoms,
+            done: 1.0,
+            found: distances.found(),
+            distances: Some(Arc::new(distances)),
+        });
         Ok(())
     }
 }

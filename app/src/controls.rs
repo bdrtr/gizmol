@@ -202,6 +202,8 @@ pub enum Action {
     Higher,
     /// Lowers it.
     Lower,
+    /// Shows which frames of the run are alike; or no more.
+    Clusters,
     /// Shows how each amino acid's backbone is bent; or no more.
     Ramachandran,
     /// Shows how far a prediction trusts where its parts lie to one another; or no more.
@@ -225,6 +227,7 @@ impl Action {
                 | Action::Fit
                 | Action::Ensemble
                 | Action::Plots
+                | Action::Clusters
                 | Action::Faster
                 | Action::Slower
                 | Action::Smoother
@@ -367,6 +370,7 @@ impl Action {
             Action::Fit => "fit",
             Action::Ensemble => "frames",
             Action::Plots => "plot",
+            Action::Clusters => "clusters",
             Action::Trust => "pae",
             Action::Ramachandran => "ramachandran",
             Action::Faster => "pace faster",
@@ -467,6 +471,7 @@ impl Action {
             Action::Fit => "every frame laid over this one",
             Action::Ensemble => "its frames, or models, at once",
             Action::Plots => "plots of how it moves",
+            Action::Clusters => "clusters: the frames that are alike",
             Action::Trust => "predicted aligned error (PAE)",
             Action::Ramachandran => "Ramachandran plot",
             Action::Faster => "play faster",
@@ -869,6 +874,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::Smoother,
                 Action::LessSmooth,
                 Action::Plots,
+                Action::Clusters,
                 Action::Film(Of::Run),
             ],
         },

@@ -29,6 +29,17 @@ impl Ensemble {
         }
     }
 
+    /// `frames`, counted from 0.
+    pub fn these(frames: &[usize]) -> Ensemble {
+        let mut each: Vec<usize> = frames.iter().map(|k| k + 1).collect();
+        each.sort_unstable();
+        each.dedup();
+        Ensemble {
+            ranges: each.into_iter().map(|k| k..=k).collect(),
+            by: 1,
+        }
+    }
+
     /// `all`, `1-20`, `1, 5, 12`, `1-1000 by 50`, `all by 50`.
     pub fn read(text: &str) -> Result<Ensemble, String> {
         let wrong = || {
@@ -188,6 +199,13 @@ mod tests {
         assert_eq!(Ensemble::of(20, 50), read("all"));
         assert_eq!(Ensemble::of(1001, 50), read("all by 21"));
         assert!(Ensemble::of(1001, 50).frames(1001).len() <= 50);
+    }
+
+    #[test]
+    fn frames_found_are_said_as_they_would_be_typed() {
+        let these = Ensemble::these(&[11, 0, 4, 4]);
+        assert_eq!(these.to_string(), "1, 5, 12");
+        assert_eq!(read(&these.to_string()), these);
     }
 
     #[test]
