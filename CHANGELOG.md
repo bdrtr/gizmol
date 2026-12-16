@@ -5,6 +5,13 @@ any of them may change how something works.
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-16
+
+What a figure of a ligand in its pocket still needed another program for: colours of one's own, every kind
+of contact that PLIP names, a crystal's neighbours, the models of an NMR entry over one another, and what is
+drawn saved as PDB or mmCIF. Its engine is Gizmo 0.15.0, as 0.4.0's. Sessions of 0.4.0 open as they
+were, but that those with all contacts have the new kinds too.
+
 - A colour of your own for what is selected, or for everything: Ctrl+Shift+C, the Colour menu, `colour
   orange`, `draw ligand as licorice, #2e8b57`, `--colour teal`; by any of the names CSS has or as `#rrggbb`.
   The cartoon, surfaces, and the carbons have it. It is kept in sessions and scripts, and the key to the
@@ -37,6 +44,8 @@ any of them may change how something works.
 - Fixed: the page in a browser stayed black on a Linux computer with two graphics cards, and wherever it failed
   after it had started. It now asks for the card that draws the window, and says what failed.
 - The page in a browser says how much of gizmol has come, and there is a quarter less of it to fetch: 5.4 MB.
+
+[0.5.0]: https://github.com/bdrtr/gizmol/releases/tag/v0.5.0
 
 ## [0.4.0] — 2026-12-15
 

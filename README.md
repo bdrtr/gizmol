@@ -18,7 +18,9 @@ install.
 - **Say what to show**: `chain A and 40-60`, `residues within 5 of ligand`, each part in a style and
   colours of its own. Several structures at once, one laid over another.
 - **Judge a ligand**: its hydrogen bonds, salt bridges, hydrophobic contacts, π stacks, cation–π contacts and halogen bonds, its fit to the electron
-  density, a docking's poses one after another, the electrostatic potential on the surface.
+  density, a docking's poses one after another, the electrostatic potential on the surface, what its crystal
+  has beside it.
+- **See an NMR entry whole**: its models over one another, or frames of a run.
 - **Follow a simulation**: GROMACS', NAMD's, Amber's and LAMMPS's trajectories larger than memory, molecules made whole across the
   box, every frame laid over one, RMSD and RMSF as plots, distances and areas as tables. Martini's coarse-grained
   systems bead by bead, a protein's backbone beads as a cartoon.
