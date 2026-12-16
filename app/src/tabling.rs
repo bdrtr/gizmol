@@ -12,7 +12,7 @@ use gizmol_core::motion::followed_in;
 use gizmol_core::notes::Measured;
 use gizmol_core::polymer::Polymer;
 use gizmol_core::select::Selection;
-use gizmol_core::{map_fit, tables, Trajectory};
+use gizmol_core::{map_fit, rotamers, tables, Trajectory};
 
 use crate::host::Pending;
 use crate::measuring::{self, Alike, Counted, Of, SHARE};
@@ -31,8 +31,10 @@ pub enum Table {
     Atoms(Selection),
     /// The cluster of the run that each frame is in.
     Clusters(Grouping),
-    /// How each amino acid of this is bent, in the frame shown.
+    /// How the backbone of each amino acid of this is bent, in the frame shown.
     Backbone(Selection),
+    /// And its side chain.
+    SideChains(Selection),
     /// How well each residue of this fits the density shown, in the frame shown.
     QScores(Selection),
     /// How far each residue of this lies from its like in the first structure, in the frame shown.
@@ -68,6 +70,7 @@ pub enum Source {
     Atoms(Arc<Trajectory>, Vec<bool>, usize),
     Clusters(Alike, Option<f64>),
     Backbone(Arc<Trajectory>, Arc<Polymer>, Vec<bool>, usize),
+    SideChains(Arc<Trajectory>, Vec<bool>, usize),
     QScores(Arc<Trajectory>, Arc<Map>, Vec<bool>, usize),
     Displacements(Arc<Trajectory>, Arc<Vec<Like>>, Vec<bool>, usize),
     Areas(Arc<Trajectory>, Vec<bool>, Open, usize),
@@ -101,6 +104,11 @@ impl Source {
                 let now = of.frames.at(*frame);
                 let bends = gizmol_core::ramachandran::bends(of, polymer, now.exact());
                 tables::backbone(of, marked, &bends)
+            }
+            Source::SideChains(of, marked, frame) => {
+                measuring::have_frame(of, *frame).await;
+                let now = of.frames.at(*frame);
+                tables::side_chains(of, marked, &rotamers::side_chains(of, now.exact()))
             }
             Source::QScores(of, map, marked, frame) => {
                 measuring::have_frame(of, *frame).await;

@@ -1,11 +1,15 @@
-How often each pair of backbone angles is seen in proteins (the Top8000 of the Richardson Lab, Duke
+How often backbones and side chains are bent each way in proteins (the Top8000 of the Richardson Lab, Duke
 University), from its reference data: https://github.com/rlabduke/reference_data
 
 Williams C. J. et al. (2018) MolProbity: More and better reference data for improved all-atom structure
 validation. Protein Science 27, 293-315. https://doi.org/10.1002/pro.3330
 
+Hintze B. J. et al. (2016) MolProbity's ultimate rotamer-library distributions for model validation.
+Proteins 84, 1177-1189. https://doi.org/10.1002/prot.25039
+
 Licensed under the Creative Commons Attribution 4.0 International licence (CC BY 4.0), whose text is at
 https://creativecommons.org/licenses/by/4.0/legalcode. It comes without warranties of any kind.
 
 Changed for gizmol: of the numbers published, the six grids of the Ramachandran plot, their logarithms
-rounded to 16 bits and packed into one file.
+rounded to 16 bits and packed into one file; and the seventeen grids of the side chains' rotamers, their shares
+as the counts that they are of, packed into another.

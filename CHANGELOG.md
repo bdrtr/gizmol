@@ -11,6 +11,10 @@ any of them may change how something works.
 - A morph from one structure to the next: *a morph of the structures* in the Show menu shows it as a run, to be
   played and made a film of, and `morph into way.pdb` writes it for other programs too. What turns turns as a
   whole, and bonds keep their lengths on the way.
+- Which side chains are bent as hardly any is: *rotamers of the side chains* in the Show menu, `rotamers on` or `--rotamers`
+  shows each kind's angles over where good structures have them, as the Ramachandran plot does for backbones, and
+  goes from one outlier to the next. `side-chains all into rotamers.csv` has the angles, the rotamers' names and the
+  verdicts, which are those of the wwPDB's validation reports.
 
 ## [0.6.0] — 2026-12-16
 

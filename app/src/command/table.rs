@@ -454,6 +454,12 @@ pub(super) const WORDS: &[Word] = &[
         "how each amino acid's backbone is bent, over how others are",
         |rest| turn(Action::Ramachandran, rest),
     ),
+    word(
+        "rotamers",
+        "on or off",
+        "how each amino acid's side chain is bent, over how others are",
+        |rest| turn(Action::Rotamers, rest),
+    ),
     word("plot", "SELECTION", "the plots of how it moves", |rest| {
         Ok(Command::Plot(selection(rest)?))
     }),
@@ -528,6 +534,12 @@ pub(super) const WORDS: &[Word] = &[
         "SELECTION [into FILE.csv]",
         "a table of how each amino acid's backbone is bent, and whether others are so",
         |rest| read_table(rest, |of| Ok(Table::Backbone(selection(of)?))),
+    ),
+    word(
+        "side-chains",
+        "SELECTION [into FILE.csv]",
+        "a table of how each amino acid's side chain is bent, and whether others are so",
+        |rest| read_table(rest, |of| Ok(Table::SideChains(selection(of)?))),
     ),
     word(
         "q-scores",

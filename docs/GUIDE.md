@@ -636,6 +636,27 @@ residues in several conformations it is the first. `backbone SELECTION into FILE
 how many in 100 of that kind are bent still more rarely, and the verdict. `--ramachandran` shows the plot
 from the command line. It shows in the same corner as the aligned error of a prediction, one of them at a time.
 
+### And their side chains
+
+A side chain turns about its bonds too, by the angles χ1, χ2 and so on, outwards from the backbone, and about most it
+keeps to one of three places: near 60° (*p*, for plus), 180° (*t*, trans) and −60° (*m*, minus). A leucine is mostly
+*mt* or *tp*. Such a way of being bent is a **rotamer**. One that is hardly ever seen was mostly drawn where the map
+shows nothing, or with its end the wrong way round; where it is right, something near it holds it so.
+
+*Rotamers of the side chains*, in the Show menu, or `rotamers on` in a script, shows them in the same square and with the
+same buttons, arrows and clicks, χ1 along and χ2 up, a kind of residue at a time. At least 2 in 100 of good
+structures' side chains are bent more rarely than a *favoured* one, at least 3 in 1000 than an *allowed* one; of a
+good model at most 3 in 1000 are *outliers*. These are MolProbity's limits too.
+
+- Of those with **three or four** angles, as lysine, the blue is as it would be if the others were at their best. A
+  red dot on blue has its third or fourth angle where it hardly ever is.
+- Those with **one**, as serine and valine, have only the places along; up the square they are in the order of the chain.
+- The **pointer** says the angles and the rotamer's name; over a button, how many of its kind are outliers.
+
+`side-chains SELECTION into FILE.csv` writes the name, how many in 100 of its kind are bent still more rarely, the verdict
+and the angles. `--rotamers` shows the square from the command line. Glycine and alanine have nothing to turn, and one
+whose atoms are not all in the file is left out.
+
 ## Biological assemblies
 
 A crystal's file lists only what is different in it, which can be half of the molecule, or two of
@@ -1178,7 +1199,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `conformations all` or `first`, `superpose on`, `superpose by SELECTION` or `superpose off`; `displacements SELECTION into FILE.csv`, [how far each residue lies](#what-moved) from its like in the first; `morph into FILE.pdb with 60 steps`, [the way](#from-one-to-another) from each to the next |
 | A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `frames all`, `frames 1-1000 by 50` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` and `clusters SELECTION within 2` or `off` in the window: [what it comes down to](#what-a-run-comes-down-to) |
 | A prediction | `pae`, `pae FILE`, `pae P69905` or `pae off`: [how far to trust it](#how-far-to-trust-a-prediction), in the window |
-| A protein | `ramachandran on` or `off`: [which residues are doubtful](#which-residues-are-doubtful), in the window; `backbone SELECTION`, the same as a table |
+| A protein | `ramachandran on` or `off`: [which residues are doubtful](#which-residues-are-doubtful), in the window; `rotamers on` or `off`, which [side chains](#and-their-side-chains) are; `backbone SELECTION` and `side-chains SELECTION`, the same as tables |
 | All of it | `style cartoon`, `colour chain`, `colour orange`, `values FILE column NAME from LOW to HIGH` or `off`, `clear` |
 | Some of it | `draw SELECTION as STYLE, COLOURING`, `hide`, `label`, `label-atoms`, `contacts` and `polar-contacts SELECTION`, `contacts-percent` and `polar-contacts-percent SELECTION` with [how much of a run each is there](#through-a-run), `around SELECTION` for the residues within 5 Å, `site SELECTION` for itself alone; `hide nothing`, and so on, takes those away |
 | What is in the list | `part 2 off`, `on`, `up`, `down`, `remove` or `as licorice, chain`; `list` says what there is |
@@ -1300,6 +1321,7 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 --clusters "SELECTION [within N]"                   which of its frames are alike, and what stands for them
 --pae FILE | P69905                                 how far a prediction trusts how its parts lie
 --ramachandran                                      how each amino acid's backbone is bent, and which are doubtful
+--rotamers                                          the same of its side chain
 
 --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
 --colour standard | chain | rainbow | b-factor | confidence | charge |

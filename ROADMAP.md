@@ -222,7 +222,7 @@ wwPDB's reports, MDAnalysis or fpocket gives, or why not is said.
 
 - [x] How far each residue lies from its like in the structure it is laid over: as a colour and as a table.
 - [x] From one structure to another as a film: the way between two that are alike.
-- [ ] Side chains that are bent as hardly any is, as the Ramachandran plot has it for backbones.
+- [x] Side chains that are bent as hardly any is, as the Ramachandran plot has it for backbones.
 - [ ] A map of contacts: which residue is near which, in one structure, and what differs in two.
 - [ ] Sugars as the symbols that papers draw them by (SNFG).
 - [ ] Where water, ions or a ligand are through a run, as a density.

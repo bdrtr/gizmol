@@ -720,3 +720,14 @@ fn on_a_dense_screen(dir: &Path) -> bool {
     wrong.for_each(|(name, _)| println!("[test] FAIL on a dense screen: {name}"));
     checks.iter().all(|(_, passed)| *passed)
 }
+
+/// Lets frames pass until what is being written is.
+fn until_written(run: &mut HeadlessFrames) {
+    for _ in 0..2000 {
+        if !view(run).is_busy() {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        seconds(run, 0.02);
+    }
+}

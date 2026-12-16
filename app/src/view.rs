@@ -78,7 +78,7 @@ use gizmol_core::writing::{self, Format};
 use gizmol_core::{bonds, cartoon, surface, Trajectory};
 
 use crate::background::{Background, EXPOSURE};
-use crate::bends;
+use crate::bends::{self, Angles};
 use crate::command::Command;
 use crate::controls::{self, Action, Choice, Held, BINDINGS};
 use crate::draw::{self, Drawing};
@@ -216,8 +216,8 @@ pub struct View {
     pub plotted: Option<(Selection, usize)>,
     /// How far a prediction trusts where its parts lie to one another, while that is shown.
     pub trust: Option<Trust>,
-    /// Whether the Ramachandran plot is shown; never with that.
-    pub bends: bool,
+    /// Which angles of its residues are plotted, if they are; never with that.
+    pub bends: Option<Angles>,
     /// What the clusters of the run are by, if they are shown; never with those.
     pub clustered: Option<Clustered>,
     /// How well what is shown fits the density it is shown with, where something is coloured by that.
@@ -402,7 +402,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         boxed: false,
         plotted: None,
         trust: None,
-        bends: false,
+        bends: None,
         clustered: None,
         fitting: Fitting::default(),
         displacing: Displacing::default(),

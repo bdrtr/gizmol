@@ -301,7 +301,7 @@ impl Panel {
         self.numbered = Some(trust.atoms.clone());
         let side = self.panel.side;
         let numbers = numbers_along(&trust.atoms, side, &view.trajectory);
-        let numbers = numbers.into_iter().map(|(at, text)| (at, at, text));
+        let numbers = numbers.into_iter().map(|(at, text)| (at, Some(at), text));
         self.panel.number(world, &numbers.collect::<Vec<_>>());
         for node in self.bounds.drain(..) {
             world.despawn_recursive(node);

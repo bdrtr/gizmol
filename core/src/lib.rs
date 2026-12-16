@@ -93,6 +93,7 @@ pub mod pick;
 pub mod plot;
 pub mod polymer;
 pub mod ramachandran;
+pub mod rotamers;
 pub mod samples;
 pub mod scene;
 pub mod secondary;

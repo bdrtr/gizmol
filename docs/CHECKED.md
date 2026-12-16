@@ -20,6 +20,7 @@ Last done on 11 December 2026; contacts, atoms written, maps, the fit to them an
 | The clusters of a run | GROMACS 2026.3 | a run of 2001 frames and an NMR entry of 116 models, within 14 distances | each cluster, but for which of several as large comes first |
 | What is drawn as a 3D model | glTF's validator, trimesh, Blender 5.3 | twelve drawings: balls, sticks, cartoons, surfaces and maps | no fault found; every ball where the file has its atom |
 | Whether a backbone is bent as others are | MolProbity, in the wwPDB's validation reports | 193,575 amino acids of 273 entries | 99.97 %: all but 62 |
+| Whether a side chain is, and its rotamer's name | the same | 166,047 amino acids of 275 entries | 99.97 % of the verdicts: all but 57; 99.7 % of the names |
 | Atoms written as PDB and mmCIF | gemmi, Biopython, PyMOL | 109 files, each written as both | every atom, its name and its place |
 
 ## Helices and strands
@@ -275,6 +276,24 @@ methyllysines of 1MVW, which gizmol judges as the general kind, and 373 are ordi
 
 The regions are the Top8000 reference data of the [Richardson Lab](https://github.com/rlabduke/reference_data),
 CC BY 4.0: Williams C. J. et al. (2018), *Protein Sci.* 27, 293–315.
+
+## The rotamers of side chains
+
+`cargo run --release -p gizmol-core --example turned -- FILE` has the angles of each side chain, the verdict and the
+rotamer's name. The same reports have whether MolProbity calls one an outlier, or else its name. Of 166,047 amino acids
+gizmol says what they do of all but 526:
+
+- 347 are of 6ZRY, 6XTJ and 6SUJ, whose reports have the names of an older library, as *m-20* for what is *m-30* in
+  the others; 9 of them are an outlier by one library and not by the other.
+- 145 have an insertion code, as 82A, 82B and 82C of an antibody. The reports give all that have one number what the
+  first of them is; gizmol has each by itself.
+- 34 are at the limit: 3 in 1000 are bent more rarely, to within 2 in 10,000.
+
+Two that the reports judge are not in gizmol's, of 2XU4 and 6S7S, both in several conformations. 644 of gizmol's are
+not judged in the reports, which leave out some stretches of 1FBI, 1QNC, 4MWZ, 9J8P and 1BM2.
+
+The shares are the Top8000's too: Hintze B. J. et al. (2016), *Proteins* 84, 1177–1189. The names are
+[cctbx](https://github.com/cctbx/cctbx_project)'s.
 
 ## Maps
 

@@ -389,10 +389,10 @@ impl Panel {
         let most = (side / NUMBERS) as usize;
         let numbers = plot::round_numbers(1.0, last, most);
         let whole = numbers.iter().filter(|n| **n >= 1.0 && n.fract() == 0.0);
-        let numbers: Vec<(f32, f32, String)> = whole
+        let numbers: Vec<(f32, Option<f32>, String)> = whole
             .map(|n| {
                 let at = ((n - 0.5) / last) as f32 * side;
-                (at, at, n.to_string())
+                (at, Some(at), n.to_string())
             })
             .collect();
         self.panel.number(world, &numbers);

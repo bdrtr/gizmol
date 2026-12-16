@@ -158,6 +158,11 @@ ramachandran on
 ramachandran off
 backbone chain A
 backbone all into angles.csv
+rotamers
+rotamers on
+rotamers off
+side-chains chain A
+side-chains all into rotamers.csv
 clusters
 clusters all
 clusters chain A and 40-60 within 1.5

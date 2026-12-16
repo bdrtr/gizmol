@@ -22,7 +22,7 @@ install.
   density, a docking's poses one after another, the electrostatic potential on the surface, what its crystal
   has beside it.
 - **Know what to believe**: the predicted aligned error of an AlphaFold model, how well each residue fits a cryo-EM
-  map (the Q-score), the Ramachandran plot of any protein, and a click from a plot to the residues in question.
+  map (the Q-score), the Ramachandran plot and the rotamers of any protein, and a click from a plot to the residues in question.
 - **See an NMR entry whole**: its models over one another, or frames of a run.
 - **Follow a simulation**: GROMACS', NAMD's, Amber's and LAMMPS's trajectories larger than memory, molecules made whole across the
   box, every frame laid over one, RMSD and RMSF as plots, the few frames that stand for all, distances and areas as
@@ -108,5 +108,5 @@ has one of each, from 0.4.0 on. *Cite this repository* on [GitHub](https://githu
 ## Licence
 
 MIT or Apache-2.0, at your option. The structures in the pictures are from the Protein Data Bank, the
-electron density from the PDBe. What the Ramachandran plot holds a protein to is the Top8000 of the
+electron density from the PDBe. What the Ramachandran plot and the rotamers hold a protein to is the Top8000 of the
 [Richardson Lab](https://github.com/rlabduke/reference_data), CC BY 4.0.

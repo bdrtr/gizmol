@@ -1,5 +1,7 @@
-//! The Ramachandran plot of the proteins shown (`ramachandran`): how each amino acid is bent, about its
-//! N–Cα along a square at the foot of the window and about its Cα–C up it, over how others of its kind are.
+//! How each amino acid of the proteins shown is bent, over how others of its kind are, in a square at the
+//! foot of the window: its backbone, about its N–Cα along and about its Cα–C up, which is the Ramachandran
+//! plot (`ramachandran`); or its side chain, about its first bond along and about its second up
+//! (`rotamers`). One with a single bond to turn about has its place in the chain up the square instead.
 //!
 //! One kind is shown at a time, by a button that says how many of it are bent as hardly any is: those are
 //! red, as are the buttons that have some. A click on a dot picks the residue; what is selected is ringed.
@@ -16,14 +18,16 @@ use gizmo::renderer::components::TextAnchor;
 use gizmo::renderer::text::FontId;
 use gizmo::ui::{FlexWrap, Style as Layout, Val};
 use gizmol_core::ramachandran::{bends, Bend, Kind, Verdict};
+use gizmol_core::rotamers::{self, side_chains, SideChain, KINDS};
+use gizmol_core::Trajectory;
 
 use crate::plots;
 use crate::square::{self, a_button, is_clicked, put, GUTTER, LINE, MARK, POINTER_LAYER};
 use crate::view::View;
 use crate::widgets::{self, label, plain, write, Pointer, CLEAR, LABEL, LIT, QUIET};
 
-/// The widths of the buttons of the kinds, three to a row, and of those that step.
-const TAB: f32 = 113.0;
+/// The widths of the buttons of the kinds, three to a row or nine, and of those that step.
+const TABS: [f32; 2] = [113.0, 35.0];
 const STEP: f32 = 28.0;
 /// What is under the square and over it, besides what every such panel has: two rows of kinds and the line
 /// that steps through the doubtful.
@@ -33,7 +37,7 @@ const ROUND: f32 = 3.0 * (LINE + 4.0) + 4.0;
 const NOWHERE: [u8; 3] = [22, 25, 33];
 const ALLOWED: [u8; 3] = [38, 58, 92];
 const FAVOURED: [u8; 3] = [57, 96, 152];
-/// The lines at no turn about either bond.
+/// The lines at no turn about either bond, or between what the angles of side chains keep to.
 const AXIS: [u8; 3] = [88, 96, 114];
 /// The dots: favoured, allowed, and hardly ever seen; and what is round the last and those selected.
 const DOTS: [[u8; 3]; 3] = [[222, 229, 238], [255, 209, 64], [255, 92, 60]];
@@ -48,10 +52,160 @@ const TAB_IDLE: [f32; 4] = [0.2, 0.22, 0.27, 1.0];
 const WRONG: [f32; 4] = [1.0, 0.55, 0.45, 1.0];
 const HERE: [f32; 4] = [1.0, 1.0, 1.0, 0.8];
 
+/// Which angles of the residues the square is of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Angles {
+    Backbones,
+    SideChains,
+}
+
+impl Angles {
+    const ALL: [Angles; 2] = [Angles::Backbones, Angles::SideChains];
+
+    fn title(self) -> &'static str {
+        match self {
+            Angles::Backbones => "Ramachandran plot",
+            Angles::SideChains => "Rotamers of the side chains",
+        }
+    }
+
+    /// The kinds of residue there are, each with a square of its own.
+    fn kinds(self) -> Vec<&'static str> {
+        match self {
+            Angles::Backbones => Kind::ALL.map(Kind::name).to_vec(),
+            Angles::SideChains => KINDS.iter().map(|kind| kind.name).collect(),
+        }
+    }
+
+    /// The angles at the left and at the foot of the square, and those that have their numbers.
+    fn from(self) -> f64 {
+        match self {
+            Angles::Backbones => -180.0,
+            Angles::SideChains => 0.0,
+        }
+    }
+
+    fn numbered(self) -> &'static [f64] {
+        match self {
+            Angles::Backbones => &[-180.0, -90.0, 0.0, 90.0, 180.0],
+            // Where the three rotamers about a bond are.
+            Angles::SideChains => &[60.0, 180.0, 300.0],
+        }
+    }
+
+    /// How far along a side of the square `angle` is, of 1.
+    fn along(self, angle: f64) -> f32 {
+        match self {
+            // (180° is at the end, and −180° at the beginning)
+            Angles::Backbones => ((angle + 180.0) / 360.0) as f32,
+            Angles::SideChains => (angle.rem_euclid(360.0) / 360.0) as f32,
+        }
+    }
+
+    /// Whether the residues of `kind` have two angles for the square.
+    fn are_two(self, kind: usize) -> bool {
+        self == Angles::Backbones || KINDS[kind].judged_by() > 1
+    }
+}
+
+/// How the residues are bent.
+pub enum Bent {
+    Backbones(Vec<Bend>),
+    SideChains(Vec<SideChain>),
+}
+
+impl Bent {
+    fn of(angles: Angles, view: &View) -> Bent {
+        let frame = view.trajectory.frames.at(view.frame());
+        match angles {
+            Angles::Backbones => {
+                Bent::Backbones(bends(&view.trajectory, &view.polymer, frame.exact()))
+            }
+            Angles::SideChains => Bent::SideChains(side_chains(&view.trajectory, frame.exact())),
+        }
+    }
+
+    /// A dot for each of them.
+    fn dots(&self) -> Vec<Dot> {
+        match self {
+            Bent::Backbones(bends) => {
+                let along = |angle| Angles::Backbones.along(angle);
+                let dot = |bend: &Bend| Dot {
+                    atom: bend.atom,
+                    kind: bend.kind as usize,
+                    at: [along(bend.phi), 1.0 - along(bend.psi)],
+                    verdict: bend.verdict(),
+                };
+                bends.iter().map(dot).collect()
+            }
+            Bent::SideChains(sides) => {
+                let kind = |side: &SideChain| {
+                    let is_it = |kind: &rotamers::Kind| kind.name == side.kind.name;
+                    KINDS.iter().position(is_it).unwrap_or_default()
+                };
+                let mut counts = [0; KINDS.len()];
+                sides.iter().for_each(|side| counts[kind(side)] += 1);
+                let mut before = [0; KINDS.len()];
+                let along = |angle| Angles::SideChains.along(angle);
+                let dot = |side: &SideChain| {
+                    let kind = kind(side);
+                    let down = match side.angles() {
+                        [_, chi2, ..] if Angles::SideChains.are_two(kind) => 1.0 - along(*chi2),
+                        _ => (before[kind] as f32 + 0.5) / counts[kind] as f32,
+                    };
+                    before[kind] += 1;
+                    Dot {
+                        atom: side.atom,
+                        kind,
+                        at: [along(side.angles()[0]), down],
+                        verdict: side.verdict(),
+                    }
+                };
+                sides.iter().map(dot).collect()
+            }
+        }
+    }
+
+    /// What is said of the residue of dot `k`.
+    fn said(&self, k: usize, trajectory: &Trajectory) -> String {
+        match self {
+            Bent::Backbones(bends) => {
+                let bend = &bends[k];
+                let name = plots::residue_at(trajectory, bend.atom);
+                let [phi, psi] = [bend.phi, bend.psi].map(degrees);
+                format!("{name}: φ {phi}, ψ {psi}, {}", bend.verdict().name())
+            }
+            Bent::SideChains(sides) => {
+                let side = &sides[k];
+                let name = plots::residue_at(trajectory, side.atom);
+                let angles: Vec<String> = side.angles().iter().copied().map(degrees).collect();
+                let rotamer = side
+                    .rotamer()
+                    .map_or(String::new(), |name| format!("{name}, "));
+                let verdict = side.verdict().name();
+                format!("{name}: χ {}, {rotamer}{verdict}", angles.join(" "))
+            }
+        }
+    }
+}
+
+/// One residue in the square.
+pub struct Dot {
+    /// The alpha carbon of its residue, and its kind, among [`Angles::kinds`].
+    pub atom: u32,
+    pub kind: usize,
+    /// How far from the left it is and how far from the top, of 1.
+    pub at: [f32; 2],
+    pub verdict: Verdict,
+}
+
 /// The panel: its nodes, and what they show.
 pub struct Panel {
     panel: square::Panel,
-    tabs: [Entity; 6],
+    /// The angles it is of, what has the buttons of their kinds, and those.
+    angles: Angles,
+    rows: [Entity; 2],
+    tabs: [Vec<Entity>; 2],
     /// The doubtful ones: the one before, what is said, the one after, and all of them selected.
     back: Entity,
     doubt: Entity,
@@ -60,14 +214,18 @@ pub struct Panel {
     /// What a box round the dot under the pointer is of.
     sides: [Entity; 4],
     /// The kind shown.
-    kind: Kind,
-    /// How each residue is bent, and the count of loads and the frame that is in.
-    bends: Arc<Vec<Bend>>,
-    of: Option<(u64, usize)>,
+    kind: usize,
+    /// How each residue is bent, the dots of that, and the angles, the count of loads and the frame it is
+    /// of.
+    bent: Bent,
+    dots: Arc<Vec<Dot>>,
+    of: Option<(Angles, u64, usize)>,
     /// The square under the dots, and the kind it is of.
-    ground: Option<(Kind, Vec<u8>)>,
+    ground: Option<(usize, Vec<u8>)>,
+    /// Whether the numbers beside it are those of two angles.
+    numbered: Option<bool>,
     /// What is drawn: the kind, and the count of selections.
-    drawn: Option<(Kind, u64)>,
+    drawn: Option<(usize, u64)>,
     /// The doubtful one that was gone to last, among them.
     at: Option<usize>,
     /// The residue the pointer is on.
@@ -76,21 +234,27 @@ pub struct Panel {
 
 /// Makes the panel, for [`update`] to show.
 pub fn setup(world: &mut World, font: FontId) {
-    let panel = square::Panel::new(world, font, "Ramachandran plot");
-    let row = world.spawn_bundle(plain(
-        Layout {
-            flex_wrap: FlexWrap::Wrap,
-            column_gap: Val::Px(4.0),
-            row_gap: Val::Px(4.0),
-            width: Val::Px(3.0 * TAB + 8.0),
-            ..Default::default()
-        },
-        CLEAR,
-    ));
-    let tabs = Kind::ALL.map(|kind| {
-        let tab = a_button(world, font, kind.name(), TAB);
-        world.add_child(row, tab);
-        tab
+    let panel = square::Panel::new(world, font, Angles::Backbones.title());
+    let rows = TABS.map(|wide| {
+        let count = (3.0 * TABS[0] / wide).floor();
+        world.spawn_bundle(plain(
+            Layout {
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: Val::Px(4.0),
+                row_gap: Val::Px(4.0),
+                width: Val::Px(count * (wide + 4.0) - 4.0),
+                ..Default::default()
+            },
+            CLEAR,
+        ))
+    });
+    let tabs = Angles::ALL.map(|angles| {
+        let a_tab = |name| {
+            let tab = a_button(world, font, name, TABS[angles as usize]);
+            world.add_child(rows[angles as usize], tab);
+            tab
+        };
+        angles.kinds().into_iter().map(a_tab).collect()
     });
     let steps = world.spawn_bundle(plain(Layout::default(), CLEAR));
     let back = a_button(world, font, "←", STEP);
@@ -106,21 +270,27 @@ pub fn setup(world: &mut World, font: FontId) {
     for node in [back, doubt, on, all] {
         world.add_child(steps, node);
     }
-    world.add_child(panel.root, row);
+    for row in rows {
+        world.add_child(panel.root, row);
+    }
     world.add_child(panel.root, steps);
     let sides = [HERE; 4].map(|colour| panel.a_box(world, colour, POINTER_LAYER));
     world.insert_resource(Panel {
         panel,
+        angles: Angles::Backbones,
+        rows,
         tabs,
         back,
         doubt,
         on,
         all,
         sides,
-        kind: Kind::General,
-        bends: Arc::default(),
+        kind: 0,
+        bent: Bent::Backbones(Vec::new()),
+        dots: Arc::default(),
         of: None,
         ground: None,
+        numbered: None,
         drawn: None,
         at: None,
         over: None,
@@ -146,13 +316,13 @@ pub struct Shown {
     /// Where the square is, window pixels: its upper left corner and its size.
     pub square: (Vec2, Vec2),
     /// The buttons of the kinds.
-    pub tabs: [Entity; 6],
+    pub tabs: Vec<Entity>,
     /// What is said of the doubtful ones, what goes on to the next, and what selects all of them.
     pub doubt: Entity,
     pub on: Entity,
     pub all: Entity,
-    /// How each residue is bent.
-    pub bends: Arc<Vec<Bend>>,
+    /// The residues.
+    pub dots: Arc<Vec<Dot>>,
 }
 
 /// What the panel shows, if there is one.
@@ -163,11 +333,11 @@ pub fn shown(world: &World) -> Option<Shown> {
         said: panel.panel.said,
         close: panel.panel.close(),
         square: widgets::place(world, panel.panel.square).unwrap_or_default(),
-        tabs: panel.tabs,
+        tabs: panel.tabs[panel.angles as usize].clone(),
         doubt: panel.doubt,
         on: panel.on,
         all: panel.all,
-        bends: panel.bends.clone(),
+        dots: panel.dots.clone(),
     })
 }
 
@@ -178,10 +348,10 @@ pub fn update(world: &mut World, view: &mut View, pointer: Pointer) {
         return;
     };
     if panel.panel.is_closed(world) {
-        view.bends = false;
+        view.bends = None;
     }
-    if view.bends {
-        panel.measure(view);
+    if let Some(angles) = view.bends {
+        panel.measure(world, view, angles);
         panel.take_clicks(world, view);
         panel.point(world, view, pointer);
         panel.show(world, view);
@@ -189,47 +359,46 @@ pub fn update(world: &mut World, view: &mut View, pointer: Pointer) {
         // (measured anew when it is shown again)
         (panel.of, panel.over, panel.at) = (None, None, None);
     }
-    widgets::display(world, panel.panel.root, view.bends);
+    widgets::display(world, panel.panel.root, view.bends.is_some());
     world.insert_resource(panel);
 }
 
-/// How far along a side of one `angle` is, of 1: −180° at 0.
-fn along(angle: f64) -> f32 {
-    ((angle + 180.0) / 360.0) as f32
-}
-
 impl Panel {
-    /// Measures how the residues are bent in the frame shown, unless that is done.
-    fn measure(&mut self, view: &View) {
-        let of = (view.loaded, view.frame());
+    /// Measures the `angles` of the residues in the frame shown, unless that is done.
+    fn measure(&mut self, world: &mut World, view: &View, angles: Angles) {
+        let of = (angles, view.loaded, view.frame());
         if self.of == Some(of) {
             return;
         }
-        let is_another = self.of.is_none_or(|(loaded, _)| loaded != view.loaded);
-        let frame = view.trajectory.frames.at(of.1);
-        self.bends = Arc::new(bends(&view.trajectory, &view.polymer, frame.exact()));
+        let is_another = self.of.is_none_or(|was| (was.0, was.1) != (of.0, of.1));
+        self.bent = Bent::of(angles, view);
+        self.dots = Arc::new(self.bent.dots());
         (self.of, self.drawn) = (Some(of), None);
+        if self.angles != angles {
+            self.angles = angles;
+            (self.ground, self.numbered, self.kind) = (None, None, 0);
+        }
         if is_another {
+            write(world, self.panel.title, angles.title(), LABEL);
             self.at = None;
             // A kind there is some of.
-            let has = |kind: Kind| self.bends.iter().any(|bend| bend.kind == kind);
-            if !has(self.kind) {
-                let some = Kind::ALL.into_iter().find(|&kind| has(kind));
-                self.kind = some.unwrap_or(Kind::General);
+            if !self.dots.iter().any(|dot| dot.kind == self.kind) {
+                self.kind = self.dots.iter().map(|dot| dot.kind).min().unwrap_or(0);
             }
         }
     }
 
     /// The doubtful ones, by their places among all.
     fn doubtful(&self) -> Vec<usize> {
-        let is_one = |&k: &usize| self.bends[k].verdict() == Verdict::Outlier;
-        (0..self.bends.len()).filter(is_one).collect()
+        let is_one = |&k: &usize| self.dots[k].verdict == Verdict::Outlier;
+        (0..self.dots.len()).filter(is_one).collect()
     }
 
     /// The buttons: another kind, another doubtful one, all of them.
     fn take_clicks(&mut self, world: &World, view: &mut View) {
-        if let Some(k) = self.tabs.iter().position(|&tab| is_clicked(world, tab)) {
-            self.kind = Kind::ALL[k];
+        let mut tabs = self.tabs[self.angles as usize].iter();
+        if let Some(k) = tabs.position(|&tab| is_clicked(world, tab)) {
+            self.kind = k;
         }
         let doubtful = self.doubtful();
         let count = doubtful.len();
@@ -237,7 +406,7 @@ impl Panel {
             return;
         }
         if is_clicked(world, self.all) {
-            let atoms: Vec<u32> = doubtful.iter().map(|&k| self.bends[k].atom).collect();
+            let atoms: Vec<u32> = doubtful.iter().map(|&k| self.dots[k].atom).collect();
             view.select_with(None, &atoms);
         }
         let next = match self.at {
@@ -248,9 +417,9 @@ impl Panel {
             _ => return,
         };
         self.at = Some(next);
-        let bend = &self.bends[doubtful[next]];
-        self.kind = bend.kind;
-        view.visit(bend.atom);
+        let dot = &self.dots[doubtful[next]];
+        self.kind = dot.kind;
+        view.visit(dot.atom);
     }
 
     /// Finds the residue the pointer is on, and picks it where that is pressed.
@@ -259,22 +428,21 @@ impl Panel {
         let Some((corner, size)) = widgets::place(world, self.panel.square) else {
             return;
         };
-        let near = |bend: &Bend| {
-            let [x, y] = [along(bend.phi), 1.0 - along(bend.psi)];
-            let x = corner.x + x * size.x - pointer.at.0;
-            let y = corner.y + y * size.y - pointer.at.1;
+        let near = |dot: &Dot| {
+            let x = corner.x + dot.at[0] * size.x - pointer.at.0;
+            let y = corner.y + dot.at[1] * size.y - pointer.at.1;
             (x * x + y * y).sqrt()
         };
         if !widgets::covers(world, self.panel.square, pointer.at) {
             return;
         }
-        let shown = (0..self.bends.len()).filter(|&k| self.bends[k].kind == self.kind);
+        let shown = (0..self.dots.len()).filter(|&k| self.dots[k].kind == self.kind);
         let nearest = shown
-            .map(|k| (near(&self.bends[k]), k))
+            .map(|k| (near(&self.dots[k]), k))
             .min_by(|a, b| a.0.total_cmp(&b.0));
         self.over = nearest.filter(|(far, _)| *far <= REACH).map(|(_, k)| k);
         if let Some(k) = self.over.filter(|_| pointer.pressed) {
-            let atom = self.bends[k].atom;
+            let atom = self.dots[k].atom;
             match pointer.adding {
                 true => view.gather(atom),
                 false => view.click(Some(atom)),
@@ -285,32 +453,40 @@ impl Panel {
     /// Brings the nodes up to the residues, what is selected and where the pointer is.
     fn show(&mut self, world: &mut World, view: &View) {
         if self.panel.fit(world, ROUND) {
-            (self.ground, self.drawn) = (None, None);
-            let side = self.panel.side;
-            let numbers = [-180.0, -90.0, 0.0, 90.0, 180.0].map(|angle: f64| {
-                let at = along(angle) * (side - 1.0);
-                (
-                    at,
-                    side - 1.0 - at,
-                    format!("{angle:.0}°").replace('-', "−"),
-                )
-            });
-            self.panel.number(world, &numbers);
+            (self.ground, self.numbered, self.drawn) = (None, None, None);
         }
+        self.number(world);
         let now = (self.kind, view.selection_version());
         if self.drawn != Some(now) {
             self.drawn = Some(now);
             let picture = self.picture(view);
             self.panel.paint(world, &picture);
         }
-        for (kind, tab) in Kind::ALL.into_iter().zip(self.tabs) {
-            let lit = kind == self.kind || widgets::is_over(world, tab);
+        for (row, angles) in self.rows.into_iter().zip(Angles::ALL) {
+            widgets::display(world, row, angles == self.angles);
+        }
+        let tabs = &self.tabs[self.angles as usize];
+        let mut wrong = vec![0; tabs.len()];
+        for dot in self
+            .dots
+            .iter()
+            .filter(|dot| dot.verdict == Verdict::Outlier)
+        {
+            wrong[dot.kind] += 1;
+        }
+        let mut pointed_at = None;
+        for (kind, (&tab, name)) in tabs.iter().zip(self.angles.kinds()).enumerate() {
+            let is_over = widgets::is_over(world, tab);
+            if is_over {
+                pointed_at = Some(kind);
+            }
+            let lit = kind == self.kind || is_over;
             widgets::fill(world, tab, if lit { LIT } else { TAB_IDLE });
-            let of_it = self.bends.iter().filter(|bend| bend.kind == kind);
-            let wrong = of_it.filter(|bend| bend.verdict() == Verdict::Outlier);
-            let (said, ink) = match wrong.count() {
-                0 => (kind.name().to_string(), LABEL),
-                count => (format!("{}: {count}", kind.name()), WRONG),
+            let (said, ink) = match (wrong[kind], self.angles) {
+                (0, _) => (name.to_string(), LABEL),
+                // (a narrow one has no room for how many: its line says that)
+                (_, Angles::SideChains) => (name.to_string(), WRONG),
+                (count, Angles::Backbones) => (format!("{name}: {count}"), WRONG),
             };
             write(world, tab, &said, ink);
         }
@@ -318,16 +494,9 @@ impl Panel {
             let lit = widgets::is_over(world, step);
             widgets::fill(world, step, if lit { LIT } else { CLEAR });
         }
-        let name = |bend: &Bend| plots::residue_at(&view.trajectory, bend.atom);
-        let said = match self.over.map(|k| &self.bends[k]) {
-            Some(bend) => format!(
-                "{}: φ {}, ψ {}, {}",
-                name(bend),
-                degrees(bend.phi),
-                degrees(bend.psi),
-                bend.verdict().name()
-            ),
-            None => self.summary(),
+        let said = match self.over {
+            Some(k) => self.bent.said(k, &view.trajectory),
+            None => self.summary(pointed_at),
         };
         write(world, self.panel.said, &said, QUIET);
         let doubtful = self.doubtful();
@@ -337,7 +506,8 @@ impl Panel {
             (None, 1) => "1 outlier".into(),
             (None, count) => format!("{count} outliers"),
             (Some(at), count) => {
-                format!("{}, {} of {count}", name(&self.bends[doubtful[at]]), at + 1)
+                let name = plots::residue_at(&view.trajectory, self.dots[doubtful[at]].atom);
+                format!("{name}, {} of {count}", at + 1)
             }
         };
         write(world, self.doubt, &said, LABEL);
@@ -347,18 +517,40 @@ impl Panel {
         self.ring(world);
     }
 
-    /// How many are bent as most are, in words.
-    fn summary(&self) -> String {
-        let count = self.bends.len();
-        if count == 0 {
-            return "there is no protein, with its backbone".into();
+    /// Writes the angles beside the square, unless they are there.
+    fn number(&mut self, world: &mut World) {
+        let are_two = self.angles.are_two(self.kind);
+        if self.numbered == Some(are_two) {
+            return;
         }
-        let of = |verdict: Verdict| {
-            let found = self.bends.iter().filter(|bend| bend.verdict() == verdict);
-            found.count() as f64 / count as f64 * 100.0
-        };
+        self.numbered = Some(are_two);
+        let last = self.panel.side - 1.0;
+        let numbers = self.angles.numbered().iter().map(|&angle| {
+            let at = ((angle - self.angles.from()) / 360.0) as f32 * last;
+            (at, are_two.then_some(last - at), degrees(angle_from(angle)))
+        });
+        let numbers: Vec<_> = numbers.collect();
+        self.panel.number(world, &numbers);
+    }
+
+    /// How many are bent as most are, in words: of one `kind`, or of all.
+    fn summary(&self, kind: Option<usize>) -> String {
+        let of_it = (self.dots.iter()).filter(|dot| kind.is_none_or(|kind| dot.kind == kind));
+        let mut counts = [0; 3];
+        of_it.for_each(|dot| counts[dot.verdict as usize] += 1);
+        let count: usize = counts.iter().sum();
+        let kinds = self.angles.kinds();
+        let what = kind.map_or("residues", |kind| kinds[kind]);
+        if count == 0 {
+            return match (kind, self.angles) {
+                (Some(_), _) => format!("no {what}"),
+                (_, Angles::Backbones) => "there is no protein, with its backbone".into(),
+                (_, Angles::SideChains) => "no side chain is whole".into(),
+            };
+        }
+        let of = |verdict: Verdict| counts[verdict as usize] as f64 / count as f64 * 100.0;
         format!(
-            "{count} residues: {:.1} % favoured, {:.1} % outliers",
+            "{count} {what}: {:.1} % favoured, {:.1} % outliers",
             of(Verdict::Favoured),
             of(Verdict::Outlier)
         )
@@ -372,7 +564,7 @@ impl Panel {
             .as_ref()
             .is_none_or(|(kind, _)| *kind != self.kind)
         {
-            self.ground = Some((self.kind, ground(self.kind, side)));
+            self.ground = Some((self.kind, ground(self.angles, self.kind, side)));
         }
         let mut picture = self
             .ground
@@ -381,15 +573,16 @@ impl Panel {
             .unwrap_or_default();
         let scale = side as f32 / self.panel.side;
         let selected = view.selected();
-        let is_selected = |bend: &Bend| selected.is_some_and(|f| f.set.atoms[bend.atom as usize]);
-        let mut shown: Vec<&Bend> = self.bends.iter().filter(|b| b.kind == self.kind).collect();
+        let is_selected = |dot: &Dot| selected.is_some_and(|f| f.set.atoms[dot.atom as usize]);
+        let of_it = self.dots.iter().filter(|dot| dot.kind == self.kind);
+        let mut shown: Vec<&Dot> = of_it.collect();
         // The doubtful over the others, and what is selected over all.
-        shown.sort_by_key(|bend| (is_selected(bend), bend.verdict()));
-        for bend in shown {
-            let verdict = bend.verdict();
-            let at = [along(bend.phi), 1.0 - along(bend.psi)].map(|part| part * side as f32);
+        shown.sort_by_key(|dot| (is_selected(dot), dot.verdict));
+        for one in shown {
+            let verdict = one.verdict;
+            let at = one.at.map(|part| part * side as f32);
             let radius = RADII[verdict as usize] * scale;
-            if is_selected(bend) {
+            if is_selected(one) {
                 dot(
                     &mut picture,
                     side,
@@ -398,7 +591,7 @@ impl Panel {
                     RING,
                 );
             }
-            if is_selected(bend) || verdict != Verdict::Favoured {
+            if is_selected(one) || verdict != Verdict::Favoured {
                 dot(&mut picture, side, at, radius + scale, RIM);
             }
             dot(&mut picture, side, at, radius, DOTS[verdict as usize]);
@@ -410,11 +603,8 @@ impl Panel {
     fn ring(&self, world: &mut World) {
         let side = self.panel.side;
         let round = self.over.map(|k| {
-            let bend = &self.bends[k];
-            let (left, top) = (
-                GUTTER + along(bend.phi) * side - REACH,
-                MARK + (1.0 - along(bend.psi)) * side - REACH,
-            );
+            let at = self.dots[k].at;
+            let (left, top) = (GUTTER + at[0] * side - REACH, MARK + at[1] * side - REACH);
             let wide = 2.0 * REACH;
             [
                 [left, top, wide, 1.0],
@@ -434,15 +624,43 @@ fn degrees(angle: f64) -> String {
     format!("{angle:.0}°").replace('-', "−")
 }
 
-/// The square for `kind`, `side` pixels wide and high, with nothing on it: φ from the left, ψ from the foot.
-fn ground(kind: Kind, side: usize) -> Vec<u8> {
-    let angle = |k: usize| (k as f64 + 0.5) / side as f64 * 360.0 - 180.0;
+/// `angle`, of one counted up from 0 or from −180, as it is written: from −180 to 180.
+fn angle_from(angle: f64) -> f64 {
+    if angle > 180.0 {
+        angle - 360.0
+    } else {
+        angle
+    }
+}
+
+/// The square for `kind` of those `angles` have, `side` pixels wide and high, with nothing on it: the first
+/// angle from the left, the second from the foot. Of a side chain that turns about more than two bonds, what
+/// is thought of it as the others are best.
+fn ground(angles: Angles, kind: usize, side: usize) -> Vec<u8> {
+    let plane = match angles {
+        Angles::Backbones => None,
+        Angles::SideChains => Some(KINDS[kind].plane()),
+    };
+    let verdict = |first: f64, second: f64| match &plane {
+        Some(plane) => rotamers::verdict(plane.share(first, second)),
+        None => {
+            let kind = Kind::ALL[kind];
+            kind.verdict(kind.share(first, second))
+        }
+    };
+    // Where the lines are, in parts of the side.
+    let lines: &[f64] = match angles {
+        Angles::Backbones => &[0.5],
+        Angles::SideChains => &[1.0 / 3.0, 2.0 / 3.0],
+    };
+    let is_line = |k: usize| lines.iter().any(|at| k == (at * side as f64) as usize);
+    let are_two = angles.are_two(kind);
+    let angle = |k: f64| (k + 0.5) / side as f64 * 360.0 + angles.from();
     let mut picture = Vec::with_capacity(side * side * 4);
     for row in 0..side {
         for column in 0..side {
-            let is_axis = row == side / 2 || column == side / 2;
-            let verdict = kind.verdict(kind.share(angle(column), -angle(row)));
-            let colour = match verdict {
+            let is_axis = is_line(column) || are_two && is_line(side - 1 - row);
+            let colour = match verdict(angle(column as f64), angle((side - 1 - row) as f64)) {
                 _ if is_axis => AXIS,
                 Verdict::Favoured => FAVOURED,
                 Verdict::Allowed => ALLOWED,
@@ -481,7 +699,7 @@ mod tests {
 
     #[test]
     fn the_square_has_helices_low_on_the_left_and_dots_where_they_belong() {
-        let mut picture = ground(Kind::General, 90);
+        let mut picture = ground(Angles::Backbones, Kind::General as usize, 90);
         let pixel = |picture: &[u8], x: usize, y: usize| {
             let at = (y * 90 + x) * 4;
             [picture[at], picture[at + 1], picture[at + 2]]

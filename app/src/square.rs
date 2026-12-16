@@ -1,6 +1,6 @@
 //! What the panels that show a square have in common, at the foot of the window on the left: the predicted
-//! aligned error ([`crate::trust`]), the Ramachandran plot ([`crate::bends`]) and the clusters of a run
-//! ([`crate::clusters`]). One is shown at a time.
+//! aligned error ([`crate::trust`]), the Ramachandran plot and the rotamers ([`crate::bends`]) and the
+//! clusters of a run ([`crate::clusters`]). One is shown at a time.
 //!
 //! What is in the square is a picture worked out here and drawn by the engine, a pixel of it to each of the
 //! window's.
@@ -69,6 +69,8 @@ pub fn ready(world: &mut World, renderer: &mut Renderer) {
 pub struct Panel {
     pub root: Entity,
     pub font: FontId,
+    /// What it is called, and what closes it.
+    pub title: Entity,
     close: Entity,
     /// What is said over the square.
     pub said: Entity,
@@ -138,6 +140,7 @@ impl Panel {
         Panel {
             root,
             font,
+            title: name,
             close,
             said,
             area,
@@ -215,14 +218,14 @@ impl Panel {
     }
 
     /// Writes `numbers` along the foot and down the side, in place of those there are: each with how far
-    /// from the left it is, and from the top, pixels.
-    pub fn number(&mut self, world: &mut World, numbers: &[(f32, f32, String)]) {
+    /// from the left it is, and from the top if it belongs there too, pixels.
+    pub fn number(&mut self, world: &mut World, numbers: &[(f32, Option<f32>, String)]) {
         for node in self.numbers.drain(..) {
             world.despawn_recursive(node);
         }
         let side = self.side;
         for (along, down, text) in numbers {
-            let (along, down) = (along.round(), down.round());
+            let along = along.round();
             let tick = placed(GUTTER + along, MARK + side, 1.0, 4.0);
             self.add_number(world, tick, QUIET, None);
             let (left, anchor) = match along + NUMBER / 2.0 > side {
@@ -231,7 +234,10 @@ impl Panel {
             };
             let under = placed(GUTTER + left, MARK + side + 4.0, NUMBER, FOOT - 4.0);
             self.add_number(world, under, CLEAR, Some((text, anchor)));
-            let top = (MARK + down - LINE / 2.0).clamp(0.0, MARK + side - LINE);
+            let Some(down) = down else {
+                continue;
+            };
+            let top = (MARK + down.round() - LINE / 2.0).clamp(0.0, MARK + side - LINE);
             let beside = placed(0.0, top, GUTTER - 8.0, LINE);
             self.add_number(world, beside, CLEAR, Some((text, TextAnchor::CenterRight)));
         }

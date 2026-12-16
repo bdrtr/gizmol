@@ -127,17 +127,6 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     ));
 }
 
-/// Lets frames pass until what is being written is.
-fn until_written(run: &mut HeadlessFrames) {
-    for _ in 0..2000 {
-        if !view(run).is_busy() {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(2));
-        seconds(run, 0.02);
-    }
-}
-
 /// How far each residue is from its like, as it is coloured, in order; none where they are not.
 fn of_each(run: &HeadlessFrames) -> Vec<f32> {
     let view = view(run);

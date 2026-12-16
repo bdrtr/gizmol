@@ -24,7 +24,7 @@ FILES = re.compile(r"(un)?licen[cs]e|copying|notice|ofl", re.IGNORECASE)
 KEPT = pathlib.Path(__file__).parent / "licences"
 KEPT_FOR = {"rusty_h264-common": "rusty_h264.txt", "rusty_h264-encoder": "rusty_h264.txt"}
 # Data in the program that is not a library's: the notice it asks for.
-DATA = ["top8000.txt"]
+DATA = ["top8000.txt", "cctbx.txt"]
 NOT_TEXT = {".rs", ".py", ".html", ".json", ".toml", ".c", ".h", ".go", ".sh", ".pl"}
 
 

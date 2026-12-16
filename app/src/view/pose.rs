@@ -32,8 +32,8 @@ pub struct Look {
     /// The file with a prediction's predicted aligned error, or the protein of AlphaFold's database that it
     /// is fetched for, if that is shown.
     pub trust: Option<PathBuf>,
-    /// Whether the Ramachandran plot is shown.
-    pub bends: bool,
+    /// Which angles of its residues are plotted, if they are.
+    pub bends: Option<Angles>,
     /// What the clusters of the run are by, if they are shown.
     pub clusters: Option<Grouping>,
     /// The style, if not the default for what is shown ([`Style::default_for`]).
@@ -101,7 +101,7 @@ impl Default for Look {
             beside: 0,
             plot: None,
             trust: None,
-            bends: false,
+            bends: None,
             clusters: None,
             style: None,
             colouring: Colouring::default(),

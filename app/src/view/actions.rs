@@ -232,7 +232,8 @@ impl View {
                     self.smooth(beside)?;
                 }
             }
-            Action::Ramachandran => self.show_bends(!self.bends)?,
+            Action::Ramachandran => self.toggle_angles(Angles::Backbones)?,
+            Action::Rotamers => self.toggle_angles(Angles::SideChains)?,
             Action::Clusters => self.toggle_clusters()?,
             Action::Plots => {
                 self.plotted = match self.plotted {
@@ -307,16 +308,19 @@ impl View {
         }
     }
 
-    /// Shows how each amino acid's backbone is bent, in place of a predicted aligned error; or no more.
-    fn show_bends(&mut self, shown: bool) -> Result<(), String> {
+    /// Plots how each amino acid is bent, by these `angles` of it, in place of what is in that corner; or no
+    /// more, if it is.
+    fn toggle_angles(&mut self, angles: Angles) -> Result<(), String> {
+        if self.bends == Some(angles) {
+            self.bends = None;
+            return Ok(());
+        }
         let is_whole = |b: &gizmol_core::polymer::Backbone| !b.residues[0].is_bead();
-        if shown && !self.polymer.backbones.iter().any(is_whole) {
+        if !self.polymer.backbones.iter().any(is_whole) {
             return Err("there is no protein here, with its backbone".into());
         }
-        if shown {
-            self.clear_corner();
-        }
-        self.bends = shown;
+        self.clear_corner();
+        self.bends = Some(angles);
         Ok(())
     }
 
@@ -403,7 +407,8 @@ impl View {
             Action::Share => self.scene.is_shared(),
             Action::Plots => self.plotted.is_some(),
             Action::Trust => self.trust.is_some(),
-            Action::Ramachandran => self.bends,
+            Action::Ramachandran => self.bends == Some(Angles::Backbones),
+            Action::Rotamers => self.bends == Some(Angles::SideChains),
             Action::Clusters => self.clustered.is_some(),
             Action::Sequence => panels.sequence,
             Action::Parts => panels.parts,

@@ -210,6 +210,8 @@ pub enum Action {
     Clusters,
     /// Shows how each amino acid's backbone is bent; or no more.
     Ramachandran,
+    /// Shows how each amino acid's side chain is bent; or no more.
+    Rotamers,
     /// Shows how far a prediction trusts where its parts lie to one another; or no more.
     Trust,
     /// Draws that map as lines, or a surface.
@@ -380,6 +382,7 @@ impl Action {
             Action::Clusters => "clusters",
             Action::Trust => "pae",
             Action::Ramachandran => "ramachandran",
+            Action::Rotamers => "rotamers",
             Action::Faster => "pace faster",
             Action::Slower => "pace slower",
             Action::Smoother => "smooth more",
@@ -485,6 +488,7 @@ impl Action {
             Action::Clusters => "clusters: the frames that are alike",
             Action::Trust => "predicted aligned error (PAE)",
             Action::Ramachandran => "Ramachandran plot",
+            Action::Rotamers => "rotamers of the side chains",
             Action::Faster => "play faster",
             Action::Slower => "play slower",
             Action::Smoother => "smoother: the mean of more frames",
@@ -824,6 +828,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::Box,
                 Action::Whole,
                 Action::Ramachandran,
+                Action::Rotamers,
                 Action::Trust,
                 Action::Parts,
                 Action::Sequence,

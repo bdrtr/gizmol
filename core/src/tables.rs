@@ -5,6 +5,7 @@ use crate::clusters::{Clusters, Distances};
 use crate::displaced::{self, Like};
 use crate::map_fit;
 use crate::ramachandran::Bend;
+use crate::rotamers::SideChain;
 use crate::Trajectory;
 
 /// What is measured in each frame, as `heading` says, to four decimals: the frames from 1, and when each
@@ -117,15 +118,9 @@ pub fn backbone(trajectory: &Trajectory, marked: &[bool], bends: &[Bend]) -> Str
         if !marked[atom] {
             continue;
         }
-        let label = &trajectory.labels[atom];
-        let structure = trajectory.structures.get(trajectory.structure_of(atom));
-        for part in [&label.chain, &label.residue, &label.number] {
-            table += &field(part);
-            table.push(',');
-        }
-        let structure = structure.map_or(String::new(), |s| field(&s.name));
         table += &format!(
-            "{structure},{:.1},{:.1},{},{:.2},{}\n",
+            "{},{:.1},{:.1},{},{:.2},{}\n",
+            residue_of(trajectory, atom),
             bend.phi,
             bend.psi,
             bend.kind.name(),
@@ -134,6 +129,39 @@ pub fn backbone(trajectory: &Trajectory, marked: &[bool], bends: &[Bend]) -> Str
         );
     }
     table
+}
+
+/// How the side chain of each residue is bent that has some of the atoms `marked`, of `side_chains`: what
+/// its rotamer is called, how many in 100 of its kind are bent some rarer way, what is thought of it, and
+/// its angles, as many as there are.
+pub fn side_chains(trajectory: &Trajectory, marked: &[bool], side_chains: &[SideChain]) -> String {
+    let angles = "χ1 (°),χ2 (°),χ3 (°),χ4 (°)";
+    let mut table = format!("chain,residue,number,structure,rotamer,rarer (%),verdict,{angles}\n");
+    for side in (side_chains.iter()).filter(|side| marked[side.atom as usize]) {
+        let angle = |k: usize| {
+            let angle = side.angles().get(k);
+            angle.map_or(String::new(), |angle| format!("{angle:.1}"))
+        };
+        table += &format!(
+            "{},{},{:.2},{},{}\n",
+            residue_of(trajectory, side.atom as usize),
+            side.rotamer().unwrap_or_default(),
+            side.share * 100.0,
+            side.verdict().name(),
+            [0, 1, 2, 3].map(angle).join(",")
+        );
+    }
+    table
+}
+
+/// Which residue `atom` is of, as the first four columns of a table: its chain, its name, its number and
+/// its structure, if there are several.
+fn residue_of(trajectory: &Trajectory, atom: usize) -> String {
+    let label = &trajectory.labels[atom];
+    let structure = trajectory.structures.get(trajectory.structure_of(atom));
+    let structure = structure.map_or(String::new(), |s| field(&s.name));
+    let [chain, residue, number] = [&label.chain, &label.residue, &label.number].map(|p| field(p));
+    format!("{chain},{residue},{number},{structure}")
 }
 
 /// How far each of `likes` ([`crate::displaced`]) is apart `at` where the atoms are, of those with an atom
