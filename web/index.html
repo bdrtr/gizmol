@@ -16,7 +16,8 @@
       color: #9a9a9a; font: 15px system-ui, sans-serif; pointer-events: none; white-space: pre-line;
     }
     #boot img { width: 6rem; max-width: 30vmin; }
-    #boot.failed { color: #f0705a; }
+    #boot.failed { color: #f0705a; background: #0d0d0d; }
+    #boot[hidden] { display: none; }
   </style>
 </head>
 <body>
@@ -32,8 +33,32 @@
     const fail = (why) => {
       if (boot.classList.contains('failed')) return;
       boot.classList.add('failed');
-      said.textContent = 'gizmol could not start: ' + why +
-        '\n\nIt draws with WebGPU: a recent Chrome, Edge or Safari has it, Firefox from version 141 on Windows.';
+      // (over the canvas, where it was drawing: what is left of that is black)
+      said.textContent = 'gizmol could not ' + (boot.hidden ? 'go on: ' : 'start: ') + why + '\n\n' + (inSoftware
+        ? 'This browser gave it no graphics card, only a stand-in in software, which gizmol is too much for. ' +
+          'In Chrome on Linux, turn on chrome://flags/#enable-vulkan and start it again.'
+        : 'It draws with WebGPU: a recent Chrome, Edge or Safari has it, Firefox from version 141 on Windows.');
+      boot.hidden = false;
+    };
+    // Whether what draws is a program of the browser's and no graphics card.
+    let inSoftware = false;
+    // The engine asks for the fastest card there is. Where a computer has two, Chrome on Linux cannot
+    // show what one draws in a window that the other does, and the page stays black: there the engine
+    // gets the one that saves power, which is the one that draws the window.
+    const asksForTheWindows = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+    const readyTheCard = () => {
+      const ask = GPU.prototype.requestAdapter;
+      GPU.prototype.requestAdapter = async function (options) {
+        const card = await ask.call(this, asksForTheWindows ? { ...options, powerPreference: 'low-power' } : options);
+        inSoftware = card?.info?.isFallbackAdapter || card?.info?.architecture === 'swiftshader';
+        return card;
+      };
+      const open = GPUAdapter.prototype.requestDevice;
+      GPUAdapter.prototype.requestDevice = async function (...asked) {
+        const device = await open.apply(this, asked);
+        device.lost.then((lost) => lost.reason === 'destroyed' || fail('the graphics card was lost. ' + lost.message));
+        return device;
+      };
     };
     // The graphics are readied after the program has started, and a failure there is no exception
     // of `init`'s: it is heard here.
@@ -43,10 +68,11 @@
       fail('this browser has no WebGPU.');
     } else {
       try {
+        readyTheCard();
         const { default: init } = await import('./pkg/gizmol.js');
         await init();
         // The window is there once the engine has added its canvas.
-        const shown = () => document.querySelector('canvas') ? boot.remove() : requestAnimationFrame(shown);
+        const shown = () => document.querySelector('canvas') ? boot.hidden = !boot.classList.contains('failed') : requestAnimationFrame(shown);
         shown();
       } catch (e) {
         fail(e.message || String(e));

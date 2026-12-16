@@ -1143,6 +1143,9 @@ does it does, but for this:
 
 There is no [command line](#the-command-line) there, and no Python.
 
+If the page says that the browser gave it no graphics card: Chrome on Linux may draw WebGPU in software, which
+gizmol is too much for, until `chrome://flags/#enable-vulkan` is turned on and Chrome started again.
+
 ## What is read from a file
 
 A file gzipped as the archives serve them (`1aon.cif.gz`, `1aon.bcif.gz`, `pdb1crn.ent.gz`) is read as it

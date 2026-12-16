@@ -225,5 +225,5 @@ PyPI'de sahibin hesabında "trusted publisher" kayıtlı (2026-12-12; `bdrtr/giz
 Bu üç ad değişirse PyPI'deki kayıt da değişmeli. Yayımlanınca `page.yml` de
 web sayfasını koyar (bdrtr.github.io/gizmol); sürümden önce sayfa burada pencere açmadan denenir: `web/build.sh`
 (`WASM_BINDGEN` ile `Cargo.lock`'taki sürüm), sonra playwright ile Chrome, `--headless=new --enable-unsafe-webgpu
---enable-features=Vulkan --use-angle=vulkan` ve `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/radeon_icd.json` (onsuz sayfa NVIDIA'yı ister, tarayıcı AMD'yle
-birleştirir: boş tuval, `VK_ERROR_OUT_OF_DEVICE_MEMORY`; tümleşik AMD çizer; ekran görüntüsünde tuval de var). Özellikler `docs/GUIDE.md`'de, README yeni gelen için kısa kalsın.
+--enable-features=Vulkan --use-angle=vulkan` ve `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/radeon_icd.json` (tümleşik AMD çizer;
+`web/index.html` Linux'ta `low-power` kartı ister: motorun istediği hızlı kart NVIDIA'dır, tarayıcı AMD'yle birleştirir, tuval boş kalır; ekran görüntüsünde tuval de var). Özellikler `docs/GUIDE.md`'de, README yeni gelen için kısa kalsın.

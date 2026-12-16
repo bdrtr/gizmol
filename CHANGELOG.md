@@ -34,6 +34,8 @@ any of them may change how something works.
   nor contact joins to another: `structure "2k39 frame 3"` selects it, `colour structure` gives each its colour.
 - Fixed: in a browser, and where a computer's font has none, arrows, the circles of the list, the tick of the
   menus, and ≤ and ≥ in the key to the colours were empty boxes. gizmol now has these signs itself.
+- Fixed: the page in a browser stayed black on a Linux computer with two graphics cards, and wherever it failed
+  after it had started. It now asks for the card that draws the window, and says what failed.
 
 ## [0.4.0] — 2026-12-15
 
