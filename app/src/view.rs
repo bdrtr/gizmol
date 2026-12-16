@@ -73,6 +73,7 @@ use gizmol_core::writing::{self, Format};
 use gizmol_core::{bonds, cartoon, surface, Trajectory};
 
 use crate::background::{Background, EXPOSURE};
+use crate::bends;
 use crate::command::Command;
 use crate::controls::{self, Action, Choice, Held, BINDINGS};
 use crate::draw::{self, Drawing};
@@ -206,6 +207,8 @@ pub struct View {
     pub plotted: Option<(Selection, usize)>,
     /// How far a prediction trusts where its parts lie to one another, while that is shown.
     pub trust: Option<Trust>,
+    /// Whether the Ramachandran plot is shown; never with that.
+    pub bends: bool,
     /// What the colours drawn say ([`Colouring::legend`]).
     pub legend: Vec<String>,
     /// The key to them, while it is shown; whether some of a surface is beyond the potential's map
@@ -384,6 +387,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         boxed: false,
         plotted: None,
         trust: None,
+        bends: false,
         legend: Vec::new(),
         key: Vec::new(),
         is_beyond: false,
@@ -432,6 +436,7 @@ pub fn setup_panels(world: &mut World, font: FontId) {
     prompt::setup(world, font);
     parts::setup(world, font);
     crate::trust::setup(world, font);
+    bends::setup(world, font);
     menu::setup(world, font);
     page::setup(world);
 }
@@ -501,6 +506,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
         || prompt::covers(world, at)
         || plots::covers(world, at)
         || crate::trust::covers(world, at)
+        || bends::covers(world, at)
         || timeline::covers(world, at)
         || sequence::covers(world, at);
     pointer::follow(world, &mut view, input, dt, over_panel);
@@ -523,6 +529,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     plots::update(world, &mut view, pointer);
     view.follow_trust();
     crate::trust::update(world, &mut view, pointer);
+    bends::update(world, &mut view, pointer);
     timeline::update(world, &mut view, pointer);
     view.history.follow(view.state());
 

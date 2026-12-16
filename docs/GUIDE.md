@@ -526,6 +526,31 @@ server (`…_full_data_0.json`) and the database name it; elsewhere the menu ask
 it: `pae scores.json`. One of another structure, with more residues or fewer, is refused. `--pae FILE` opens it
 from the command line, `--pae P69905` the database's.
 
+## Which residues are doubtful
+
+Between two peptide bonds an amino acid turns about two bonds only, by the angles φ and ψ, and most pairs of those
+have its atoms run into one another. Where a model has a pair that is hardly ever seen, it is mostly wrong
+there; a few are right, and those mostly matter, so look at the map.
+
+*Ramachandran plot*, in the Show menu, or `ramachandran on` in a script, has a dot for each amino acid of the
+frame shown, φ along and ψ up. Behind the dots, the lighter blue is where 98 in 100 of good structures' residues
+are, *favoured*; the darker where nearly all the others are, *allowed*; and where there is none, a dot is an
+*outlier*, red. These are the regions that [MolProbity](https://molprobity.biochem.duke.edu) and the wwPDB's
+validation reports judge by. Over the square stand the shares of each: of a good model, about 98 % are favoured and
+not more than 1 in 2000 an outlier.
+
+- The **buttons** under it show one kind of residue at a time, as glycine, proline, what is before a proline, and
+  isoleucine and valine each bend in their own way. One with outliers is red and says how many.
+- The **arrows** go from one outlier to the next, of every kind, select it and turn the view about it. *select all*
+  selects them all, to be drawn as sticks, say.
+- A **click** on a dot picks its residue; with **Ctrl** it adds to what is selected. What is selected, there or
+  anywhere else, is ringed in green.
+
+The first and last residue of a chain, and those beside a gap, have only one of the two angles, and no dot. Of
+residues in several conformations it is the first. `backbone SELECTION into FILE.csv` writes the angles, the kind,
+how many in 100 of that kind are bent still more rarely, and the verdict. `--ramachandran` shows the plot
+from the command line. It shows in the same corner as the aligned error of a prediction, one of them at a time.
+
 ## Biological assemblies
 
 A crystal's file lists only what is different in it, which can be half of the molecule, or two of
@@ -1015,6 +1040,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `conformations all` or `first`, `superpose on`, `superpose by SELECTION` or `superpose off` |
 | A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `frames all`, `frames 1-1000 by 50` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` in the window |
 | A prediction | `pae`, `pae FILE`, `pae P69905` or `pae off`: [how far to trust it](#how-far-to-trust-a-prediction), in the window |
+| A protein | `ramachandran on` or `off`: [which residues are doubtful](#which-residues-are-doubtful), in the window; `backbone SELECTION`, the same as a table |
 | All of it | `style cartoon`, `colour chain`, `colour orange`, `values FILE column NAME from LOW to HIGH` or `off`, `clear` |
 | Some of it | `draw SELECTION as STYLE, COLOURING`, `hide`, `label`, `label-atoms`, `contacts` and `polar-contacts SELECTION`, `contacts-percent` and `polar-contacts-percent SELECTION` with [how much of a run each is there](#through-a-run), `around SELECTION` for the residues within 5 Å, `site SELECTION` for itself alone; `hide nothing`, and so on, takes those away |
 | What is in the list | `part 2 off`, `on`, `up`, `down`, `remove` or `as licorice, chain`; `list` says what there is |
@@ -1133,6 +1159,7 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 --smooth 5                                          each frame drawn as the mean of five
 --plot "SELECTION"                                  the plots of how it moves, in the window
 --pae FILE | P69905                                 how far a prediction trusts how its parts lie
+--ramachandran                                      how each amino acid's backbone is bent, and which are doubtful
 
 --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
 --colour standard | chain | rainbow | b-factor | confidence | charge |

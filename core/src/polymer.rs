@@ -25,7 +25,7 @@ use crate::{AtomLabel, Element, Trajectory};
 
 /// The longest a peptide bond, carbonyl carbon to the next nitrogen, is taken to be, Å: 1.33 in a
 /// structure, with room for a strained or poorly resolved one.
-const PEPTIDE_BOND: f64 = 2.0;
+pub(crate) const PEPTIDE_BOND: f64 = 2.0;
 
 /// The longest a phosphodiester link, a nucleotide's O3′ to the next one's phosphorus, is taken
 /// to be, Å: 1.6 in a structure.

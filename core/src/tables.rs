@@ -1,6 +1,7 @@
 //! Tables to be read by other programs, as CSV: what is measured in every frame of a run, how much each
 //! residue moves, and the atoms themselves. Frames and atoms are counted from 1, as files do.
 
+use crate::ramachandran::Bend;
 use crate::Trajectory;
 
 /// What is measured in each frame, as `heading` says, to four decimals: the frames from 1, and when each
@@ -74,6 +75,35 @@ pub fn areas(trajectory: &Trajectory, marked: &[bool], areas: &[f64]) -> String 
         }
         let structure = structure.map_or(String::new(), |s| field(&s.name));
         table += &format!("{structure},{area:.2}\n");
+    }
+    table
+}
+
+/// How each amino acid that has some of the atoms `marked` is bent, of `bends`: its angles, the kind it is
+/// held to, how many in 100 of that are somewhere rarer, and what is thought of it.
+pub fn backbone(trajectory: &Trajectory, marked: &[bool], bends: &[Bend]) -> String {
+    let mut table =
+        String::from("chain,residue,number,structure,phi (°),psi (°),kind,rarer (%),verdict\n");
+    for bend in bends {
+        let atom = bend.atom as usize;
+        if !marked[atom] {
+            continue;
+        }
+        let label = &trajectory.labels[atom];
+        let structure = trajectory.structures.get(trajectory.structure_of(atom));
+        for part in [&label.chain, &label.residue, &label.number] {
+            table += &field(part);
+            table.push(',');
+        }
+        let structure = structure.map_or(String::new(), |s| field(&s.name));
+        table += &format!(
+            "{structure},{:.1},{:.1},{},{:.2},{}\n",
+            bend.phi,
+            bend.psi,
+            bend.kind.name(),
+            bend.share * 100.0,
+            bend.verdict().name()
+        );
     }
     table
 }
@@ -183,6 +213,21 @@ mod tests {
         assert!(
             table.starts_with("index,area (Å²)\n6,5.00\n7,6.00\n"),
             "{table}"
+        );
+    }
+
+    #[test]
+    fn the_backbone_of_what_is_marked_has_its_angles_and_what_is_thought_of_them() {
+        let crambin = crambin();
+        let polymer = crate::polymer::Polymer::of(&crambin);
+        let frame = crambin.frames.at(0);
+        let bends = crate::ramachandran::bends(&crambin, &polymer, &frame.positions);
+        let of_tenth = |label: &crate::AtomLabel| label.number == "10";
+        let marked: Vec<bool> = crambin.labels.iter().map(of_tenth).collect();
+        assert_eq!(
+            backbone(&crambin, &marked, &bends),
+            "chain,residue,number,structure,phi (°),psi (°),kind,rarer (%),verdict\n\
+             A,ARG,10,,-63.2,-43.3,general,98.57,favoured\n"
         );
     }
 

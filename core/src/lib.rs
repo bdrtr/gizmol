@@ -37,6 +37,7 @@
 //! - [`contacts`]: hydrogen bonds, salt bridges, hydrophobic contacts, π stacks, cation–π contacts, halogen
 //!   bonds and water bridges, by published criteria.
 //! - [`key`]: what the colours of a drawing mean, for the key beside a figure.
+//! - [`ramachandran`]: whether a protein's backbone is bent as backbones are.
 //! - [`aligned_error`]: how far a prediction trusts where its parts lie to one another.
 //! - [`paper`]: a picture's size in print: millimetres, and dots an inch.
 //! - [`site`]: the residues within reach of picked ones — a ligand's binding pocket.
@@ -82,6 +83,7 @@ mod parallel;
 pub mod pick;
 pub mod plot;
 pub mod polymer;
+pub mod ramachandran;
 pub mod samples;
 pub mod scene;
 pub mod secondary;

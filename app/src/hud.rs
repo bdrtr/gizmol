@@ -18,6 +18,7 @@ use crate::menu;
 use crate::outline;
 use crate::parts;
 use crate::sequence;
+use crate::square;
 use crate::view::View;
 use crate::widgets::{self, shortened};
 
@@ -358,6 +359,12 @@ fn in_words(colouring: Colouring) -> String {
 /// A selection's `text` as a line of this has room for it.
 pub fn for_a_line(text: &str) -> String {
     shortened(text, (50, 20))
+}
+
+/// Whether `text` ends over the panel at the foot of the window on the left, if there is one.
+pub fn fits(world: &World, text: &str) -> bool {
+    let end = menu::height(world) + UNDER + text.lines().count() as f32 * (LETTERS + 0.5);
+    square::top(world).is_none_or(|top| end <= top)
 }
 
 /// Writes `text` into the entity's [`Text`], in `ink`, under the menus and beside the list, if any of

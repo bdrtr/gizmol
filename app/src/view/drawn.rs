@@ -93,7 +93,12 @@ pub(super) fn refresh(world: &mut World, view: &mut View) {
         view.marks.show_selected(world, &dots.unwrap_or_default());
     }
     let text = if view.text {
-        hud::text(world, view, settings::is_brief(world))
+        let full = hud::text(world, view, settings::is_brief(world));
+        // In a low window a panel reaches up to it: then no more than was asked for.
+        match hud::fits(world, &full) {
+            true => full,
+            false => hud::text(world, view, true),
+        }
     } else {
         String::new()
     };

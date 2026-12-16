@@ -692,6 +692,11 @@ impl View {
                 let atoms = self.find(of)?.set.atoms;
                 Source::Atoms(self.trajectory.clone(), atoms, self.frame())
             }
+            Table::Backbone(of) => {
+                let atoms = self.find(of)?.set.atoms;
+                let polymer = Arc::new(self.polymer.clone());
+                Source::Backbone(self.trajectory.clone(), polymer, atoms, self.frame())
+            }
             Table::Areas(of) => {
                 let (atoms, open) = self.open_of(of)?;
                 Source::Areas(self.trajectory.clone(), atoms, open, self.frame())

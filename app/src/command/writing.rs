@@ -164,6 +164,7 @@ impl Display for Command {
                     Table::Atoms(of) => write!(f, "atoms {}", of.text()),
                     Table::Followed(of) => write!(f, "follow {}", Between(of)),
                     Table::Contacts(of) => write!(f, "follow-contacts {}", of.text()),
+                    Table::Backbone(of) => write!(f, "backbone {}", of.text()),
                     Table::Areas(of) => write!(f, "areas {of}"),
                     Table::AreaFollowed(of) => write!(f, "follow-area {of}"),
                 }?;

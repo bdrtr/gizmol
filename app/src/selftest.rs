@@ -3,6 +3,7 @@
 //! another molecule, refused when broken, and recovered — then a protein in a cartoon.
 
 mod assemblies;
+mod bends;
 mod chemistry;
 mod commands;
 mod conformations;
@@ -657,6 +658,7 @@ pub fn run() -> bool {
     simulation::check(&dir, &mut checks);
     timeline::check(&dir, &mut checks);
     trust::check(&dir, &mut checks);
+    bends::check(&dir, &mut checks);
     chemistry::check(&dir, &mut checks);
     conformations::check(&dir, &mut checks);
     finish::check(&dir, &mut checks);
@@ -701,6 +703,7 @@ fn on_a_dense_screen(dir: &Path) -> bool {
     simulation::check(&dir, &mut checks);
     timeline::check(&dir, &mut checks);
     trust::check(&dir, &mut checks);
+    bends::check(&dir, &mut checks);
     page::check(&dir, &mut checks);
     prompt::check(&dir, &mut checks);
     maps::check(&dir, &mut checks);

@@ -14,6 +14,7 @@ Last done on 11 December 2026; contacts, atoms written, maps and what is selecte
 | Laid by what is selected | numpy; PyMOL 3.2 | 25 pockets, domains and ligands; 9 of them | all, to 10⁻⁶ Å, with as many pairs kept |
 | What a map is at an atom | gemmi 0.7.5 | 22 maps of 13 entries | all, to 7·10⁻⁵ σ |
 | The predicted aligned error | numpy | a dimer by ColabFold, five models, and p53 of AlphaFold's database | all, to 6·10⁻⁷ Å |
+| Whether a backbone is bent as others are | MolProbity, in the wwPDB's validation reports | 193,575 amino acids of 273 entries | 99.97 %: all but 62 |
 | Atoms written as PDB and mmCIF | gemmi, Biopython, PyMOL | 109 files, each written as both | every atom, its name and its place |
 
 ## Helices and strands
@@ -168,6 +169,23 @@ laid by all, and of each chain by each. numpy has the same of the file for the f
 and 145 residues, and for AlphaFold's P04637, and gemmi has the same residues in the same order. The square
 drawn is the one that ColabFold drew of it, the same way up. AlphaFold 3's files are read as their description
 says they are; no real one was at hand.
+
+## The Ramachandran plot
+
+`cargo run --release -p gizmol-core --example bent -- FILE` has φ, ψ and the verdict of each amino acid. The wwPDB's
+validation reports have MolProbity's of the same, and were read for 273 entries: 150 drawn at random and others at
+hand. Of 193,575 amino acids gizmol calls all but 62 what the reports do: favoured, allowed, or outlier. At 60 of those
+the angles differ, all beside or in a residue with several conformations: gizmol measures the first, all its atoms
+from that one, and the reports another, or one mixed with it. Two differ at the same angles. One is a proline
+0.00002 of the way over the line between favoured and allowed. The other is a proline of 6ZRY whose peptide bond is
+twisted by 42°: MolProbity today takes every one under 90° for *cis*, and so does gizmol; the report was made when
+it was 30°. One residue of the reports is not in gizmol's: of 6S7S, where conformation
+A has no alpha carbon. 841 of gizmol's are not in the reports: 464 are modified amino acids, such as the 270
+methyllysines of 1MVW, which gizmol judges as the general kind, and 373 are ordinary ones of 1AIQ, 7BHD, 1FKJ and
+2BOK, whose reports leave out some stretches without saying why.
+
+The regions are the Top8000 reference data of the [Richardson Lab](https://github.com/rlabduke/reference_data),
+CC BY 4.0: Williams C. J. et al. (2018), *Protein Sci.* 27, 293–315.
 
 ## Maps
 

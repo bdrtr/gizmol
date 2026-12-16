@@ -205,7 +205,7 @@ database, MolProbity or GROMACS gives.
 - [x] An entry's map fetched with its identifier, of X-ray and of cryo-EM entries; how large it is
       said first.
 - [x] AlphaFold's predicted aligned error as a plot, where what is marked is selected on the model.
-- [ ] A Ramachandran plot: the residues whose backbone is doubtful, a click away.
+- [x] A Ramachandran plot: the residues whose backbone is doubtful, a click away.
 - [ ] The clusters of a run: a few frames that stand for all, and how much of the run each does.
 - [ ] What is drawn as a 3D model, GLB and STL, for slides and for printers.
 

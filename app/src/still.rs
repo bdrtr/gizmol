@@ -178,7 +178,7 @@ pub fn stage(
         view::make_ready(scene.world);
         key::setup(scene.world, font);
         if sheet.interface {
-            crate::trust::ready(scene.world, scene.renderer);
+            crate::square::ready(scene.world, scene.renderer);
             view::setup_panels(scene.world, font);
         }
     };

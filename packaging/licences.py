@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes the licences of the libraries in gizmol's program, for the release to carry.
+"""Writes the licences of the libraries and the data in gizmol's program, for the release to carry.
 
     python3 packaging/licences.py x86_64-unknown-linux-gnu > THIRD-PARTY.txt
 
@@ -23,6 +23,8 @@ FILES = re.compile(r"(un)?licen[cs]e|copying|notice|ofl", re.IGNORECASE)
 # Libraries whose packages leave their licence out: it is here as their repository has it.
 KEPT = pathlib.Path(__file__).parent / "licences"
 KEPT_FOR = {"rusty_h264-common": "rusty_h264.txt", "rusty_h264-encoder": "rusty_h264.txt"}
+# Data in the program that is not a library's: the notice it asks for.
+DATA = ["top8000.txt"]
 NOT_TEXT = {".rs", ".py", ".html", ".json", ".toml", ".c", ".h", ".go", ".sh", ".pl"}
 
 
@@ -90,10 +92,12 @@ def main():
             by_text.setdefault(text, []).append(line)
     if refused:
         sys.exit("not among the licences accepted:\n" + "\n".join(refused))
-    out = ["The libraries gizmol's program is built from, and their licences.",
+    out = ["The libraries and data gizmol's program is built from, and their licences.",
            "gizmol itself is MIT OR Apache-2.0."]
     for text, lines in by_text.items():
         out += ["", "=" * 80, *lines, "", text]
+    for name in DATA:
+        out += ["", "=" * 80, "", (KEPT / name).read_text(encoding="utf-8").strip()]
     sys.stdout.reconfigure(encoding="utf-8")
     print("\n".join(out))
 

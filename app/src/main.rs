@@ -47,6 +47,8 @@
 //!                              each residue moves (RMSF), shown as the window opens
 //! --pae scores.json | P69905    how far a prediction trusts where its parts lie to one another, from its
 //!                              file or AlphaFold's database, shown as the window opens
+//! --ramachandran               how each amino acid's backbone is bent, over how others are, and which are
+//!                              doubtful, shown as the window opens
 //! --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
 //! --colour standard | chain | rainbow | b-factor | confidence | charge | hydrophobicity |
 //!                              structure
@@ -80,6 +82,7 @@
 #![cfg_attr(target_arch = "wasm32", allow(dead_code))]
 
 mod background;
+mod bends;
 mod command;
 mod console;
 mod contours;
@@ -119,6 +122,7 @@ mod session;
 mod settings;
 mod skin;
 mod slider;
+mod square;
 mod still;
 mod tabling;
 mod timeline;
@@ -159,7 +163,7 @@ use crate::view::First;
 
 const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose | --superpose-by SELECTION] [--style STYLE] [--colour COLOURING] \
 [--background BACKGROUND] [--light LIGHT] [--outlines] [--depth-cue] [--key] [--size SIZE] \
-[--assembly NUMBER] [--neighbours 'within DISTANCE of SELECTION'] [--values 'TABLE column NAME from LOW to HIGH'] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--frames 'all, 1-20 or 1-1000 by 50'] [--plot SELECTION] [--pae 'FILE or ACCESSION'] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
+[--assembly NUMBER] [--neighbours 'within DISTANCE of SELECTION'] [--values 'TABLE column NAME from LOW to HIGH'] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--frames 'all, 1-20 or 1-1000 by 50'] [--plot SELECTION] [--pae 'FILE or ACCESSION'] [--ramachandran] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--level 'LEVEL as SHAPE around SELECTION'] [--scale NUMBER] \
 [--label SELECTION] [--label-atoms SELECTION] [--contacts SELECTION] [--polar-contacts SELECTION] [--contacts-percent SELECTION] [--polar-contacts-percent SELECTION] [--measure 'ATOM to ATOM...'] \
 [--around SELECTION] [--select SELECTION] [--text-size SIZE] [--image OUT.png [--interface] | --film OUT.mp4 [--film-of turn|run|views] [--seconds SECONDS]] \
@@ -290,6 +294,7 @@ fn parse(args: &[String]) -> Result<Job, String> {
                 look.beside = beside.ok_or_else(|| format!("--smooth {count}: {ODD}"))?;
             }
             "--plot" => look.plot = Some(selection(value("--plot")?)?),
+            "--ramachandran" => look.bends = true,
             "--pae" => look.trust = Some(value("--pae")?.into()),
             "--style" => {
                 let name = value("--style")?;
@@ -432,6 +437,7 @@ fn parse(args: &[String]) -> Result<Job, String> {
             ("--select", look.selected.is_some()),
             ("--plot", look.plot.is_some()),
             ("--pae", look.trust.is_some()),
+            ("--ramachandran", look.bends),
             ("--background transparent", transparent),
         ];
         if let Some((option, _)) = not_for_one.iter().find(|(_, is_given)| *is_given) {
@@ -464,6 +470,9 @@ fn parse(args: &[String]) -> Result<Job, String> {
         }
         (Some(_), _) if look.trust.is_some() && !interface => {
             Err("--pae is for a window, or --interface".into())
+        }
+        (Some(_), _) if look.bends && !interface => {
+            Err("--ramachandran is for a window, or --interface".into())
         }
         (Some(_), Some(_)) if look.paper.is_some() && !interface => {
             Err("--size: give it in pixels or in print, not both".into())
@@ -765,7 +774,7 @@ fn window((models, first): (Models, First), refused: Option<String>, text: Optio
             settings::begin(scene.world, text);
             view::setup_on(scene.world, font, models);
             key::setup(scene.world, font);
-            trust::ready(scene.world, scene.renderer);
+            square::ready(scene.world, scene.renderer);
             view::setup_panels(scene.world, font);
             let shown = view::begin(scene.world, first);
             view::keep_last(scene.world);
@@ -1121,6 +1130,7 @@ mod tests {
             ("--image o.png --select ligand", "for a window"),
             ("--image o.png --plot all", "for a window"),
             ("--image o.png --pae s.json", "for a window"),
+            ("--image o.png --ramachandran", "for a window"),
             ("--smooth 4", "3, 5, 7"),
             ("--smooth some", "3, 5, 7"),
             ("--frames some", "every fiftieth"),

@@ -232,6 +232,7 @@ impl View {
                     self.smooth(beside)?;
                 }
             }
+            Action::Ramachandran => self.show_bends(!self.bends)?,
             Action::Plots => {
                 self.plotted = match self.plotted {
                     Some(_) => None,
@@ -301,6 +302,24 @@ impl View {
             let now = self.trajectory.frames.at(self.on_screen().frame);
             self.eye.centre = now.positions[atom as usize];
         }
+    }
+
+    /// Shows how each amino acid's backbone is bent, in place of a predicted aligned error; or no more.
+    fn show_bends(&mut self, shown: bool) -> Result<(), String> {
+        let is_whole = |b: &gizmol_core::polymer::Backbone| !b.residues[0].is_bead();
+        if shown && !self.polymer.backbones.iter().any(is_whole) {
+            return Err("there is no protein here, with its backbone".into());
+        }
+        self.bends = shown;
+        self.trust = self.trust.take().filter(|_| !shown);
+        Ok(())
+    }
+
+    /// Selects the residue of `atom` alone, and turns the camera about it.
+    pub fn visit(&mut self, atom: u32) {
+        self.select_with(None, &[atom]);
+        let now = self.trajectory.frames.at(self.on_screen().frame);
+        self.eye.centre = now.positions[atom as usize];
     }
 
     /// Does `action`, or says why not.
@@ -377,6 +396,7 @@ impl View {
             Action::Share => self.scene.is_shared(),
             Action::Plots => self.plotted.is_some(),
             Action::Trust => self.trust.is_some(),
+            Action::Ramachandran => self.bends,
             Action::Sequence => panels.sequence,
             Action::Parts => panels.parts,
             Action::Corner => panels.corner,

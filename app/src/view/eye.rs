@@ -22,7 +22,7 @@ pub struct Eye {
     pub orbit: Orbit,
     /// What the camera turns about, and is drawn at the origin when the drawing is next made: the
     /// middle of what was drawn first, until the view is moved or centred on something.
-    pub(super) centre: [f64; 3],
+    pub centre: [f64; 3],
     /// What the whole view frames: the middle of what was drawn when the atoms were read or R was
     /// last pressed, and the radius about it that holds that, Å.
     pub(super) framed: ([f64; 3], f32),

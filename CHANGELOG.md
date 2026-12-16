@@ -22,6 +22,11 @@ any of them may change how something works.
   the Show menu; fetched for what is from the database, and found beside the structures of ColabFold and
   AlphaFold 3. A drag over it selects those residues on the model and has their mean error, and what is selected
   is marked along its sides.
+- Which residues of a protein are bent as hardly any is: the Ramachandran plot, over the favoured and allowed regions
+  that MolProbity has, for each of its six kinds of residue. `ramachandran on`, `--ramachandran`, or the Show
+  menu. A click on a dot picks the residue, and the arrows under the plot go from one doubtful one to the next.
+  `backbone all into angles.csv` has the angles and verdicts as a table. Of 193,575 residues of 273 entries all but
+  62 are judged as in the wwPDB's validation reports.
 - Fixed: a CCP4 map of a crystal described along other axes than is usual for its space group, such as P 21 2 21
   of 1AKE, was taken for a microscope's: its level was not in σ, and it ended at the unit cell's walls.
 

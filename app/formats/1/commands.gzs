@@ -150,3 +150,8 @@ pae scores.json
 pae "my scores.json"
 pae P69905
 pae off
+ramachandran
+ramachandran on
+ramachandran off
+backbone chain A
+backbone all into angles.csv

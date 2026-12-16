@@ -8,6 +8,7 @@ use gizmol_core::area::Open;
 use gizmol_core::measure::Measure;
 use gizmol_core::motion::followed_in;
 use gizmol_core::notes::Measured;
+use gizmol_core::polymer::Polymer;
 use gizmol_core::select::Selection;
 use gizmol_core::{tables, Trajectory};
 
@@ -26,6 +27,8 @@ pub enum Table {
     Followed(Measured),
     /// The atoms of this, in the frame shown.
     Atoms(Selection),
+    /// How each amino acid of this is bent, in the frame shown.
+    Backbone(Selection),
     /// The area of each residue of this, in the frame shown.
     Areas(Bare),
     /// The contacts of this with the rest, and in how much of the run each is there.
@@ -47,6 +50,7 @@ pub enum Source {
     Rmsf(Of, Arc<Trajectory>),
     Followed(Arc<Trajectory>, Vec<u32>),
     Atoms(Arc<Trajectory>, Vec<bool>, usize),
+    Backbone(Arc<Trajectory>, Arc<Polymer>, Vec<bool>, usize),
     Areas(Arc<Trajectory>, Vec<bool>, Open, usize),
     AreaFollowed(Arc<Trajectory>, Open),
     Contacts(Counted),
@@ -66,6 +70,12 @@ impl Source {
             Source::Atoms(of, marked, frame) => {
                 measuring::have_frame(of, *frame).await;
                 tables::atoms(of, marked, *frame)
+            }
+            Source::Backbone(of, polymer, marked, frame) => {
+                measuring::have_frame(of, *frame).await;
+                let now = of.frames.at(*frame);
+                let bends = gizmol_core::ramachandran::bends(of, polymer, now.exact());
+                tables::backbone(of, marked, &bends)
             }
             Source::Areas(of, marked, open, frame) => {
                 measuring::have_frame(of, *frame).await;

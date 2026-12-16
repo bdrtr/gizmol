@@ -202,6 +202,8 @@ pub enum Action {
     Higher,
     /// Lowers it.
     Lower,
+    /// Shows how each amino acid's backbone is bent; or no more.
+    Ramachandran,
     /// Shows how far a prediction trusts where its parts lie to one another; or no more.
     Trust,
     /// Draws that map as lines, or a surface.
@@ -366,6 +368,7 @@ impl Action {
             Action::Ensemble => "frames",
             Action::Plots => "plot",
             Action::Trust => "pae",
+            Action::Ramachandran => "ramachandran",
             Action::Faster => "pace faster",
             Action::Slower => "pace slower",
             Action::Smoother => "smooth more",
@@ -465,6 +468,7 @@ impl Action {
             Action::Ensemble => "its frames, or models, at once",
             Action::Plots => "plots of how it moves",
             Action::Trust => "predicted aligned error (PAE)",
+            Action::Ramachandran => "Ramachandran plot",
             Action::Faster => "play faster",
             Action::Slower => "play slower",
             Action::Smoother => "smoother: the mean of more frames",
@@ -801,6 +805,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::Superpose,
                 Action::Box,
                 Action::Whole,
+                Action::Ramachandran,
                 Action::Trust,
                 Action::Parts,
                 Action::Sequence,

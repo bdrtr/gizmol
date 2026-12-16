@@ -439,6 +439,12 @@ pub(super) const WORDS: &[Word] = &[
             rest => Ok(Command::Trust(Some(one_word(rest)?.into()))),
         },
     ),
+    word(
+        "ramachandran",
+        "on or off",
+        "how each amino acid's backbone is bent, over how others are",
+        |rest| turn(Action::Ramachandran, rest),
+    ),
     word("plot", "SELECTION", "the plots of how it moves", |rest| {
         Ok(Command::Plot(selection(rest)?))
     }),
@@ -489,6 +495,12 @@ pub(super) const WORDS: &[Word] = &[
         "SELECTION [beside SELECTION] [into FILE.csv]",
         "a table of that of each of its residues",
         |rest| read_table(rest, |of| Ok(Table::Areas(bare(of)?))),
+    ),
+    word(
+        "backbone",
+        "SELECTION [into FILE.csv]",
+        "a table of how each amino acid's backbone is bent, and whether others are so",
+        |rest| read_table(rest, |of| Ok(Table::Backbone(selection(of)?))),
     ),
     word(
         "follow-area",

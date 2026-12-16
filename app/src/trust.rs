@@ -7,55 +7,30 @@
 //! domain, and away from it two, with how far to trust how they lie. What is selected is marked along the
 //! sides.
 //!
-//! The square is a picture drawn by the engine, a pixel of it to each of the window's.
+//! The square is one of [`crate::square`]'s.
 
 use std::ops::Range;
 use std::sync::Arc;
 
 use gizmo::core::HierarchyExt;
 use gizmo::prelude::*;
-use gizmo::renderer::components::{Sprite, TextAnchor};
-use gizmo::renderer::sprite::{SpriteFilter, SpriteImageId};
-use gizmo::renderer::sprite_sync::SpriteImageWrites;
+use gizmo::renderer::components::TextAnchor;
 use gizmo::renderer::text::FontId;
-use gizmo::renderer::Renderer;
-use gizmo::ui::{
-    AlignItems, BorderRadius, Clicked, Display, FlexDirection, PositionType, Style as Layout,
-    UiRect, Val, ZIndex,
-};
+use gizmo::ui::{Style as Layout, Val};
 use gizmol_core::aligned_error::{colour, AlignedError, MOST};
 
 use crate::plots::{self, numbers_along};
 use crate::selected::Found;
+use crate::square::{self, put, GUTTER, LINE, MARK, MARK_LAYER, POINTER_LAYER};
 use crate::view::{Trust, View};
-use crate::widgets::{
-    self, button, label, placed, plain, write, Pointer, CLEAR, LABEL, LIT, QUIET,
-};
-use crate::{prompt, sequence, timeline};
+use crate::widgets::{self, label, placed, plain, write, Pointer, CLEAR, QUIET};
 
-/// The square's width and height, and the least of them in a low window, pixels.
-const SIDE: f32 = 300.0;
-const LEAST: f32 = 120.0;
-/// How much of the window's height it takes at most.
-const SHARE: f32 = 0.42;
-/// The room for the numbers at its left and under it, and round all of it.
-const GUTTER: f32 = 48.0;
-const FOOT: f32 = 22.0;
-const PADDING: f32 = 10.0;
-/// A line of text's height, and the width of a number under the square.
-const LINE: f32 = 20.0;
-const NUMBER: f32 = 70.0;
-/// The width of the marks of what is selected, along the sides; and the most there are on each.
-const MARK: f32 = 4.0;
+/// The most marks there are of what is selected, on each side.
 const MARKS: usize = 200;
 /// The width of the scale of its colours, and the boxes that is of.
 const SCALE: f32 = 120.0;
 const STEPS: usize = 30;
 
-/// The most pixels the picture has a side: on a screen where the square is of more, it is stretched.
-const PIXELS: usize = 1024;
-
-const PANEL: [f32; 4] = [0.08, 0.09, 0.12, 0.92];
 /// What the pointer has marked, over both ends of the scale; and where it is.
 const MARKED: [f32; 4] = [0.95, 0.35, 0.10, 1.0];
 const CROSS: [f32; 4] = [0.95, 0.35, 0.10, 0.55];
@@ -64,44 +39,22 @@ const SELECTED: [f32; 4] = [1.0, 0.82, 0.25, 1.0];
 /// The lines between two chains.
 const BOUND: [f32; 4] = [0.10, 0.12, 0.16, 0.9];
 
-/// The picture the square is drawn from, which the renderer has.
-struct Canvas(SpriteImageId);
-
-/// Has `renderer` ready a picture for the panel that [`setup`] makes next. With none, as in the self-test,
-/// nothing is drawn in the square.
-pub fn ready(world: &mut World, renderer: &mut Renderer) {
-    let empty = vec![0; PIXELS * PIXELS * 4];
-    let side = PIXELS as u32;
-    match renderer.load_sprite_rgba(&empty, side, side, SpriteFilter::Nearest) {
-        Ok(image) => world.insert_resource(Canvas(image)),
-        Err(e) => eprintln!("gizmol: no predicted aligned error can be drawn here: {e}"),
-    }
-}
-
 /// The panel: its nodes, and what they show.
 pub struct Panel {
-    root: Entity,
-    font: FontId,
-    title: Entity,
-    close: Entity,
-    /// What is said over the square.
-    said: Entity,
-    area: Entity,
-    square: Entity,
-    image: SpriteImageId,
-    /// The numbers along two sides, and the lines between chains.
-    numbers: Vec<Entity>,
+    panel: square::Panel,
+    /// The lines between chains.
+    bounds: Vec<Entity>,
     /// The marks of what is selected, along the top and the left.
     marks: [Vec<Entity>; 2],
     /// The four sides of what is marked; and the lines through where the pointer is.
     sides: [Entity; 4],
     cross: [Entity; 2],
-    /// What the picture is of: the error, the pixels it has a side, and the square's side.
-    drawn: Option<(Arc<AlignedError>, usize, f32)>,
-    /// What the numbers are for: the atoms of the residues, and the square's side.
-    numbered: Option<(Vec<u32>, f32)>,
-    /// What the marks are for.
-    marked: Option<(u64, u64, f32)>,
+    /// What is drawn.
+    drawn: Option<Arc<AlignedError>>,
+    /// What the numbers are for: the atoms of the residues.
+    numbered: Option<Vec<u32>>,
+    /// What the marks are for: the counts of selections and of loads.
+    marked: Option<(u64, u64)>,
     /// The press on the square that is held, or was the last: what it marks.
     press: Option<Press>,
     /// The residues the pointer is over: the one down the square, and the one along it.
@@ -134,85 +87,14 @@ impl Press {
 
 /// Makes the panel, for [`update`] to show.
 pub fn setup(world: &mut World, font: FontId) {
-    let canvas = world.get_resource::<Canvas>().map(|canvas| canvas.0);
-    let image = canvas.unwrap_or(SpriteImageId::placeholder(0));
-    let root = world.spawn_bundle(plain(
-        Layout {
-            display: Display::None,
-            position_type: PositionType::Absolute,
-            inset: UiRect {
-                left: Val::Px(0.0),
-                right: Val::Auto,
-                top: Val::Auto,
-                bottom: Val::Px(0.0),
-            },
-            flex_direction: FlexDirection::Column,
-            padding: UiRect::all(Val::Px(PADDING)),
-            row_gap: Val::Px(4.0),
-            ..Default::default()
-        },
-        PANEL,
-    ));
-    let head = world.spawn_bundle(plain(
-        Layout {
-            align_items: Some(AlignItems::Center),
-            column_gap: Val::Px(8.0),
-            ..Default::default()
-        },
-        CLEAR,
-    ));
-    let line = || Layout {
-        flex_grow: 1.0,
-        height: Val::Px(LINE),
-        ..Default::default()
-    };
-    let title = world.spawn_bundle(plain(line(), CLEAR));
-    world.add_component(title, label("", font, TextAnchor::CenterLeft, LABEL));
-    let close = world.spawn_bundle(button(
-        Layout {
-            width: Val::Px(24.0),
-            height: Val::Px(LINE),
-            ..Default::default()
-        },
-        CLEAR,
-    ));
-    world.add_component(close, BorderRadius::all(4.0));
-    world.add_component(close, label("×", font, TextAnchor::Center, LABEL));
-    world.add_child(head, title);
-    world.add_child(head, close);
-    let said = world.spawn_bundle(plain(line(), CLEAR));
-    world.add_component(said, label("", font, TextAnchor::CenterLeft, QUIET));
-    let area = world.spawn_bundle(plain(Layout::default(), CLEAR));
-    let square = world.spawn_bundle(plain(placed(GUTTER, MARK, SIDE, SIDE), CLEAR));
-    world.add_component(square, Sprite::screen(image, Vec2::splat(SIDE), Vec2::ZERO));
-    world.add_component(square, ZIndex(1));
-    world.add_child(area, square);
-    let mut lay = |colour| {
-        let layout = Layout {
-            display: Display::None,
-            ..placed(0.0, 0.0, 1.0, 1.0)
-        };
-        let node = world.spawn_bundle(plain(layout, colour));
-        world.add_component(node, ZIndex(3));
-        world.add_child(area, node);
-        node
-    };
-    let cross = [CROSS; 2].map(&mut lay);
-    let sides = [MARKED; 4].map(&mut lay);
+    let panel = square::Panel::new(world, font, "predicted aligned error");
+    let cross = [CROSS; 2].map(|colour| panel.a_box(world, colour, POINTER_LAYER));
+    let sides = [MARKED; 4].map(|colour| panel.a_box(world, colour, POINTER_LAYER));
     let scale = make_scale(world, font);
-    for node in [head, said, area, scale] {
-        world.add_child(root, node);
-    }
+    world.add_child(panel.root, scale);
     world.insert_resource(Panel {
-        root,
-        font,
-        title,
-        close,
-        said,
-        area,
-        square,
-        image,
-        numbers: Vec::new(),
+        panel,
+        bounds: Vec::new(),
         marks: [Vec::new(), Vec::new()],
         sides,
         cross,
@@ -254,10 +136,14 @@ fn make_scale(world: &mut World, font: FontId) -> Entity {
     row
 }
 
+/// The panel's own node, if there is one.
+pub fn root(world: &World) -> Option<Entity> {
+    world.get_resource::<Panel>().map(|p| p.panel.root)
+}
+
 /// Whether window point `at` (pixels) is on the panel: a press there is the panel's.
 pub fn covers(world: &World, at: (f32, f32)) -> bool {
-    let root = world.get_resource::<Panel>().map(|p| p.root);
-    root.is_some_and(|root| widgets::covers(world, root, at))
+    root(world).is_some_and(|root| widgets::covers(world, root, at))
 }
 
 /// What the panel shows, for the self-test to read and click.
@@ -274,10 +160,10 @@ pub struct Shown {
 pub fn shown(world: &World) -> Option<Shown> {
     let panel = world.get_resource::<Panel>()?;
     Some(Shown {
-        root: panel.root,
-        said: panel.said,
-        close: panel.close,
-        square: widgets::place(world, panel.square).unwrap_or_default(),
+        root: panel.panel.root,
+        said: panel.panel.said,
+        close: panel.panel.close(),
+        square: widgets::place(world, panel.panel.square).unwrap_or_default(),
     })
 }
 
@@ -286,11 +172,7 @@ pub fn update(world: &mut World, view: &mut View, pointer: Pointer) {
     let Some(mut panel) = world.remove_resource::<Panel>() else {
         return;
     };
-    let is_closed = {
-        let clicks = world.query::<&Clicked>();
-        clicks.get(panel.close).is_some_and(|click| click.0)
-    };
-    if is_closed {
+    if panel.panel.is_closed(world) {
         view.trust = None;
     }
     // (taken for as long, for the panel to change the view)
@@ -302,7 +184,7 @@ pub fn update(world: &mut World, view: &mut View, pointer: Pointer) {
         }
         None => (panel.press, panel.over) = (None, None),
     }
-    widgets::display(world, panel.root, trust.is_some());
+    widgets::display(world, panel.panel.root, trust.is_some());
     view.trust = trust;
     world.insert_resource(panel);
 }
@@ -318,7 +200,7 @@ impl Panel {
         if self.press.as_ref().is_some_and(is_left) {
             self.press = None;
         }
-        let Some((corner, size)) = widgets::place(world, self.square) else {
+        let Some((corner, size)) = widgets::place(world, self.panel.square) else {
             return;
         };
         let count = trust.error.count();
@@ -330,7 +212,7 @@ impl Panel {
             along(pointer.at.1, corner.y, size.y),
             along(pointer.at.0, corner.x, size.x),
         ];
-        let is_over = widgets::covers(world, self.square, pointer.at);
+        let is_over = widgets::covers(world, self.panel.square, pointer.at);
         if is_over && pointer.pressed {
             let before = view.selected().filter(|_| pointer.adding).cloned();
             self.press = Some(Press {
@@ -365,20 +247,18 @@ impl Panel {
 
     /// Brings the nodes up to the error, to what is selected and to where the pointer is.
     fn show(&mut self, world: &mut World, view: &View, trust: &Trust) {
-        let under = timeline::height(world)
-            + sequence::height(world)
-            + plots::height(world)
-            + prompt::height(world);
-        widgets::raise(world, self.root, under);
-        let lit = widgets::is_over(world, self.close);
-        widgets::fill(world, self.close, if lit { LIT } else { CLEAR });
-        let high = widgets::window(world)[1];
-        let free = high - under - menu_height(world) - 4.0 * LINE - FOOT - 2.0 * PADDING;
-        let side = SIDE.min(high * SHARE).min(free).max(LEAST).round();
-        self.draw(world, &trust.error, side);
-        self.number(world, view, trust, side);
-        self.mark(world, view, trust, side);
-        self.follow(world, trust, side);
+        if self.panel.fit(world, LINE + 4.0) {
+            (self.drawn, self.numbered, self.marked) = (None, None, None);
+        }
+        let is_it = |drawn: &Arc<AlignedError>| Arc::ptr_eq(drawn, &trust.error);
+        if !self.drawn.as_ref().is_some_and(is_it) {
+            self.drawn = Some(trust.error.clone());
+            let picture = trust.error.picture(self.panel.pixels);
+            self.panel.paint(world, &picture);
+        }
+        self.number(world, view, trust);
+        self.mark(world, view, trust);
+        self.follow(world, trust);
         let name = |k: usize| plots::residue_at(&view.trajectory, trust.atoms[k]);
         let several = |range: &Range<usize>| match range.len() {
             1 => name(range.start),
@@ -410,94 +290,39 @@ impl Panel {
             }
             _ => "how far each residue is off, laid by another".into(),
         };
-        write(world, self.title, "predicted aligned error", LABEL);
-        write(world, self.said, &said, QUIET);
-    }
-
-    /// Draws the square, unless it is drawn.
-    fn draw(&mut self, world: &mut World, error: &Arc<AlignedError>, side: f32) {
-        let pixels = ((side * widgets::scale(world)).round() as usize).clamp(1, PIXELS);
-        let same = |(e, p, s): &(Arc<AlignedError>, usize, f32)| {
-            Arc::ptr_eq(e, error) && (*p, *s) == (pixels, side)
-        };
-        if self.drawn.as_ref().is_some_and(same) {
-            return;
-        }
-        self.drawn = Some((error.clone(), pixels, side));
-        // In the picture's corner, the rest of which is not drawn.
-        let picture = error.picture(pixels);
-        let mut whole = vec![0; PIXELS * PIXELS * 4];
-        for (to, from) in whole.chunks_mut(PIXELS * 4).zip(picture.chunks(pixels * 4)) {
-            to[..from.len()].copy_from_slice(from);
-        }
-        if world.get_resource::<SpriteImageWrites>().is_none() {
-            world.insert_resource(SpriteImageWrites::default());
-        }
-        if world.get_resource::<Canvas>().is_some() {
-            if let Some(mut writes) = world.get_resource_mut::<SpriteImageWrites>() {
-                writes.0.push((self.image, whole));
-            }
-        }
-        let part = pixels as f32 / PIXELS as f32;
-        if let Some(mut sprite) = world.query_mut::<&mut Sprite>().get_mut(self.square) {
-            sprite.uv_rect = [0.0, 0.0, part, part];
-        }
-        let sizes = [
-            (self.area, [GUTTER + side + MARK, MARK + side + FOOT]),
-            (self.square, [side, side]),
-        ];
-        let mut layouts = world.query_mut::<&mut Layout>();
-        for (node, [width, height]) in sizes {
-            if let Some(mut layout) = layouts.get_mut(node) {
-                (layout.width, layout.height) = (Val::Px(width), Val::Px(height));
-            }
-        }
+        write(world, self.panel.said, &said, QUIET);
     }
 
     /// The numbers of the residues along the foot and down the side, and the lines between chains.
-    fn number(&mut self, world: &mut World, view: &View, trust: &Trust, side: f32) {
-        let now = (trust.atoms.as_slice(), side);
-        if (self.numbered.as_ref()).is_some_and(|(atoms, side)| (atoms.as_slice(), *side) == now) {
+    fn number(&mut self, world: &mut World, view: &View, trust: &Trust) {
+        if self.numbered.as_ref() == Some(&trust.atoms) {
             return;
         }
-        self.numbered = Some((trust.atoms.clone(), side));
-        for node in self.numbers.drain(..) {
+        self.numbered = Some(trust.atoms.clone());
+        let side = self.panel.side;
+        let numbers = numbers_along(&trust.atoms, side, &view.trajectory);
+        let numbers = numbers.into_iter().map(|(at, text)| (at, at, text));
+        self.panel.number(world, &numbers.collect::<Vec<_>>());
+        for node in self.bounds.drain(..) {
             world.despawn_recursive(node);
-        }
-        let (font, area, numbers) = (self.font, self.area, &mut self.numbers);
-        let mut add = |layout: Layout, colour, layer, text: Option<(&str, TextAnchor)>| {
-            let node = world.spawn_bundle(plain(layout, colour));
-            world.add_component(node, ZIndex(layer));
-            if let Some((text, anchor)) = text {
-                world.add_component(node, label(text, font, anchor, QUIET));
-            }
-            world.add_child(area, node);
-            numbers.push(node);
-        };
-        for (at, text) in numbers_along(&trust.atoms, side, &view.trajectory) {
-            let at = at.round();
-            add(placed(GUTTER + at, MARK + side, 1.0, 4.0), QUIET, 1, None);
-            let (left, anchor) = match at + NUMBER / 2.0 > side {
-                true => (side - NUMBER, TextAnchor::CenterRight),
-                false => (at - NUMBER / 2.0, TextAnchor::Center),
-            };
-            let under = placed(GUTTER + left, MARK + side + 4.0, NUMBER, FOOT - 4.0);
-            add(under, CLEAR, 1, Some((&text, anchor)));
-            let top = (MARK + at - LINE / 2.0).clamp(0.0, MARK + side - LINE);
-            let beside = placed(0.0, top, GUTTER - 8.0, LINE);
-            add(beside, CLEAR, 1, Some((&text, TextAnchor::CenterRight)));
         }
         let each = side / trust.atoms.len() as f32;
         for k in AlignedError::bounds(&view.trajectory, &trust.atoms) {
             let at = (k as f32 * each).round();
-            add(placed(GUTTER + at, MARK, 1.0, side), BOUND, 2, None);
-            add(placed(GUTTER, MARK + at, side, 1.0), BOUND, 2, None);
+            for place in [
+                [GUTTER + at, MARK, 1.0, side],
+                [GUTTER, MARK + at, side, 1.0],
+            ] {
+                let node = self.panel.a_box(world, BOUND, MARK_LAYER);
+                put(world, node, Some(place));
+                self.bounds.push(node);
+            }
         }
     }
 
     /// Marks the residues that are selected along the top and the left.
-    fn mark(&mut self, world: &mut World, view: &View, trust: &Trust, side: f32) {
-        let now = (view.selection_version(), view.loaded, side);
+    fn mark(&mut self, world: &mut World, view: &View, trust: &Trust) {
+        let now = (view.selection_version(), view.loaded);
         if self.marked == Some(now) {
             return;
         }
@@ -513,12 +338,10 @@ impl Panel {
                 None => runs.push(k..k + 1),
             }
         }
-        let each = side / trust.atoms.len() as f32;
+        let each = self.panel.side / trust.atoms.len() as f32;
         for (is_down, nodes) in self.marks.iter_mut().enumerate() {
             while nodes.len() < runs.len() {
-                let node = world.spawn_bundle(plain(Layout::default(), SELECTED));
-                world.add_component(node, ZIndex(2));
-                world.add_child(self.area, node);
+                let node = self.panel.a_box(world, SELECTED, MARK_LAYER);
                 nodes.push(node);
             }
             let places = runs.iter().map(|run| {
@@ -536,7 +359,8 @@ impl Panel {
     }
 
     /// Puts the lines through where the pointer is, and those round what is marked.
-    fn follow(&self, world: &mut World, trust: &Trust, side: f32) {
+    fn follow(&self, world: &mut World, trust: &Trust) {
+        let side = self.panel.side;
         let each = side / trust.error.count() as f32;
         let middle = |k: usize| ((k as f32 + 0.5) * each).floor();
         let is_held = self.press.as_ref().is_some_and(|press| press.is_held);
@@ -567,29 +391,5 @@ impl Panel {
         for (k, node) in self.sides.into_iter().enumerate() {
             put(world, node, round.map(|round| round[k]));
         }
-    }
-}
-
-/// How high the menu's bar is, pixels: none of it, where there is none.
-fn menu_height(world: &World) -> f32 {
-    crate::page::menu_height(world).unwrap_or(0.0)
-}
-
-/// Has `node` be at `place` in what it is in, its left, top, width and height; or nowhere.
-fn put(world: &mut World, node: Entity, place: Option<[f32; 4]>) {
-    let layout = match place {
-        Some([left, top, width, height]) => placed(left, top, width, height),
-        None => Layout {
-            display: Display::None,
-            ..placed(0.0, 0.0, 1.0, 1.0)
-        },
-    };
-    let mut layouts = world.query_mut::<&mut Layout>();
-    let is_same = |now: &Layout| {
-        (now.display, now.inset, now.width, now.height)
-            == (layout.display, layout.inset, layout.width, layout.height)
-    };
-    if let Some(mut now) = layouts.get_mut(node).filter(|now| !is_same(now)) {
-        *now = layout;
     }
 }
