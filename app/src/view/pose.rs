@@ -169,6 +169,8 @@ pub(super) struct KeyedFor {
     plan: Arc<Plan>,
     structure: Vec<Vec<Secondary>>,
     potential: Option<colour_key::Potential>,
+    /// How many times its Q-scores had changed.
+    fitted: u64,
 }
 
 impl View {
@@ -269,6 +271,9 @@ impl View {
         if self.is_coloured_by_potential() && self.mapped.potential().is_none() {
             amiss.push(maps::NO_POTENTIAL.into());
         }
+        if self.is_coloured_by(Colouring::QScore) {
+            amiss.extend(self.density().err());
+        }
         self.amiss(amiss)
     }
 
@@ -328,6 +333,7 @@ impl View {
             Arc::ptr_eq(&of.plan, &self.plan)
                 && of.structure == self.structure
                 && of.potential == potential
+                && of.fitted == self.fitting.count()
         };
         if self.keyed.as_ref().is_some_and(is_same) {
             return;
@@ -338,6 +344,7 @@ impl View {
             plan: self.plan.clone(),
             structure: self.structure.clone(),
             potential,
+            fitted: self.fitting.count(),
         });
     }
 

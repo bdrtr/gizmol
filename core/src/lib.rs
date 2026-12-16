@@ -32,6 +32,7 @@
 //! - [`ensemble`]: several frames of a run drawn at once.
 //! - [`contour`]: how a map is shown: at which level, as lines or a surface.
 //! - [`map`]: densities, orbitals and potentials on a grid, and their surfaces at a level.
+//! - [`map_fit`]: how well a model fits its map, residue by residue: the Q-score.
 //! - [`pick`]: which ball the pointer is on, and the atoms a click picks.
 //! - [`measure`]: who a picked atom is, and the distance, angle or dihedral angle between them.
 //! - [`notes`]: the names written beside residues and atoms, and the measurements that stay.
@@ -74,6 +75,7 @@ pub mod formats;
 pub mod frames;
 pub mod key;
 pub mod map;
+pub mod map_fit;
 pub mod measure;
 pub mod mesh;
 pub mod model;

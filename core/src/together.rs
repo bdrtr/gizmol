@@ -143,6 +143,7 @@ impl Trajectory {
             archived: None,
             neighbours,
             values: None,
+            fit: None,
         }
     }
 }

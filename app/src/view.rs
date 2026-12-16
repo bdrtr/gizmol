@@ -27,6 +27,7 @@ mod drawn;
 mod errands;
 mod eye;
 mod files;
+mod fit;
 mod lists;
 mod maps;
 mod pointer;
@@ -120,6 +121,7 @@ use drawn::Placed;
 pub use drawn::{make_ready, ready};
 use errands::{Errands, Then};
 pub use eye::Eye;
+use fit::Fitting;
 pub use maps::Mapped;
 use pointer::Gesture;
 use pose::KeyedFor;
@@ -215,6 +217,8 @@ pub struct View {
     pub bends: bool,
     /// What the clusters of the run are by, if they are shown; never with those.
     pub clustered: Option<Clustered>,
+    /// How well what is shown fits the density it is shown with, where something is coloured by that.
+    fitting: Fitting,
     /// What the colours drawn say ([`Colouring::legend`]).
     pub legend: Vec<String>,
     /// The key to them, while it is shown; whether some of a surface is beyond the potential's map
@@ -395,6 +399,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         trust: None,
         bends: false,
         clustered: None,
+        fitting: Fitting::default(),
         legend: Vec::new(),
         key: Vec::new(),
         is_beyond: false,

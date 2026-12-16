@@ -20,8 +20,8 @@ install.
 - **Judge a ligand**: its hydrogen bonds, salt bridges, hydrophobic contacts, π stacks, cation–π contacts and halogen bonds, its fit to the electron
   density, a docking's poses one after another, the electrostatic potential on the surface, what its crystal
   has beside it.
-- **Know what to believe**: the predicted aligned error of an AlphaFold model, the Ramachandran plot of any protein,
-  and a click from either to the residues in question.
+- **Know what to believe**: the predicted aligned error of an AlphaFold model, how well each residue fits a cryo-EM
+  map (the Q-score), the Ramachandran plot of any protein, and a click from a plot to the residues in question.
 - **See an NMR entry whole**: its models over one another, or frames of a run.
 - **Follow a simulation**: GROMACS', NAMD's, Amber's and LAMMPS's trajectories larger than memory, molecules made whole across the
   box, every frame laid over one, RMSD and RMSF as plots, the few frames that stand for all, distances and areas as

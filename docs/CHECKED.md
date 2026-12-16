@@ -3,7 +3,7 @@
 What gizmol works out, beside what other programs say of the same entries of the PDB, and why they differ
 where they do. Anyone can repeat it; how is said under each.
 
-Last done on 11 December 2026; contacts, atoms written, maps and what is selected laid over another, on 16 December.
+Last done on 11 December 2026; contacts, atoms written, maps, the fit to them and what is selected laid over another, on 16 December.
 
 | | Against | On | The same |
 |---|---|---|---|
@@ -13,6 +13,7 @@ Last done on 11 December 2026; contacts, atoms written, maps and what is selecte
 | RMSD | CE, as the RCSB PDB runs it | 41 pairs of chains | all, to the hundredth of an Å it gives |
 | Laid by what is selected | numpy; PyMOL 3.2 | 25 pockets, domains and ligands; 9 of them | all, to 10⁻⁶ Å, with as many pairs kept |
 | What a map is at an atom | gemmi 0.7.5 | 22 maps of 13 entries | all, to 7·10⁻⁵ σ |
+| How well residues fit a map: the Q-score | the EMDB | 6028 residues of 3 entries | all but 11, to the thousandth it gives |
 | The predicted aligned error | numpy | a dimer by ColabFold, five models, and p53 of AlphaFold's database | all, to 6·10⁻⁷ Å |
 | The clusters of a run | GROMACS 2026.3 | a run of 2001 frames and an NMR entry of 116 models, within 14 distances | each cluster, but for which of several as large comes first |
 | What is drawn as a 3D model | glTF's validator, trimesh, Blender 5.3 | twelve drawings: balls, sticks, cartoons, surfaces and maps | no fault found; every ball where the file has its atom |
@@ -187,6 +188,30 @@ GROMACS made is one of the largest there were then. As in GROMACS, and unlike a 
 a frame that is in a cluster already can still be the one that the next is gathered round.
 
 GROMACS weighs atoms by their mass and gizmol counts them alike, which is the same for alpha carbons.
+
+## How well a model fits its map
+
+`cargo run --release -p gizmol-core --example fitted -- STRUCTURE MAP` has the Q-score of each residue. The EMDB works
+the same out of its entries, with the program of the method's authors, and gives it to three decimals, residue by
+residue, in the validation analysis of each. Three entries were held against it: 5IRX in EMD-8117 (2.95 Å), 6XLU in EMD-22251 (2.4 Å) and 7BV2, with its RNA, in
+EMD-30210 (2.5 Å).
+
+| | Residues | Differ by more than 0.001 | Farthest |
+|---|---|---|---|
+| 5IRX | 1746 | 0 | – |
+| 6XLU | 3240 | 6 | 0.017 |
+| 7BV2 | 1042 | 5 | 0.029 |
+
+The six of 6XLU are the two residues in each of its three chains that the entry has in two conformations: gizmol
+reads the first, and the EMDB has the mean over the atoms of both. Why five of 7BV2 differ is not known: nothing about
+them is unusual, and one sphere of places laid out otherwise round one of their atoms would do it.
+
+The wwPDB's validation reports have the Q-scores of the same entries, worked out again. They differ from the EMDB's
+own, and from gizmol's, at 15 residues of 5IRX, by 0.054 at most. Its four chains are copies of one another, and what the
+report has for alanine 539, 0.542 in chain C and 0.595 to 0.613 in the other three, is 0.596 in the EMDB and here.
+
+The paper that the Q-score is from has a bell 0.6 Å wide; the authors' program and the EMDB have 0.4 since, and so
+has gizmol. Numbers worked out with the first are about 0.1 higher.
 
 ## A 3D model of what is drawn
 

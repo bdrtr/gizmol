@@ -208,6 +208,7 @@ database, MolProbity or GROMACS gives.
 - [x] A Ramachandran plot: the residues whose backbone is doubtful, a click away.
 - [x] The clusters of a run: a few frames that stand for all, and how much of the run each does.
 - [x] What is drawn as a 3D model, GLB and STL, for slides and for printers.
+- [x] How well a model fits its map, residue by residue: the Q-score, as the EMDB gives it.
 
 ## Not in 1.x
 

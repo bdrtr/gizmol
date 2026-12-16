@@ -117,11 +117,15 @@ impl Values {
     }
 }
 
-/// The colour each atom's residue has by its value, or as an amino acid or nucleotide without one; none
-/// for other residues that have none, and where the system has no values.
-pub(crate) fn colours(trajectory: &Trajectory, polymer: &Polymer) -> Vec<Option<[f32; 3]>> {
+/// The colour each atom's residue has by its value among `values`, or as an amino acid or nucleotide
+/// without one; none for other residues that have none, and where the system was given no values.
+pub(crate) fn colours(
+    values: Option<&Values>,
+    trajectory: &Trajectory,
+    polymer: &Polymer,
+) -> Vec<Option<[f32; 3]>> {
     let count = trajectory.elements.len();
-    let Some(values) = &trajectory.values else {
+    let Some(values) = values else {
         return vec![None; count];
     };
     let of = |i: usize| values.along(i).map(|along| on_scale(2.0 * along));

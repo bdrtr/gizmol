@@ -165,3 +165,6 @@ clusters residues within 5 of ligand
 clusters off
 follow-clusters all
 follow-clusters chain A within 2 into clusters.csv
+colour Q-score
+q-scores chain A
+q-scores all into fit.csv

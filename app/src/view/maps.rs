@@ -145,7 +145,15 @@ impl Mapped {
         self.shown.iter().position(is_one)
     }
 
-    /// It, and how far its colours go.
+    /// The density that a model is to fit: the first that was measured, but for a difference map, which
+    /// has what the model does not account for.
+    pub(super) fn density(&self) -> Option<&Arc<Map>> {
+        let measured = self.shown.iter().filter(|s| !s.contour.both);
+        let mut maps = measured.filter_map(|s| self.map(s));
+        maps.find(|map| map.kind.is_measured())
+    }
+
+    /// The potential, and how far its colours go.
     pub(super) fn painted(&self) -> Option<Potential> {
         let shown = &self.shown[self.potential()?];
         let map = self.map(shown)?;
@@ -248,10 +256,15 @@ impl View {
             .change(k, |map, contour| contour.set_along(map, dial, along));
     }
 
+    /// Whether some part is to be coloured by `this`.
+    pub(super) fn is_coloured_by(&self, this: Colouring) -> bool {
+        let mut looks = self.scene.parts.iter().filter_map(|part| part.look());
+        looks.any(|(_, colouring)| colouring == this)
+    }
+
     /// Whether some part is to be coloured by a potential.
     pub(super) fn is_coloured_by_potential(&self) -> bool {
-        let mut looks = self.scene.parts.iter().filter_map(|part| part.look());
-        looks.any(|(_, colouring)| colouring == Colouring::Potential)
+        self.is_coloured_by(Colouring::Potential)
     }
 
     /// Whether `colouring` says something of what is shown.
@@ -259,6 +272,9 @@ impl View {
         match colouring {
             Colouring::Potential => {
                 self.look().0.has_surface() && self.mapped.potential().is_some()
+            }
+            Colouring::QScore => {
+                self.mapped.density().is_some() && !self.trajectory.elements.is_empty()
             }
             _ => colouring.suits(&self.trajectory),
         }

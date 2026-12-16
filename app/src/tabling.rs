@@ -5,12 +5,13 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gizmol_core::area::Open;
+use gizmol_core::map::Map;
 use gizmol_core::measure::Measure;
 use gizmol_core::motion::followed_in;
 use gizmol_core::notes::Measured;
 use gizmol_core::polymer::Polymer;
 use gizmol_core::select::Selection;
-use gizmol_core::{tables, Trajectory};
+use gizmol_core::{map_fit, tables, Trajectory};
 
 use crate::host::Pending;
 use crate::measuring::{self, Alike, Counted, Of, SHARE};
@@ -31,6 +32,8 @@ pub enum Table {
     Clusters(Grouping),
     /// How each amino acid of this is bent, in the frame shown.
     Backbone(Selection),
+    /// How well each residue of this fits the density shown, in the frame shown.
+    QScores(Selection),
     /// The area of each residue of this, in the frame shown.
     Areas(Bare),
     /// The contacts of this with the rest, and in how much of the run each is there.
@@ -62,6 +65,7 @@ pub enum Source {
     Atoms(Arc<Trajectory>, Vec<bool>, usize),
     Clusters(Alike, Option<f64>),
     Backbone(Arc<Trajectory>, Arc<Polymer>, Vec<bool>, usize),
+    QScores(Arc<Trajectory>, Arc<Map>, Vec<bool>, usize),
     Areas(Arc<Trajectory>, Vec<bool>, Open, usize),
     AreaFollowed(Arc<Trajectory>, Open),
     Contacts(Counted),
@@ -93,6 +97,14 @@ impl Source {
                 let now = of.frames.at(*frame);
                 let bends = gizmol_core::ramachandran::bends(of, polymer, now.exact());
                 tables::backbone(of, marked, &bends)
+            }
+            Source::QScores(of, map, marked, frame) => {
+                measuring::have_frame(of, *frame).await;
+                let q = map_fit::of_atoms(of, map, *frame, marked);
+                if map_fit::mean(&q).is_nan() {
+                    return Err(format!("none of its atoms is in {}", map.name));
+                }
+                tables::q_scores(of, &q)
             }
             Source::Areas(of, marked, open, frame) => {
                 measuring::have_frame(of, *frame).await;

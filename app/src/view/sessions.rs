@@ -168,6 +168,7 @@ impl View {
         if self.errands.is_writing() {
             return Err("a file is being written: one at a time".into());
         }
+        self.have_fit();
         let hides = self.are_seen_through().into_iter().map(draw::opacity);
         let drawn = modelling::Drawn {
             skins: self.surfaces_wanted().into_iter().zip(hides).collect(),

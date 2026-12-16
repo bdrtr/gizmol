@@ -55,7 +55,9 @@ pub async fn ready(world: &mut World) {
 pub(super) fn refresh(world: &mut World, view: &mut View) {
     view.follow_selection();
     view.follow_potential();
-    if view.is_stale() {
+    view.follow_fit();
+    // (while those are worked out again, what is on the screen stays)
+    if view.is_stale() && !view.fitting.is_at_work() {
         redraw(world, view);
     }
     view.follow_shares();
@@ -121,6 +123,7 @@ fn redraw(world: &mut World, view: &mut View) {
     let legends = legends.filter_map(|c| match c {
         Colouring::Potential => Some(view.potential_said(is_beyond)),
         Colouring::Values => view.models.without_values().or_else(|| c.legend(t)),
+        Colouring::QScore => Some(view.fit_said()),
         c => c.legend(t),
     });
     let mut legend: Vec<String> = legends.collect();
@@ -157,7 +160,7 @@ impl View {
     /// Whether what is on the screen is not yet what the view asks for: a surface, or a map's, is
     /// being made.
     pub fn is_behind(&self) -> bool {
-        self.is_stale() || self.mapped.is_behind()
+        self.is_stale() || self.mapped.is_behind() || self.fitting.is_at_work()
     }
 
     /// Whether the atoms on the screen, and what is drawn of them, are not yet what it asks for.
@@ -169,6 +172,7 @@ impl View {
     /// Waits for the surface being made, if one is: the next frame shows it. For where no one
     /// watches meanwhile, and how many frames pass must not hang on how long it takes.
     pub fn wait_for_surface(&self) {
+        self.fitting.wait();
         self.skins.wait();
         self.mapped.wait();
     }
@@ -260,6 +264,10 @@ impl View {
                 .clone()
                 .filter(|_| colouring == Colouring::Potential)
         };
+        let fitted = |colouring| match colouring {
+            Colouring::QScore => self.fitting.count(),
+            _ => 0,
+        };
         let wanted = plan.surfaces.iter().map(|skin| Wanted {
             of: Of {
                 loaded: self.loaded,
@@ -269,6 +277,7 @@ impl View {
             paint: Paint {
                 colouring: plan.look(skin.part).1,
                 potential: by(plan.look(skin.part).1),
+                fitted: fitted(plan.look(skin.part).1),
                 shown: skin.shown.clone(),
                 shaded: self.finish.light == Light::Soft,
                 centre: self.eye.centre,

@@ -2,6 +2,7 @@
 //! residue moves, and the atoms themselves. Frames and atoms are counted from 1, as files do.
 
 use crate::clusters::{Clusters, Distances};
+use crate::map_fit;
 use crate::ramachandran::Bend;
 use crate::Trajectory;
 
@@ -130,6 +131,36 @@ pub fn backbone(trajectory: &Trajectory, marked: &[bool], bends: &[Bend]) -> Str
             bend.share * 100.0,
             bend.verdict().name()
         );
+    }
+    table
+}
+
+/// The mean of `q`, the atoms' own ([`crate::map_fit`]), over each residue that has some of them; of atoms
+/// the file names nothing of, each one's.
+pub fn q_scores(trajectory: &Trajectory, q: &[f32]) -> String {
+    let residues: Vec<_> = trajectory.residues().collect();
+    if residues.is_empty() {
+        let mut table = String::from("index,Q-score\n");
+        for (i, q) in q.iter().enumerate().filter(|(_, q)| q.is_finite()) {
+            table += &format!("{},{q:.3}\n", trajectory.number_of(i));
+        }
+        return table;
+    }
+    let mut table = String::from("chain,residue,number,structure,Q-score\n");
+    for residue in residues {
+        let atoms = residue.start as usize..residue.end as usize;
+        let (first, q) = (atoms.start, map_fit::mean(&q[atoms]));
+        if q.is_nan() {
+            continue;
+        }
+        let label = &trajectory.labels[first];
+        let structure = trajectory.structures.get(trajectory.structure_of(first));
+        for part in [&label.chain, &label.residue, &label.number] {
+            table += &field(part);
+            table.push(',');
+        }
+        let structure = structure.map_or(String::new(), |s| field(&s.name));
+        table += &format!("{structure},{q:.3}\n");
     }
     table
 }

@@ -199,12 +199,14 @@ C steps through them.
   standard colours. Where a ligand lies in a greasy pocket is seen on the surface round it:
   `gizmol 1iep --style surface --colour hydrophobicity`.
 - **Values**: each residue by [a number of your own](#values-of-your-own), out of a table.
+- **Q-score**: each residue by [how well it fits](#how-well-a-model-fits) the density that is open, blue where it
+  does and red where it does not.
 - **Potential**: a surface by an electrostatic potential whose [map](#the-potential-on-a-surface) is
   open, red under zero and blue over it. Atoms and the cartoon are as in the standard colours.
 
 The text in the corner says what the ends of a scale are.
 
-The colours of chains, the rainbow, values, structures, contacts, confidence, hydrophobicity and of maps can be told apart by someone who
+The colours of chains, the rainbow, values, Q-scores, structures, contacts, confidence, hydrophobicity and of maps can be told apart by someone who
 does not see red or green as others do: their least difference is checked as it looks to eyes without the cones
 for either, not only to all three. Where a figure has few chains, the first four are the farthest apart.
 
@@ -426,6 +428,37 @@ Of a cube with several orbitals the first is on and the others are in the list. 
 drawn as it is has every second or third of its points taken, and the corner says so: narrow it to
 what is selected to see it all. Where a structure is laid over another, its map stays as the file has
 it.
+
+### How well a model fits
+
+Open a structure and its density, and colour it by the Q-score (C, or the Colour menu): each residue from blue, where the
+density has its atoms as clearly as they can be, through grey to red, where it does not show them.
+
+```bash
+gizmol 7bv2 EMD-30210 --colour q-score --key
+echo 'q-scores chain A into q.csv' | gizmol 7bv2 EMD-30210 --no-window --run -
+```
+
+A Q-score (Pintilie and others, 2020) is how well the density round an atom correlates with what there is round one
+that is seen well: 1 where it is so, 0 where the density says nothing of it, under 0 where there is less at the atom than
+round it. A residue has the mean of its atoms, without hydrogens. The EMDB and the wwPDB's validation reports give the
+same numbers, [to the thousandth](CHECKED.md#how-well-a-model-fits-its-map) for nearly every residue. The colours go
+from 0.8 to 0.2 in every entry, so that two can be held side by side; the corner has the mean of all atoms.
+
+What is good depends on the resolution, as a worse map has fewer details to fit. By the line its authors drew through
+the entries of the EMDB, a protein has on average
+
+| resolution, Å | 2 | 2.5 | 3 | 3.5 | 4 | 5 |
+|---|---|---|---|---|---|---|
+| Q-score | 0.75 | 0.66 | 0.56 | 0.47 | 0.38 | 0.19 |
+
+so at 4 Å a model that is right is mostly grey to red. Look for what is redder than the rest of its entry: an end or a
+loop that is not seen, a side chain the wrong way, a stretch moved along by one.
+
+It is of the atoms where they are drawn, in the frame shown, so a model laid over another is held to the map where it
+lies then. Of several maps it is the first density in the list, but for one drawn under its negative too, which is of
+differences. A crystal's density is fitted the same way, though Q-scores are seldom given for one: it was worked out
+with the model's own phases, and so it looks like the model more than a microscope's does.
 
 ### The potential on a surface
 
@@ -1103,7 +1136,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
 | Atoms, for others | `write SELECTION into FILE.pdb` or `.cif`, [where they are shown](#atoms-for-other-programs) |
 | What is drawn, for others | `export FILE.glb` or `.stl`, [a 3D model](#a-3d-model-for-slides-and-printers) |
-| Maps | `level ±3 as lines`, `both-sides on`, `near SELECTION` or `nothing`, `scale 5` or `usual`, `map 1 off`; with `of 2:` before the rest, the second map |
+| Maps | `q-scores SELECTION into FILE.csv`, [how well each residue fits](#how-well-a-model-fits) the density shown; `level ±3 as lines`, `both-sides on`, `near SELECTION` or `nothing`, `scale 5` or `usual`, `map 1 off`; with `of 2:` before the rest, the second map |
 | The look | `background white`, `light soft`, `outlines on`, `depth-cue on`, `key on`, `size 85x60mm` |
 | The camera | `reset`, `turn 90 10` in degrees about the vertical and up, `zoom 2`, `centre SELECTION`, `camera` as a session has it |
 | Views | `keep NAME`, `view NAME`, `view NAME way 3`, `stay 2`, `called NAME`, `up`, `down` or `remove` |
@@ -1218,7 +1251,7 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 
 --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
 --colour standard | chain | rainbow | b-factor | confidence | charge |
-         hydrophobicity | values | potential | structure
+         hydrophobicity | values | q-score | potential | structure
 --colour orange | ff8c00                            everything in a colour of your own
 --values "TABLE column NAME from LOW to HIGH"       residues by the numbers a table has for them
 --background grey | white | black | transparent     transparent with --image

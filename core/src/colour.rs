@@ -43,7 +43,7 @@ use crate::mesh::TriMesh;
 use crate::model::ChainOf;
 use crate::polymer::{NucleicAcid, Polymer};
 use crate::secondary::Secondary;
-use crate::values;
+use crate::values::{self, Values};
 use crate::Trajectory;
 
 pub(crate) mod hydrophobicity;
@@ -72,6 +72,8 @@ pub enum Colouring {
     Hydrophobicity,
     /// Each residue by [`Trajectory::values`].
     Values,
+    /// Each residue by how well it fits a map ([`Trajectory::fit`]).
+    QScore,
     /// A surface by a potential's map.
     Potential,
     /// By structure, of several.
@@ -145,7 +147,7 @@ const RAINBOW: [[f32; 3]; 9] = [
 impl Colouring {
     /// Every colouring there is but for those of [one's own](Colouring::Own), in the order a viewer
     /// steps through them.
-    pub const ALL: [Colouring; 10] = [
+    pub const ALL: [Colouring; 11] = [
         Colouring::Standard,
         Colouring::Chain,
         Colouring::Rainbow,
@@ -154,6 +156,7 @@ impl Colouring {
         Colouring::Charge,
         Colouring::Hydrophobicity,
         Colouring::Values,
+        Colouring::QScore,
         Colouring::Potential,
         Colouring::Structure,
     ];
@@ -169,6 +172,7 @@ impl Colouring {
             Colouring::Charge => "charge",
             Colouring::Hydrophobicity => "hydrophobicity",
             Colouring::Values => "values",
+            Colouring::QScore => "Q-score",
             Colouring::Potential => "potential",
             Colouring::Structure => "structure",
             Colouring::Own(colour) => return colour.to_string().into(),
@@ -195,6 +199,15 @@ impl Colouring {
         })
     }
 
+    /// The numbers `trajectory` was given that this colours residues by, if it was given them.
+    pub(crate) fn given(self, trajectory: &Trajectory) -> Option<&Values> {
+        match self {
+            Colouring::Values => trajectory.values.as_deref(),
+            Colouring::QScore => trajectory.fit.as_deref(),
+            _ => None,
+        }
+    }
+
     /// Whether it says something of `trajectory`: not of its B factors or charges where the file gives
     /// none, nor of them as what they are not. A potential is not in it, and says nothing here.
     pub fn suits(self, trajectory: &Trajectory) -> bool {
@@ -209,7 +222,7 @@ impl Colouring {
                 let mut labels = trajectory.labels.iter();
                 labels.any(|label| hydrophobicity(&label.residue).is_some())
             }
-            Colouring::Values => trajectory.values.is_some(),
+            Colouring::Values | Colouring::QScore => self.given(trajectory).is_some(),
             Colouring::Potential => false,
             Colouring::Structure => trajectory.structures.len() > 1,
             _ => true,
@@ -240,6 +253,10 @@ impl Colouring {
             Colouring::Values => {
                 let said = trajectory.values.as_ref().map(|values| values.said());
                 return Some(said.unwrap_or_else(|| "values: no table of them was given".into()));
+            }
+            Colouring::QScore => {
+                let said = trajectory.fit.as_ref().map(|fit| fit.said());
+                return Some(said.unwrap_or_else(|| "Q-score: there is no density to fit".into()));
             }
             Colouring::Charge => {
                 let most = most_charged(trajectory);
@@ -316,8 +333,8 @@ impl Colouring {
                     *colour = numbers[i].map_or(*colour, hydrophobicity::colour);
                 }
             }
-            Colouring::Values => {
-                let by_value = values::colours(trajectory, polymer);
+            Colouring::Values | Colouring::QScore => {
+                let by_value = values::colours(self.given(trajectory), trajectory, polymer);
                 for (i, colour) in colours.iter_mut().enumerate().filter(|(i, _)| carbon(*i)) {
                     *colour = by_value[i].unwrap_or(*colour);
                 }
@@ -346,8 +363,9 @@ impl Colouring {
                     |(is, number): (_, Option<f32>)| number.map_or(is, hydrophobicity::colour);
                 colours.map(colour).collect()
             }
-            Colouring::Values => {
-                let by_value = values::colours(trajectory, polymer).into_iter();
+            Colouring::Values | Colouring::QScore => {
+                let by_value =
+                    values::colours(self.given(trajectory), trajectory, polymer).into_iter();
                 let colours = self.atoms(trajectory, polymer).into_iter().zip(by_value);
                 colours.map(|(is, value)| value.unwrap_or(is)).collect()
             }
@@ -410,8 +428,8 @@ impl Colouring {
                 }
                 colours
             }
-            Colouring::Values => {
-                let by_value = values::colours(trajectory, polymer);
+            Colouring::Values | Colouring::QScore => {
+                let by_value = values::colours(self.given(trajectory), trajectory, polymer);
                 let mut colours = Colouring::Standard.residues(trajectory, polymer, structure);
                 for ((_, trace), colour) in polymer.monomers().zip(&mut colours) {
                     *colour = by_value[trace as usize].unwrap_or(*colour);

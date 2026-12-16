@@ -231,6 +231,8 @@ pub struct Trajectory {
     /// Numbers of someone's own for its residues, where a table was given
     /// ([`with_values`](Self::with_values)).
     pub values: Option<Arc<Values>>,
+    /// How well its residues fit a map, once that was worked out of one frame ([`crate::map_fit`]).
+    pub fit: Option<Arc<Values>>,
 }
 
 impl Trajectory {
@@ -265,6 +267,7 @@ impl Trajectory {
             archived: None,
             neighbours: Vec::new(),
             values: None,
+            fit: None,
         }
     }
 
@@ -492,6 +495,7 @@ impl Trajectory {
             archived: self.archived.clone(),
             neighbours: self.neighbours.clone(),
             values: self.values.clone(),
+            fit: None,
         }
     }
 }

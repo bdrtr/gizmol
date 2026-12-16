@@ -700,6 +700,10 @@ impl View {
                 let polymer = Arc::new(self.polymer.clone());
                 Source::Backbone(self.trajectory.clone(), polymer, atoms, self.frame())
             }
+            Table::QScores(of) => {
+                let (map, atoms) = (self.density()?, self.find(of)?.set.atoms);
+                Source::QScores(self.trajectory.clone(), map, atoms, self.frame())
+            }
             Table::Areas(of) => {
                 let (atoms, open) = self.open_of(of)?;
                 Source::Areas(self.trajectory.clone(), atoms, open, self.frame())

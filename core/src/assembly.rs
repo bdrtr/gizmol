@@ -246,6 +246,7 @@ impl Trajectory {
             archived: self.archived.clone(),
             neighbours: Vec::new(),
             values: None,
+            fit: None,
         };
         match self.structures.first() {
             Some(one) => made.named(one.name.clone()),

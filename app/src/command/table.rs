@@ -524,6 +524,12 @@ pub(super) const WORDS: &[Word] = &[
         |rest| read_table(rest, |of| Ok(Table::Backbone(selection(of)?))),
     ),
     word(
+        "q-scores",
+        "SELECTION [into FILE.csv]",
+        "a table of how well each residue fits the density shown",
+        |rest| read_table(rest, |of| Ok(Table::QScores(selection(of)?))),
+    ),
+    word(
         "follow-area",
         "SELECTION [beside SELECTION] [into FILE.csv]",
         "a table of the area in every frame",

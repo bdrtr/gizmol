@@ -33,6 +33,9 @@ any of them may change how something works.
   drawn at once, and `follow-clusters all into clusters.csv` has the cluster of each frame.
 - What is drawn as a 3D model: `export drawn.glb` for slides, Blender and web pages, with its colours and each part by
   its name, or `export drawn.stl` for a printer; also in the File menu.
+- How well a model fits its map: the Q-score of each residue, as the EMDB gives it. `--colour q-score`, C or the
+  Colour menu, with a density open: blue where a residue fits it well, red where it does not. `q-scores all into
+  q.csv` has them as a table. Of 6028 residues of three entries all but eleven have the number the EMDB has.
 - Fixed: a CCP4 map of a crystal described along other axes than is usual for its space group, such as P 21 2 21
   of 1AKE, was taken for a microscope's: its level was not in σ, and it ended at the unit cell's walls.
 

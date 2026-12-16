@@ -168,6 +168,7 @@ impl Display for Command {
                     Table::Contacts(of) => write!(f, "follow-contacts {}", of.text()),
                     Table::Clusters(by) => write!(f, "follow-clusters {by}"),
                     Table::Backbone(of) => write!(f, "backbone {}", of.text()),
+                    Table::QScores(of) => write!(f, "q-scores {}", of.text()),
                     Table::Areas(of) => write!(f, "areas {of}"),
                     Table::AreaFollowed(of) => write!(f, "follow-area {of}"),
                 }?;

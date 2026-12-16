@@ -53,7 +53,7 @@
 //!                              all, shown as the window opens; without `within` the distance is found
 //! --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
 //! --colour standard | chain | rainbow | b-factor | confidence | charge | hydrophobicity |
-//!                              structure
+//!                              q-score (how well each residue fits the density given) | structure
 //! --colour orange | ff8c00      everything in a colour of one's own
 //! --background grey | white | black | transparent
 //!                              how FILE is first shown, in a window or an image; transparent is
@@ -181,8 +181,8 @@ const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose
   IDENTIFIER: an entry of the PDB (4hhb), or a UniProt accession (P69905) for AlphaFold's model,
   or a map: 1iep-density, 1iep-differences (PDBe), EMD-11638 (the EMDB)
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
-  COLOURING: standard, chain, rainbow, b-factor, confidence, charge, hydrophobicity, values (of --values), potential,
-             structure (each of several a colour),             or one for everything: orange, ff8c00
+  COLOURING: standard, chain, rainbow, b-factor, confidence, charge, hydrophobicity, values (of --values), q-score (how well it fits
+             its density), potential, structure (each of several a colour), or one for everything: orange, ff8c00
   BACKGROUND: grey, white, black, transparent (with --image)
   LIGHT: standard (a lamp's), soft (from all around: dark where it is deep), flat (none: plain colours)
   SIZE: a picture's in print, as 85x60mm, '3.5x2.5in 600dpi' (300 unless given); or its pixels, as
