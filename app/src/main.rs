@@ -50,6 +50,7 @@
 //! --ramachandran               how each amino acid's backbone is bent, over how others are, and which are
 //!                              doubtful, shown as the window opens
 //! --rotamers                   the same of its side chain
+//! --contact-map                which residues touch which and, of two structures, where that differs
 //! --clusters "all within 2"     which frames of a run are alike, within 2 Å of one, and the few that stand for
 //!                              all, shown as the window opens; without `within` the distance is found
 //! --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
@@ -115,6 +116,7 @@ mod orbit;
 mod outline;
 mod pace;
 mod page;
+mod pairs;
 mod parts;
 mod plots;
 mod prompt;
@@ -132,6 +134,7 @@ mod square;
 mod still;
 mod tabling;
 mod timeline;
+mod touching;
 mod tour;
 mod trust;
 mod video;
@@ -170,7 +173,7 @@ use crate::view::First;
 
 const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose | --superpose-by SELECTION] [--style STYLE] [--colour COLOURING] \
 [--background BACKGROUND] [--light LIGHT] [--outlines] [--depth-cue] [--key] [--size SIZE] \
-[--assembly NUMBER] [--neighbours 'within DISTANCE of SELECTION'] [--values 'TABLE column NAME from LOW to HIGH'] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--frames 'all, 1-20 or 1-1000 by 50'] [--plot SELECTION] [--pae 'FILE or ACCESSION'] [--ramachandran] [--rotamers] [--clusters 'SELECTION [within N]'] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
+[--assembly NUMBER] [--neighbours 'within DISTANCE of SELECTION'] [--values 'TABLE column NAME from LOW to HIGH'] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--frames 'all, 1-20 or 1-1000 by 50'] [--plot SELECTION] [--pae 'FILE or ACCESSION'] [--ramachandran] [--rotamers] [--contact-map] [--clusters 'SELECTION [within N]'] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--level 'LEVEL as SHAPE around SELECTION'] [--scale NUMBER] \
 [--label SELECTION] [--label-atoms SELECTION] [--contacts SELECTION] [--polar-contacts SELECTION] [--contacts-percent SELECTION] [--polar-contacts-percent SELECTION] [--measure 'ATOM to ATOM...'] \
 [--around SELECTION] [--select SELECTION] [--text-size SIZE] [--image OUT.png [--interface] | --film OUT.mp4 [--film-of turn|run|views] [--seconds SECONDS]] \
@@ -304,6 +307,7 @@ fn parse(args: &[String]) -> Result<Job, String> {
             "--plot" => look.plot = Some(selection(value("--plot")?)?),
             "--ramachandran" => look.bends = Some(Angles::Backbones),
             "--rotamers" => look.bends = Some(Angles::SideChains),
+            "--contact-map" => look.touching = true,
             "--clusters" => {
                 let given = value("--clusters")?;
                 let by = command::grouping(given).map_err(|e| format!("--clusters {given}: {e}"));
@@ -453,6 +457,7 @@ fn parse(args: &[String]) -> Result<Job, String> {
             ("--pae", look.trust.is_some()),
             ("--ramachandran", look.bends == Some(Angles::Backbones)),
             ("--rotamers", look.bends == Some(Angles::SideChains)),
+            ("--contact-map", look.touching),
             ("--clusters", look.clusters.is_some()),
             ("--background transparent", transparent),
         ];
@@ -489,6 +494,9 @@ fn parse(args: &[String]) -> Result<Job, String> {
         }
         (Some(_), _) if look.clusters.is_some() && !interface => {
             Err("--clusters is for a window, or --interface".into())
+        }
+        (Some(_), _) if look.touching && !interface => {
+            Err("--contact-map is for a window, or --interface".into())
         }
         (Some(_), _) if look.bends.is_some() && !interface => {
             let option = match look.bends {
@@ -1155,6 +1163,7 @@ mod tests {
             ("--image o.png --pae s.json", "for a window"),
             ("--image o.png --ramachandran", "for a window"),
             ("--image o.png --rotamers", "--rotamers is for a window"),
+            ("--image o.png --contact-map", "for a window"),
             ("--image o.png --clusters all", "for a window"),
             ("--smooth 4", "3, 5, 7"),
             ("--smooth some", "3, 5, 7"),

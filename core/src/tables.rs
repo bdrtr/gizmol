@@ -2,6 +2,7 @@
 //! residue moves, and the atoms themselves. Frames and atoms are counted from 1, as files do.
 
 use crate::clusters::{Clusters, Distances};
+use crate::contact_map::{ContactMap, Where};
 use crate::displaced::{self, Like};
 use crate::map_fit;
 use crate::ramachandran::Bend;
@@ -162,6 +163,63 @@ fn residue_of(trajectory: &Trajectory, atom: usize) -> String {
     let structure = structure.map_or(String::new(), |s| field(&s.name));
     let [chain, residue, number] = [&label.chain, &label.residue, &label.number].map(|p| field(p));
     format!("{chain},{residue},{number},{structure}")
+}
+
+/// Every two residues that touch by `map`, of which one has an atom `marked`, and how far apart their nearest
+/// atoms are. Of two structures it is so in either: how far in each, and which they touch in; the residues are
+/// named as the first has them.
+pub fn touching(trajectory: &Trajectory, marked: &[bool], map: &ContactMap) -> String {
+    let who = "chain,residue,number,structure,its chain,its residue,its number,its structure";
+    let of = |atom: u32| {
+        let structure = trajectory
+            .structures
+            .get(trajectory.structure_of(atom as usize));
+        structure.map_or("", |s| s.name.as_str())
+    };
+    // (by the first row: each structure is the same in all)
+    let names = map
+        .rows
+        .first()
+        .and_then(|row| Some([of(row.trace), of(row.like.as_ref()?.1)]));
+    let mut table = match names {
+        Some([first, second]) => format!(
+            "{who},{},{},touch in\n",
+            field(&format!("apart in {first} (Å)")),
+            field(&format!("apart in {second} (Å)"))
+        ),
+        None => format!("{who},apart (Å)\n"),
+    };
+    let is_marked = |k: usize| {
+        let row = &map.rows[k];
+        let like = row.like.iter().flat_map(|(atoms, _)| atoms.clone());
+        row.atoms
+            .clone()
+            .chain(like)
+            .any(|atom| marked[atom as usize])
+    };
+    let is_marked: Vec<bool> = (0..map.rows.len()).map(is_marked).collect();
+    for touch in &map.touches {
+        if !touch.rows.iter().any(|&k| is_marked[k]) {
+            continue;
+        }
+        for k in touch.rows {
+            table += &residue_of(trajectory, map.rows[k].trace as usize);
+            table.push(',');
+        }
+        let [a, b] = touch.apart;
+        table += &match names {
+            Some([first, second]) => {
+                let at = match touch.at {
+                    Where::Both => "both".into(),
+                    Where::First => field(first),
+                    Where::Second => field(second),
+                };
+                format!("{a:.2},{b:.2},{at}\n")
+            }
+            None => format!("{a:.2}\n"),
+        };
+    }
+    table
 }
 
 /// How far each of `likes` ([`crate::displaced`]) is apart `at` where the atoms are, of those with an atom

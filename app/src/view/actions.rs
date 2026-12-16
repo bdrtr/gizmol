@@ -234,6 +234,7 @@ impl View {
             }
             Action::Ramachandran => self.toggle_angles(Angles::Backbones)?,
             Action::Rotamers => self.toggle_angles(Angles::SideChains)?,
+            Action::ContactMap => self.toggle_touching()?,
             Action::Clusters => self.toggle_clusters()?,
             Action::Plots => {
                 self.plotted = match self.plotted {
@@ -409,6 +410,7 @@ impl View {
             Action::Trust => self.trust.is_some(),
             Action::Ramachandran => self.bends == Some(Angles::Backbones),
             Action::Rotamers => self.bends == Some(Angles::SideChains),
+            Action::ContactMap => self.touching.is_some(),
             Action::Clusters => self.clustered.is_some(),
             Action::Sequence => panels.sequence,
             Action::Parts => panels.parts,

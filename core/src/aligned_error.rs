@@ -182,14 +182,6 @@ impl AlignedError {
         self.tokens.iter().map(of).collect()
     }
 
-    /// Where one chain ends and the next begins: the places of the first residue of each but the first,
-    /// the residues being at `atoms` of `trajectory` ([`fit`](Self::fit)).
-    pub fn bounds(trajectory: &Trajectory, atoms: &[u32]) -> Vec<usize> {
-        let chain = |k: usize| trajectory.chain_of(atoms[k] as usize);
-        let is_another = |&k: &usize| chain(k - 1) != chain(k);
-        (1..atoms.len()).filter(is_another).collect()
-    }
-
     /// It as a picture, `side` pixels wide and high, sRGB with no transparency: laid by the first residue
     /// along the top, and the first residue's down the left. Where there are more residues than pixels,
     /// one is of their mean.
@@ -344,7 +336,6 @@ mod tests {
         let label = |atom: u32| &crambin.labels[atom as usize];
         assert!(atoms.iter().all(|&atom| label(atom).name == "CA"));
         assert_eq!(label(atoms[29]).number, "30");
-        assert!(AlignedError::bounds(&crambin, &atoms).is_empty());
         let other = even(45).fit(&crambin, &polymer, all.clone());
         assert!(other.is_err_and(|why| why.contains("45 residues, and it has 46")));
 

@@ -15,6 +15,9 @@ any of them may change how something works.
   shows each kind's angles over where good structures have them, as the Ramachandran plot does for backbones, and
   goes from one outlier to the next. `side-chains all into rotamers.csv` has the angles, the rotamers' names and the
   verdicts, which are those of the wwPDB's validation reports.
+- A contact map: which residues touch which, as a square at the foot of the window, and, of two structures, what
+  touches in both, in the first alone and in the second alone, with a button that selects the residues of what differs.
+  *Contact map* in the Show menu, `contact-map` or `--contact-map`; `touching all into touching.csv` has it as a table.
 
 ## [0.6.0] — 2026-12-16
 

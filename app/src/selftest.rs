@@ -27,6 +27,7 @@ mod several;
 mod simulation;
 mod surface;
 mod timeline;
+mod touching;
 mod tour;
 mod trust;
 mod values;
@@ -662,6 +663,7 @@ pub fn run() -> bool {
     timeline::check(&dir, &mut checks);
     trust::check(&dir, &mut checks);
     bends::check(&dir, &mut checks);
+    touching::check(&dir, &mut checks);
     clusters::check(&dir, &mut checks);
     chemistry::check(&dir, &mut checks);
     conformations::check(&dir, &mut checks);
@@ -710,6 +712,7 @@ fn on_a_dense_screen(dir: &Path) -> bool {
     timeline::check(&dir, &mut checks);
     trust::check(&dir, &mut checks);
     bends::check(&dir, &mut checks);
+    touching::check(&dir, &mut checks);
     clusters::check(&dir, &mut checks);
     page::check(&dir, &mut checks);
     prompt::check(&dir, &mut checks);

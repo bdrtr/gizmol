@@ -40,6 +40,7 @@
 //! - [`notes`]: the names written beside residues and atoms, and the measurements that stay.
 //! - [`contacts`]: hydrogen bonds, salt bridges, hydrophobic contacts, π stacks, cation–π contacts, halogen
 //!   bonds and water bridges, by published criteria.
+//! - [`contact_map`]: which residues touch which, and what of that differs in two structures.
 //! - [`key`]: what the colours of a drawing mean, for the key beside a figure.
 //! - [`ramachandran`]: whether a protein's backbone is bent as backbones are.
 //! - [`aligned_error`]: how far a prediction trusts where its parts lie to one another.
@@ -66,6 +67,7 @@ mod chemistry;
 pub mod clusters;
 pub mod colour;
 pub mod conformations;
+pub mod contact_map;
 pub mod contacts;
 pub mod contour;
 pub mod crystal;

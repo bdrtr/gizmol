@@ -13,6 +13,7 @@ Last done on 11 December 2026; contacts, atoms written, maps, the fit to them an
 | RMSD | CE, as the RCSB PDB runs it | 41 pairs of chains | all, to the hundredth of an Å it gives |
 | Laid by what is selected | numpy; PyMOL 3.2 | 25 pockets, domains and ligands; 9 of them | all, to 10⁻⁶ Å, with as many pairs kept |
 | How far each residue lies from its like | numpy, of places gemmi read | 3093 residues of 9 pairs of entries | all, to the thousandth of an Å it gives |
+| Which residues touch, and where two structures differ in it | scipy, of places gemmi read | 61,767 pairs of residues in 25 entries; 10,400 in 9 pairs of entries | all, and how far apart to the hundredth of an Å it gives |
 | The bonds on the way from one structure to another | what lies between the two, by numpy of what gemmi reads | 6 pairs of entries, 61 frames each | within 0.01 Å, root mean square in every frame; 0.17 Å at most |
 | What a map is at an atom | gemmi 0.7.5 | 22 maps of 13 entries | all, to 7·10⁻⁵ σ |
 | How well residues fit a map: the Q-score | the EMDB | 6028 residues of 3 entries | all but 11, to the thousandth it gives |
@@ -171,6 +172,15 @@ The chains:
 1gnr:A, 5p21:A – 1gua:A, 5p21:A – 4q21:A
 
 ```
+
+## Which residues touch
+
+`cargo run --release -p gizmol-core --example touching -- 1ake.cif.gz` lists every two residues that touch, and with a
+second file those that do in either. scipy's tree, with the places that gemmi reads, has the same 61,767 pairs in 25
+entries, from crambin to GroEL (1AON, 8015 residues), each as far apart to the 0.01 Å that the table has. Of 1AKE –
+4AKE both ways, 4HHB – 1HHO, 1HSG – 1HVR, 1IEP – 2HYY, 1IEP – 1M17, 2LAO – 1LST, 1LFG – 1LFH and 1HCK – 1FIN, 10,400 pairs in all, it has
+the same for what touches in both, in the one and in the other; which residue is whose like was taken from gizmol, as
+checked above.
 
 ## From one structure to another
 

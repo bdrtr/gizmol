@@ -1,6 +1,6 @@
 //! What the panels that show a square have in common, at the foot of the window on the left: the predicted
-//! aligned error ([`crate::trust`]), the Ramachandran plot and the rotamers ([`crate::bends`]) and the
-//! clusters of a run ([`crate::clusters`]). One is shown at a time.
+//! aligned error ([`crate::trust`]), the Ramachandran plot and the rotamers ([`crate::bends`]), the
+//! clusters of a run ([`crate::clusters`]), and the contact map ([`crate::touching`]). One is shown at a time.
 //!
 //! What is in the square is a picture worked out here and drawn by the engine, a pixel of it to each of the
 //! window's.
@@ -18,7 +18,7 @@ use gizmo::ui::{
 };
 
 use crate::widgets::{self, button, label, placed, plain, CLEAR, LABEL, LIT, QUIET};
-use crate::{bends, clusters, page, plots, prompt, sequence, timeline, trust};
+use crate::{bends, clusters, page, plots, prompt, sequence, timeline, touching, trust};
 
 /// A square's width and height, and the least of them in a low window, pixels.
 pub const SIDE: f32 = 300.0;
@@ -56,7 +56,7 @@ pub fn ready(world: &mut World, renderer: &mut Renderer) {
     let empty = vec![0; PIXELS * PIXELS * 4];
     let side = PIXELS as u32;
     let mut images = Vec::new();
-    for _ in 0..3 {
+    for _ in 0..4 {
         match renderer.load_sprite_rgba(&empty, side, side, SpriteFilter::Nearest) {
             Ok(image) => images.push(image),
             Err(e) => eprintln!("gizmol: a plot cannot be drawn here: {e}"),
@@ -277,6 +277,7 @@ pub fn top(world: &World) -> Option<f32> {
     let roots = [
         trust::root(world),
         bends::root(world),
+        touching::root(world),
         clusters::root(world),
     ];
     let mut places = roots.into_iter().flatten();

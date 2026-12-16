@@ -14,7 +14,8 @@ pub struct Clustered {
 impl View {
     /// Shows none of what the corner has a place for one of.
     pub(super) fn clear_corner(&mut self) {
-        (self.trust, self.bends, self.clustered) = (None, None, None);
+        (self.trust, self.bends) = (None, None);
+        (self.clustered, self.touching) = (None, None);
     }
 
     /// Shows the clusters of the run `by` something, or no more.

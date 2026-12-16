@@ -20,7 +20,8 @@ fn main() -> Result<(), String> {
     let all = 0..structure.elements.len() as u32;
     let atoms = error.fit(&structure, &Polymer::of(&structure), all)?;
     let mut ends = vec![0];
-    ends.extend(AlignedError::bounds(&structure, &atoms));
+    let chain = |k: usize| structure.chain_of(atoms[k] as usize);
+    ends.extend((1..atoms.len()).filter(|&k| chain(k - 1) != chain(k)));
     ends.push(atoms.len());
     let chains: Vec<_> = ends.windows(2).map(|pair| pair[0]..pair[1]).collect();
     let name = |k: usize| &structure.labels[atoms[k] as usize];

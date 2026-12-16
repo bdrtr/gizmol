@@ -37,6 +37,7 @@ mod selection;
 mod sessions;
 mod sharing;
 mod system;
+mod touching;
 mod tour;
 mod trust;
 
@@ -130,6 +131,7 @@ use pointer::Gesture;
 use pose::KeyedFor;
 pub use pose::{First, Look, Pose};
 use sharing::Sharing;
+pub use touching::Touching;
 pub use trust::Trust;
 
 /// Why nothing was done that is done to what is selected.
@@ -218,6 +220,10 @@ pub struct View {
     pub trust: Option<Trust>,
     /// Which angles of its residues are plotted, if they are; never with that.
     pub bends: Option<Angles>,
+    /// What the contact map is of, if it is shown; never with those.
+    pub touching: Option<Touching>,
+    /// The residues it is of, as they were found last.
+    contact_rows: touching::Rows,
     /// What the clusters of the run are by, if they are shown; never with those.
     pub clustered: Option<Clustered>,
     /// How well what is shown fits the density it is shown with, where something is coloured by that.
@@ -403,6 +409,8 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         plotted: None,
         trust: None,
         bends: None,
+        touching: None,
+        contact_rows: None,
         clustered: None,
         fitting: Fitting::default(),
         displacing: Displacing::default(),
@@ -455,6 +463,7 @@ pub fn setup_panels(world: &mut World, font: FontId) {
     parts::setup(world, font);
     crate::trust::setup(world, font);
     bends::setup(world, font);
+    crate::touching::setup(world, font);
     crate::clusters::setup(world, font);
     menu::setup(world, font);
     page::setup(world);
@@ -526,6 +535,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
         || plots::covers(world, at)
         || crate::trust::covers(world, at)
         || bends::covers(world, at)
+        || crate::touching::covers(world, at)
         || crate::clusters::covers(world, at)
         || timeline::covers(world, at)
         || sequence::covers(world, at);
@@ -550,6 +560,8 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     view.follow_trust();
     crate::trust::update(world, &mut view, pointer);
     bends::update(world, &mut view, pointer);
+    view.follow_touching();
+    crate::touching::update(world, &mut view, pointer);
     crate::clusters::update(world, &mut view, pointer);
     timeline::update(world, &mut view, pointer);
     view.history.follow(view.state());

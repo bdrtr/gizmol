@@ -17,7 +17,7 @@ install.
   AlphaFold's database. Or open a file of your own: PDB, mmCIF, BinaryCIF, GRO, GROMACS' run input, SDF, MOL2 or XYZ.
 - **Say what to show**: `chain A and 40-60`, `residues within 5 of ligand`, each part in a style and
   colours of its own. Several structures at once, one laid over another, how far each residue moved between
-  them, and a film from the one to the other.
+  them and what it touches in each, and a film from the one to the other.
 - **Judge a ligand**: its hydrogen bonds, salt bridges, hydrophobic contacts, π stacks, cation–π contacts and halogen bonds, its fit to the electron
   density, a docking's poses one after another, the electrostatic potential on the surface, what its crystal
   has beside it.

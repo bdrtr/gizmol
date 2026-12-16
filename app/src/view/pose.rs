@@ -34,6 +34,8 @@ pub struct Look {
     pub trust: Option<PathBuf>,
     /// Which angles of its residues are plotted, if they are.
     pub bends: Option<Angles>,
+    /// Whether the contact map is shown.
+    pub touching: bool,
     /// What the clusters of the run are by, if they are shown.
     pub clusters: Option<Grouping>,
     /// The style, if not the default for what is shown ([`Style::default_for`]).
@@ -102,6 +104,7 @@ impl Default for Look {
             plot: None,
             trust: None,
             bends: None,
+            touching: false,
             clusters: None,
             style: None,
             colouring: Colouring::default(),
@@ -256,6 +259,9 @@ impl View {
         self.plotted = look.plot.map(|of| (of, 0));
         self.replan();
         self.bends = look.bends;
+        if look.touching {
+            amiss.extend(self.toggle_touching().err());
+        }
         if let Some(by) = &look.clusters {
             amiss.extend(self.show_clusters(Some(by)).err());
         }

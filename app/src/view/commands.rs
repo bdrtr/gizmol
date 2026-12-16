@@ -705,6 +705,10 @@ impl View {
                 let atoms = self.find(of)?.set.atoms;
                 Source::SideChains(self.trajectory.clone(), atoms, self.frame())
             }
+            Table::Touching(of) => {
+                let (rows, atoms) = (self.contact_rows()?, self.find(of)?.set.atoms);
+                Source::Touching(self.trajectory.clone(), rows, atoms, self.frame())
+            }
             Table::QScores(of) => {
                 let (map, atoms) = (self.density()?, self.find(of)?.set.atoms);
                 Source::QScores(self.trajectory.clone(), map, atoms, self.frame())

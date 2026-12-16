@@ -163,6 +163,11 @@ rotamers on
 rotamers off
 side-chains chain A
 side-chains all into rotamers.csv
+contact-map
+contact-map on
+contact-map off
+touching chain A
+touching all into touching.csv
 clusters
 clusters all
 clusters chain A and 40-60 within 1.5

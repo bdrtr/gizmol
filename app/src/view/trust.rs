@@ -4,17 +4,26 @@
 use gizmol_core::aligned_error::{self, AlignedError};
 
 use super::*;
+use crate::pairs::Residues;
 
 /// The predicted aligned error that is shown, for the panel of [`crate::trust`].
 pub struct Trust {
     /// It, as its file has it.
     pub error: Arc<AlignedError>,
-    /// The atom of the system that stands for each of its residues.
-    pub atoms: Vec<u32>,
+    /// Its residues, by the atoms of the system that stand for them.
+    pub residues: Residues,
     /// The name of the structure it is of, and the file of that.
     of: (String, Option<PathBuf>),
     /// The count of loads its atoms were found at.
     found: u64,
+}
+
+/// The residues that `atoms` stand for.
+fn residues_at(atoms: Vec<u32>) -> Residues {
+    Residues {
+        atoms,
+        likes: Vec::new(),
+    }
 }
 
 impl View {
@@ -92,11 +101,13 @@ impl View {
             let model = &self.models.each()[k];
             match self.fit_of(&error, k) {
                 Ok(atoms) => {
-                    (self.bends, self.clustered) = (None, None);
+                    let called = model.called.clone();
+                    let path = model.path().map(Path::to_path_buf);
+                    self.clear_corner();
                     self.trust = Some(Trust {
                         error: Arc::new(error),
-                        atoms,
-                        of: (model.called.clone(), model.path().map(Path::to_path_buf)),
+                        residues: residues_at(atoms),
+                        of: (called, path),
                         found: self.loaded,
                     });
                     return Ok(());
@@ -132,7 +143,7 @@ impl View {
             let Ok(atoms) = self.fit_of(&trust.error, k) else {
                 return;
             };
-            (trust.atoms, trust.found) = (atoms, self.loaded);
+            (trust.residues, trust.found) = (residues_at(atoms), self.loaded);
         }
         self.trust = Some(trust);
     }

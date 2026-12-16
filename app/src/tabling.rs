@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use gizmol_core::area::Open;
+use gizmol_core::contact_map::{ContactMap, Row};
 use gizmol_core::displaced::Like;
 use gizmol_core::map::Map;
 use gizmol_core::measure::Measure;
@@ -35,6 +36,8 @@ pub enum Table {
     Backbone(Selection),
     /// And its side chain.
     SideChains(Selection),
+    /// Which residues touch those of this, in the frame shown.
+    Touching(Selection),
     /// How well each residue of this fits the density shown, in the frame shown.
     QScores(Selection),
     /// How far each residue of this lies from its like in the first structure, in the frame shown.
@@ -71,6 +74,7 @@ pub enum Source {
     Clusters(Alike, Option<f64>),
     Backbone(Arc<Trajectory>, Arc<Polymer>, Vec<bool>, usize),
     SideChains(Arc<Trajectory>, Vec<bool>, usize),
+    Touching(Arc<Trajectory>, Arc<Vec<Row>>, Vec<bool>, usize),
     QScores(Arc<Trajectory>, Arc<Map>, Vec<bool>, usize),
     Displacements(Arc<Trajectory>, Arc<Vec<Like>>, Vec<bool>, usize),
     Areas(Arc<Trajectory>, Vec<bool>, Open, usize),
@@ -109,6 +113,12 @@ impl Source {
                 measuring::have_frame(of, *frame).await;
                 let now = of.frames.at(*frame);
                 tables::side_chains(of, marked, &rotamers::side_chains(of, now.exact()))
+            }
+            Source::Touching(of, rows, marked, frame) => {
+                measuring::have_frame(of, *frame).await;
+                let now = of.frames.at(*frame);
+                let map = ContactMap::new(of, rows.clone(), now.exact());
+                tables::touching(of, marked, &map)
             }
             Source::QScores(of, map, marked, frame) => {
                 measuring::have_frame(of, *frame).await;

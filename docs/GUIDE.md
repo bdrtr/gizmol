@@ -562,6 +562,39 @@ and 40-60` a few of them.
 - Through a run it is of the frame shown. With [several frames at once](#several-frames-at-once) each is held to the
   first of them.
 
+### What touches what
+
+*Contact map: which residues touch*, in the Show menu, or `contact-map` in a script, shows every two residues of the
+first structure as a square at the foot of the window, with a dot where they touch: where two of their atoms,
+hydrogens aside, are within 4.5 Å. A helix is a line beside the diagonal, two strands side by side a line along it
+or across it, and what holds two domains or two chains together is away from it.
+
+With a second structure that is alike, it is what differs in the two:
+
+```bash
+gizmol 1ake 4ake --superpose --contact-map
+```
+
+**Grey** is what touches in both, **blue** in the first alone, and **orange** in the second alone, with how many there
+are of each under the square. *Select what differs* selects the residues of those on the models.
+
+- The **pointer** says how far apart the two residues it is over are; a **drag** marks a rectangle, says how many touch
+  in it and selects the residues along both its sides; a **click** selects the two. What is **selected** is marked
+  along the top and the left.
+- Two that touch in one structure alone are more than 5.5 Å apart in the other. Between that and 4.5 Å they count as
+  touching in both, as a hair's breadth is no difference.
+- Residues next to one another in a chain, or next but one, always touch, and are left out.
+- Residues are [alike](#what-moved) as for the displacement, and what has no like in the other is not in the square.
+  Of several chains that are alike the nearest is taken, as of the two of 4AKE, so lay the structures over one another
+  first (M). Otherwise how they lie makes no difference.
+- Of more than two structures it is the second against the first, or the one chosen in the list; with the first
+  chosen, that alone.
+- Through a run it is of the frame shown, and follows it.
+
+`touching all into touching.csv` has them as a table, with how far apart they are in either structure;
+`touching chain A and 13` those that one residue touches. For what holds them, as hydrogen bonds, see
+[contacts](#hydrogen-bonds-and-contacts).
+
 ### From one to another
 
 *A morph of the structures*, in the Show menu, has the first become the second, and that the third if there is
@@ -1196,7 +1229,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | | |
 |---|---|
 | Files | `open FILE or IDENTIFIER...`, `add` the same beside what is shown, `close NAME`, `call NAME NEW`, `save FILE.gizmol` or `.gzs`, `run FILE`; `fetch maps` has [the maps](#the-map-of-an-entry) of the entry shown, `fetch` asks in the window, where `resume` opens what was shown the last time |
-| Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `conformations all` or `first`, `superpose on`, `superpose by SELECTION` or `superpose off`; `displacements SELECTION into FILE.csv`, [how far each residue lies](#what-moved) from its like in the first; `morph into FILE.pdb with 60 steps`, [the way](#from-one-to-another) from each to the next |
+| Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `conformations all` or `first`, `superpose on`, `superpose by SELECTION` or `superpose off`; `displacements SELECTION into FILE.csv`, [how far each residue lies](#what-moved) from its like in the first; `morph into FILE.pdb with 60 steps`, [the way](#from-one-to-another) from each to the next; `contact-map on` or `off`, [what touches what](#what-touches-what), in the window, and `touching SELECTION`, the same as a table |
 | A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `frames all`, `frames 1-1000 by 50` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` and `clusters SELECTION within 2` or `off` in the window: [what it comes down to](#what-a-run-comes-down-to) |
 | A prediction | `pae`, `pae FILE`, `pae P69905` or `pae off`: [how far to trust it](#how-far-to-trust-a-prediction), in the window |
 | A protein | `ramachandran on` or `off`: [which residues are doubtful](#which-residues-are-doubtful), in the window; `rotamers on` or `off`, which [side chains](#and-their-side-chains) are; `backbone SELECTION` and `side-chains SELECTION`, the same as tables |
@@ -1322,6 +1355,7 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 --pae FILE | P69905                                 how far a prediction trusts how its parts lie
 --ramachandran                                      how each amino acid's backbone is bent, and which are doubtful
 --rotamers                                          the same of its side chain
+--contact-map                                       which residues touch which, and where two structures differ in it
 
 --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
 --colour standard | chain | rainbow | b-factor | confidence | charge |
