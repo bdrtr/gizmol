@@ -494,6 +494,12 @@ pub(super) const WORDS: &[Word] = &[
         read_write,
     ),
     word(
+        "export",
+        "FILE.glb or .stl",
+        "writes what is drawn as a 3D model, for slides and printers",
+        read_export,
+    ),
+    word(
         "area",
         "SELECTION [beside SELECTION]",
         "the area water can touch, as if there were nothing else but what is beside it",

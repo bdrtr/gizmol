@@ -15,6 +15,7 @@ Last done on 11 December 2026; contacts, atoms written, maps and what is selecte
 | What a map is at an atom | gemmi 0.7.5 | 22 maps of 13 entries | all, to 7·10⁻⁵ σ |
 | The predicted aligned error | numpy | a dimer by ColabFold, five models, and p53 of AlphaFold's database | all, to 6·10⁻⁷ Å |
 | The clusters of a run | GROMACS 2026.3 | a run of 2001 frames and an NMR entry of 116 models, within 14 distances | each cluster, but for which of several as large comes first |
+| What is drawn as a 3D model | glTF's validator, trimesh, Blender 5.3 | twelve drawings: balls, sticks, cartoons, surfaces and maps | no fault found; every ball where the file has its atom |
 | Whether a backbone is bent as others are | MolProbity, in the wwPDB's validation reports | 193,575 amino acids of 273 entries | 99.97 %: all but 62 |
 | Atoms written as PDB and mmCIF | gemmi, Biopython, PyMOL | 109 files, each written as both | every atom, its name and its place |
 
@@ -186,6 +187,21 @@ GROMACS made is one of the largest there were then. As in GROMACS, and unlike a 
 a frame that is in a cluster already can still be the one that the next is gathered round.
 
 GROMACS weighs atoms by their mass and gizmol counts them alike, which is the same for alpha carbons.
+
+## A 3D model of what is drawn
+
+`export` was given crambin as balls and sticks, space filling, cartoon and both surfaces, B-DNA's cartoon, 1EJG with its difference map as lines and as surfaces, and
+GroEL–GroES and the HIV-1 capsid (3J3Q) for their size. The Khronos Group's glTF validator has no error, warning or
+hint on any of the GLB files, the largest of 317 MB.
+
+Space-filling crambin was read back with trimesh: 327 balls, the centre of each within 10⁻⁶ Å of its atom in the PDB
+file, as large as Bondi's radii. The STL files of balls and sticks and of cartoons are closed: every edge is between two
+triangles, one on each side. So is the surface's, but for nine edges of its 137,817 that four triangles
+share. Its volume is 4658 Å³; 4689 ± 5 Å³ is what numpy has for it by itself, from six million random places and
+whether a water molecule reaches them: 0.7 % more, as flat triangles cut across what is round.
+
+Blender opens them, with the objects' names, their colours as gizmol has them, the see-through surface seen
+through, and the same bounds as trimesh. A slide program and a printer's have not been tried.
 
 ## The Ramachandran plot
 

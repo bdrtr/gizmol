@@ -1,6 +1,7 @@
 //! What comes after a command's word, read: words, quoted or not, numbers, selections, changes to a
 //! part, sizes; and a line's remark left out.
 
+use gizmol_core::solid;
 use gizmol_core::writing::Format;
 
 use super::writing::written;
@@ -178,6 +179,15 @@ pub(super) fn read_write(rest: &str) -> Result<Command, String> {
     match Format::of(&out) {
         Some(_) => Ok(Command::Write(selection(of.trim())?, out)),
         None => Err(format!("{}: give a .pdb or a .cif", out.display())),
+    }
+}
+
+/// The file what is drawn is written into, whose name says as what.
+pub(super) fn read_export(rest: &str) -> Result<Command, String> {
+    let out = PathBuf::from(one_word(rest)?);
+    match solid::Format::of(&out) {
+        Some(_) => Ok(Command::Model(out)),
+        None => Err(format!("{}: give a .glb or an .stl", out.display())),
     }
 }
 

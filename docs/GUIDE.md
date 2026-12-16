@@ -904,7 +904,7 @@ by an earlier gizmol, not half shown.
 
 ## Atoms for other programs
 
-**Ctrl+E** (Cmd+E on a Mac), or the last item of the File menu, writes the atoms that are selected, or with
+**Ctrl+E** (Cmd+E on a Mac), or *what is selected, or all, as PDB or mmCIF…* in the File menu, writes the atoms that are selected, or with
 nothing selected all of them, into a PDB or an mmCIF file, by the name it is given: `.pdb` or `.cif`. As a
 command it is
 
@@ -927,6 +927,33 @@ coarse-grained beads. mmCIF has double and aromatic bonds as well; PDB has no pl
   nothing; mmCIF has room for all of these.
 - A simulation's box is written. A crystal's cell is not, as its symmetry is not kept.
 - A file that is shown is not written over.
+
+## A 3D model, for slides and printers
+
+*What is drawn, as a 3D model…* in the File menu, or `export drawn.glb`, writes what is drawn as triangles that
+other programs have on their own terms: turned in a slide, lit in Blender, printed. The name says which of two kinds:
+
+| | |
+| --- | --- |
+| `.glb` | glTF, with the colours, what is seen through, and the lines of a map. PowerPoint, Blender and web pages open it. Each part of what is drawn is an object of its own, by its name: `chain A, ribbons`. |
+| `.stl` | the shapes alone, which every printer's program reads. |
+
+```text
+style cartoon
+draw ligand as ball-and-stick
+export drawn.glb
+```
+
+- Everything is where it is drawn, and a unit is an Å. A printer's program takes a unit for a millimetre, so
+  crambin comes out 3 cm long: enlarge it there. Programs that take a unit for a metre show a molecule as large
+  as a house, and fit it to their window.
+- Balls, sticks, cartoons and whole surfaces are closed, as a printer needs them. A patch of a surface, as a
+  pocket's, is open at its rim, and so is the surface of a map where the map is cut off.
+- What holds a model together on paper does not in a printer: a ball of water is a ball by itself, and a
+  cartoon's thin strands break. The surface prints best.
+- How round balls are goes by how many there are, 20 to 1280 triangles each. More than some 600,000 atoms as
+  balls are refused: a cartoon or a surface of as many is written.
+- Names, measurements, contacts and the box are not in it, nor is the light: that is the other program's.
 
 ## Pictures
 
@@ -1075,6 +1102,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | Area | `area SELECTION`, what water can touch of it in Å²; `areas` of each residue, `follow-area` in every frame |
 | Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
 | Atoms, for others | `write SELECTION into FILE.pdb` or `.cif`, [where they are shown](#atoms-for-other-programs) |
+| What is drawn, for others | `export FILE.glb` or `.stl`, [a 3D model](#a-3d-model-for-slides-and-printers) |
 | Maps | `level ±3 as lines`, `both-sides on`, `near SELECTION` or `nothing`, `scale 5` or `usual`, `map 1 off`; with `of 2:` before the rest, the second map |
 | The look | `background white`, `light soft`, `outlines on`, `depth-cue on`, `key on`, `size 85x60mm` |
 | The camera | `reset`, `turn 90 10` in degrees about the vertical and up, `zoom 2`, `centre SELECTION`, `camera` as a session has it |

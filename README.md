@@ -29,7 +29,8 @@ install.
   systems bead by bead, a protein's backbone beads as a cartoon.
 - **Figures and films** for papers: a size in millimetres, soft light, outlines, transparent backgrounds, a key
   to the colours; MP4 films of a turn, a run, or from view to view.
-- **On to other programs**: what is selected, or all of it as it lies, saved as PDB or mmCIF.
+- **On to other programs**: what is selected, or all of it as it lies, saved as PDB or mmCIF; what is drawn, as a 3D
+  model for slides and printers.
 - **Once, and then by itself**: what was done in the window saves as a script that does it again, without a
   window if you like, or drive it all [from Python](python/README.md).
 - **Large structures**: a virus capsid of 2.4 million atoms opens in 7 seconds and turns at 60 frames a second

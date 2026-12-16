@@ -230,6 +230,29 @@ impl View {
     /// The molecular surfaces of this frame, about what is drawn at the origin, and whether each is
     /// seen through. None while one is being made, which this begins.
     fn surfaces_drawn(&mut self) -> Option<Vec<(Skin, bool)>> {
+        let wanted = self.surfaces_wanted();
+        if wanted.is_empty() {
+            return Some(Vec::new());
+        }
+        let (t, polymer) = (&self.trajectory, &self.polymer);
+        let skins = self.skins.get(
+            &wanted,
+            |of| surface::spheres(t, &of.round, of.frame),
+            |paint| paint.colouring.surface(t, polymer),
+            draw::spacing_for(t.elements.len()),
+        )?;
+        Some(skins.into_iter().zip(self.are_seen_through()).collect())
+    }
+
+    /// Whether each of the surfaces asked for is seen through.
+    pub(super) fn are_seen_through(&self) -> Vec<bool> {
+        let skins = self.plan.surfaces.iter();
+        let see_through = skins.map(|skin| self.plan.look(skin.part).0 == Style::SeeThrough);
+        see_through.collect()
+    }
+
+    /// The molecular surfaces asked for, in the plan's order.
+    pub(super) fn surfaces_wanted(&self) -> Vec<Wanted> {
         let plan = &self.plan;
         let potential = self.mapped.painted();
         let by = |colouring| {
@@ -251,20 +274,7 @@ impl View {
                 centre: self.eye.centre,
             },
         });
-        let wanted: Vec<Wanted> = wanted.collect();
-        if wanted.is_empty() {
-            return Some(Vec::new());
-        }
-        let (t, polymer) = (&self.trajectory, &self.polymer);
-        let skins = self.skins.get(
-            &wanted,
-            |of| surface::spheres(t, &of.round, of.frame),
-            |paint| paint.colouring.surface(t, polymer),
-            draw::spacing_for(t.elements.len()),
-        )?;
-        let see_through = |part: usize| plan.look(part).0 == Style::SeeThrough;
-        let parts = plan.surfaces.iter().map(|skin| see_through(skin.part));
-        Some(skins.into_iter().zip(parts).collect())
+        wanted.collect()
     }
 
     /// Whether a file is shown, not the molecule built in.
@@ -282,9 +292,6 @@ impl View {
     fn ribbons_drawn(&mut self) -> TriMesh {
         let (t, polymer) = (&self.trajectory, &self.polymer);
         self.structure = secondary::assign(t, polymer, self.frame());
-        // A nucleotide counted twice: its stretch of tube, and its rung, which is at most as
-        // many triangles again.
-        let monomers = polymer.residue_count() + 2 * polymer.nucleotide_count();
         let drawn: Vec<bool> = self.plan.ribbons.iter().map(Option::is_some).collect();
         cartoon::ribbons(
             t,
@@ -293,7 +300,7 @@ impl View {
             &drawn,
             self.frame(),
             self.eye.centre,
-            draw::resolution_for(monomers),
+            draw::resolution_for(polymer.ribbon_size()),
         )
     }
 

@@ -267,6 +267,7 @@ impl View {
             | Action::Resume
             | Action::SaveScript
             | Action::Write
+            | Action::Export
             | Action::Picture
             | Action::CutOut
             | Action::Film(_)
@@ -340,6 +341,7 @@ impl View {
             Action::Resume => self.resume()?,
             Action::SaveScript => self.save_as_script(),
             Action::Write => self.write_chosen(),
+            Action::Export => self.choose_export(),
             Action::Picture => self.start_picture(world, false)?,
             Action::CutOut => self.start_picture(world, true)?,
             Action::Film(what) => self.start_film(world, what)?,

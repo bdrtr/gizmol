@@ -108,6 +108,8 @@ pub enum Action {
     SaveScript,
     /// Writes the atoms selected, or all, into a PDB or mmCIF file to be chosen.
     Write,
+    /// Asks for a file what is drawn is written in, as a 3D model.
+    Export,
     /// Draws what is shown into a picture file.
     Picture,
     /// The same with nothing behind the molecule: the picture is transparent there.
@@ -265,6 +267,7 @@ impl Action {
             Action::SaveAs
                 | Action::SaveScript
                 | Action::Write
+                | Action::Export
                 | Action::Open
                 | Action::Resume
                 | Action::Add
@@ -328,6 +331,7 @@ impl Action {
             Action::Resume => "resume",
             Action::SaveScript => "save script",
             Action::Write => "write",
+            Action::Export => "export",
             Action::Picture => "picture",
             Action::CutOut => "picture transparent",
             Action::Film(of) => return format!("film {}", of.name()),
@@ -427,6 +431,7 @@ impl Action {
             Action::Resume => "as it was the last time",
             Action::SaveScript => "save as a script…",
             Action::Write => "what is selected, or all, as PDB or mmCIF…",
+            Action::Export => "what is drawn, as a 3D model…",
             Action::Picture => "picture",
             Action::CutOut => "picture, transparent",
             Action::Film(Of::Turn) => "film of a full turn",
@@ -769,6 +774,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::SaveAs,
                 Action::SaveScript,
                 Action::Write,
+                Action::Export,
             ],
         },
         Menu {

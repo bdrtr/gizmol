@@ -169,8 +169,8 @@ impl Plan {
         self.looks[k].expect("a part that draws has a style")
     }
 
-    /// What part `k` is of, for a key: `chain A`; of everything, what the other parts leave of it.
-    pub(crate) fn said(&self, k: usize) -> &str {
+    /// What part `k` is of, for a key or a 3D model: `chain A`; of everything, what the other parts leave of it.
+    pub fn said(&self, k: usize) -> &str {
         match (self.said[k].is_all(), self.drawing().len()) {
             (true, 1) => "everything",
             (true, _) => "the rest",

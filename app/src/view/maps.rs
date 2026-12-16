@@ -374,6 +374,17 @@ impl View {
 
     /// Draws the maps about what is on the screen.
     pub(super) fn show_maps(&mut self, world: &mut World) {
+        let wanted = self.maps_wanted();
+        let away = self.eye.orbit.away(self.room.place);
+        let steps = (away.ln() / COARSER.ln()).round();
+        let thick = THIN * COARSER.powf(steps);
+        let on = self.on_screen();
+        let contours = &mut self.mapped.contours;
+        contours.show(world, &wanted, on.light, on.centre, thick);
+    }
+
+    /// What is asked for of the maps, on or not.
+    pub(super) fn maps_wanted(&mut self) -> Vec<Wanted> {
         self.find_near();
         let mapped = &self.mapped;
         let mut wanted = Vec::new();
@@ -397,12 +408,21 @@ impl View {
                 });
             }
         }
-        let away = self.eye.orbit.away(self.room.place);
-        let steps = (away.ln() / COARSER.ln()).round();
-        let thick = THIN * COARSER.powf(steps);
-        let on = self.on_screen();
-        let contours = &mut self.mapped.contours;
-        contours.show(world, &wanted, on.light, on.centre, thick);
+        wanted
+    }
+
+    /// Those on, each with a name: what it is of, and which side of zero.
+    pub(super) fn maps_drawn(&mut self) -> Vec<(Wanted, String)> {
+        let wanted = self.maps_wanted().into_iter().filter(|want| want.on);
+        let name = |want: &Wanted| {
+            let shown = self.mapped.shown.iter().find(|s| s.which == want.which.0);
+            let name = shown.map_or("map", |shown| shown.contour.name(want.map.kind));
+            match want.which.1 {
+                true => format!("{name}, under zero"),
+                false => name.to_string(),
+            }
+        };
+        wanted.map(|want| (want.clone(), name(&want))).collect()
     }
 
     /// Finds the atoms each map is shown near, if what is drawn or asked for changed.

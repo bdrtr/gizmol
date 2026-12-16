@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 
 use gizmol_core::formats::{FORMATS, MAPS, MOTIONS};
 
+use gizmol_core::solid;
 use gizmol_core::writing::Format;
 
 use crate::host::Pending;
@@ -89,6 +90,16 @@ impl Choosing {
         let extensions = [Format::Pdb, Format::Mmcif].map(Format::extensions);
         Choosing {
             choosing: to_save(folder, title, filter, &name, &extensions.concat()),
+        }
+    }
+
+    /// The same for what is drawn, as a 3D model.
+    pub fn to_export(folder: &Path, name: &str) -> Choosing {
+        let (title, filter) = ("Save what is drawn as a 3D model", "GLB and STL");
+        let [usual, other] = [solid::Format::Glb, solid::Format::Stl].map(solid::Format::extension);
+        let name = format!("{name}.{usual}");
+        Choosing {
+            choosing: to_save(folder, title, filter, &name, &[usual, other]),
         }
     }
 

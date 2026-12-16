@@ -209,6 +209,12 @@ impl Polymer {
         self.nucleic.iter().map(|b| b.nucleotides.len()).sum()
     }
 
+    /// How many amino acids' ribbon a cartoon of it is as many triangles as: a nucleotide is two, its stretch
+    /// of tube, and its rung, which is at most as many again.
+    pub fn ribbon_size(&self) -> usize {
+        self.residue_count() + 2 * self.nucleotide_count()
+    }
+
     /// Every amino acid, then every nucleotide, backbone after backbone — the order a cartoon
     /// numbers them ([`crate::cartoon::ribbons`]): each one's atoms, and the atom the
     /// cartoon passes through (an alpha carbon, a C4′).

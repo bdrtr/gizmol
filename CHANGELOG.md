@@ -31,6 +31,8 @@ any of them may change how something works.
   that stands for it, by the method `gromos` of GROMACS's `cluster`. `clusters all within 1.5`, `--clusters`, or the
   Frames menu; without a distance one is found. A click goes to a frame, the few that stand for all can be
   drawn at once, and `follow-clusters all into clusters.csv` has the cluster of each frame.
+- What is drawn as a 3D model: `export drawn.glb` for slides, Blender and web pages, with its colours and each part by
+  its name, or `export drawn.stl` for a printer; also in the File menu.
 - Fixed: a CCP4 map of a crystal described along other axes than is usual for its space group, such as P 21 2 21
   of 1AKE, was taken for a microscope's: its level was not in σ, and it ended at the unit cell's walls.
 

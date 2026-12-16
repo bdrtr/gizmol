@@ -13,6 +13,7 @@ use gizmol_core::colour::{by_potential, Colouring};
 use gizmol_core::map::Map;
 use gizmol_core::mesh::TriMesh;
 use gizmol_core::sky::Sky;
+use gizmol_core::solid::by_owner;
 use gizmol_core::surface::{self, Sphere};
 
 use crate::draw;
@@ -93,8 +94,18 @@ struct Bare {
 }
 
 impl Bare {
-    /// As it is drawn with `paint`, each atom in its colour of `colours`.
-    fn drawn(&self, paint: &Paint, colours: &[[f32; 3]]) -> Skin {
+    /// That round `spheres`, on a grid `spacing` Å apart.
+    async fn of(of: Of, spheres: Vec<Sphere>, origin: [f64; 3], spacing: f64) -> Bare {
+        Bare {
+            mesh: host::surface(&spheres, origin, spacing).await,
+            of,
+            spheres,
+            origin,
+        }
+    }
+
+    /// What `paint` shows of it, cut along the borders between its atoms' `colours`.
+    fn cut(&self, paint: &Paint, colours: &[[f32; 3]]) -> TriMesh {
         let shown = |atom: u32| paint.shown.as_ref().is_none_or(|s| s[atom as usize]);
         // (a potential's colours go over it as they come: there are no borders but what is shown's)
         let by_place = paint.potential.as_ref();
@@ -102,15 +113,21 @@ impl Bare {
         let alike = |atom: u32| shown(atom).then(|| colour(atom));
         let reach = surface::reach(&self.spheres, self.origin);
         let by = [0, 1, 2].map(|k| self.origin[k] - paint.centre[k]);
-        let mesh = borders::cut(&self.mesh, alike, reach).part(shown, by);
+        borders::cut(&self.mesh, alike, reach).part(shown, by)
+    }
+
+    /// As it is drawn with `paint`, each atom in its colour of `colours`.
+    fn drawn(&self, paint: &Paint, colours: &[[f32; 3]]) -> Skin {
+        let mesh = self.cut(paint, colours);
         let open = paint.shaded.then(|| {
             // Its atoms alone are in the way: what else is drawn is seldom deep in it.
+            let shown = |atom: u32| paint.shown.as_ref().is_none_or(|s| s[atom as usize]);
             let seen = self.spheres.iter().filter(|sphere| shown(sphere.atom));
             let balls: Vec<_> = seen.map(|sphere| sphere.about(paint.centre)).collect();
             Sky::over(&balls, &TriMesh::default()).of_mesh(&mesh)
         });
         let open = open.as_deref();
-        let (data, is_beyond) = match by_place {
+        let (data, is_beyond) = match &paint.potential {
             Some(Potential { map, ends }) => {
                 let (colours, is_beyond) = by_potential(&mesh, paint.centre, map, *ends);
                 (draw::blended_mesh_data(&mesh, &colours, open), is_beyond)
@@ -123,6 +140,34 @@ impl Bare {
             is_beyond,
         }
     }
+}
+
+/// The surfaces `wanted` by themselves, each vertex in its colour (sRGB), as light from no side changes it:
+/// made now, round what `spheres` gives, on a grid `spacing` Å apart, in what `colours` gives the atoms.
+pub async fn bare(
+    wanted: &[&Wanted],
+    spheres: impl Fn(&Of) -> Vec<Sphere>,
+    colours: impl Fn(&Paint) -> Vec<[f32; 3]>,
+    spacing: f64,
+) -> Vec<(TriMesh, Vec<[f32; 3]>)> {
+    let mut made = Vec::with_capacity(wanted.len());
+    let mut last: Option<Bare> = None;
+    for Wanted { of, paint } in wanted {
+        // (two patches of one surface, each another part's, are beside one another)
+        let bare = match last.take().filter(|bare| bare.of == *of) {
+            Some(bare) => bare,
+            None => Bare::of(of.clone(), spheres(of), paint.centre, spacing).await,
+        };
+        let of_atoms = colours(paint);
+        let mesh = bare.cut(paint, &of_atoms);
+        let colours = match &paint.potential {
+            Some(Potential { map, ends }) => by_potential(&mesh, paint.centre, map, *ends).0,
+            None => by_owner(&mesh, &of_atoms),
+        };
+        made.push((mesh, colours));
+        last = Some(bare);
+    }
+    made
 }
 
 /// The surfaces last made, and those being made.
@@ -269,12 +314,7 @@ impl Place {
         let work = Pending::awaiting(move || async move {
             let bare = match bare {
                 Some(bare) => bare,
-                None => Arc::new(Bare {
-                    mesh: host::surface(&spheres, paint.centre, spacing).await,
-                    of,
-                    spheres,
-                    origin: paint.centre,
-                }),
+                None => Arc::new(Bare::of(of, spheres, paint.centre, spacing).await),
             };
             let skin = bare.drawn(&paint, &colours);
             (bare, skin)

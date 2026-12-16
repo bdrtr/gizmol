@@ -10,6 +10,7 @@ use gizmo::prelude::*;
 use gizmo::renderer::components::MeshData;
 use gizmol_core::contour::Shape;
 use gizmol_core::map::{Cut, Map, Near};
+use gizmol_core::mesh::TriMesh;
 use gizmol_core::style::Stick;
 
 use crate::draw::{self, mesh_data, opaque, stick_copy};
@@ -45,6 +46,11 @@ pub struct Wanted {
 }
 
 impl Wanted {
+    /// Whether it is a surface seen through.
+    pub fn is_seen_through(&self) -> bool {
+        self.shape == Shape::SeeThrough
+    }
+
     /// Whether the same is drawn for both, but for where its origin is, and whether it is seen
     /// through.
     fn is_made_as(&self, other: &Wanted) -> bool {
@@ -231,7 +237,7 @@ impl Side {
             }
         }
         let are_lines = matches!(made.drawn, Drawn::Lines(_));
-        let shown = (want.on, are_lines, want.shape == Shape::SeeThrough);
+        let shown = (want.on, are_lines, want.is_seen_through());
         if self.shown != Some(shown) {
             self.shown = Some(shown);
             for (node, there) in [(self.surface, !are_lines), (self.lines, are_lines)] {
@@ -260,8 +266,31 @@ impl Side {
     }
 }
 
-/// Makes what `want` asks for, its positions relative to `origin`.
+/// Makes what `want` asks for, ready for the engine, its positions relative to `origin`.
 async fn make(want: &Wanted, origin: [f64; 3]) -> Made {
+    let (net, every) = net(want, origin).await;
+    let drawn = match net {
+        Net::Lines(lines) => Drawn::Lines(lines),
+        Net::Surface(mesh) => Drawn::Mesh(mesh_data(&mesh, &[want.colour; 2], None).prepared()),
+    };
+    Made {
+        drawn,
+        origin,
+        every,
+    }
+}
+
+/// What is made of a map, by itself.
+pub enum Net {
+    /// Triangles.
+    Surface(TriMesh),
+    /// The two ends of each line.
+    Lines(Vec<[[f32; 3]; 2]>),
+}
+
+/// Makes what `want` asks for, its positions relative to `origin`, and says of which of the map's points:
+/// all, every second, every third.
+pub async fn net(want: &Wanted, origin: [f64; 3]) -> (Net, usize) {
     let near = want.near.as_ref().map(|(points, reach)| Near {
         points,
         reach: *reach,
@@ -272,7 +301,7 @@ async fn make(want: &Wanted, origin: [f64; 3]) -> Made {
         origin,
         most: MOST_TRIANGLES,
     };
-    let (drawn, every) = match want.shape {
+    match want.shape {
         Shape::Lines => {
             // (a net has as many lines as triangles, or so)
             let cut = Cut {
@@ -280,18 +309,12 @@ async fn make(want: &Wanted, origin: [f64; 3]) -> Made {
                 ..cut
             };
             let shown = host::map_lines(&want.map, &cut).await;
-            (Drawn::Lines(shown.drawn), shown.every)
+            (Net::Lines(shown.drawn), shown.every)
         }
         Shape::Surface | Shape::SeeThrough => {
             let shown = host::map_surface(&want.map, &cut).await;
-            let data = mesh_data(&shown.drawn, &[want.colour; 2], None).prepared();
-            (Drawn::Mesh(data), shown.every)
+            (Net::Surface(shown.drawn), shown.every)
         }
-    };
-    Made {
-        drawn,
-        origin,
-        every,
     }
 }
 

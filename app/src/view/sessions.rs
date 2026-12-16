@@ -155,6 +155,36 @@ impl View {
         Ok(())
     }
 
+    /// Writes what is drawn as a 3D model, in a file to be chosen.
+    pub(super) fn choose_export(&mut self) {
+        let (folder, name) = (&self.folder, &self.models.each()[0].called);
+        let dialog = || Choosing::to_export(folder, name);
+        self.errands.choose(dialog, Then::Export);
+    }
+
+    /// Starts writing what is drawn into `out`, a 3D model, whose name says as what.
+    pub(super) fn export(&mut self, out: PathBuf) -> Result<(), String> {
+        let format = solid::Format::of(&out).ok_or("give a .glb or an .stl to write")?;
+        if self.errands.is_writing() {
+            return Err("a file is being written: one at a time".into());
+        }
+        let hides = self.are_seen_through().into_iter().map(draw::opacity);
+        let drawn = modelling::Drawn {
+            skins: self.surfaces_wanted().into_iter().zip(hides).collect(),
+            maps: self.maps_drawn(),
+            trajectory: self.trajectory.clone(),
+            polymer: self.polymer.clone(),
+            bonds: self.bonds.clone(),
+            plan: self.plan.clone(),
+            frame: self.frame(),
+            centre: self.eye.centre,
+        };
+        self.errands
+            .write(Writing::start_model(drawn, out.clone(), format));
+        self.note_done(Command::Model(out));
+        Ok(())
+    }
+
     /// The file its session is in, if it was saved in one or opened from it.
     pub fn saved_in(&self) -> Option<&Path> {
         self.documents.saved_in()

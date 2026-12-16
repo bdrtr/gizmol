@@ -18,6 +18,7 @@ use gizmo::core::IsHidden;
 use gizmo::prelude::*;
 use gizmo::renderer::gpu_types::CompactVertex;
 use gizmol_core::cartoon::Resolution;
+pub(crate) use gizmol_core::colour::linear;
 use gizmol_core::mesh::TriMesh;
 use gizmol_core::sky::Sky;
 use gizmol_core::style::{Ball, Shapes, Stick};
@@ -54,12 +55,21 @@ struct Surface {
 /// How much of what is inside a see-through surface it hides.
 const VEIL: f32 = 0.4;
 
+/// How much of what is behind it a surface hides.
+pub fn opacity(see_through: bool) -> f32 {
+    if see_through {
+        VEIL
+    } else {
+        1.0
+    }
+}
+
 /// A surface's material, white: each vertex's colour multiplies it.
 ///
 /// See-through, its nearest layer alone is drawn over what is inside: its far side and its inner
 /// walls would cover that up again, and the triangles of one mesh come in no order to blend.
 pub fn surface_material(see_through: bool, light: Light) -> MaterialDesc {
-    let opacity = if see_through { VEIL } else { 1.0 };
+    let opacity = opacity(see_through);
     MaterialDesc {
         is_transparent: see_through,
         albedo: Vec4::new(1.0, 1.0, 1.0, opacity),
@@ -378,15 +388,6 @@ pub fn stick_copy(stick: &Stick) -> CompactInstance {
         rotation,
         (from + to) * 0.5,
     )
-}
-
-/// sRGB (the element table's) to linear (what a material takes).
-pub(crate) fn linear(c: f32) -> f32 {
-    if c <= 0.04045 {
-        c / 12.92
-    } else {
-        ((c + 0.055) / 1.055).powf(2.4)
-    }
 }
 
 /// An sRGB colour, linear (what a material takes), opaque.

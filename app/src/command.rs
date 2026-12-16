@@ -154,6 +154,8 @@ pub enum Command {
     Table(Table, Option<PathBuf>),
     /// Writes the atoms of something, where they are shown, into a file other programs read.
     Write(Selection, PathBuf),
+    /// Writes what is drawn into a file, as a 3D model.
+    Model(PathBuf),
     /// Says how much of something water can touch.
     Area(Bare),
     /// Says what there is: the structures, what is drawn, the maps, the measurements, the views.
@@ -277,6 +279,7 @@ impl Command {
                 | Command::Film { .. }
                 | Command::Table(_, Some(_))
                 | Command::Write(..)
+                | Command::Model(_)
         )
     }
 
@@ -300,7 +303,10 @@ impl Command {
     /// The file it is for, if that is one of its own.
     fn path(&mut self) -> Option<&mut PathBuf> {
         match self {
-            Command::Save(path) | Command::Run(path) | Command::Write(_, path) => Some(path),
+            Command::Save(path)
+            | Command::Run(path)
+            | Command::Write(_, path)
+            | Command::Model(path) => Some(path),
             Command::Picture { out, .. } | Command::Film { out, .. } => Some(out),
             Command::Table(_, out) => out.as_mut(),
             Command::Trust(path) => path.as_mut(),

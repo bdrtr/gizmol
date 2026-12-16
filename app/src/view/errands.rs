@@ -1,5 +1,5 @@
 //! What the view waits for while the window goes on, each made on a thread of its own: the file
-//! dialog, entries being fetched, a picture, a film, a table, a file of atoms. One of each at a time;
+//! dialog, entries being fetched, a picture, a film, a table, a file for other programs. One of each at a time;
 //! what each is for, and how the last a command began ended, for a script's next line to begin.
 
 use gizmol_core::model::Archived;
@@ -31,6 +31,8 @@ pub(super) enum Then {
     SaveScript,
     /// These atoms are written in it.
     Write(Selection),
+    /// What is drawn is, as a 3D model.
+    Export,
 }
 
 /// What the view waits for.
@@ -50,7 +52,7 @@ pub(super) struct Errands {
     film: Option<Film>,
     /// The table being made, if one is.
     table: Option<Tabling>,
-    /// The file of atoms being written, if one is.
+    /// The file for other programs being written, if one is.
     writing: Option<Writing>,
     /// How the last that a command began ended, until it is asked.
     ended: Option<Outcome>,
@@ -58,7 +60,7 @@ pub(super) struct Errands {
 
 impl Errands {
     /// Whether a script's next line waits: for entries to be fetched, or a picture, a film, a
-    /// table or a file of atoms to be made. Not for the file dialog, which a script never opens.
+    /// table or a file for other programs to be made. Not for the file dialog, which a script never opens.
     pub(super) fn is_busy(&self) -> bool {
         self.fetching.is_some()
             || self.picture.is_some()
@@ -73,7 +75,9 @@ impl Errands {
             return Some(match then {
                 Then::Values => "values: choosing a table…".into(),
                 Then::Trust => "predicted aligned error: choosing a file…".into(),
-                Then::Save | Then::SaveScript | Then::Write(_) => "save: choosing a file…".into(),
+                Then::Save | Then::SaveScript | Then::Write(_) | Then::Export => {
+                    "save: choosing a file…".into()
+                }
                 _ => "open: choosing files…".into(),
             });
         }
@@ -173,7 +177,7 @@ impl Errands {
         self.table = Some(table);
     }
 
-    /// Whether a file of atoms is being written.
+    /// Whether a file for other programs is being written.
     pub(super) fn is_writing(&self) -> bool {
         self.writing.is_some()
     }
@@ -283,6 +287,13 @@ impl View {
                 };
                 self.write(&of, out)
             }
+            Then::Export => {
+                let path = paths.first().cloned().ok_or("no file was chosen")?;
+                self.export(match solid::Format::of(&path) {
+                    Some(_) => path,
+                    None => session::named_as(path, solid::Format::Glb.extension())?,
+                })
+            }
         }
     }
 
@@ -381,14 +392,14 @@ impl View {
         }
     }
 
-    /// Takes in a file of atoms that is written.
+    /// Takes in a file for other programs that is written.
     pub(super) fn follow_writing(&mut self) {
         let Some(writing) = self.errands.writing.take_if(|writing| writing.is_done()) else {
             return;
         };
         let written = writing.finish();
         if written.is_err() {
-            (self.record).let_go(|done| matches!(done, Command::Write(..)));
+            (self.record).let_go(|done| matches!(done, Command::Write(..) | Command::Model(_)));
         }
         self.end(written);
     }

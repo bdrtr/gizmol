@@ -68,7 +68,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   (`Scene::measures`; atomlar numarayla değil seçimle tutulur, `select::of_atom`, dosya yeniden okununca da bulunsun diye);
   `Spread` yazıları birbirinden kaçırır, dönerken yer değiştirmesinler diye son yerlerini korur. `writing.rs` + `writing/` (`write SEÇİM into DOSYA`, Ctrl+E): atomlar, çizildikleri yerde, PDB ya da mmCIF olarak; ikisinin ortak hazırlığı `List`: adı aynı
   zincirler ayrılır, adsız atomlar adlandırılır, bağ yalnız başkasının bilemeyeceği yerde (PDB'de CONECT; mmCIF'te kalıntı türünün bağları `_chem_comp_bond`'a, bir kalıntının kendine
-  özgü bağı `_struct_conn`'a). PDB'ye sığmayan reddedilir. Kristalin hücresi yazılmaz: uzay grubu saklanmıyor. Ölçüt: `--example rewritten` (113 gerçek dosya, yazıp geri okuyunca atom, bağ ve
+  özgü bağı `_struct_conn`'a). PDB'ye sığmayan reddedilir. `solid.rs` (`export DOSYA.glb|.stl`; uygulamada `modelling.rs` penceredekinden bağımsız kurar): çizilenin üçgenleri, 1 birim = 1 Å, parça başına bir nesne; bağın iki yarısı tek kapalı çubuktur (ortada sırt sırta iki yüz yazıcıya hatadır), top ayrıntısı sayıya göre, 12 milyon üçgenden çoğu reddedilir; ölçüt: Khronos'un glTF denetleyicisi, trimesh, Blender. Kristalin hücresi yazılmaz: uzay grubu saklanmıyor. Ölçüt: `--example rewritten` (113 gerçek dosya, yazıp geri okuyunca atom, bağ ve
   derece aynı) ve gemmi, Biopython, PyMOL. `vector.rs` ortak vektör işlemleri, `samples.rs`. `formats::read` `.gz`'yi açar (flate2, saf Rust; Gizmo'da zaten vardı).
 - `app/` (`gizmol`): `view.rs` durum ve kare döngüsü (yöntemleri konularına göre `view/`'da: `sessions`, `system`, `files`, `selection`, `lists`, `actions`, `pose`, `drawn`, `eye`, `commands`…), `models.rs` gösterilen yapılar (`Model`: izlenen dosyası, birimi, nereye
   yatırıldığı; `Models::system` hepsini tek `Trajectory` yapar; adlar burada tekilleşir, kapatınca değişmesin diye), `outline.rs` kutunun çizgileri (U; J `Model::whole`; bellekteki bir model — resim için alınan kopya — olduğu gibi kalır; G `Model::onto`: `moving` bütünlenmiş, `drawn` bir de yatırılmış hâli), `plots.rs` V'nin iki grafiği
@@ -96,7 +96,7 @@ bitiş ölçütü orada; biten maddeyi işaretle, sırayı sahibe sormadan deği
   `still.rs`'teki `a_session_is_drawn_as_it_was`; yeni bir anahtar ya da başka anlam `VERSION`'ı artırır), `controls.rs` yapılabilenler, tuşları ve menüleri tek tabloda, `menu.rs`
   üstteki çubuk (menüler + kimlik ve seçim alanları; yazılırken tuşlar çalışmaz), `fetch.rs` kimlikle açma (PDB, AlphaFold, haritalar: `Entry::is_map` — PDBe'nin `1iep-density`/`1iep-differences`'ı, EMDB'nin `EMD-11638`'i (wwPDB'nin sunucusundan; yazarların seviyesi yanındaki `.json`'da, `advised_level`); boyu önce sorulur: `Sizing`, 30 MB'tan büyüğü pencerede iki kez istenir (`Errands::ask_for`), komut sormaz; hangi harita: `maps_of`, dosyanın söylediği `Trajectory::archived`'dan; ölçüt `--example mapped`, gemmi ile 22 harita; önce BinaryCIF, yoksa metin: dosyanın adı indikten sonra belli olur, `found`), `hud.rs`, `view/pointer.rs` (fare molekülün üstünde: sürükleme, tıklama, tekerlek; `Gesture` basış bir panelde mi başladı, ne kadar gitti), `view/eye.rs` (`Eye`: kamera ve lamba varlıkları, döndüğü nokta, bütün görünümün çerçevesi, kırpma düzlemleri; tuşla yönlendirme, `aim`), `orbit.rs` (kamera; `eye_for` molekülü pencerenin
   panellerden, çerçeveden ve anahtardan kalan yerinin ortasına alır),
-  `selftest.rs` (`--test`, 151 denetim; `selftest.rs` ilk dosyayı, ortak yardımcıları ve sırayı tutar, her konu `selftest/` altında kendi dosyasının `check`'i: `protein.rs`, `dna.rs`, `sequence_panel.rs`, `menus.rs`, `surface.rs`, `several.rs`…; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
+  `selftest.rs` (`--test`, 152 denetim; `selftest.rs` ilk dosyayı, ortak yardımcıları ve sırayı tutar, her konu `selftest/` altında kendi dosyasının `check`'i: `protein.rs`, `dna.rs`, `sequence_panel.rs`, `menus.rs`, `surface.rs`, `several.rs`…; tıklamayı `world_to_screen` + fare konumuyla yapar; sondan önceki yedisi
   krambin, son dördü 1BNA'da başlar (H; sonra krambini PDB'den, ardından mmCIF'ten açar: ikisinde de 62 ikili bağ), sonra üçü dizi paneli (`UiPlugin`'li kendi
   `HeadlessFrames`'inde, harflere düğüm merkezinden tıklar), son altısı yüzey (kameraya en yakın köşesine tıklar), her biri kendi görünümünde; P denetimi GPU yoksa hata metnini kabul eder).
 - Renk doğruluğu (`app/src/background.rs`): ton eğrisi kapalı (`TonemapCurve::None`), parıltı, kenar karartması, gren ve
@@ -205,7 +205,7 @@ Işık `Generic`: gölge yok, bilerek (derinliği SSAO veriyor).
 
 ```bash
 cargo test --release --workspace   # çekirdek
-./target/release/gizmol --test     # görüntüleyici, 151 denetim
+./target/release/gizmol --test     # görüntüleyici, 152 denetim
 cargo fmt --all                    # biçim (rustfmt varsayılanı, 100 sütun)
 cargo clippy --workspace --all-targets -- -D warnings
 ```

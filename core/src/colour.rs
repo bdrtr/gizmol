@@ -481,6 +481,15 @@ const OFF: f64 = 1.4;
 /// scale.
 pub(crate) const BEYOND: [f32; 3] = [0.30; 3];
 
+/// A share of a colour, sRGB, as it adds up with others: linear, what a light and a 3D model take.
+pub fn linear(c: f32) -> f32 {
+    if c <= 0.04045 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
+}
+
 /// The colours that a `potential` gives the vertices of a surface whose positions are relative to
 /// `origin`: from red, `ends` under zero and below, through grey to blue, as much over it. And
 /// whether some of them are where the map does not reach, in a dark grey.

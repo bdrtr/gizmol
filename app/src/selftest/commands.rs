@@ -166,6 +166,7 @@ fn without_a_window(
     ));
 
     writes_atoms(dir, crambin, moving, checks);
+    writes_models(dir, crambin, checks);
 
     let lines = format!("open {}\n\nhide 99\nstyle licorice", named(crambin));
     let (_, done, world) = run_script(dir, &lines);
@@ -217,6 +218,66 @@ fn writes_atoms(dir: &Path, crambin: &Path, moving: &Path, checks: &mut Vec<(&'s
             && script.contains("write 1-10 into \"a part.cif\"")
             && over.is_err_and(|why| why.contains("is not written over"))
             && atoms(crambin).is_some_and(|t| t.elements.len() == 327),
+    ));
+}
+
+fn writes_models(dir: &Path, crambin: &Path, checks: &mut Vec<(&'static str, bool)>) {
+    let [model, shapes, again] =
+        ["drawn.glb", "for a printer.stl", "made.gzs"].map(|f| dir.join(f));
+    let lines = format!(
+        "open {}\nstyle cartoon\ndraw residue 10-12 as space filling\n\
+         draw residue 40 as see-through surface\nexport {}\nexport {}\nsave {}",
+        named(crambin),
+        named(&model),
+        named(&shapes),
+        named(&again)
+    );
+    let (said, done, _) = run_script(dir, &lines);
+    // The first chunk of the one is JSON, after 20 bytes; the other says after 80 how many it has.
+    let model = std::fs::read(&model).unwrap_or_default();
+    let number = |bytes: &[u8], at: usize| {
+        let four = bytes.get(at..at + 4)?.try_into().ok()?;
+        Some(u32::from_le_bytes(four) as usize)
+    };
+    let json = number(&model, 12).and_then(|size| model.get(20..20 + size));
+    let json: Option<serde_json::Value> = json.and_then(|json| serde_json::from_slice(json).ok());
+    let names: Option<Vec<String>> = json.and_then(|json| {
+        let names = json["nodes"].as_array()?.iter();
+        Some(
+            names
+                .filter_map(|n| Some(n["name"].as_str()?.to_string()))
+                .collect(),
+        )
+    });
+    let bytes = std::fs::read(&shapes).unwrap_or_default();
+    let count = number(&bytes, 80).unwrap_or_default();
+    let script = std::fs::read_to_string(&again).unwrap_or_default();
+    let (_, nothing, _) = run_script(
+        dir,
+        &format!("open {}\nhide all\nexport none.glb", named(crambin)),
+    );
+    checks.push((
+        "what is drawn is written as a 3D model, each part by its name, and nothing is not",
+        done.is_ok()
+            && said
+                .iter()
+                .any(|said| matches!(said, Said::Note(note) if note.contains("drawn.glb, ")))
+            && names.is_some_and(|names| {
+                let expected = [
+                    "residue 10-12, atoms",
+                    "the rest, ribbons",
+                    "residue 40, ribbons",
+                    "residue 40, surface",
+                ];
+                names == expected
+            })
+            && count > 10_000
+            && bytes.len() == 84 + 50 * count
+            && ["export drawn.glb\n", "export \"for a printer.stl\"\n"]
+                .iter()
+                .all(|line| script.contains(line))
+            && nothing.is_err_and(|why| why.contains("nothing is drawn"))
+            && !dir.join("none.glb").exists(),
     ));
 }
 

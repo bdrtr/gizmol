@@ -1,15 +1,17 @@
-//! Atoms written into a PDB or an mmCIF file ([`gizmol_core::writing`]), on a thread of its own while
-//! the window goes on.
+//! Files written for other programs, on a thread of their own while the window goes on: atoms as PDB or
+//! mmCIF ([`gizmol_core::writing`]), and what is drawn as a 3D model ([`gizmol_core::solid`]).
 
 use std::path::PathBuf;
 use std::sync::Arc;
 
 use gizmol_core::polymer::Polymer;
+use gizmol_core::solid;
 use gizmol_core::writing::{self, Format, Written};
 use gizmol_core::Trajectory;
 
 use crate::host::Pending;
 use crate::measuring;
+use crate::modelling::Drawn;
 use crate::script::Said;
 
 /// What is written: those of the atoms shown that are marked, in a frame.
@@ -21,7 +23,7 @@ pub struct Shown {
     pub frame: usize,
 }
 
-/// A file of atoms being written.
+/// A file being written.
 pub struct Writing(Pending<Result<Said, String>>);
 
 impl Writing {
@@ -42,6 +44,25 @@ impl Writing {
             wrote.map_err(|e| not_written(e.to_string()))?;
             let what = about(&written);
             Ok(Said::Note(format!("written: {}, {what}", out.display())))
+        }))
+    }
+
+    /// Starts writing what is `drawn` into `out`, a 3D model as `format` has it.
+    pub fn start_model(drawn: Drawn, out: PathBuf, format: solid::Format) -> Writing {
+        Writing(Pending::awaiting(move || async move {
+            let model = drawn.model().await.map_err(not_written)?;
+            let written = model.write(format).map_err(not_written)?;
+            let wrote = crate::host::write(&out, &written);
+            wrote.map_err(|e| not_written(e.to_string()))?;
+            let mut said = format!(
+                "written: {}, {} triangles",
+                out.display(),
+                model.triangles()
+            );
+            if format == solid::Format::Stl && !model.lines.is_empty() {
+                said += "; a map's lines are in no STL file: they are left out";
+            }
+            Ok(Said::Note(said))
         }))
     }
 

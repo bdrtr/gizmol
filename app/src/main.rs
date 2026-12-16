@@ -104,6 +104,7 @@ mod maps;
 mod marks;
 mod measuring;
 mod menu;
+mod modelling;
 mod models;
 mod mp4;
 mod notes;

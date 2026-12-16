@@ -43,6 +43,7 @@
 //! - [`paper`]: a picture's size in print: millimetres, and dots an inch.
 //! - [`site`]: the residues within reach of picked ones — a ligand's binding pocket.
 //! - [`sky`]: how much of the light from all around reaches each place of a drawing.
+//! - [`solid`]: what is drawn as a 3D model for other programs, GLB or STL.
 //! - [`samples`]: small molecules built from textbook geometry.
 //!
 //! Coordinates are Cartesian, in ångström, as `f64`: a trajectory's numbers are kept as the
@@ -96,6 +97,7 @@ mod sight;
 pub mod site;
 pub mod sky;
 pub mod smooth;
+pub mod solid;
 pub mod style;
 pub mod superpose;
 pub mod surface;
