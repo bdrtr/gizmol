@@ -263,7 +263,7 @@ impl Panel {
             let [x, y] = [along(bend.phi), 1.0 - along(bend.psi)];
             let x = corner.x + x * size.x - pointer.at.0;
             let y = corner.y + y * size.y - pointer.at.1;
-            x.hypot(y)
+            (x * x + y * y).sqrt()
         };
         if !widgets::covers(world, self.panel.square, pointer.at) {
             return;
@@ -463,7 +463,8 @@ fn dot(picture: &mut [u8], side: usize, at: [f32; 2], radius: f32, colour: [u8; 
     };
     for row in reach(at[1]) {
         for column in reach(at[0]) {
-            let far = (column as f32 + 0.5 - at[0]).hypot(row as f32 + 0.5 - at[1]);
+            let [x, y] = [column as f32 + 0.5 - at[0], row as f32 + 0.5 - at[1]];
+            let far = (x * x + y * y).sqrt();
             let part = (radius - far + 0.5).clamp(0.0, 1.0);
             let pixel = &mut picture[(row * side + column) * 4..][..3];
             for (under, over) in pixel.iter_mut().zip(colour) {

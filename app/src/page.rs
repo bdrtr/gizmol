@@ -284,13 +284,14 @@ mod tests {
                 // All of it in the picture, and no nearer the key's corner than its edge.
                 assert!(middle[0] - radius >= -0.1 && middle[0] + radius <= wide + 0.1);
                 let corner = [0, 1].map(|k| (middle[k] - key[k]).max(0.0));
-                assert!(corner[0].hypot(corner[1]) >= radius - 0.1, "{said}");
+                let far = (corner[0] * corner[0] + corner[1] * corner[1]).sqrt();
+                assert!(far >= radius - 0.1, "{said}");
                 // As large as it was, or else between the key and the edge.
                 let is_whole = (radius - whole).abs() < 0.1;
                 assert!(is_whole || middle[0] + radius > wide - 0.1, "{said}");
                 // In the middle, unless it would be under the key.
                 let is_moved = (middle[0] - wide / 2.0).abs() > 0.1;
-                let touches = (corner[0].hypot(corner[1]) - radius).abs() < 0.1;
+                let touches = (far - radius).abs() < 0.1;
                 assert!(!is_moved || touches, "{said}");
             }
         }

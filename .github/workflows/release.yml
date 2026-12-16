@@ -32,6 +32,18 @@ jobs:
       - name: Build and pack
         shell: bash
         run: packaging/pack.sh
+      # RHEL 9 and the clusters that run it have glibc 2.34, and what python/README.md says too.
+      - name: What it needs of glibc
+        if: runner.os == 'Linux'
+        run: |
+          tar xzOf dist/*.tar.gz --wildcards '*/gizmol' > program
+          needs=$(objdump -T program | grep -oE 'GLIBC_[0-9.]+' | sort -Vu | tail -1)
+          echo "$needs"
+          if [ "$(printf '%s\n' "$needs" GLIBC_2.34 | sort -V | tail -1)" != GLIBC_2.34 ]; then
+            objdump -T program | grep -F "($needs)"
+            exit 1
+          fi
+          rm program
       - uses: actions/setup-python@v6
         id: python
         with:

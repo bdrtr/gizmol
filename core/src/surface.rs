@@ -695,7 +695,7 @@ mod tests {
             .positions
             .iter()
             .filter(|p| p[0].abs() < 0.1)
-            .map(|p| f64::from(p[1].hypot(p[2])));
+            .map(|p| f64::from((p[1] * p[1] + p[2] * p[2]).sqrt()));
         let (low, high) = waist.fold((f64::MAX, 0.0f64), |(l, h), v| (l.min(v), h.max(v)));
         assert!(
             low > away - PROBE - 0.03 && high < away - PROBE + 0.03,

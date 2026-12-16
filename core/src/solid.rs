@@ -206,7 +206,7 @@ impl Unit {
             }
         }
         // Its edges are the pairs that are nearest, its faces the threes of those, turned outward.
-        let edge = 2.0 / golden.hypot(1.0) + 1e-6;
+        let edge = 2.0 / (golden * golden + 1.0).sqrt() + 1e-6;
         let near = |a: usize, b: usize| length(sub(corners[a], corners[b])) < edge;
         let mut triangles = Vec::new();
         for a in 0..12 {
@@ -713,7 +713,8 @@ mod tests {
             bytes[..4],
             model.pieces[0].mesh.positions[0][0].to_le_bytes()
         );
-        let reach = 2.0 * ((1.0 + 5f64.sqrt()) / 2.0) / ((1.0 + 5f64.sqrt()) / 2.0).hypot(1.0);
+        let golden = (1.0 + 5f64.sqrt()) / 2.0;
+        let reach = 2.0 * golden / (golden * golden + 1.0).sqrt();
         let most = places["max"][0].as_f64().expect("a number");
         assert!((most - 1.0 - reach).abs() < 1e-6, "{most}");
         // Red, as light adds up: the whole of it and none of the others.

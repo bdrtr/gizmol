@@ -1,0 +1,6 @@
+# What calls the C library's hypot needs glibc 2.35 once it is built on Ubuntu 22.04, as releases are: it would
+# not start on RHEL 9 and the clusters that run it, which have 2.34. A square root is as good here.
+disallowed-methods = [
+    { path = "f32::hypot", reason = "it needs glibc 2.35: write (x * x + y * y).sqrt()" },
+    { path = "f64::hypot", reason = "it needs glibc 2.35: write (x * x + y * y).sqrt()" },
+]
