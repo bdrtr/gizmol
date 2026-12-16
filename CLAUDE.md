@@ -224,6 +224,7 @@ testlerini çalıştırır ve taslağa koyar. Taslak yayımlanınca `pypi.yml` w
 PyPI'de sahibin hesabında "trusted publisher" kayıtlı (2026-12-12; `bdrtr/gizmol`, `pypi.yml`, ortam `pypi`), token yok.
 Bu üç ad değişirse PyPI'deki kayıt da değişmeli. Yayımlanınca `page.yml` de
 web sayfasını koyar (bdrtr.github.io/gizmol); sürümden önce sayfa burada pencere açmadan denenir: `web/build.sh`
-(`WASM_BINDGEN` ile `Cargo.lock`'taki sürüm), sonra playwright ile Chrome, `--headless=new --enable-unsafe-webgpu
+(`WASM_BINDGEN` ile `Cargo.lock`'taki sürüm; `web` profili boyuta göre derler, çekirdek ile video kodlayıcıyı hıza göre:
+hepsi boyuta göreyken yüzey %25 yavaştı), sonra playwright ile Chrome, `--headless=new --enable-unsafe-webgpu
 --enable-features=Vulkan --use-angle=vulkan` ve `VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/radeon_icd.json` (tümleşik AMD çizer;
 `web/index.html` Linux'ta `low-power` kartı ister: motorun istediği hızlı kart NVIDIA'dır, tarayıcı AMD'yle birleştirir, tuval boş kalır; ekran görüntüsünde tuval de var). Özellikler `docs/GUIDE.md`'de, README yeni gelen için kısa kalsın.

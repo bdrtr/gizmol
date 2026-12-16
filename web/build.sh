@@ -18,7 +18,10 @@ if [ "$have" != "$want" ]; then
 fi
 target="${CARGO_TARGET_DIR:-target}"
 cargo build --locked --profile "${GIZMOL_WEB_PROFILE:-web}" -p gizmol --target wasm32-unknown-unknown
-"$bindgen" --target web --no-typescript --out-dir web/pkg \
+# (without its functions' names, a twentieth of it: a panic says its file and line all the same)
+"$bindgen" --target web --no-typescript --remove-name-section --out-dir web/pkg \
   "$target/wasm32-unknown-unknown/${GIZMOL_WEB_PROFILE:-web}/gizmol.wasm"
+# How much of it there is to come, for the page to say (web/index.html).
+wc -c < web/pkg/gizmol_bg.wasm > web/pkg/size
 cp packaging/gizmol.png web/
 ls -l web/pkg/*.wasm

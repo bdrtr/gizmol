@@ -36,6 +36,7 @@ any of them may change how something works.
   menus, and ≤ and ≥ in the key to the colours were empty boxes. gizmol now has these signs itself.
 - Fixed: the page in a browser stayed black on a Linux computer with two graphics cards, and wherever it failed
   after it had started. It now asks for the card that draws the window, and says what failed.
+- The page in a browser says how much of gizmol has come, and there is a quarter less of it to fetch: 5.4 MB.
 
 ## [0.4.0] — 2026-12-15
 

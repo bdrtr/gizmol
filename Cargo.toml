@@ -101,11 +101,19 @@ opt-level = 2
 [profile.release]
 opt-level = 3
 
-# In a browser (`web/build.sh`): as release, as small as linking it whole makes it.
+# In a browser (`web/build.sh`) the program is fetched before it starts: small, but for what computes, the
+# surfaces and the films.
 [profile.web]
 inherits = "release"
-lto = "thin"
+opt-level = "s"
+lto = "fat"
 codegen-units = 1
+[profile.web.package.gizmol-core]
+opt-level = 3
+[profile.web.package.rusty_h264-encoder]
+opt-level = 3
+[profile.web.package.rusty_h264-common]
+opt-level = 3
 
 # While developing: `cargo run --profile fast -p gizmol -- file.xyz`. Incremental, small code units.
 [profile.fast]

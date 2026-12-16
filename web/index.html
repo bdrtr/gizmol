@@ -64,13 +64,34 @@
     // of `init`'s: it is heard here.
     window.addEventListener('error', (e) => fail(e.message || String(e.error || e)));
     window.addEventListener('unhandledrejection', (e) => fail(String(e.reason)));
+    // The program, 5 MB of it to fetch, as it comes: how much has is said, as over a slow line that is
+    // minutes. Its whole size is in a file beside it (web/build.sh), as the server tells the packed one's.
+    const arriving = async (address) => {
+      const [answer, whole] = await Promise.all([
+        fetch(address),
+        fetch('./pkg/size').then((size) => size.ok ? size.text() : '').then(Number),
+      ]);
+      if (!answer.ok) throw new Error('its program could not be fetched: ' + answer.status);
+      let come = 0;
+      const counted = new TransformStream({
+        transform(piece, on) {
+          come += piece.length;
+          on.enqueue(piece);
+          if (boot.classList.contains('failed') || !whole) return;
+          said.textContent = come < whole
+            ? 'Loading gizmol… ' + Math.floor(100 * come / whole) + '%'
+            : 'Starting gizmol…';
+        },
+      });
+      return new Response(answer.body.pipeThrough(counted), { headers: { 'Content-Type': 'application/wasm' } });
+    };
     if (!navigator.gpu) {
       fail('this browser has no WebGPU.');
     } else {
       try {
         readyTheCard();
         const { default: init } = await import('./pkg/gizmol.js');
-        await init();
+        await init({ module_or_path: await arriving(new URL('./pkg/gizmol_bg.wasm', location.href)) });
         // The window is there once the engine has added its canvas.
         const shown = () => document.querySelector('canvas') ? boot.hidden = !boot.classList.contains('failed') : requestAnimationFrame(shown);
         shown();
