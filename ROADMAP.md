@@ -189,6 +189,26 @@ symmetry puts beside a molecule is where gemmi puts it.
 - [x] A crystal's neighbours: the molecules its symmetry puts within a distance of what is selected.
 - [x] Several frames drawn at once: the models of an NMR entry, some of a run's.
 
+## 1.5 — How far a structure can be trusted, and what it says
+
+1.4 was for the figure; this is for the reading before it. Which residues a family keeps, how well a
+model fits its map, whether two domains of a prediction lie as drawn, what a long run comes down to:
+each is looked up in another program today, or in none.
+
+**Done when** someone with an AlphaFold model, a cryo-EM entry and a run of their own can say from
+gizmol alone which parts of each to believe; and every number shown for it is the one that the
+database, MolProbity or GROMACS gives.
+
+- [ ] Colour by values of one's own: a table with a number for each residue, such as how conserved it
+      is, drawn on the cartoon and on surfaces, with its key.
+- [ ] Structures laid over one another by what is selected: a pocket on a pocket, a domain on a domain.
+- [ ] An entry's map fetched with its identifier, of X-ray and of cryo-EM entries; how large it is
+      said first.
+- [ ] AlphaFold's predicted aligned error as a plot, where what is marked is selected on the model.
+- [ ] A Ramachandran plot: the residues whose backbone is doubtful, a click away.
+- [ ] The clusters of a run: a few frames that stand for all, and how much of the run each does.
+- [ ] What is drawn as a 3D model, GLB and STL, for slides and for printers.
+
 ## Not in 1.x
 
 Building and editing molecules, docking, running simulations: others do these well, and gizmol
@@ -208,3 +228,6 @@ other viewers there already.
 
 Then, with 1.4, back to the figure: what other viewers draw and gizmol does not. The colours first, as
 the smallest; the rest by a guess at how many figures need it, which whoever draws them may correct.
+
+1.5 turns from showing to judging. The two small ones first, which anyone may need; then by how often
+the answer is looked up elsewhere, again a guess.
