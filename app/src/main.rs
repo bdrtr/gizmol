@@ -37,6 +37,8 @@
 //! --box                        the box of a simulation, or a crystal's unit cell, drawn
 //! --as-filed                   a simulation's molecules as FILE has them, broken across its box,
 //!                              and not made whole
+//! --values scores.csv          residues coloured by the numbers a table has for them: a line has a
+//!                              chain, a number and a value; "scores.csv column grade from 1 to 9"
 //! --fit "chain A" | all        every frame laid over the first, by the alpha carbons of this
 //! --frames all | "1-1000 by 50" these frames of a run, or models of an entry, drawn at once
 //! --plot "chain A" | all       the plots of how far each frame is from the first (RMSD) and how much
@@ -138,6 +140,7 @@ use gizmol_core::scene::{Part, Role};
 use gizmol_core::select::Selection;
 use gizmol_core::site;
 use gizmol_core::style::Style;
+use gizmol_core::values::Given;
 
 use crate::background::Background;
 use crate::command::Size;
@@ -150,7 +153,7 @@ use crate::view::First;
 
 const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose] [--style STYLE] [--colour COLOURING] \
 [--background BACKGROUND] [--light LIGHT] [--outlines] [--depth-cue] [--key] [--size SIZE] \
-[--assembly NUMBER] [--neighbours 'within DISTANCE of SELECTION'] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--frames 'all, 1-20 or 1-1000 by 50'] [--plot SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
+[--assembly NUMBER] [--neighbours 'within DISTANCE of SELECTION'] [--values 'TABLE column NAME from LOW to HIGH'] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--frames 'all, 1-20 or 1-1000 by 50'] [--plot SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--level 'LEVEL as SHAPE around SELECTION'] [--scale NUMBER] \
 [--label SELECTION] [--label-atoms SELECTION] [--contacts SELECTION] [--polar-contacts SELECTION] [--contacts-percent SELECTION] [--polar-contacts-percent SELECTION] [--measure 'ATOM to ATOM...'] \
 [--around SELECTION] [--select SELECTION] [--text-size SIZE] [--image OUT.png [--interface] | --film OUT.mp4 [--film-of turn|run|views] [--seconds SECONDS]] \
@@ -163,8 +166,8 @@ const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose
   RUN: a trajectory of the structure before it, XTC, TRR, DCD or Amber's; several are one after another
   IDENTIFIER: an entry of the PDB (4hhb), or a UniProt accession (P69905) for AlphaFold's model
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface
-  COLOURING: standard, chain, rainbow, b-factor, confidence, charge, hydrophobicity, potential, structure (each of several a colour),
-             or one for everything: orange, ff8c00
+  COLOURING: standard, chain, rainbow, b-factor, confidence, charge, hydrophobicity, values (of --values), potential,
+             structure (each of several a colour),             or one for everything: orange, ff8c00
   BACKGROUND: grey, white, black, transparent (with --image)
   LIGHT: standard (a lamp's), soft (from all around: dark where it is deep), flat (none: plain colours)
   SIZE: a picture's in print, as 85x60mm, '3.5x2.5in 600dpi' (300 unless given); or its pixels, as
@@ -172,6 +175,7 @@ const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose
   SELECTION: which atoms, as in chain A and 40-60, ligand, HEM, within 5 of ligand
   ATOM: a selection of one, as in chain A and 87 and atom NE2, or #657
   FRAMES: how many each frame of a run is drawn the mean of, 3, 5, 7…: it, and as many before as after
+  TABLE: text with a line for each residue, its chain, number and value; column NAME and from LOW to HIGH may be left out
   NUMBER: which of the biological assemblies FILE states, from 1; none for its atoms as listed";
 
 /// What a run is smoothed over, for who gave another number.
@@ -320,6 +324,24 @@ fn parse(args: &[String]) -> Result<Job, String> {
                 };
             }
             "--frames" => look.ensemble = Some(Ensemble::read(value("--frames")?)?),
+            "--values" => {
+                let given = value("--values")?;
+                let is_file = host::is_there(Path::new(given));
+                let from = match is_file {
+                    true => Given {
+                        file: given.into(),
+                        column: None,
+                        ends: None,
+                    },
+                    false => {
+                        command::read_values(given).map_err(|e| format!("--values {given}: {e}"))?
+                    }
+                };
+                look.values = Some(from);
+                if look.colouring == Colouring::default() {
+                    look.colouring = Colouring::Values;
+                }
+            }
             "--neighbours" => look.around = Some(Around::read(value("--neighbours")?)?),
             "--background" => {
                 let name = value("--background")?;
@@ -917,6 +939,19 @@ mod tests {
         assert_eq!(
             parsed("--frames '1-1000 by 50'"),
             Ok(Job::View(Vec::new(), frames))
+        );
+        let values = view::Look {
+            values: Some(Given {
+                file: "my scores.csv".into(),
+                column: Some("grade".into()),
+                ends: Some([1.0, 9.0]),
+            }),
+            colouring: Colouring::Values,
+            ..plain.clone()
+        };
+        assert_eq!(
+            parsed("--values '\"my scores.csv\" column grade from 1 to 9'"),
+            Ok(Job::View(Vec::new(), values))
         );
         assert_eq!(
             parsed("--neighbours 'within 4.5 of chain A'"),

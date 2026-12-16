@@ -18,6 +18,7 @@ use gizmol_core::notes::Measured;
 use gizmol_core::paper::Paper;
 use gizmol_core::scene::{Part, Role, Scene};
 use gizmol_core::select::Selection;
+use gizmol_core::values::Given;
 use serde::Deserialize;
 
 use crate::background::Background;
@@ -201,6 +202,11 @@ mod tests {
                     superposed: true,
                     around: Some(Around::read("within 4.5 of ligand").expect("it is one")),
                     ensemble: Some(Ensemble::read("1-1000 by 50").expect("it is one")),
+                    values: Some(Given {
+                        file: folder.join("md").join("my scores.csv"),
+                        column: Some("the \"grade\"".into()),
+                        ends: Some([9.0, -1e-7]),
+                    }),
                 },
                 pose: Pose {
                     scene: Scene {
@@ -347,6 +353,7 @@ mod tests {
         assert!(read.state.arranged.superposed);
         assert_eq!(read.state.arranged.around, was.state.arranged.around);
         assert_eq!(read.state.arranged.ensemble, was.state.arranged.ensemble);
+        assert_eq!(read.state.arranged.values, was.state.arranged.values);
         let each = read.state.arranged.each.iter();
         for (read, was) in each.zip(&was.state.arranged.each) {
             let mut read = read.clone();

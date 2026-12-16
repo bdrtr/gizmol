@@ -199,7 +199,7 @@ each is looked up in another program today, or in none.
 gizmol alone which parts of each to believe; and every number shown for it is the one that the
 database, MolProbity or GROMACS gives.
 
-- [ ] Colour by values of one's own: a table with a number for each residue, such as how conserved it
+- [x] Colour by values of one's own: a table with a number for each residue, such as how conserved it
       is, drawn on the cartoon and on surfaces, with its key.
 - [ ] Structures laid over one another by what is selected: a pocket on a pocket, a domain on a domain.
 - [ ] An entry's map fetched with its identifier, of X-ray and of cryo-EM entries; how large it is

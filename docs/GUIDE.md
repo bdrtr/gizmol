@@ -198,18 +198,59 @@ C steps through them.
   over, and of balls and sticks the carbons and beads. Ligands, modified amino acids and DNA are as in the
   standard colours. Where a ligand lies in a greasy pocket is seen on the surface round it:
   `gizmol 1iep --style surface --colour hydrophobicity`.
+- **Values**: each residue by [a number of your own](#values-of-your-own), out of a table.
 - **Potential**: a surface by an electrostatic potential whose [map](#the-potential-on-a-surface) is
   open, red under zero and blue over it. Atoms and the cartoon are as in the standard colours.
 
 The text in the corner says what the ends of a scale are.
 
-The colours of chains, the rainbow, structures, contacts, confidence, hydrophobicity and of maps can be told apart by someone who
+The colours of chains, the rainbow, values, structures, contacts, confidence, hydrophobicity and of maps can be told apart by someone who
 does not see red or green as others do: their least difference is checked as it looks to eyes without the cones
 for either, not only to all three. Where a figure has few chains, the first four are the farthest apart.
 
+### Values of your own
+
+How conserved each residue is, what its mutations do, how fast it exchanges: whatever a table has a number
+of for each residue is drawn on the cartoon and on surfaces. The Colour menu's last item asks for the
+table's file; as a command and an option it is
+
+```text
+values conservation.csv
+values scores.csv column "grade" from 1 to 9
+gizmol 4hhb --values "scores.csv column grade from 9 to 1" --style surface --key --image grades.png
+```
+
+A table is text with a line for each residue, its columns apart by commas, semicolons, tabs or blanks:
+
+```text
+chain,number,grade
+A,45,8.2
+A,46,3.1
+```
+
+- The residue's number is as its file's authors have it, with the insertion code if it has one (`52A`). Its
+  column is called `number`, `residue number`, `resi`, `position` or the like; the chain's `chain`. Where the
+  first line names no columns, the first of whole numbers is the residues', and one before it the chains'.
+  `A:45` in one column is read too.
+- Without a chain, a line is of that residue in every chain. A column `structure` says which of
+  [several](#several-structures) it is of. The copies a chain has in an assembly have its values.
+- The value is the last column of numbers, or the one named after `column`. Of several lines for one
+  residue, such as each of its mutations, it is the mean.
+- The colours go from blue at the lowest, through grey, to red at the highest; where some values are under
+  zero and others over it, as far on both sides, so that grey is zero. `from 1 to 9` has them end there, and
+  `from 9 to 1` has them the other way round.
+- **A residue that the table has no value for is yellow**, not grey, so that it is not taken for a middling
+  one; the key says `no value`. Of balls and sticks the carbons have the colour. Ligands and water without
+  a value are as in the standard colours.
+
+The tables gizmol writes are read too: `rmsf all into moves.csv` and then `values moves.csv` draws how much
+each residue moves on the structure, and `areas all into open.csv` how open each is. The values are for what
+is shown, whatever is coloured by them: `draw chain B as surface, values`. `values off` takes them away. A
+session and a script name the table's file and do not hold it, so keep it beside them.
+
 ### A colour of your own
 
-**Ctrl+Shift+C** (Cmd+Shift+C on a Mac), or the Colour menu's last item, asks for one: one of
+**Ctrl+Shift+C** (Cmd+Shift+C on a Mac), or the Colour menu, asks for one: one of
 [the names CSS has](https://www.w3.org/TR/css-color-4/#named-colors), as `orange` or `dark green`, or its
 numbers, as `#ff8c00`. With something selected it is for that alone, so chain A in orange and its
 ligand in green are two selections and two colours. As commands:
@@ -758,7 +799,8 @@ parts of its own it has those and none of the session's; `part = []` before its 
 
 Later parts lie over earlier ones. At the top, `superpose = true` lays the structures over the first,
 `neighbours = "within 5 of ligand"` shows what their crystals have there, `frames = "1-1000 by 50"`
-draws those of a run at once,
+draws those of a run at once, a table `[values]` with a `file`, and a `column` and `ends = [1, 9]` if need
+be, has the [values](#values-of-your-own) that residues are coloured by,
 `box = true` draws the box, and `frame` is the one shown, counted from 1. A session of a later version of gizmol's format is refused
 by an earlier gizmol, not half shown.
 
@@ -925,7 +967,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | Files | `open FILE or IDENTIFIER...`, `add` the same beside what is shown, `close NAME`, `call NAME NEW`, `save FILE.gizmol` or `.gzs`, `run FILE`; `fetch` asks in the window, where `resume` opens what was shown the last time |
 | Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `conformations all` or `first`, `superpose on` or `off` |
 | A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `frames all`, `frames 1-1000 by 50` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` in the window |
-| All of it | `style cartoon`, `colour chain`, `colour orange`, `clear` |
+| All of it | `style cartoon`, `colour chain`, `colour orange`, `values FILE column NAME from LOW to HIGH` or `off`, `clear` |
 | Some of it | `draw SELECTION as STYLE, COLOURING`, `hide`, `label`, `label-atoms`, `contacts` and `polar-contacts SELECTION`, `contacts-percent` and `polar-contacts-percent SELECTION` with [how much of a run each is there](#through-a-run), `around SELECTION` for the residues within 5 Å, `site SELECTION` for itself alone; `hide nothing`, and so on, takes those away |
 | What is in the list | `part 2 off`, `on`, `up`, `down`, `remove` or `as licorice, chain`; `list` says what there is |
 | Selected | `select SELECTION` or `nothing`, `extend around` or `chains`, `invert`; `style` and `colour` are then for that |
@@ -1044,8 +1086,9 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 
 --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface
 --colour standard | chain | rainbow | b-factor | confidence | charge |
-         hydrophobicity | potential | structure
+         hydrophobicity | values | potential | structure
 --colour orange | ff8c00                            everything in a colour of your own
+--values "TABLE column NAME from LOW to HIGH"       residues by the numbers a table has for them
 --background grey | white | black | transparent     transparent with --image
 --light standard | soft | flat                      a lamp's, from all around, none
 --outlines                                          lines round what is in front of something else

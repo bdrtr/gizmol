@@ -23,6 +23,11 @@ turned = [0.3, -0.33333334] # about the vertical and over the horizon, radians
 distance = 1e-7 # Å, to the point looked at
 centre = [1.0, -0.6666666666666666, 1e21]
 
+[values] # what residues are coloured by
+file = "md/my scores.csv"
+column = "the \"grade\""
+ends = [9.0, -1e-7] # of its colours
+
 
 [[structure]]
 entry = "4HHB"

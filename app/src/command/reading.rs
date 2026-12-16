@@ -92,6 +92,36 @@ pub(super) fn selection(text: &str) -> Result<Selection, String> {
     Selection::parse(text).map_err(|e| e.to_string())
 }
 
+/// A table of values, as `scores.csv column grade from 1 to 9` says it.
+pub fn read_values(text: &str) -> Result<Given, String> {
+    let words = split(text)?;
+    let words: Vec<&str> = words.iter().map(String::as_str).collect();
+    let [file, rest @ ..] = &words[..] else {
+        return Err("give the table's file".into());
+    };
+    let (column, rest) = match rest {
+        ["column", name, rest @ ..] => (Some(name.to_string()), rest),
+        rest => (None, rest),
+    };
+    let end = |text: &str| number(text, f32::MIN..=f32::MAX);
+    let ends = match rest {
+        [] => None,
+        ["from", first, "to", last] => Some([end(first)?, end(last)?]),
+        _ => {
+            return Err(
+                "after the file come its column and the ends of the colours: \
+                        column NAME from LOW to HIGH"
+                    .into(),
+            )
+        }
+    };
+    Ok(Given {
+        file: file.into(),
+        column,
+        ends,
+    })
+}
+
 /// What an area is of, and what is beside it.
 pub(super) fn bare(text: &str) -> Result<Bare, String> {
     let (of, beside) = match text.rsplit_once(" beside ") {

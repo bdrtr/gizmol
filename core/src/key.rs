@@ -15,6 +15,7 @@ use crate::measure::signed;
 use crate::polymer::{NucleicAcid, Polymer};
 use crate::scene::Plan;
 use crate::secondary::Secondary;
+use crate::values;
 use crate::{Bead, Element, Particle, Trajectory};
 
 /// A line of a key.
@@ -126,7 +127,7 @@ struct Drawn<'a> {
     /// Whether each atom has a number this colours by; none for a colouring by no number.
     valued: Option<Vec<bool>>,
     /// Whether each atom drawn has the colour that someone chose for its part, or its residue's by its
-    /// hydrophobicity, and not its element's; and what the parts of the first are of.
+    /// hydrophobicity or its value, and not its element's; and what the parts of the first are of.
     own: Vec<bool>,
     said: String,
 }
@@ -156,13 +157,24 @@ impl<'a> Drawn<'a> {
             let parts = plan.drawing().into_iter().filter(|&k| is_its(k));
             said.extend(parts.map(|k| plan.said(k)));
         }
-        let numbers = (colouring == Colouring::Hydrophobicity).then(|| of_atoms(trajectory));
-        if let Some(numbers) = &numbers {
+        // Whether each atom is of a residue that is coloured by a number, or by having none.
+        let of_residues: Option<Vec<bool>> = match colouring {
+            Colouring::Hydrophobicity => {
+                let numbers = of_atoms(trajectory);
+                Some(numbers.iter().map(Option::is_some).collect())
+            }
+            Colouring::Values if trajectory.values.is_some() => {
+                let colours = values::colours(trajectory, polymer);
+                Some(colours.iter().map(Option::is_some).collect())
+            }
+            _ => None,
+        };
+        if let Some(coloured) = &of_residues {
             // (of a ball its carbons have it, and of a surface every atom)
-            let has = |(i, number): (usize, &Option<f32>)| {
-                number.is_some() && (trajectory.particle(i).is_painted() || !atoms[i])
+            let has = |(i, has): (usize, &bool)| {
+                *has && (trajectory.particle(i).is_painted() || !atoms[i])
             };
-            own.extend(numbers.iter().enumerate().map(has));
+            own.extend(coloured.iter().enumerate().map(has));
         }
         // A surface coloured by a potential has none of its atoms' colours, nor has one in a colour of
         // one's own.
@@ -175,10 +187,7 @@ impl<'a> Drawn<'a> {
         let valued = match colouring {
             Colouring::BFactor | Colouring::Confidence => Some(colouring.valued(trajectory)),
             Colouring::Charge => Some(trajectory.charges.iter().map(|q| q.is_finite()).collect()),
-            Colouring::Hydrophobicity => {
-                numbers.map(|numbers| numbers.iter().map(Option::is_some).collect())
-            }
-            _ => None,
+            _ => of_residues,
         };
         Drawn {
             colouring,
@@ -268,6 +277,23 @@ impl<'a> Drawn<'a> {
                 let ends = ["−4.5", "+4.5"].map(String::from);
                 let of = "hydrophobicity (Kyte–Doolittle)";
                 lines.push(scale(of, ends, hydrophobicity::along));
+            }
+            Colouring::Values if self.has_values() => {
+                if let Some(values) = &t.values {
+                    let is_coloured = |i: &usize| self.own[*i];
+                    let atoms = (0..self.atoms.len()).filter(|&i| self.atoms[i]);
+                    let coloured = atoms.filter(is_coloured).chain(self.traces());
+                    let has = |i: usize| !values.atoms[i].is_nan();
+                    let (with, without): (Vec<_>, Vec<_>) = coloured.partition(|&i| has(i));
+                    if !with.is_empty() {
+                        lines.push(scale(&values.of, values.ends_said(), |along| {
+                            colour::on_scale(2.0 * along)
+                        }));
+                    }
+                    if !without.is_empty() {
+                        lines.push(Entry::Colour(values::UNKNOWN, "no value".into()));
+                    }
+                }
             }
             Colouring::Potential if self.has_surface => {
                 if let Some(Potential {
@@ -430,7 +456,14 @@ impl<'a> Drawn<'a> {
         };
         let is_by_element = |i: usize| match &self.valued {
             _ if self.own.get(i) == Some(&true) => false,
-            Some(_) if self.colouring == Colouring::Hydrophobicity => true,
+            Some(_)
+                if matches!(
+                    self.colouring,
+                    Colouring::Hydrophobicity | Colouring::Values
+                ) =>
+            {
+                true
+            }
             Some(valued) => !valued[i],
             None => colours[i] == t.particle(i).color(),
         };
@@ -564,6 +597,33 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn values_of_one_s_own_are_a_scale_and_a_grey_where_there_is_none() {
+        let t = pdb::parse(CRAMBIN).expect("it reads");
+        let rows: String = (1..40).map(|k| format!("{k},{}\n", k * k)).collect();
+        let table = format!("number,conservation\n{rows}");
+        let table = crate::values::Table::read(&table, None).expect("it is one");
+        let t = t.with_values(&table, "mine", None).expect("it has them");
+        for style in Style::ALL {
+            let figure = Figure::of(&t, &[&format!("all as {}, values", style.name())]);
+            assert!(
+                figure.is_explained(),
+                "{}: {:?}",
+                style.name(),
+                figure.said()
+            );
+            let said = figure.said();
+            assert!(
+                said.contains(&"conservation: 1 … 1521".to_string()),
+                "{said:?}"
+            );
+            assert!(said.contains(&"no value".to_string()), "{said:?}");
+        }
+        // Of what has a value alone, there is none without.
+        let figure = Figure::of(&t, &["1-5 as licorice, values"]);
+        assert!(!figure.said().contains(&"no value".to_string()));
     }
 
     #[test]

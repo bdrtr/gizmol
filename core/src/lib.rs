@@ -96,6 +96,7 @@ pub mod surface;
 pub mod tables;
 pub mod together;
 pub mod unit_cell;
+pub mod values;
 mod vector;
 pub mod whole;
 pub mod writing;

@@ -141,6 +141,7 @@ impl Trajectory {
             structures,
             crystal: None,
             neighbours,
+            values: None,
         }
     }
 }

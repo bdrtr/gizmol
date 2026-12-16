@@ -128,6 +128,7 @@ impl View {
                 self.show_assembly(of, *which);
             }
             Command::Neighbours(around) => self.show_neighbours(around.clone())?,
+            Command::Values(from) => self.give_values(from.clone())?,
             Command::Ensemble(which) => self.show_ensemble(which.clone())?,
             Command::Fit(by) => self.fit(by.clone())?,
             Command::Smooth(beside) => self.smooth(*beside)?,
@@ -510,6 +511,8 @@ impl View {
             .filter(|_| self.models.have_neighbours());
         let ensemble = &mut state.arranged.ensemble;
         *ensemble = ensemble.take().filter(|_| self.models.has_ensemble());
+        let values = &mut state.arranged.values;
+        *values = values.take().filter(|_| self.trajectory.values.is_some());
         let own: Vec<Own> = self.models.each().iter().map(Model::own).collect();
         for (shown, own) in state.arranged.each.iter_mut().zip(&own) {
             shown.whole |= !own.has_box;

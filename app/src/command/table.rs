@@ -96,6 +96,15 @@ pub(super) const WORDS: &[Word] = &[
         },
     ),
     word(
+        "values",
+        "FILE [column NAME] [from LOW to HIGH], or off",
+        "colours residues by the numbers a table has for them",
+        |rest| match rest {
+            "off" => Ok(Command::Values(None)),
+            rest => Ok(Command::Values(Some(read_values(rest)?))),
+        },
+    ),
+    word(
         "conformations",
         "all or first",
         "of the residues that have several",

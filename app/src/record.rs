@@ -283,6 +283,14 @@ impl Replay {
             self.say(Command::Ensemble(wanted.ensemble.clone()));
             (self.frame, self.camera) = (0, None);
         }
+        if self.arranged.values != wanted.values {
+            self.say(Command::Values(wanted.values.clone()));
+            // (with them everything is coloured by them)
+            if wanted.values.is_some() {
+                let style = self.scene.look().0;
+                self.scene.draw_all((style, Colouring::Values));
+            }
+        }
         self.arranged = wanted.clone();
     }
 
@@ -376,6 +384,7 @@ impl Replay {
             superposed: false,
             around: None,
             ensemble: None,
+            values: None,
         };
         for (shown, own) in each.iter().zip(&moment.own) {
             let called = free_name(&own.name, |name| self.is_taken(name));

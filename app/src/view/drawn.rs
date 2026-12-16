@@ -115,6 +115,7 @@ fn redraw(world: &mut World, view: &mut View) {
     view.is_beyond = is_beyond;
     let legends = legends.filter_map(|c| match c {
         Colouring::Potential => Some(view.potential_said(is_beyond)),
+        Colouring::Values => view.models.without_values().or_else(|| c.legend(t)),
         c => c.legend(t),
     });
     let mut legend: Vec<String> = legends.collect();

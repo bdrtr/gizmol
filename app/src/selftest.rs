@@ -24,6 +24,7 @@ mod simulation;
 mod surface;
 mod timeline;
 mod tour;
+mod values;
 
 use std::cell::Cell;
 use std::path::Path;
@@ -634,6 +635,7 @@ pub fn run() -> bool {
     sequence_panel::check(&dir, &mut checks);
     assemblies::check(&dir, &mut checks);
     ensemble::check(&dir, &mut checks);
+    values::check(&dir, &mut checks);
     several::check(&dir, &mut checks);
     notes::check(&dir, &mut checks);
     history::check(&dir, &mut checks);

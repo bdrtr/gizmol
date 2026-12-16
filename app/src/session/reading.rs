@@ -35,6 +35,7 @@ struct File {
     picked: Vec<String>,
     selected: Option<Said>,
     view: Seen,
+    values: Option<ValuesOf>,
     #[serde(default)]
     structure: Vec<Structure>,
     #[serde(default)]
@@ -53,6 +54,14 @@ struct Said {
     of: String,
     #[serde(default = "one")]
     frame: usize,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ValuesOf {
+    file: String,
+    column: Option<String>,
+    ends: Option<[f32; 2]>,
 }
 
 #[derive(Deserialize)]
@@ -405,6 +414,11 @@ impl Session {
         let stops: Vec<Stop> = stops.collect::<Result<_, _>>()?;
         let around = file.neighbours.as_deref().map(Around::read).transpose()?;
         let ensemble = file.frames.as_deref().map(Ensemble::read).transpose()?;
+        let values = file.values.map(|of| Given {
+            file: find(&of.file, folder),
+            column: of.column,
+            ends: of.ends,
+        });
         Ok(Session {
             state: State {
                 arranged: Arranged {
@@ -412,6 +426,7 @@ impl Session {
                     superposed: file.superpose,
                     around,
                     ensemble,
+                    values,
                 },
                 pose,
                 chosen: Chosen {

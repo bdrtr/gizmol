@@ -93,6 +93,32 @@ impl View {
         Ok(())
     }
 
+    /// Gives the residues the values of the table `from` and colours what is selected, or everything, by
+    /// them; or with none takes them away.
+    pub(super) fn give_values(&mut self, from: Option<Given>) -> Result<(), String> {
+        let with = self.models.give_values(from.as_ref(), &self.trajectory)?;
+        self.load(with.into());
+        if from.is_none() {
+            return Ok(());
+        }
+        self.restyle((self.look().0, Colouring::Values));
+        let of = self.trajectory.values.as_ref().map(|values| &values.of);
+        let (with, without) = self.trajectory.valued(&self.polymer);
+        let residues = if with == 1 {
+            "residue has"
+        } else {
+            "residues have"
+        };
+        let without = match without {
+            0 => String::new(),
+            1 => ", 1 has none".into(),
+            count => format!(", {count} have none"),
+        };
+        let of = of.map_or("", String::as_str);
+        self.say(format!("{of}: {with} {residues} a value{without}"));
+        Ok(())
+    }
+
     /// Why there is no run to play, to plot or to count in.
     pub(super) fn no_run(&self) -> &'static str {
         match self.models.has_ensemble() {

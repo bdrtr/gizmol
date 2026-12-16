@@ -14,6 +14,8 @@ pub(super) enum Then {
     Session(PathBuf),
     /// These files, some of which they are, are shown, beside what is or in its place.
     These(Vec<PathBuf>, bool),
+    /// The table in the one has the values that are coloured by.
+    Values,
     /// What is shown is saved in the one.
     Save,
     /// The script that makes it is.
@@ -56,6 +58,7 @@ impl Errands {
     pub(super) fn doing(&self) -> Option<String> {
         if let Some((_, then)) = &self.choosing {
             return Some(match then {
+                Then::Values => "values: choosing a table…".into(),
                 Then::Save | Then::SaveScript | Then::Write(_) => "save: choosing a file…".into(),
                 _ => "open: choosing files…".into(),
             });
@@ -158,6 +161,13 @@ impl View {
             .choose(|| Choosing::start(folder, beside), then);
     }
 
+    /// Opens the file dialog for a table of values, to colour by them.
+    pub(super) fn choose_values(&mut self) {
+        let folder = &self.folder;
+        self.errands
+            .choose(|| Choosing::of_values(folder), Then::Values);
+    }
+
     /// Does with the files at `paths` what they were chosen or fetched for.
     fn follow_on(&mut self, then: Then, paths: &[PathBuf]) -> Result<(), String> {
         match then {
@@ -165,6 +175,14 @@ impl View {
             Then::Beside => self.open(paths, true),
             Then::Session(path) => self.open(&[path], false),
             Then::These(paths, beside) => self.open(&paths, beside),
+            Then::Values => {
+                let file = paths.first().cloned().ok_or("no file was chosen")?;
+                self.give_values(Some(Given {
+                    file,
+                    column: None,
+                    ends: None,
+                }))
+            }
             Then::Save | Then::SaveScript => {
                 let path = paths.first().cloned().ok_or("no file was chosen")?;
                 match then {

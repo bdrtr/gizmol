@@ -26,6 +26,7 @@ use gizmol_core::scene::{Part, Role};
 use gizmol_core::select::Selection;
 use gizmol_core::site;
 use gizmol_core::style::Style;
+use gizmol_core::values::Given;
 
 use crate::controls::Action;
 use crate::fetch::Entry;
@@ -40,8 +41,8 @@ mod reading;
 mod table;
 mod writing;
 
-pub use reading::read_size;
 use reading::{read_action, without_remark};
+pub use reading::{read_size, read_values};
 pub use table::help;
 use table::{unknown, WORDS};
 
@@ -67,6 +68,8 @@ pub enum Command {
     Assembly(Option<usize>, Option<String>),
     /// Shows what crystals' symmetry puts beside the structures, or nothing of it.
     Neighbours(Option<Around>),
+    /// Gives the residues the values of a table and colours by them, or takes them away.
+    Values(Option<Given>),
     /// Lays every frame over the one shown by this, or leaves them as they move.
     Fit(Option<Selection>),
     /// Draws these frames of every run at once, or one at a time.
@@ -293,6 +296,7 @@ impl Command {
             Command::Save(path) | Command::Run(path) | Command::Write(_, path) => Some(path),
             Command::Picture { out, .. } | Command::Film { out, .. } => Some(out),
             Command::Table(_, out) => out.as_mut(),
+            Command::Values(from) => from.as_mut().map(|from| &mut from.file),
             _ => None,
         }
     }
@@ -366,6 +370,12 @@ mod tests {
         let picture = read("picture \"run/a b.png\"").in_folder(&folder);
         assert_eq!(names(&picture), [whole.with_extension("png")]);
         assert_eq!(read("run -").in_folder(&folder), read("run -"));
+        let table = |name: &str| read(&format!("values {name} from 1 to 9"));
+        let table_there = super::writing::written(&whole.with_extension("csv").to_string_lossy());
+        assert_eq!(
+            table("\"run/a b.csv\"").in_folder(&folder),
+            table(&table_there)
+        );
         // The other way round, what was opened being whole paths; one elsewhere stays as it is.
         let back = |command: Command, folder: &std::path::Path| {
             let named = command.named_from(folder);

@@ -48,6 +48,21 @@ impl Display for Command {
             }
             Command::Neighbours(None) => f.write_str("neighbours off"),
             Command::Neighbours(Some(around)) => write!(f, "neighbours {around}"),
+            Command::Values(None) => f.write_str("values off"),
+            Command::Values(Some(Given { file, column, ends })) => {
+                // (without the marks it would take them away)
+                match file.as_os_str() == "off" {
+                    true => f.write_str("values \"off\"")?,
+                    false => write!(f, "values {}", Path(file))?,
+                }
+                if let Some(column) = column {
+                    write!(f, " column {}", written(column))?;
+                }
+                match ends {
+                    Some([first, last]) => write!(f, " from {first} to {last}"),
+                    None => Ok(()),
+                }
+            }
             Command::Fit(None) => f.write_str("fit off"),
             Command::Fit(Some(by)) => write!(f, "fit {}", by.text()),
             Command::Ensemble(None) => f.write_str("frames off"),

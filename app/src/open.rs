@@ -10,11 +10,9 @@
 //! the start of their names (`data.peptide`). What is saved there is downloaded under the name
 //! gizmol would give it, with no dialog (`crate::host::write`).
 
-#[cfg(not(target_arch = "wasm32"))]
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-#[cfg(not(target_arch = "wasm32"))]
 use gizmol_core::formats::{FORMATS, MAPS, MOTIONS};
 
 use gizmol_core::writing::Format;
@@ -44,7 +42,16 @@ impl Choosing {
             ),
         };
         Choosing {
-            choosing: to_open(folder, title, filter, more),
+            choosing: to_open(folder, title, filter, extensions(more)),
+        }
+    }
+
+    /// Opens the dialog, in `folder`, for a table of values.
+    pub fn of_values(folder: &Path) -> Choosing {
+        let (title, filter) = ("Colour by the values in a table", "Tables");
+        let listed = in_both_cases(["csv", "tsv", "txt", "dat"]);
+        Choosing {
+            choosing: to_open(folder, title, filter, listed),
         }
     }
 
@@ -89,16 +96,16 @@ impl Choosing {
     }
 }
 
-/// The files chosen in the dialog titled `title`, which lists those `filter` says: of the formats gizmol
-/// reads and `more`.
+/// The files chosen in the dialog titled `title`, which lists those `filter` says: the ones with the
+/// extensions `listed`.
 #[cfg(not(target_arch = "wasm32"))]
 fn to_open(
     folder: &Path,
     title: &str,
     filter: &str,
-    more: &[&'static str],
+    listed: Vec<String>,
 ) -> Pending<Option<Vec<PathBuf>>> {
-    let dialog = dialog(folder, title).add_filter(filter, &extensions(more));
+    let dialog = dialog(folder, title).add_filter(filter, &listed);
     Pending::work(move || dialog.pick_files())
 }
 
@@ -120,7 +127,7 @@ fn to_save(
 
 /// In a browser: what is chosen in its dialog, which lists every file.
 #[cfg(target_arch = "wasm32")]
-fn to_open(_: &Path, _: &str, _: &str, _: &[&'static str]) -> Pending<Option<Vec<PathBuf>>> {
+fn to_open(_: &Path, _: &str, _: &str, _: Vec<String>) -> Pending<Option<Vec<PathBuf>>> {
     Pending::wait_for(crate::host::browser::choose(true))
 }
 
@@ -147,7 +154,6 @@ fn dialog(folder: &Path, title: &str) -> rfd::FileDialog {
 
 /// The extensions the dialog lists: every format's, `gz` and `more`, each in lower and upper case
 /// (a desktop portal matches them as written).
-#[cfg(not(target_arch = "wasm32"))]
 fn extensions(more: &[&'static str]) -> Vec<String> {
     let names = FORMATS
         .iter()
@@ -158,8 +164,12 @@ fn extensions(more: &[&'static str]) -> Vec<String> {
         .chain(more.iter().copied());
     // (a cube is a structure and a map)
     let names: BTreeSet<&str> = names.collect();
-    names
-        .into_iter()
+    in_both_cases(names)
+}
+
+fn in_both_cases<'a>(extensions: impl IntoIterator<Item = &'a str>) -> Vec<String> {
+    let extensions = extensions.into_iter();
+    extensions
         .flat_map(|e| [e.to_string(), e.to_ascii_uppercase()])
         .collect()
 }

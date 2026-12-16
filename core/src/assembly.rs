@@ -244,6 +244,7 @@ impl Trajectory {
             structures: Vec::new(),
             crystal: None,
             neighbours: Vec::new(),
+            values: None,
         };
         match self.structures.first() {
             Some(one) => made.named(one.name.clone()),

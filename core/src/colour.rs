@@ -21,6 +21,9 @@
 //! - **hydrophobicity**: each amino acid from teal, the least hydrophobic, through grey to ochre, the most, by
 //!   Kyte and Doolittle's numbers: the cartoon, the carbons and beads as **chain** has them, and a surface all
 //!   over, so that a pocket shows where it is greasy. Ligands, water and DNA are as standard;
+//! - **values**: each residue by a number someone's own table has for it ([`crate::values`]), from blue
+//!   through grey to red as B factors are, where **hydrophobicity** has its colours; yellow on an amino
+//!   acid or nucleotide that the table has none for;
 //! - **potential**: a molecular surface by an electrostatic potential, red to blue as charges are
 //!   ([`by_potential`]). It is of places and not of atoms: these, and the cartoon, are as standard;
 //! - **structure**: where there are several, each of them a colour, as **chain** gives each chain
@@ -40,6 +43,7 @@ use crate::mesh::TriMesh;
 use crate::model::ChainOf;
 use crate::polymer::{NucleicAcid, Polymer};
 use crate::secondary::Secondary;
+use crate::values;
 use crate::Trajectory;
 
 pub(crate) mod hydrophobicity;
@@ -66,6 +70,8 @@ pub enum Colouring {
     Charge,
     /// Each amino acid by how hydrophobic it is ([`hydrophobicity()`]).
     Hydrophobicity,
+    /// Each residue by [`Trajectory::values`].
+    Values,
     /// A surface by a potential's map.
     Potential,
     /// By structure, of several.
@@ -76,7 +82,7 @@ pub enum Colouring {
 }
 
 /// A colour as it is written everywhere, `0xRRGGBB`, sRGB 0–1.
-const fn written(colour: u32) -> [f32; 3] {
+pub(crate) const fn written(colour: u32) -> [f32; 3] {
     [
         (colour >> 16 & 0xFF) as f32 / 255.0,
         (colour >> 8 & 0xFF) as f32 / 255.0,
@@ -139,7 +145,7 @@ const RAINBOW: [[f32; 3]; 9] = [
 impl Colouring {
     /// Every colouring there is but for those of [one's own](Colouring::Own), in the order a viewer
     /// steps through them.
-    pub const ALL: [Colouring; 9] = [
+    pub const ALL: [Colouring; 10] = [
         Colouring::Standard,
         Colouring::Chain,
         Colouring::Rainbow,
@@ -147,6 +153,7 @@ impl Colouring {
         Colouring::Confidence,
         Colouring::Charge,
         Colouring::Hydrophobicity,
+        Colouring::Values,
         Colouring::Potential,
         Colouring::Structure,
     ];
@@ -161,6 +168,7 @@ impl Colouring {
             Colouring::Confidence => "confidence",
             Colouring::Charge => "charge",
             Colouring::Hydrophobicity => "hydrophobicity",
+            Colouring::Values => "values",
             Colouring::Potential => "potential",
             Colouring::Structure => "structure",
             Colouring::Own(colour) => return colour.to_string().into(),
@@ -201,6 +209,7 @@ impl Colouring {
                 let mut labels = trajectory.labels.iter();
                 labels.any(|label| hydrophobicity(&label.residue).is_some())
             }
+            Colouring::Values => trajectory.values.is_some(),
             Colouring::Potential => false,
             Colouring::Structure => trajectory.structures.len() > 1,
             _ => true,
@@ -227,6 +236,10 @@ impl Colouring {
                         .into(),
                     false => "hydrophobicity: there are no amino acids".into(),
                 });
+            }
+            Colouring::Values => {
+                let said = trajectory.values.as_ref().map(|values| values.said());
+                return Some(said.unwrap_or_else(|| "values: no table of them was given".into()));
             }
             Colouring::Charge => {
                 let most = most_charged(trajectory);
@@ -303,6 +316,12 @@ impl Colouring {
                     *colour = numbers[i].map_or(*colour, hydrophobicity::colour);
                 }
             }
+            Colouring::Values => {
+                let by_value = values::colours(trajectory, polymer);
+                for (i, colour) in colours.iter_mut().enumerate().filter(|(i, _)| carbon(*i)) {
+                    *colour = by_value[i].unwrap_or(*colour);
+                }
+            }
             Colouring::Own(own) => {
                 let painted = colours.iter_mut().enumerate().filter(|(i, _)| carbon(*i));
                 painted.for_each(|(_, colour)| *colour = own.shares());
@@ -316,7 +335,7 @@ impl Colouring {
     }
 
     /// Each atom's colour as a surface round it has it: the same, but of a colour of one's own, which
-    /// it has everywhere, and of an amino acid's hydrophobicity, which all its atoms have.
+    /// it has everywhere, and of a residue's hydrophobicity or value, which all its atoms have.
     pub fn surface(self, trajectory: &Trajectory, polymer: &Polymer) -> Vec<[f32; 3]> {
         match self {
             Colouring::Own(own) => vec![own.shares(); trajectory.elements.len()],
@@ -326,6 +345,11 @@ impl Colouring {
                 let colour =
                     |(is, number): (_, Option<f32>)| number.map_or(is, hydrophobicity::colour);
                 colours.map(colour).collect()
+            }
+            Colouring::Values => {
+                let by_value = values::colours(trajectory, polymer).into_iter();
+                let colours = self.atoms(trajectory, polymer).into_iter().zip(by_value);
+                colours.map(|(is, value)| value.unwrap_or(is)).collect()
             }
             _ => self.atoms(trajectory, polymer),
         }
@@ -383,6 +407,14 @@ impl Colouring {
                 let mut colours = Colouring::Standard.residues(trajectory, polymer, structure);
                 for ((_, trace), colour) in polymer.monomers().zip(&mut colours) {
                     *colour = numbers[trace as usize].map_or(*colour, hydrophobicity::colour);
+                }
+                colours
+            }
+            Colouring::Values => {
+                let by_value = values::colours(trajectory, polymer);
+                let mut colours = Colouring::Standard.residues(trajectory, polymer, structure);
+                for ((_, trace), colour) in polymer.monomers().zip(&mut colours) {
+                    *colour = by_value[trace as usize].unwrap_or(*colour);
                 }
                 colours
             }

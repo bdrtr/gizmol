@@ -11,6 +11,8 @@ pub struct Look {
     pub assembly: Option<usize>,
     /// What of their crystals is shown beside them, if anything is.
     pub around: Option<Around>,
+    /// Where the values that residues are coloured by are from, if there are any.
+    pub values: Option<Given>,
     /// Which conformations are read of the residues that have several.
     pub conformations: Conformations,
     /// Whether the structures are laid over the first.
@@ -82,6 +84,7 @@ impl Default for Look {
         Look {
             assembly: Some(0),
             around: None,
+            values: None,
             conformations: Conformations::First,
             superpose: false,
             boxed: false,
@@ -229,6 +232,12 @@ impl View {
         }
         if look.ensemble.is_some() {
             amiss.extend(self.show_ensemble(look.ensemble).err());
+        }
+        if look.values.is_some() {
+            let drawn = self.scene.clone();
+            amiss.extend(self.give_values(look.values).err());
+            // (what is drawn was asked for too, and all in its place)
+            self.scene = drawn;
         }
         self.plotted = look.plot.map(|of| (of, 0));
         self.replan();

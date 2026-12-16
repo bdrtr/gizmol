@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
 use std::ops::Range;
+use std::sync::Arc;
 
 use crate::assembly::{Assembly, Operation};
 use crate::bead::Kind;
@@ -11,6 +12,7 @@ use crate::crystal::{Crystal, Neighbour};
 use crate::frames::Frames;
 use crate::polymer::{is_water, residues};
 use crate::secondary::Span;
+use crate::values::Values;
 use crate::{Bead, Element, Name, Particle, UnitCell};
 
 /// Who an atom is in a biomolecule, as PDB and mmCIF name it: which atom of which residue of
@@ -206,6 +208,9 @@ pub struct Trajectory {
     pub crystal: Option<Crystal>,
     /// What such a symmetry put beside the other atoms ([`with_neighbours`](Self::with_neighbours)).
     pub neighbours: Vec<Neighbour>,
+    /// Numbers of someone's own for its residues, where a table was given
+    /// ([`with_values`](Self::with_values)).
+    pub values: Option<Arc<Values>>,
 }
 
 impl Trajectory {
@@ -238,6 +243,7 @@ impl Trajectory {
             structures: Vec::new(),
             crystal: None,
             neighbours: Vec::new(),
+            values: None,
         }
     }
 
@@ -463,6 +469,7 @@ impl Trajectory {
             structures: self.structures.clone(),
             crystal: self.crystal.clone(),
             neighbours: self.neighbours.clone(),
+            values: self.values.clone(),
         }
     }
 }

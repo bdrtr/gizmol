@@ -11,6 +11,7 @@ use crate::contacts::Kind as Contact;
 use crate::contour::{Contour, Shape};
 use crate::map::{Kind, Unit};
 use crate::secondary::Secondary;
+use crate::values::UNKNOWN;
 use crate::Element;
 
 type Colour = [f32; 3];
@@ -103,6 +104,10 @@ fn colours_that_say_something_are_told_apart_by_every_eye() {
     all_apart("confidence", &CONFIDENCES.map(|(_, colour)| colour));
     all_apart("contacts", &Contact::ALL.map(Contact::colour));
     all_apart("a scale", &[0.0, 0.5, 1.0, 1.5, 2.0].map(on_scale));
+    // (one that says there is no value is taken for none of them)
+    for along in (0..=40).map(|k| k as f32 / 20.0) {
+        all_apart("a value and none", &[UNKNOWN, on_scale(along)]);
+    }
     let steps = [0.0, 0.25, 0.5, 0.75, 1.0].map(hydrophobicity::along);
     all_apart("hydrophobicity", &steps);
     use crate::bead::{Kind, Size};

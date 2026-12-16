@@ -269,6 +269,7 @@ impl View {
             | Action::Film(_)
             | Action::Paper
             | Action::OwnColour
+            | Action::Values
             | Action::Open
             | Action::Add
             | Action::Fetch
@@ -319,6 +320,7 @@ impl View {
             Action::Film(what) => self.start_film(world, what)?,
             Action::Open => self.start_choosing(Then::Open),
             Action::Add => self.start_choosing(Then::Beside),
+            Action::Values => self.choose_values(),
             Action::Fetch => menu::type_identifier(world, false),
             Action::FetchBeside => menu::type_identifier(world, true),
             Action::Command => prompt::open(world),

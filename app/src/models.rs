@@ -16,6 +16,7 @@ use gizmol_core::polymer::Polymer;
 use gizmol_core::select::Selection;
 use gizmol_core::superpose::{self, Laid, Posed};
 use gizmol_core::together::free_name;
+use gizmol_core::values::{Given, Table};
 use gizmol_core::whole::Unmade;
 use gizmol_core::{Filling, Trajectory};
 
@@ -279,6 +280,8 @@ pub struct Arranged {
     pub around: Option<Around>,
     /// Which frames of each run are drawn at once, if any are.
     pub ensemble: Option<Ensemble>,
+    /// Where the values that residues are coloured by are from, if there are any.
+    pub values: Option<Given>,
 }
 
 impl Model {
@@ -728,6 +731,30 @@ pub struct Models {
     around: Option<Around>,
     /// Which frames of each run are drawn at once ([`Arranged::ensemble`]).
     ensemble: Option<Ensemble>,
+    /// The values given for their residues, if any are.
+    valued: Option<Valued>,
+}
+
+/// Values for the residues of what is shown, out of a table.
+struct Valued {
+    from: Given,
+    table: Table,
+    /// Why none of what is shown has one, where none has.
+    amiss: Option<String>,
+}
+
+impl Valued {
+    fn read(from: &Given) -> Result<Valued, String> {
+        Ok(Valued {
+            table: from.read()?,
+            from: from.clone(),
+            amiss: None,
+        })
+    }
+
+    fn give(&self, to: &Trajectory) -> Result<Trajectory, String> {
+        to.with_values(&self.table, &self.from.name(), self.from.ends)
+    }
 }
 
 impl Models {
@@ -746,6 +773,7 @@ impl Models {
             superposed: false,
             around: None,
             ensemble: None,
+            valued: None,
         };
         models.arrange(arranged)?;
         Ok(models)
@@ -758,6 +786,7 @@ impl Models {
             superposed: false,
             around: None,
             ensemble: None,
+            valued: None,
         };
         others.into_iter().for_each(|model| models.add(model));
         models
@@ -842,6 +871,7 @@ impl Models {
             superposed: self.superposed,
             around: self.around.clone(),
             ensemble: self.ensemble.clone(),
+            values: self.valued.as_ref().map(|valued| valued.from.clone()),
         }
     }
 
@@ -857,6 +887,12 @@ impl Models {
         let read: Result<Vec<Model>, String> =
             missing.map(|shown| Model::again(shown, arranged)).collect();
         let mut at_hand = read?;
+        let is_given = |from: &Given| self.valued.as_ref().is_some_and(|is| is.from == *from);
+        match &arranged.values {
+            Some(from) if is_given(from) => {}
+            Some(from) => self.valued = Some(Valued::read(from)?),
+            None => self.valued = None,
+        }
         at_hand.append(&mut self.each);
         for shown in &arranged.each {
             let here = at_hand.iter().position(|model| is(model, shown));
@@ -1112,8 +1148,53 @@ impl Models {
         changed
     }
 
-    /// All of them as one system, laid out as asked.
+    /// All of them as one system, laid out as asked, with the values given for its residues.
     pub fn system(&mut self) -> Arc<Trajectory> {
+        let together = self.together();
+        let Some(valued) = &mut self.valued else {
+            return together;
+        };
+        match valued.give(&together) {
+            Ok(with) => {
+                valued.amiss = None;
+                with.into()
+            }
+            Err(why) => {
+                valued.amiss = Some(why);
+                together
+            }
+        }
+    }
+
+    /// Gives `system`, which is all of them, the values that a table has for its residues, or takes those
+    /// it has away; or says why there are none, and then nothing changes.
+    pub fn give_values(
+        &mut self,
+        from: Option<&Given>,
+        system: &Trajectory,
+    ) -> Result<Trajectory, String> {
+        let Some(from) = from else {
+            self.valued = None;
+            return Ok(Trajectory {
+                values: None,
+                ..system.clone()
+            });
+        };
+        let valued = Valued::read(from)?;
+        let with = valued.give(system);
+        let with = with.map_err(|why| format!("{}: {why}", from.file.display()))?;
+        self.valued = Some(valued);
+        Ok(with)
+    }
+
+    /// Why nothing shown has a value, where a table of them was given.
+    pub fn without_values(&self) -> Option<String> {
+        let valued = self.valued.as_ref()?;
+        let why = valued.amiss.as_ref()?;
+        Some(format!("{}: {why}", file_name(&valued.from.file)))
+    }
+
+    fn together(&mut self) -> Arc<Trajectory> {
         self.lay_out();
         if let [one] = &self.each[..] {
             return one.drawn.clone();

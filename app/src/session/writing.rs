@@ -213,6 +213,17 @@ impl Session {
             }
         }
         line(format_args!("\n[view]\n{}", seen(pose)));
+        if let Some(from) = &arranged.values {
+            let file = file_in(&from.file, folder)?;
+            line(format_args!("[values] # what residues are coloured by"));
+            line(format_args!("file = {file}"));
+            if let Some(column) = &from.column {
+                line(format_args!("column = {}", quoted(column)));
+            }
+            if let Some(ends) = &from.ends {
+                line(format_args!("ends = {ends:?} # of its colours"));
+            }
+        }
         for shown in &arranged.each {
             line(format_args!("\n[[structure]]"));
             let files = files(shown)?;

@@ -55,6 +55,12 @@ const LINES: &[&str] = &[
     "fit off",
     "smooth 5",
     "smooth off",
+    "values grades.csv",
+    "values grades.csv column depth from 9 to -1",
+    "values others.csv",
+    "values off",
+    "colour values",
+    "draw 10-20 as licorice, values",
     "frames all",
     "frames 2-9 by 3",
     "frames off",
@@ -391,6 +397,11 @@ REMARK 350   BIOMT3   2  0.000000  0.000000  1.000000        0.00000";
         include_str!("../../../core/tests/data/1ejg_19-27.pdb"),
         0,
     );
+    let rows = (1..40).map(|k| format!("{k},{},{}\n", 7 - k, k % 7));
+    let grades = format!("number,depth,grade\n{}", rows.collect::<String>());
+    write(&dir.join("grades.csv"), grades, 0);
+    let others = "structure,number,grade\ndna,5,1\ntwice,6,2\n";
+    write(&dir.join("others.csv"), others, 0);
     write(&dir.join("broken.pdb"), simulation::broken(CRAMBIN), 0);
     write(&dir.join("broken.dcd"), simulation::dcd(atoms, 1, 12), 0);
     write(&dir.join("density.ccp4"), maps::density(atoms), 0);

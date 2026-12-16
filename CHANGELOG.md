@@ -5,6 +5,12 @@ any of them may change how something works.
 
 ## [Unreleased]
 
+- Residues coloured by values of your own, out of a table: how conserved each is, what its mutations do, or the
+  RMSF and areas that gizmol writes itself. `values scores.csv column grade from 1 to 9`, `--values`, or the
+  Colour menu; on the cartoon, surfaces, and the carbons, with its scale in the key to the colours. A residue that
+  the table has no value for is yellow, so that it is not taken for a middling one. Sessions and scripts keep
+  which table it was; a session with one is refused by earlier versions.
+
 ## [0.5.0] — 2026-12-16
 
 What a figure of a ligand in its pocket still needed another program for: colours of one's own, every kind
