@@ -54,8 +54,8 @@ pub(super) struct Errands {
     table: Option<Tabling>,
     /// The file for other programs being written, if one is.
     writing: Option<Writing>,
-    /// Where it is written, if it is to be shown then.
-    opening: Option<PathBuf>,
+    /// Where it is written, if it is to be shown then, and whether beside what is.
+    opening: Option<(PathBuf, bool)>,
     /// How the last that a command began ended, until it is asked.
     ended: Option<Outcome>,
 }
@@ -98,7 +98,8 @@ impl Errands {
                 "{what}: {size} · ask for it again to fetch it, Esc not to"
             ));
         }
-        self.picture.as_ref().map(|_| "picture: drawing…".into())
+        let picture = self.picture.as_ref().map(|_| "picture: drawing…".into());
+        picture.or_else(|| self.writing.as_ref().and_then(Writing::doing))
     }
 
     /// Opens the file dialog `dialog` makes, for `then` to be done with what is chosen; not while
@@ -184,9 +185,9 @@ impl Errands {
         self.writing.is_some()
     }
 
-    /// Has what is being written into `out` shown once it is there.
-    pub(super) fn open_written(&mut self, out: PathBuf) {
-        self.opening = Some(out);
+    /// Has what is being written into `out` shown once it is there, `beside` what is or in its place.
+    pub(super) fn open_written(&mut self, out: PathBuf, beside: bool) {
+        self.opening = Some((out, beside));
     }
 
     /// Writes `writing`, which no other is being.
@@ -409,14 +410,17 @@ impl View {
             let is_one = |done: &Command| {
                 matches!(
                     done,
-                    Command::Write(..) | Command::Model(_) | Command::Morph(..)
+                    Command::Write(..)
+                        | Command::Model(_)
+                        | Command::Morph(..)
+                        | Command::Density(..)
                 )
             };
             self.record.let_go(is_one);
         }
         let opening = self.errands.opening.take();
         let opening = opening.filter(|_| written.is_ok());
-        let opened = opening.map_or(Ok(()), |path| self.open(&[path], false));
+        let opened = opening.map_or(Ok(()), |(path, beside)| self.open(&[path], beside));
         self.end(opened.and(written));
     }
 

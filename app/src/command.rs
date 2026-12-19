@@ -19,6 +19,7 @@ use gizmol_core::colour::Colouring;
 use gizmol_core::contacts::Which;
 use gizmol_core::contour;
 use gizmol_core::crystal::Around;
+use gizmol_core::density::{self, Counts};
 use gizmol_core::ensemble::Ensemble;
 use gizmol_core::morph;
 use gizmol_core::notes::{Measured, Naming};
@@ -159,6 +160,8 @@ pub enum Command {
     Model(PathBuf),
     /// Writes the way from each structure to the next into a file, with so many steps between two.
     Morph(PathBuf, usize),
+    /// Writes where the atoms of something are through the run into a file, as a map in cells so wide, Å.
+    Density(Selection, PathBuf, f64),
     /// Says how much of something water can touch.
     Area(Bare),
     /// Says what there is: the structures, what is drawn, the maps, the measurements, the views.
@@ -284,6 +287,7 @@ impl Command {
                 | Command::Write(..)
                 | Command::Model(_)
                 | Command::Morph(..)
+                | Command::Density(..)
         )
     }
 
@@ -311,7 +315,8 @@ impl Command {
             | Command::Run(path)
             | Command::Write(_, path)
             | Command::Model(path)
-            | Command::Morph(path, _) => Some(path),
+            | Command::Morph(path, _)
+            | Command::Density(_, path, _) => Some(path),
             Command::Picture { out, .. } | Command::Film { out, .. } => Some(out),
             Command::Table(_, out) => out.as_mut(),
             Command::Trust(path) => path.as_mut(),
@@ -454,6 +459,13 @@ mod tests {
             ("save a b", "quotation marks"),
             ("write ligand", "into FILE.pdb or .cif"),
             ("write ligand into it.xyz", "it.xyz: give a .pdb or a .cif"),
+            ("density water", "into FILE.dx"),
+            ("density water into it.cube", "it.cube: give a .dx"),
+            (
+                "density water into it.dx with cells of 0",
+                "from 0.1 to 10 Å",
+            ),
+            ("density water into it.dx in 2", "with cells of 0.5"),
             ("clear all", "nothing comes after it"),
             ("smooth 4", "3, 5, 7"),
             (

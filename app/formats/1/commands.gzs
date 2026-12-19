@@ -183,3 +183,5 @@ displacements chain A
 displacements all into moved.csv
 morph into way.pdb
 morph into "the way.cif" with 20 steps
+density water into water.dx
+density resname NA, CL into "the ions.dx" with cells of 0.5

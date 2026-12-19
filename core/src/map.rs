@@ -28,6 +28,12 @@ pub enum Kind {
     Electrons,
     /// An electrostatic potential.
     Potential(Unit),
+    /// How many atoms are found there on average through a run, per Å³ ([`crate::density`]).
+    #[doc(alias("occupancy", "number density"))]
+    Presence {
+        /// Whether they are the oxygens of water, so that the number can be held against water's own.
+        is_water: bool,
+    },
 }
 
 /// What an electrostatic potential is counted in.

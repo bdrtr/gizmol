@@ -25,7 +25,7 @@ pub mod cif;
 mod common;
 pub mod cube;
 mod dcd;
-mod dx;
+pub mod dx;
 pub mod gro;
 mod lammps;
 pub mod mmcif;

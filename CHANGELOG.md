@@ -22,6 +22,11 @@ any of them may change how something works.
   `--style sugar-symbols` is the cartoon with a blue cube for each GlcNAc and a green ball for each mannose, joined by
   sticks to one another and to the protein. The sugars of the PDB are known, modified ones too, and CHARMM's and
   GLYCAM's. `sugar` selects them. Sessions and scripts with this style are refused by earlier versions.
+- Where water, ions or a ligand are through a run: *density* in the Frames menu counts what is selected, or water,
+  in every frame, and shows where it stays as a map on the structure; `density water into water.dx` writes it, in
+  cells of 1 Å or `with cells of 0.5`. The numbers are atoms per Å³, those of MDAnalysis's `DensityAnalysis`, and of
+  water the level has beside it how many times bulk water's it is. The OpenDX file says what it is of, and other
+  programs read it.
 
 ## [0.6.0] — 2026-12-16
 

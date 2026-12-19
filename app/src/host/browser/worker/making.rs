@@ -222,6 +222,8 @@ fn kind_name(kind: Kind) -> &'static str {
         Kind::Electrons => "electrons",
         Kind::Potential(Unit::Thermal) => "potential kT/e",
         Kind::Potential(Unit::Atomic) => "potential a.u.",
+        Kind::Presence { is_water: true } => "water",
+        Kind::Presence { is_water: false } => "presence",
     }
 }
 
@@ -233,6 +235,8 @@ fn kind_of(name: &str) -> Option<Kind> {
         "electrons" => Kind::Electrons,
         "potential kT/e" => Kind::Potential(Unit::Thermal),
         "potential a.u." => Kind::Potential(Unit::Atomic),
+        "water" => Kind::Presence { is_water: true },
+        "presence" => Kind::Presence { is_water: false },
         _ => return None,
     })
 }

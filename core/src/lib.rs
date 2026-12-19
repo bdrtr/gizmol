@@ -11,6 +11,7 @@
 //! - [`assembly`]: the biological assemblies a file states, and their making.
 //! - [`together`]: several structures as one system, and none of them joined to another.
 //! - [`superpose`]: one structure laid over another, and how near they come.
+//! - [`density`]: where atoms are found through a run, as a map.
 //! - [`displaced`]: how far each residue then lies from its like.
 //! - [`morph`]: the way from one structure to another, as frames.
 //! - [`motion`]: a run's frames laid over one of them, and how far and how much it moves.
@@ -72,6 +73,7 @@ pub mod contact_map;
 pub mod contacts;
 pub mod contour;
 pub mod crystal;
+pub mod density;
 pub mod dictionary;
 pub mod displaced;
 pub mod element;

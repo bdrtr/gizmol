@@ -906,6 +906,35 @@ the nearest on average to the others in it. Of a run of more than 4000 frames, a
 compared, and of very large systems fewer; the panel says so. `follow-clusters all within 2 into clusters.csv`
 writes the cluster of each frame, and `--clusters "all within 2"` shows them from the command line.
 
+### Where water and ions stay
+
+Water goes everywhere in a run, and is in some places far more often than in others: the waters a protein
+holds, an ion's site, the pocket that a ligand finds. *Density: where what is selected, or water, is through the
+run*, in the Frames menu, counts it. Space is cut into cells of 1 Å, and each has how many of the atoms were in
+it on average over the frames, per Å³. That is written as a map, an OpenDX file beside where pictures go, and
+shown on the structure like any other [map](#densities-orbitals-and-potentials): the wheel sets its level, and
+*near what is selected* keeps it to a pocket. Of water the level has beside it how many times bulk water's that
+is, 0.0333 molecules per Å³: a place at 5 × bulk held a water five times as often as a place far from everything
+does. `level 0.2` sets it, in atoms per Å³, which is what other programs call the isovalue of such a file.
+
+The cells stand still, so of a protein that drifts and tumbles nothing stays anywhere: lay the frames over one
+another first (G), by the protein or by the part of it that you look at, with the molecules whole (J), as they
+are unless you said otherwise. gizmol says so where they are not. Of water the oxygens are counted; of anything
+else every atom but its hydrogens, and of a coarse-grained system the beads. A selection by distance, such as
+`water within 5 of protein`, is of the atoms it has in the frame shown, wherever they go.
+
+```bash
+echo 'fit protein
+density water into water.dx
+density ions into ions.dx with cells of 0.5' | gizmol md.gro md.xtc --no-window --run -
+gizmol md.gro md.xtc water.dx --fit protein --hide water --image water.png
+```
+
+The file says in its first lines what it is of: which atoms of which run, how its frames were laid, and how
+many were counted. VMD, PyMOL and ChimeraX read it, and gizmol reads the densities that MDAnalysis writes. A
+short run says little: of ten frames in cells of 1 Å, a cell that held a water twice is at six times bulk
+already. Wider cells, `with cells of 2`, need fewer frames and show less.
+
 ### Smoothing
 
 Atoms shake faster than a protein moves. **E**, or the last button beside the timeline, draws each
@@ -1254,7 +1283,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 |---|---|
 | Files | `open FILE or IDENTIFIER...`, `add` the same beside what is shown, `close NAME`, `call NAME NEW`, `save FILE.gizmol` or `.gzs`, `run FILE`; `fetch maps` has [the maps](#the-map-of-an-entry) of the entry shown, `fetch` asks in the window, where `resume` opens what was shown the last time |
 | Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `conformations all` or `first`, `superpose on`, `superpose by SELECTION` or `superpose off`; `displacements SELECTION into FILE.csv`, [how far each residue lies](#what-moved) from its like in the first; `morph into FILE.pdb with 60 steps`, [the way](#from-one-to-another) from each to the next; `contact-map on` or `off`, [what touches what](#what-touches-what), in the window, and `touching SELECTION`, the same as a table |
-| A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `frames all`, `frames 1-1000 by 50` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` and `clusters SELECTION within 2` or `off` in the window: [what it comes down to](#what-a-run-comes-down-to) |
+| A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `frames all`, `frames 1-1000 by 50` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` and `clusters SELECTION within 2` or `off` in the window: [what it comes down to](#what-a-run-comes-down-to); `density SELECTION into FILE.dx with cells of 1`, [where it is](#where-water-and-ions-stay) through the run, as a map |
 | A prediction | `pae`, `pae FILE`, `pae P69905` or `pae off`: [how far to trust it](#how-far-to-trust-a-prediction), in the window |
 | A protein | `ramachandran on` or `off`: [which residues are doubtful](#which-residues-are-doubtful), in the window; `rotamers on` or `off`, which [side chains](#and-their-side-chains) are; `backbone SELECTION` and `side-chains SELECTION`, the same as tables |
 | All of it | `style cartoon`, `colour chain`, `colour orange`, `values FILE column NAME from LOW to HIGH` or `off`, `clear` |
@@ -1527,7 +1556,8 @@ is.
   filled to the whole by the symmetry the file states. It is taken for a crystal's where its space
   group is not `P 1` or its cell's angles are not all right, and else for a microscope's.
 - **Gaussian cube** (`.cube`, `.cub`): the molecule, and its density, orbitals or potential.
-- **OpenDX** (`.dx`), as APBS writes it: an electrostatic potential, in kT/e.
+- **OpenDX** (`.dx`), as APBS writes it: an electrostatic potential, in kT/e. One that gizmol wrote, or MDAnalysis,
+  is [where atoms are](#where-water-and-ions-stay) through a run.
 - **XTC**, **TRR** and **DCD**, over any of these: the positions of a [run](#trajectories), its box
   and its times. Velocities and forces are passed over.
 - **Amber's topology** (`.prmtop`, `.parm7`): the atoms' names and residues, their elements and charges,

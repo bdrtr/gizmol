@@ -13,6 +13,7 @@ use gizmo::core::time::Instant;
 
 use gizmol_core::clusters::{Clusters, Comparing, Distances};
 use gizmol_core::contacts::{Chemistry, Joining, Shares};
+use gizmol_core::density::Counts;
 use gizmol_core::motion::{coarse_to_fine, Fit, Measuring, Representatives};
 use gizmol_core::polymer::Polymer;
 use gizmol_core::select::Selection;
@@ -155,6 +156,26 @@ impl Measurable for Counted {
         .await;
         Ok(())
     }
+}
+
+/// Where `atoms` of `run` are through all of it, counted in cells `cell` Å wide ([`Counts`]); `say` is told
+/// now and then in how many frames they are counted so far.
+pub async fn counted(
+    run: &Trajectory,
+    atoms: &[u32],
+    cell: f64,
+    say: impl Fn(usize),
+) -> Result<Counts, String> {
+    let mut counts = Counts::new(cell)?;
+    let never = AtomicBool::new(false);
+    go_over(run, [&never, &never], |frames, share, is_news| {
+        counts.count(run, atoms, frames, share);
+        if is_news() {
+            say(counts.frames());
+        }
+    })
+    .await;
+    Ok(counts)
 }
 
 /// `of` measured, all of it.

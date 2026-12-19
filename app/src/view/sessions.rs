@@ -176,7 +176,79 @@ impl View {
         let names = names.collect::<Vec<_>>().join("-to-");
         let out = still::free_path(&self.folder, &names, Format::Mmcif.extensions()[0]);
         self.morph(out.clone(), morph::USUAL)?;
-        self.errands.open_written(out);
+        self.errands.open_written(out, false);
+        Ok(())
+    }
+
+    /// Starts counting where the atoms of `of` are through the run, as its frames are drawn, in cells `cell` Å
+    /// wide, and writing that into `out`, a map.
+    pub(super) fn write_density(
+        &mut self,
+        of: &Selection,
+        out: PathBuf,
+        cell: f64,
+    ) -> Result<(), String> {
+        if !crate::writing::is_map(&out) {
+            return Err("give a .dx to write".into());
+        }
+        if self.errands.is_writing() {
+            return Err("a file is being written: one at a time".into());
+        }
+        if self.trajectory.frames.count() < 2 || self.is_of_several {
+            return Err(self.no_run().into());
+        }
+        let marked = self.find(of)?.set.atoms;
+        let (atoms, is_water) = density::counted(&self.trajectory, &marked);
+        if atoms.is_empty() {
+            return Err(format!("{}: none of it is an atom", of.text()));
+        }
+        let laid = self.models.each().iter().find_map(|model| {
+            let (onto, _, by) = model.laid_over()?;
+            Some(format!("frames laid over frame {} by {by}", onto.frame + 1))
+        });
+        let about = vec![
+            format!("written by gizmol {}", env!("CARGO_PKG_VERSION")),
+            format!("{} of {}", of.text(), self.models.names()),
+            laid.clone().unwrap_or("frames as they move".into()),
+        ];
+        // Where the molecule tumbles, or is cut at the box, nothing stays by it.
+        let is_cut = self.models.are_whole() == Some(false);
+        let but = match (laid.is_some(), is_cut) {
+            (false, _) => Some("the frames are as they move: laid over one another (G), it has what stays by the molecule"),
+            (true, true) => Some("the molecules are cut at the box: whole (J), it has what stays by them"),
+            (true, false) => None,
+        };
+        let dense = Dense {
+            run: self.trajectory.clone(),
+            atoms,
+            is_water,
+            cell,
+            about,
+            but: but.map(String::from),
+        };
+        self.errands
+            .write(Writing::start_density(dense, out.clone()));
+        self.note_done(Command::Density(of.clone(), out, cell));
+        Ok(())
+    }
+
+    /// The same of what is selected or, with nothing, of water, beside where pictures go; and shows it once
+    /// it is written, on what is shown.
+    pub(super) fn show_density(&mut self) -> Result<(), String> {
+        let selected = self.selected.found().cloned();
+        let of = match &selected {
+            Some(found) => self.said_now(found),
+            None => {
+                let water = Selection::parse("water").map_err(|e| e.to_string())?;
+                let is_any = self.find(&water).is_ok();
+                let none = "nothing is selected, and there is no water: select what is counted, as ions or a ligand";
+                is_any.then_some(water).ok_or(none)?
+            }
+        };
+        let name = format!("{}-density", self.models.each()[0].called);
+        let out = still::free_path(&self.folder, &name, "dx");
+        self.write_density(&of, out.clone(), density::USUAL)?;
+        self.errands.open_written(out, true);
         Ok(())
     }
 

@@ -1,10 +1,12 @@
 //! Files written for other programs, on a thread of their own while the window goes on: atoms as PDB or
-//! mmCIF ([`gizmol_core::writing`]), and what is drawn as a 3D model ([`gizmol_core::solid`]).
+//! mmCIF ([`gizmol_core::writing`]), what is drawn as a 3D model ([`gizmol_core::solid`]), and where atoms
+//! are through a run as a map ([`gizmol_core::density`]).
 
-use std::path::PathBuf;
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use gizmol_core::displaced::Like;
+use gizmol_core::formats::dx;
 use gizmol_core::morph::Way;
 use gizmol_core::polymer::Polymer;
 use gizmol_core::solid;
@@ -36,13 +38,92 @@ pub struct Morphed {
     pub steps: usize,
 }
 
+/// What is counted through a run, for a map of where it is.
+pub struct Dense {
+    /// The run, as its frames are drawn.
+    pub run: Arc<Trajectory>,
+    /// The atoms counted, and whether they are all the oxygens of water.
+    pub atoms: Vec<u32>,
+    pub is_water: bool,
+    /// How wide the cells are, Å.
+    pub cell: f64,
+    /// What the file says of it before its numbers, a line each.
+    pub about: Vec<String>,
+    /// What is said once it is written of what its numbers are worth, if they may be worth little.
+    pub but: Option<String>,
+}
+
+/// Whether the name of `out` says that it is a map as gizmol writes one: OpenDX.
+pub fn is_map(out: &Path) -> bool {
+    let extension = out.extension();
+    extension.is_some_and(|extension| extension.eq_ignore_ascii_case("dx"))
+}
+
 /// A file being written.
-pub struct Writing(Pending<Result<Said, String>>);
+pub struct Writing {
+    work: Pending<Result<Said, String>>,
+    /// How far it is, where that takes long enough to be said.
+    doing: Arc<Mutex<Option<String>>>,
+}
 
 impl Writing {
+    /// What `work` writes, which says nothing of how far it is.
+    fn of(work: Pending<Result<Said, String>>) -> Writing {
+        Writing {
+            work,
+            doing: Arc::default(),
+        }
+    }
+
+    /// How far it is, for the HUD, if it says.
+    pub fn doing(&self) -> Option<String> {
+        let doing = self.doing.lock().unwrap_or_else(PoisonError::into_inner);
+        doing.clone()
+    }
+
+    /// Starts counting where what `dense` has is through its run, and writing that into `out`, a map.
+    pub fn start_density(dense: Dense, out: PathBuf) -> Writing {
+        let doing = Arc::new(Mutex::new(Some("density: counting…".to_string())));
+        let says = doing.clone();
+        let work = Pending::awaiting(move || async move {
+            let Dense {
+                run,
+                atoms,
+                is_water,
+                cell,
+                mut about,
+                but,
+            } = dense;
+            let all = run.frames.count();
+            let say = |through: usize| {
+                let said = format!("density: counted in {through} of {all} frames so far…");
+                *says.lock().unwrap_or_else(PoisonError::into_inner) = Some(said);
+            };
+            let counts = measuring::counted(&run, &atoms, cell, say).await;
+            let counts = counts.map_err(not_written)?;
+            let map = counts.map(is_water).map_err(not_written)?;
+            let (count, frames) = (atoms.len(), counts.frames());
+            let counted = format!("{count} atoms counted in {frames} frames, in cells of {cell} Å");
+            about.push(counted.clone());
+            let written = dx::write(&map, &about);
+            let wrote = crate::host::write(&out, written.as_bytes());
+            wrote.map_err(|e| not_written(e.to_string()))?;
+            // (a browser's page has no files but those it is given)
+            #[cfg(target_arch = "wasm32")]
+            gizmol_core::files::give(out.clone(), written.into_bytes());
+            let mut said = format!("written: {}, {counted}", out.display());
+            if frames < all {
+                said += &format!("; {} frames could not be read", all - frames);
+            }
+            but.iter().for_each(|but| said += &format!(" · {but}"));
+            Ok(Said::Note(said))
+        });
+        Writing { work, doing }
+    }
+
     /// Starts writing `shown` into `out`, as `format` has it.
     pub fn start(shown: Shown, out: PathBuf, format: Format) -> Writing {
-        Writing(Pending::awaiting(move || async move {
+        Writing::of(Pending::awaiting(move || async move {
             let Shown {
                 trajectory,
                 polymer,
@@ -62,7 +143,7 @@ impl Writing {
 
     /// Starts writing the way that `morphed` has into `out`, as `format` has it: a frame for each step.
     pub fn start_morph(morphed: Morphed, out: PathBuf, format: Format) -> Writing {
-        Writing(Pending::awaiting(move || async move {
+        Writing::of(Pending::awaiting(move || async move {
             let Morphed {
                 trajectory: t,
                 polymer,
@@ -94,7 +175,7 @@ impl Writing {
 
     /// Starts writing what is `drawn` into `out`, a 3D model as `format` has it.
     pub fn start_model(drawn: Drawn, out: PathBuf, format: solid::Format) -> Writing {
-        Writing(Pending::awaiting(move || async move {
+        Writing::of(Pending::awaiting(move || async move {
             let model = drawn.model().await.map_err(not_written)?;
             let written = model.write(format).map_err(not_written)?;
             let wrote = crate::host::write(&out, &written);
@@ -112,13 +193,13 @@ impl Writing {
     }
 
     pub fn is_done(&self) -> bool {
-        self.0.is_done()
+        self.work.is_done()
     }
 
     /// What came of it.
     pub fn finish(self) -> Result<Said, String> {
         let stopped = || Err(not_written("it stopped".into()));
-        self.0.finish().unwrap_or_else(|_| stopped())
+        self.work.finish().unwrap_or_else(|_| stopped())
     }
 }
 

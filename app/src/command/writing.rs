@@ -187,6 +187,13 @@ impl Display for Command {
                     steps => write!(f, " with {steps} steps"),
                 }
             }
+            Command::Density(of, out, cell) => {
+                write!(f, "density {} into {}", of.text(), Path(out))?;
+                match *cell {
+                    density::USUAL => Ok(()),
+                    cell => write!(f, " with cells of {cell}"),
+                }
+            }
             Command::Area(of) => write!(f, "area {of}"),
             Command::List => f.write_str("list"),
             Command::Help(None) => f.write_str("help"),

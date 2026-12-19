@@ -140,6 +140,7 @@ fn a_maps_two_signs_are_told_apart_by_every_eye() {
         Kind::Orbital,
         Kind::Electrons,
         Kind::Potential(Unit::Thermal),
+        Kind::Presence { is_water: true },
     ];
     for kind in kinds {
         for both in [false, true] {

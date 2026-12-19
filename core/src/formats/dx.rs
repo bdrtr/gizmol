@@ -1,7 +1,21 @@
-//! OpenDX maps of scalars on a regular grid: what APBS writes the electrostatic potential in, kT/e.
+//! OpenDX maps of scalars on a regular grid: what APBS writes the electrostatic potential in, kT/e, and gizmol how
+//! many atoms are found at each place of a run ([`crate::density`]).
+//!
+//! The format has no place for what the numbers are but a comment before them. One without a comment that is
+//! known is a potential.
 
 use super::{error, ParseError, Stored};
 use crate::map::{Grid, Kind, Map, Unit};
+
+/// What the comment begins with that says the numbers are [`Kind::Presence`], and how one ends that they are of water's oxygens.
+const PRESENCE: &str = "# ATOMS PER CUBIC ANGSTROM";
+const OF_WATER: &str = "OF WATER'S OXYGENS";
+
+/// What MDAnalysis has in its densities, whose unit is not said, and others in whatever they write with the same library.
+const GRID_DATA: &str = "# OpenDX density file written by";
+
+/// How many characters of a line of a comment VMD reads.
+const WIDE: usize = 80;
 
 /// The most points a grid may have.
 const MOST: usize = 1 << 30;
@@ -26,6 +40,7 @@ fn map(text: &str) -> Result<Map, ParseError> {
         let numbers = <[f64; 3]>::try_from(numbers);
         numbers.map_err(|_| error(line, "three numbers are expected"))
     };
+    let (mut presence, mut is_density) = (None, false);
     // Up to where the numbers begin.
     let begun = loop {
         let Some((line, text)) = lines.next() else {
@@ -34,6 +49,11 @@ fn map(text: &str) -> Result<Map, ParseError> {
                 "there is no `data follows`: it is no map of OpenDX",
             ));
         };
+        if text.starts_with(PRESENCE) {
+            let is_water = text.ends_with(OF_WATER);
+            presence = Some(Kind::Presence { is_water });
+        }
+        is_density |= text.starts_with(GRID_DATA);
         let words: Vec<&str> = text.split_ascii_whitespace().collect();
         match words[..] {
             ["origin", ..] => origin = Some(three(line, &words[1..])?),
@@ -101,7 +121,59 @@ fn map(text: &str) -> Result<Map, ParseError> {
         origin,
         steps,
     };
-    Map::new(Kind::Potential(Unit::Thermal), grid, values, false).map_err(|why| error(begun, why))
+    // (a potential written again with that library is negative somewhere)
+    is_density &= values.iter().all(|&v| v >= 0.0);
+    let kind = presence.unwrap_or(match is_density {
+        true => Kind::Volume,
+        false => Kind::Potential(Unit::Thermal),
+    });
+    Map::new(kind, grid, values, false).map_err(|why| error(begun, why))
+}
+
+/// `map` as a file that this reads, and other programs: before it as comments what it is, if it is one of
+/// [`Kind::Presence`], and `about` it, a line for each.
+pub fn write(map: &Map, about: &[String]) -> String {
+    let grid = map.grid();
+    let mut text = String::new();
+    if let Kind::Presence { is_water } = map.kind {
+        text += PRESENCE;
+        if is_water {
+            text += " ";
+            text += OF_WATER;
+        }
+        text += "\n";
+    }
+    for line in about {
+        let line = line.chars().map(|c| if c.is_control() { ' ' } else { c });
+        let said: String = "# ".chars().chain(line).take(WIDE).collect();
+        text += said.trim_end();
+        text += "\n";
+    }
+    let three = |v: [f64; 3]| v.map(|v| v.to_string()).join(" ");
+    let [nx, ny, nz] = grid.size;
+    text += &format!("object 1 class gridpositions counts {nx} {ny} {nz}\n");
+    text += &format!("origin {}\n", three(grid.origin));
+    for step in grid.steps {
+        text += &format!("delta {}\n", three(step));
+    }
+    text += &format!("object 2 class gridconnections counts {nx} {ny} {nz}\n");
+    let values = map.values();
+    let count = values.len();
+    text += &format!("object 3 class array type double rank 0 items {count} data follows\n");
+    for k in 0..count {
+        // The last axis is the fastest in the file, and the first here.
+        let (z, y, x) = (k % nz, k / nz % ny, k / nz / ny);
+        // (as short as reads back the same)
+        text += &values[(z * ny + y) * nx + x].to_string();
+        let is_last = k % 3 == 2 || k + 1 == count;
+        text.push(if is_last { '\n' } else { ' ' });
+    }
+    text += "attribute \"dep\" string \"positions\"\n";
+    text += "object \"regular positions regular connections\" class field\n";
+    text += "component \"positions\" value 1\n";
+    text += "component \"connections\" value 2\n";
+    text += "component \"data\" value 3\n";
+    text
 }
 
 #[cfg(test)]
@@ -138,6 +210,30 @@ object \"regular positions regular connections\" class field
         assert_eq!(map.at([-1.0, 2.0, 5.0]), Some(1.0));
         assert_eq!(map.at([-1.0, 4.0, 3.0]), Some(4.0));
         assert_eq!(map.at([-0.5, 2.0, 3.0]), Some(-6.0));
+    }
+
+    #[test]
+    fn what_is_written_is_read_again() {
+        for is_water in [true, false] {
+            let kind = Kind::Presence { is_water };
+            let read = map(FILE).expect("a map");
+            let values = read.values().iter().map(|v| v / 3.0).collect();
+            let made = Map::new(kind, *read.grid(), values, false).expect("a map");
+            let about = ["of chain A\nand B".into(), "long ".repeat(30)];
+            let text = write(&made, &about);
+            assert_eq!(map(&text).expect("it is read"), made);
+            assert!(text.lines().all(|line| line.chars().count() <= WIDE));
+            assert_eq!(text.lines().nth(1), Some("# of chain A and B"));
+        }
+    }
+
+    #[test]
+    fn a_density_mdanalysis_wrote_is_no_potential() {
+        let said = "# OpenDX density file written by gridDataFormats.Grid.export()";
+        let density = FILE.replace("# Data from APBS", said);
+        let kind = |text: &str| map(text).expect("a map").kind;
+        assert_eq!(kind(&density), Kind::Potential(Unit::Thermal), "negative");
+        assert_eq!(kind(&density.replace("-6.0", "6.0")), Kind::Volume);
     }
 
     #[test]

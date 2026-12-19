@@ -271,6 +271,7 @@ impl View {
             | Action::Write
             | Action::Export
             | Action::Morph
+            | Action::Density
             | Action::Picture
             | Action::CutOut
             | Action::Film(_)
@@ -349,6 +350,7 @@ impl View {
             Action::Write => self.write_chosen(),
             Action::Export => self.choose_export(),
             Action::Morph => self.show_morph()?,
+            Action::Density => self.show_density()?,
             Action::Picture => self.start_picture(world, false)?,
             Action::CutOut => self.start_picture(world, true)?,
             Action::Film(what) => self.start_film(world, what)?,

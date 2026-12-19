@@ -56,6 +56,7 @@ use gizmol_core::conformations::Conformations;
 use gizmol_core::contacts::{Chemistry, Contact, Joining, Shares, Which};
 use gizmol_core::contour::Asked as AskedOfMap;
 use gizmol_core::crystal::Around;
+use gizmol_core::density;
 use gizmol_core::ensemble::Ensemble;
 use gizmol_core::key::{self as colour_key, Entry as KeyEntry};
 use gizmol_core::mesh::TriMesh;
@@ -116,7 +117,7 @@ use crate::tabling::{Grouping, Tabling};
 use crate::timeline;
 use crate::tour::{Stop, Trip};
 use crate::widgets;
-use crate::writing::{Morphed, Shown, Writing};
+use crate::writing::{Dense, Morphed, Shown, Writing};
 
 pub use clusters::Clustered;
 use displaced::Displacing;

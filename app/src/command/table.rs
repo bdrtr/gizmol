@@ -512,6 +512,12 @@ pub(super) const WORDS: &[Word] = &[
         read_morph,
     ),
     word(
+        "density",
+        "SELECTION into FILE.dx [with cells of 1]",
+        "writes where it is through the run as a map: how many of its atoms, per Å³, in cells so wide",
+        read_density,
+    ),
+    word(
         "export",
         "FILE.glb or .stl",
         "writes what is drawn as a 3D model, for slides and printers",

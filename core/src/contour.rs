@@ -2,6 +2,7 @@
 
 use std::fmt;
 
+use crate::density;
 use crate::map::{Kind, Map, Unit};
 use crate::select::Selection;
 
@@ -138,7 +139,7 @@ impl Contour {
         let both = match map.kind {
             Kind::Crystal => is_of_differences(&map.name),
             Kind::Orbital | Kind::Potential(_) => true,
-            Kind::Volume | Kind::Electrons => false,
+            Kind::Volume | Kind::Electrons | Kind::Presence { .. } => false,
         };
         Contour {
             level: usual_level(map, both),
@@ -180,7 +181,9 @@ impl Contour {
             // As every crystallographer's program has a density and the differences to it: green and
             // red, the one light and the other dark, for those who do not see red from green.
             Kind::Crystal if self.both => [[0.20, 0.85, 0.50], [0.86, 0.16, 0.16]],
-            Kind::Crystal | Kind::Volume => [[0.36, 0.60, 0.95], [0.95, 0.45, 0.30]],
+            Kind::Crystal | Kind::Volume | Kind::Presence { .. } => {
+                [[0.36, 0.60, 0.95], [0.95, 0.45, 0.30]]
+            }
             Kind::Orbital | Kind::Electrons => [[0.30, 0.55, 0.95], [0.95, 0.55, 0.15]],
             // Positive blue and negative red, as everyone's potentials.
             Kind::Potential(_) => [[0.25, 0.42, 0.95], [0.93, 0.27, 0.27]],
@@ -204,6 +207,8 @@ impl Contour {
             Kind::Volume => "density",
             Kind::Orbital => "orbital",
             Kind::Potential(_) => "electrostatic potential",
+            Kind::Presence { is_water: true } => "water through the run",
+            Kind::Presence { is_water: false } => "atoms through the run",
         }
     }
 
@@ -219,6 +224,12 @@ impl Contour {
                 format!("{sign}{} ({sigmas:.1} σ)", three_digits(level))
             }
             Kind::Orbital | Kind::Electrons => format!("{sign}{}", three_digits(level)),
+            // In the file's own unit, which a level is asked in, and other programs'; and of water beside it
+            // in what says something.
+            Kind::Presence { is_water: true } => {
+                format!("{} per Å³ ({})", three_digits(level), in_bulks(level))
+            }
+            Kind::Presence { is_water: false } => format!("{} per Å³", three_digits(level)),
         }
     }
 
@@ -229,7 +240,11 @@ impl Contour {
             both: false,
             ..self.clone()
         };
-        let level = one.written(map);
+        let level = match map.kind {
+            // (a key's line is short)
+            Kind::Presence { is_water: true } => in_bulks(self.level),
+            _ => one.written(map),
+        };
         match self.both {
             true => ["+", "−"].map(|sign| format!("{sign}{level}")).into(),
             false => vec![level],
@@ -309,6 +324,11 @@ impl Contour {
     }
 }
 
+/// How many times as many waters as water has far from everything a `level` per Å³ is: `6.01 × bulk`.
+fn in_bulks(level: f64) -> String {
+    format!("{} × bulk", three_digits(level / density::WATER))
+}
+
 /// Whether `dial` of `map` is counted in σ.
 fn is_in_sigmas(map: &Map, dial: Dial) -> bool {
     map.kind == Kind::Crystal && dial == Dial::Level
@@ -318,7 +338,7 @@ fn is_in_sigmas(map: &Map, dial: Dial) -> bool {
 fn most(map: &Map) -> f64 {
     let [low, high] = map.range();
     let most = match map.kind {
-        Kind::Volume | Kind::Electrons => high,
+        Kind::Volume | Kind::Electrons | Kind::Presence { .. } => high,
         _ => high.max(-low),
     };
     // (one that is nowhere over zero has no level there, and one is needed)
@@ -351,6 +371,9 @@ fn usual_level(map: &Map, both: bool) -> f64 {
         // There is none: a reconstruction's numbers are in no unit. Its molecule fills about this
         // much of its box.
         Kind::Volume => return map.over(0.01).max(reach_of(map, Dial::Level)[0]),
+        // Twice what water has anywhere; but in a short run it is there in many a place by chance.
+        Kind::Presence { is_water: true } => map.over(0.01).max(2.0 * density::WATER),
+        Kind::Presence { is_water: false } => map.over(0.01).max(reach_of(map, Dial::Level)[0]),
     };
     if usual < most(map) {
         usual
@@ -434,6 +457,19 @@ mod tests {
         let first = Contour::of(&volume);
         assert!((first.level - volume.over(0.01)).abs() < 1e-9);
         assert!(first.written(&volume).ends_with(" σ)"));
+        // Water through a run, in what a level is asked in and in what it says of water; a key has the last.
+        let water = peak(Kind::Presence { is_water: true }, 1.0);
+        let mut first = Contour::of(&water);
+        assert!((first.level - water.over(0.01)).abs() < 1e-9 && !first.both);
+        first.level = 0.2;
+        assert_eq!(first.written(&water), "0.2 per Å³ (6.01 × bulk)");
+        assert_eq!(first.levels_written(&water), ["6.01 × bulk"]);
+        let ions = peak(Kind::Presence { is_water: false }, 1.0);
+        assert_eq!(first.written(&ions), "0.2 per Å³");
+        assert_eq!(first.levels_written(&ions), ["0.2 per Å³"]);
+        // (where it is nowhere twice as often as anywhere, at that all the same)
+        let thin = peak(Kind::Presence { is_water: true }, 0.05);
+        assert!(Contour::of(&thin).level < 0.05);
     }
 
     #[test]

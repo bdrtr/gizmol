@@ -25,8 +25,8 @@ install.
   map (the Q-score), the Ramachandran plot and the rotamers of any protein, and a click from a plot to the residues in question.
 - **See an NMR entry whole**: its models over one another, or frames of a run.
 - **Follow a simulation**: GROMACS', NAMD's, Amber's and LAMMPS's trajectories larger than memory, molecules made whole across the
-  box, every frame laid over one, RMSD and RMSF as plots, the few frames that stand for all, distances and areas as
-  tables. Martini's coarse-grained
+  box, every frame laid over one, RMSD and RMSF as plots, the few frames that stand for all, where water and ions stay as a map, distances
+  and areas as tables. Martini's coarse-grained
   systems bead by bead, a protein's backbone beads as a cartoon.
 - **Figures and films** for papers: a size in millimetres, soft light, outlines, transparent backgrounds, a key
   to the colours, glycans as the symbols that papers draw sugars by; MP4 films of a turn, a run, or from view to view.

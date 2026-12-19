@@ -112,6 +112,8 @@ pub enum Action {
     Export,
     /// Shows the way from each structure to the next as a run, written in a file.
     Morph,
+    /// Shows where what is selected, or water, is through the run as a map, written in a file.
+    Density,
     /// Draws what is shown into a picture file.
     Picture,
     /// The same with nothing behind the molecule: the picture is transparent there.
@@ -236,6 +238,7 @@ impl Action {
                 | Action::Ensemble
                 | Action::Plots
                 | Action::Clusters
+                | Action::Density
                 | Action::Faster
                 | Action::Slower
                 | Action::Smoother
@@ -339,6 +342,7 @@ impl Action {
             Action::Write => "write",
             Action::Export => "export",
             Action::Morph => "morph",
+            Action::Density => "density",
             Action::Picture => "picture",
             Action::CutOut => "picture transparent",
             Action::Film(of) => return format!("film {}", of.name()),
@@ -444,6 +448,7 @@ impl Action {
             Action::Write => "what is selected, or all, as PDB or mmCIF…",
             Action::Export => "what is drawn, as a 3D model…",
             Action::Morph => "a morph of the structures, as a run",
+            Action::Density => "density: where what is selected, or water, is through the run",
             Action::Picture => "picture",
             Action::CutOut => "picture, transparent",
             Action::Film(Of::Turn) => "film of a full turn",
@@ -904,6 +909,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::LessSmooth,
                 Action::Plots,
                 Action::Clusters,
+                Action::Density,
                 Action::Film(Of::Run),
             ],
         },

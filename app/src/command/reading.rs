@@ -205,6 +205,28 @@ pub(super) fn read_morph(rest: &str) -> Result<Command, String> {
     }
 }
 
+/// What is counted through the run, the file its density goes into, and how wide the cells are if it is said.
+pub(super) fn read_density(rest: &str) -> Result<Command, String> {
+    let (of, after) = rest
+        .rsplit_once(" into ")
+        .ok_or("say the file it goes into: into FILE.dx")?;
+    let words = split(after)?;
+    let (out, cell) = match &words[..] {
+        [out] => (out, density::USUAL),
+        [out, with, cells, of, wide] if with == "with" && cells == "cells" && of == "of" => {
+            let cell = wide.trim_end_matches('Å').parse::<f64>();
+            (out, cell.map_err(|_| format!("{wide} is no width, in Å"))?)
+        }
+        _ => return Err("into FILE.dx, and after it as in: with cells of 0.5".into()),
+    };
+    Counts::new(cell)?;
+    let out = PathBuf::from(out);
+    match crate::writing::is_map(&out) {
+        true => Ok(Command::Density(selection(of.trim())?, out, cell)),
+        false => Err(format!("{}: give a .dx", out.display())),
+    }
+}
+
 /// The file what is drawn is written into, whose name says as what.
 pub(super) fn read_export(rest: &str) -> Result<Command, String> {
     let out = PathBuf::from(one_word(rest)?);

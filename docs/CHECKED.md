@@ -4,7 +4,7 @@ What gizmol works out, beside what other programs say of the same entries of the
 where they do. Anyone can repeat it; how is said under each.
 
 Last done on 11 December 2026; contacts, atoms written, maps, the fit to them and what is selected laid over another, on 16 December;
-sugars, on 17 December.
+sugars, on 17 December; where atoms are through a run, on 20 December.
 
 | | Against | On | The same |
 |---|---|---|---|
@@ -20,6 +20,7 @@ sugars, on 17 December.
 | What a map is at an atom | gemmi 0.7.5 | 22 maps of 13 entries | all, to 7·10⁻⁵ σ |
 | How well residues fit a map: the Q-score | the EMDB | 6028 residues of 3 entries | all but 11, to the thousandth it gives |
 | The predicted aligned error | numpy | a dimer by ColabFold, five models, and p53 of AlphaFold's database | all, to 6·10⁻⁷ Å |
+| Where atoms are through a run | MDAnalysis 2.11.0; numpy, of what MDAnalysis reads | 553,185 atoms counted in 171 frames, and 127,440 in 10; 494,190 with the frames laid over one another | every one in the same cell; all but 3 |
 | The clusters of a run | GROMACS 2026.3 | a run of 2001 frames and an NMR entry of 116 models, within 14 distances | each cluster, but for which of several as large comes first |
 | What is drawn as a 3D model | glTF's validator, trimesh, Blender 5.3 | twelve drawings: balls, sticks, cartoons, surfaces and maps | no fault found; every ball where the file has its atom |
 | Whether a backbone is bent as others are | MolProbity, in the wwPDB's validation reports | 193,575 amino acids of 273 entries | 99.97 %: all but 62 |
@@ -232,6 +233,23 @@ GROMACS made is one of the largest there were then. As in GROMACS, and unlike a 
 a frame that is in a cluster already can still be the one that the next is gathered round.
 
 GROMACS weighs atoms by their mass and gizmol counts them alike, which is the same for alpha carbons.
+
+## Where atoms are through a run
+
+`cargo run --release -p gizmol-core --example dense -- em.gro md.xtc water 1 water.dx` writes how many of the atoms
+are in each cell on average, per Å³. MDAnalysis's `DensityAnalysis` was given gizmol's grid (`gridcenter`, `xdim` and
+so on, with no padding) and counts the same in every cell: of crambin in water and salt, a dodecahedron from GROMACS,
+171 frames, its 2890 waters in cells of 1 Å, its 18 ions, and its 327 atoms but hydrogens in cells of 0.5 Å; and of
+MDAnalysis's own `adk_oplsaa`, 10 frames, 11,084 waters, 4 ions and 1656 atoms. The numbers differ by 2·10⁻⁸ at
+most, which is how many digits the map keeps. `density water into water.dx` in a window, with `whole off`, writes the
+same file.
+
+A window counts the frames as it draws them: molecules whole, about the protein, and laid over one another. That was
+worked out again for the first run, `fit protein` and then `density water into water.dx`: MDAnalysis read the frames
+and made the protein whole, numpy took for each water the image whose middle is nearest to the protein's, laid the
+frame over the alpha carbons of gizmol's first (`atoms name CA into ca.csv`) and counted on gizmol's grid. Of 494,190
+oxygens, 3 are in a cell beside gizmol's, and all 3078 ions are in the same. (By the oxygen's own nearest image and
+not its molecule's, 1 % differ, all of them more than 8 Å from the protein, where the box ends.)
 
 ## How well a model fits its map
 
