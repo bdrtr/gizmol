@@ -11,6 +11,9 @@ use crate::map::{Grid, Kind, Map, Unit};
 const PRESENCE: &str = "# ATOMS PER CUBIC ANGSTROM";
 const OF_WATER: &str = "OF WATER'S OXYGENS";
 
+/// What the comment is that says they are [`Kind::Room`].
+const ROOM: &str = "# PERCENT OF FRAMES WITH A POCKET THERE";
+
 /// What MDAnalysis has in its densities, whose unit is not said, and others in whatever they write with the same library.
 const GRID_DATA: &str = "# OpenDX density file written by";
 
@@ -52,6 +55,9 @@ fn map(text: &str) -> Result<Map, ParseError> {
         if text.starts_with(PRESENCE) {
             let is_water = text.ends_with(OF_WATER);
             presence = Some(Kind::Presence { is_water });
+        }
+        if text == ROOM {
+            presence = Some(Kind::Room);
         }
         is_density |= text.starts_with(GRID_DATA);
         let words: Vec<&str> = text.split_ascii_whitespace().collect();
@@ -131,7 +137,7 @@ fn map(text: &str) -> Result<Map, ParseError> {
 }
 
 /// `map` as a file that this reads, and other programs: before it as comments what it is, if it is one of
-/// [`Kind::Presence`], and `about` it, a line for each.
+/// [`Kind::Presence`] or of [`Kind::Room`], and `about` it, a line for each.
 pub fn write(map: &Map, about: &[String]) -> String {
     let grid = map.grid();
     let mut text = String::new();
@@ -141,6 +147,10 @@ pub fn write(map: &Map, about: &[String]) -> String {
             text += " ";
             text += OF_WATER;
         }
+        text += "\n";
+    }
+    if map.kind == Kind::Room {
+        text += ROOM;
         text += "\n";
     }
     for line in about {
@@ -214,8 +224,8 @@ object \"regular positions regular connections\" class field
 
     #[test]
     fn what_is_written_is_read_again() {
-        for is_water in [true, false] {
-            let kind = Kind::Presence { is_water };
+        let water = [true, false].map(|is_water| Kind::Presence { is_water });
+        for kind in [water[0], water[1], Kind::Room] {
             let read = map(FILE).expect("a map");
             let values = read.values().iter().map(|v| v / 3.0).collect();
             let made = Map::new(kind, *read.grid(), values, false).expect("a map");

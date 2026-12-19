@@ -33,6 +33,8 @@ use crate::skin::Skin;
 pub struct Drawing {
     balls: Copies,
     sticks: Copies,
+    /// What fills the pockets drawn: a ball for each of their alpha spheres.
+    rooms: Copies,
     ribbons: Entity,
     /// One for each surface drawn at once so far, and one at least.
     surfaces: Vec<Surface>,
@@ -104,6 +106,7 @@ impl Drawing {
         Self {
             balls: set(Form::Ball),
             sticks: set(Form::Stick),
+            rooms: set(Form::Ball),
             ribbons: new_mesh(world),
             surfaces: vec![Surface::new(world)],
             light: Light::default(),
@@ -128,7 +131,7 @@ impl Drawing {
             return;
         }
         self.light = light;
-        for set in [&mut self.balls, &mut self.sticks] {
+        for set in [&mut self.balls, &mut self.sticks, &mut self.rooms] {
             set.set_material(world, solid(ROUGHNESS, light));
         }
         world.add_component(self.ribbons, surface_material(false, light));
@@ -184,6 +187,19 @@ impl Drawing {
     /// The spheres' set: a copy per atom.
     pub fn balls(&self) -> Entity {
         self.balls.first()
+    }
+
+    /// Draws `rooms`, the balls that fill the pockets, each in its colour (sRGB), and no others.
+    pub fn show_rooms(&mut self, world: &mut World, rooms: &[(Ball, [f32; 3])]) {
+        let copies = rooms.iter().map(|(ball, colour)| {
+            ball_copy(ball, ball.radius).with_color(opaque(*colour).truncate())
+        });
+        self.rooms.show(world, copies.collect(), !rooms.is_empty());
+    }
+
+    /// The set of those balls.
+    pub fn rooms(&self) -> Entity {
+        self.rooms.first()
     }
 
     /// The cylinders' set: two copies per line of each bond, or none.

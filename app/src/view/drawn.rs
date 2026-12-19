@@ -143,6 +143,8 @@ fn redraw(world: &mut World, view: &mut View) {
     let sky = (wanted.light == Light::Soft).then(|| view.sky(&shapes, &ribbons));
     view.drawing.set_light(world, wanted.light);
     view.drawing.show(world, &shapes, &colours, sky.as_ref());
+    let rooms = view.rooms_drawn(&wanted);
+    view.drawing.show_rooms(world, &rooms);
     let of_residues = match ribbons.is_empty() {
         true => Vec::new(),
         false => {

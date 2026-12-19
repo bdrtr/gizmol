@@ -717,6 +717,7 @@ impl Replay {
             Role::Hidden => self.scene.hide(of, frame),
             Role::Named(naming) => self.scene.write(of, Some(naming), frame),
             Role::Joined(which, percent) => self.scene.join(of, Some((which, percent)), frame),
+            Role::Pockets => self.scene.hollow(of, frame),
             Role::Site => {
                 self.scene.narrow(of, frame);
                 self.camera = None;

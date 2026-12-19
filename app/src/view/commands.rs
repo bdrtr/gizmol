@@ -160,6 +160,7 @@ impl View {
                     Role::Joined(which, percent) => {
                         scene.join(of.clone(), Some((which, percent)), frame)
                     }
+                    Role::Pockets => scene.hollow(of.clone(), frame),
                 });
                 if *role == Role::Site {
                     self.turn_about_site();
@@ -172,6 +173,7 @@ impl View {
                     Kind::Around => scene.let_go(Role::Site),
                     Kind::Named => _ = scene.write_nothing(),
                     Kind::Joined => _ = scene.join_nothing(),
+                    Kind::Pockets => _ = scene.hollow_nothing(),
                     Kind::Measured => scene.measures.clear(),
                 });
                 if was_site && *kind == Kind::Around {
@@ -316,7 +318,10 @@ impl View {
             Command::Write(of, out) => self.write(of, out.clone())?,
             Command::Model(out) => self.export(out.clone())?,
             Command::Morph(out, steps) => self.morph(out.clone(), *steps)?,
-            Command::Density(of, out, cell) => self.write_density(of, out.clone(), *cell)?,
+            Command::Density(of, out, cell) => self.write_density(of, out.clone(), *cell, false)?,
+            Command::PocketDensity(of, out, cell) => {
+                self.write_density(of, out.clone(), *cell, true)?
+            }
             Command::Area(of) => {
                 let (_, open) = self.open_of(of)?;
                 let area = open.whole(&self.trajectory, self.frame());
@@ -721,6 +726,10 @@ impl View {
             Table::Areas(of) => {
                 let (atoms, open) = self.open_of(of)?;
                 Source::Areas(self.trajectory.clone(), atoms, open, self.frame())
+            }
+            Table::Pockets(of) => {
+                let atoms = self.find(of)?.set.atoms;
+                Source::Pockets(self.trajectory.clone(), atoms, self.frame())
             }
             Table::Contacts(of) => {
                 if self.trajectory.frames.count() < 2 {

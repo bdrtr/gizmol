@@ -185,3 +185,11 @@ morph into way.pdb
 morph into "the way.cif" with 20 steps
 density water into water.dx
 density resname NA, CL into "the ions.dx" with cells of 0.5
+pockets
+pockets protein
+pockets nothing
+pocket-list protein
+pocket-list chain A into pockets.csv
+pocket-density
+pocket-density protein into open.dx
+pocket-density chain A into "where it opens.dx" with cells of 2

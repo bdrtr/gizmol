@@ -261,6 +261,12 @@ pub(super) const WORDS: &[Word] = &[
         },
     ),
     word(
+        "pockets",
+        "SELECTION or nothing",
+        "draws the pockets between its atoms, each in a colour, the largest first",
+        |rest| have(rest, Role::Pockets, Kind::Pockets),
+    ),
+    word(
         "part",
         "NUMBER on, off, up, down, remove or as ROLE",
         "changes a line of the list of what is drawn",
@@ -515,7 +521,13 @@ pub(super) const WORDS: &[Word] = &[
         "density",
         "SELECTION into FILE.dx [with cells of 1]",
         "writes where it is through the run as a map: how many of its atoms, per Å³, in cells so wide",
-        read_density,
+        |rest| read_density(rest, Command::Density),
+    ),
+    word(
+        "pocket-density",
+        "SELECTION into FILE.dx [with cells of 1]",
+        "writes where the pockets between its atoms are through the run as a map: in how many of its frames, in percent",
+        |rest| read_density(rest, Command::PocketDensity),
     ),
     word(
         "export",
@@ -558,6 +570,12 @@ pub(super) const WORDS: &[Word] = &[
         "SELECTION [into FILE.csv]",
         "a table of the residues that touch those, and in which of two structures",
         |rest| read_table(rest, |of| Ok(Table::Touching(selection(of)?))),
+    ),
+    word(
+        "pocket-list",
+        "SELECTION [into FILE.csv]",
+        "a table of the pockets between its atoms: how large, whether open, between which residues",
+        |rest| read_table(rest, |of| Ok(Table::Pockets(selection(of)?))),
     ),
     word(
         "q-scores",

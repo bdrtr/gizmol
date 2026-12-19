@@ -31,6 +31,8 @@ pub struct Plan {
     /// The parts whose contacts are drawn, which of them, and whether with how much of the run each is
     /// there.
     pub(super) joined: Vec<(usize, Which, bool)>,
+    /// The part whose pockets are drawn, if one's are.
+    pub(super) pockets: Option<usize>,
     /// Each part's style and colouring.
     pub(super) looks: Vec<Option<(Style, Colouring)>>,
     /// What each part is of.
@@ -56,6 +58,11 @@ impl Skin {
 }
 
 impl Plan {
+    /// The atoms that the pockets drawn are between, if some are.
+    pub fn hollowed(&self) -> Option<&[bool]> {
+        self.found[self.pockets?].as_deref().ok()
+    }
+
     /// Whether any contacts are drawn.
     pub fn has_contacts(&self) -> bool {
         !self.joined.is_empty()

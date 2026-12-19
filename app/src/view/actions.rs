@@ -187,6 +187,10 @@ impl View {
                 self.share()?;
                 self.replan();
             }
+            Action::Pockets => {
+                self.toggle_pockets();
+                self.replan();
+            }
             Action::Keep => {
                 let picked = self.picks().atoms();
                 let measured = Measured::new(&self.trajectory, &self.polymer, picked);
@@ -272,6 +276,7 @@ impl View {
             | Action::Export
             | Action::Morph
             | Action::Density
+            | Action::PocketDensity
             | Action::Picture
             | Action::CutOut
             | Action::Film(_)
@@ -351,6 +356,7 @@ impl View {
             Action::Export => self.choose_export(),
             Action::Morph => self.show_morph()?,
             Action::Density => self.show_density()?,
+            Action::PocketDensity => self.show_pocket_density()?,
             Action::Picture => self.start_picture(world, false)?,
             Action::CutOut => self.start_picture(world, true)?,
             Action::Film(what) => self.start_film(world, what)?,

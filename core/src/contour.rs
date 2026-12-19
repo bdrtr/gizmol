@@ -139,7 +139,7 @@ impl Contour {
         let both = match map.kind {
             Kind::Crystal => is_of_differences(&map.name),
             Kind::Orbital | Kind::Potential(_) => true,
-            Kind::Volume | Kind::Electrons | Kind::Presence { .. } => false,
+            Kind::Volume | Kind::Electrons | Kind::Presence { .. } | Kind::Room => false,
         };
         Contour {
             level: usual_level(map, both),
@@ -181,7 +181,7 @@ impl Contour {
             // As every crystallographer's program has a density and the differences to it: green and
             // red, the one light and the other dark, for those who do not see red from green.
             Kind::Crystal if self.both => [[0.20, 0.85, 0.50], [0.86, 0.16, 0.16]],
-            Kind::Crystal | Kind::Volume | Kind::Presence { .. } => {
+            Kind::Crystal | Kind::Volume | Kind::Presence { .. } | Kind::Room => {
                 [[0.36, 0.60, 0.95], [0.95, 0.45, 0.30]]
             }
             Kind::Orbital | Kind::Electrons => [[0.30, 0.55, 0.95], [0.95, 0.55, 0.15]],
@@ -209,6 +209,7 @@ impl Contour {
             Kind::Potential(_) => "electrostatic potential",
             Kind::Presence { is_water: true } => "water through the run",
             Kind::Presence { is_water: false } => "atoms through the run",
+            Kind::Room => "pockets through the run",
         }
     }
 
@@ -230,6 +231,7 @@ impl Contour {
                 format!("{} per Å³ ({})", three_digits(level), in_bulks(level))
             }
             Kind::Presence { is_water: false } => format!("{} per Å³", three_digits(level)),
+            Kind::Room => format!("{} % of the frames", three_digits(level)),
         }
     }
 
@@ -338,7 +340,7 @@ fn is_in_sigmas(map: &Map, dial: Dial) -> bool {
 fn most(map: &Map) -> f64 {
     let [low, high] = map.range();
     let most = match map.kind {
-        Kind::Volume | Kind::Electrons | Kind::Presence { .. } => high,
+        Kind::Volume | Kind::Electrons | Kind::Presence { .. } | Kind::Room => high,
         _ => high.max(-low),
     };
     // (one that is nowhere over zero has no level there, and one is needed)
@@ -374,6 +376,8 @@ fn usual_level(map: &Map, both: bool) -> f64 {
         // Twice what water has anywhere; but in a short run it is there in many a place by chance.
         Kind::Presence { is_water: true } => map.over(0.01).max(2.0 * density::WATER),
         Kind::Presence { is_water: false } => map.over(0.01).max(reach_of(map, Dial::Level)[0]),
+        // Where there is one in half of the frames.
+        Kind::Room => 50.0,
     };
     if usual < most(map) {
         usual
@@ -467,6 +471,11 @@ mod tests {
         let ions = peak(Kind::Presence { is_water: false }, 1.0);
         assert_eq!(first.written(&ions), "0.2 per Å³");
         assert_eq!(first.levels_written(&ions), ["0.2 per Å³"]);
+        let rooms = peak(Kind::Room, 80.0);
+        let first = Contour::of(&rooms);
+        assert_eq!((first.level, first.both), (50.0, false));
+        assert_eq!(first.written(&rooms), "50 % of the frames");
+        assert_eq!(first.name(rooms.kind), "pockets through the run");
         // (where it is nowhere twice as often as anywhere, at that all the same)
         let thin = peak(Kind::Presence { is_water: true }, 0.05);
         assert!(Contour::of(&thin).level < 0.05);

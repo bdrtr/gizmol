@@ -45,6 +45,8 @@ pub struct Dense {
     /// The atoms counted, and whether they are all the oxygens of water.
     pub atoms: Vec<u32>,
     pub is_water: bool,
+    /// Whether it is not they that are counted, but where the pockets between them are.
+    pub rooms: bool,
     /// How wide the cells are, Å.
     pub cell: f64,
     /// What the file says of it before its numbers, a line each.
@@ -83,27 +85,48 @@ impl Writing {
 
     /// Starts counting where what `dense` has is through its run, and writing that into `out`, a map.
     pub fn start_density(dense: Dense, out: PathBuf) -> Writing {
-        let doing = Arc::new(Mutex::new(Some("density: counting…".to_string())));
+        let begun = if dense.rooms {
+            "pockets: finding…"
+        } else {
+            "density: counting…"
+        };
+        let doing = Arc::new(Mutex::new(Some(begun.to_string())));
         let says = doing.clone();
         let work = Pending::awaiting(move || async move {
             let Dense {
                 run,
                 atoms,
                 is_water,
+                rooms,
                 cell,
                 mut about,
                 but,
             } = dense;
             let all = run.frames.count();
+            let what = if rooms {
+                "pockets: found"
+            } else {
+                "density: counted"
+            };
             let say = |through: usize| {
-                let said = format!("density: counted in {through} of {all} frames so far…");
+                let said = format!("{what} in {through} of {all} frames so far…");
                 *says.lock().unwrap_or_else(PoisonError::into_inner) = Some(said);
             };
-            let counts = measuring::counted(&run, &atoms, cell, say).await;
+            let counts = measuring::counted(&run, (&atoms, rooms), cell, say).await;
             let counts = counts.map_err(not_written)?;
-            let map = counts.map(is_water).map_err(not_written)?;
+            let map = match rooms {
+                true => counts.map_of_rooms(),
+                false => counts.map(is_water),
+            };
+            let map = map.map_err(|why| match rooms {
+                true => not_written("there is no pocket in any frame".into()),
+                false => not_written(why),
+            })?;
             let (count, frames) = (atoms.len(), counts.frames());
-            let counted = format!("{count} atoms counted in {frames} frames, in cells of {cell} Å");
+            let counted = match rooms {
+                true => format!("the pockets between {count} atoms found in {frames} frames, in cells of {cell} Å"),
+                false => format!("{count} atoms counted in {frames} frames, in cells of {cell} Å"),
+            };
             about.push(counted.clone());
             let written = dx::write(&map, &about);
             let wrote = crate::host::write(&out, written.as_bytes());

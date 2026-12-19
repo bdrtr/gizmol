@@ -27,6 +27,12 @@ any of them may change how something works.
   cells of 1 Å or `with cells of 0.5`. The numbers are atoms per Å³, those of MDAnalysis's `DensityAnalysis`, and of
   water the level has beside it how many times bulk water's it is. The OpenDX file says what it is of, and other
   programs read it.
+- Pockets and cavities: *pockets* in the Show menu, `pockets protein` or `--pockets protein` finds the room between
+  the atoms, as fpocket does, and fills each pocket in a colour of its own, the largest first; a click on one selects
+  the residues it is between. `pocket-list protein into pockets.csv` has how large each is, whether a water has a way
+  out of it, and what it is between. Through a run, each frame has its own, and *pockets through the run* in the
+  Frames menu, or `pocket-density protein into open.dx`, has where they are as a map, in percent of the frames.
+  Sessions and scripts with pockets are refused by earlier versions.
 
 ## [0.6.0] — 2026-12-16
 

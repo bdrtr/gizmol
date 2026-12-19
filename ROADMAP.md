@@ -226,7 +226,7 @@ wwPDB's reports, MDAnalysis or fpocket gives, or why not is said.
 - [x] A map of contacts: which residue is near which, in one structure, and what differs in two.
 - [x] Sugars as the symbols that papers draw them by (SNFG).
 - [x] Where water, ions or a ligand are through a run, as a density.
-- [ ] Pockets and cavities: where, how large, between which residues, and through a run.
+- [x] Pockets and cavities: where, how large, between which residues, and through a run.
 
 ## Not in 1.x
 

@@ -62,8 +62,9 @@ pub(super) fn follow(world: &World, view: &mut View, input: &Input, dt: f32, ove
     let gesture = view.gesture;
     if released && !gesture.on_panel && gesture.moved < CLICK_TRAVEL {
         match pointed(world, view) {
-            Some(atom) if commanding(input) => view.gather(atom),
-            atom => view.click(atom),
+            Some(Pointed::Pocket(k)) => view.visit_pocket(k),
+            Some(Pointed::Atom(atom)) if commanding(input) => view.gather(atom),
+            atom => view.click(atom.map(|_| atom_of(atom))),
         }
     }
     let notches = input.mouse_scroll();
@@ -76,7 +77,7 @@ pub(super) fn follow(world: &World, view: &mut View, input: &Input, dt: f32, ove
 /// The atom under the cursor, as drawn: the first ball the ray from the camera through it meets,
 /// or, in a cartoon, the alpha carbon its ribbon passes through there; on a surface, the atom
 /// whose surface it is there — on a see-through one, if there is nothing inside it there.
-fn pointed(world: &World, view: &View) -> Option<u32> {
+fn pointed(world: &World, view: &View) -> Option<Pointed> {
     let ray = gizmo::pointer::cursor_ray(world)?;
     let (origin, direction) = (ray.origin.to_array(), ray.direction.to_array());
     let ball = pick::first_hit(view.shapes(&view.on_screen()).pickable(), origin, direction);
@@ -89,5 +90,28 @@ fn pointed(world: &World, view: &View) -> Option<u32> {
         (Some(ball), Some(skin)) if skin.distance < ball.distance => Some(skin),
         (ball, skin) => ball.or(skin),
     };
-    solid.or_else(|| nearest(true)).map(|hit| hit.atom)
+    // A pocket's filling is as solid as an atom.
+    let room = view.room_met(origin, direction);
+    let room = room.filter(|room| solid.is_none_or(|solid| room.distance < solid.distance));
+    if let Some(room) = room {
+        return Some(Pointed::Pocket(room.atom as usize));
+    }
+    let atom = solid.or_else(|| nearest(true));
+    atom.map(|hit| Pointed::Atom(hit.atom))
+}
+
+/// What is under the cursor.
+#[derive(Clone, Copy)]
+enum Pointed {
+    Atom(u32),
+    /// A pocket, by how many are larger.
+    Pocket(usize),
+}
+
+/// The atom that is pointed at.
+fn atom_of(pointed: Option<Pointed>) -> u32 {
+    match pointed {
+        Some(Pointed::Atom(atom)) => atom,
+        _ => 0,
+    }
 }

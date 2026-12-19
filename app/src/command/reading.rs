@@ -205,8 +205,12 @@ pub(super) fn read_morph(rest: &str) -> Result<Command, String> {
     }
 }
 
-/// What is counted through the run, the file its density goes into, and how wide the cells are if it is said.
-pub(super) fn read_density(rest: &str) -> Result<Command, String> {
+/// What is counted through the run, the file its density goes into, and how wide the cells are if it is said:
+/// as the command that `made` makes of them.
+pub(super) fn read_density(
+    rest: &str,
+    made: fn(Selection, PathBuf, f64) -> Command,
+) -> Result<Command, String> {
     let (of, after) = rest
         .rsplit_once(" into ")
         .ok_or("say the file it goes into: into FILE.dx")?;
@@ -222,7 +226,7 @@ pub(super) fn read_density(rest: &str) -> Result<Command, String> {
     Counts::new(cell)?;
     let out = PathBuf::from(out);
     match crate::writing::is_map(&out) {
-        true => Ok(Command::Density(selection(of.trim())?, out, cell)),
+        true => Ok(made(selection(of.trim())?, out, cell)),
         false => Err(format!("{}: give a .dx", out.display())),
     }
 }

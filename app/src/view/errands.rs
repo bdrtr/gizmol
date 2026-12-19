@@ -414,6 +414,7 @@ impl View {
                         | Command::Model(_)
                         | Command::Morph(..)
                         | Command::Density(..)
+                        | Command::PocketDensity(..)
                 )
             };
             self.record.let_go(is_one);

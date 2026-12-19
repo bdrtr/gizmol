@@ -57,6 +57,8 @@ pub enum Role {
     /// What holds them to the others is drawn: hydrogen bonds, salt bridges and, if all are asked for, the
     /// other kinds; and if so said, written beside each how much of the run it is there.
     Joined(Which, bool),
+    /// The pockets between them are drawn ([`crate::pockets`]).
+    Pockets,
 }
 
 impl Part {
@@ -87,7 +89,7 @@ impl Part {
     pub fn look(&self) -> Option<(Style, Colouring)> {
         match self.role {
             Role::Drawn(style, colouring) => Some((style, colouring)),
-            Role::Hidden | Role::Site | Role::Named(_) | Role::Joined(..) => None,
+            Role::Hidden | Role::Site | Role::Named(_) | Role::Joined(..) | Role::Pockets => None,
         }
     }
 }
@@ -102,6 +104,7 @@ impl Role {
             Role::Named(naming) => naming.name().into(),
             Role::Joined(which, false) => which.name().into(),
             Role::Joined(which, true) => format!("{}, percent", which.name()),
+            Role::Pockets => "pockets".into(),
         }
     }
 
@@ -116,6 +119,7 @@ impl Role {
             Role::Joined(Which::Polar, true),
             Role::Joined(Which::All, false),
             Role::Joined(Which::All, true),
+            Role::Pockets,
         ];
         match others.into_iter().find(|role| role.text() == text) {
             Some(role) => Ok(role),
@@ -261,6 +265,27 @@ impl Scene {
         self.parts.len() < before
     }
 
+    /// Draws the pockets between the atoms of `of`, found in frame `frame`: those of the last that is asked
+    /// for so.
+    pub fn hollow(&mut self, of: Selection, frame: usize) {
+        self.parts.retain(|p| p.role != Role::Pockets || p.of != of);
+        self.parts.push(Part::new(of, Role::Pockets, frame));
+    }
+
+    /// Draws no pockets; whether there were any.
+    pub fn hollow_nothing(&mut self) -> bool {
+        let before = self.parts.len();
+        self.parts.retain(|p| p.role != Role::Pockets);
+        self.parts.len() < before
+    }
+
+    /// What the pockets drawn are between, if some are.
+    pub fn hollowed(&self) -> Option<&Selection> {
+        let mut parts = self.parts.iter().rev();
+        let part = parts.find(|part| part.on && part.role == Role::Pockets);
+        part.map(|part| &part.of)
+    }
+
     /// Writes beside every contact drawn how much of the run it is there, or no more where each has it;
     /// whether there are any contacts.
     pub fn share(&mut self) -> bool {
@@ -333,6 +358,7 @@ impl Scene {
             label_count: 0,
             measures: Vec::new(),
             joined: Vec::new(),
+            pockets: None,
         };
         for (k, part) in self.parts.iter().enumerate().filter(|(_, part)| part.on) {
             if let Some((style, _)) = part.look() {
@@ -361,6 +387,9 @@ impl Scene {
                 _ => None,
             })
             .collect();
+        let hollowed = self.parts.iter().enumerate().rev();
+        let mut hollowed = hollowed.filter(|(_, part)| part.on && part.role == Role::Pockets);
+        plan.pockets = hollowed.find_map(|(k, _)| plan.found[k].is_ok().then_some(k));
         plan
     }
 }

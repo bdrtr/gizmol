@@ -91,6 +91,7 @@ impl Display for Command {
                     Kind::Around => "around",
                     Kind::Named => "label",
                     Kind::Joined => "contacts",
+                    Kind::Pockets => "pockets",
                     Kind::Measured => "measure",
                 };
                 write!(f, "{word} nothing")
@@ -170,6 +171,7 @@ impl Display for Command {
                     Table::Backbone(of) => write!(f, "backbone {}", of.text()),
                     Table::SideChains(of) => write!(f, "side-chains {}", of.text()),
                     Table::Touching(of) => write!(f, "touching {}", of.text()),
+                    Table::Pockets(of) => write!(f, "pocket-list {}", of.text()),
                     Table::QScores(of) => write!(f, "q-scores {}", of.text()),
                     Table::Displacements(of) => write!(f, "displacements {}", of.text()),
                     Table::Areas(of) => write!(f, "areas {of}"),
@@ -187,8 +189,12 @@ impl Display for Command {
                     steps => write!(f, " with {steps} steps"),
                 }
             }
-            Command::Density(of, out, cell) => {
-                write!(f, "density {} into {}", of.text(), Path(out))?;
+            Command::Density(of, out, cell) | Command::PocketDensity(of, out, cell) => {
+                let word = match self {
+                    Command::Density(..) => "density",
+                    _ => "pocket-density",
+                };
+                write!(f, "{word} {} into {}", of.text(), Path(out))?;
                 match *cell {
                     density::USUAL => Ok(()),
                     cell => write!(f, " with cells of {cell}"),
@@ -239,6 +245,7 @@ fn word_of(role: Role) -> &'static str {
         Role::Joined(Which::All, true) => "contacts-percent",
         Role::Joined(Which::Polar, false) => "polar-contacts",
         Role::Joined(Which::Polar, true) => "polar-contacts-percent",
+        Role::Pockets => "pockets",
     }
 }
 

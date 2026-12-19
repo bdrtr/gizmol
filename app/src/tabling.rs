@@ -13,7 +13,7 @@ use gizmol_core::motion::followed_in;
 use gizmol_core::notes::Measured;
 use gizmol_core::polymer::Polymer;
 use gizmol_core::select::Selection;
-use gizmol_core::{map_fit, rotamers, tables, Trajectory};
+use gizmol_core::{map_fit, pockets, rotamers, tables, Trajectory};
 
 use crate::host::Pending;
 use crate::measuring::{self, Alike, Counted, Of, SHARE};
@@ -38,6 +38,8 @@ pub enum Table {
     SideChains(Selection),
     /// Which residues touch those of this, in the frame shown.
     Touching(Selection),
+    /// The pockets between something's atoms, in the frame shown.
+    Pockets(Selection),
     /// How well each residue of this fits the density shown, in the frame shown.
     QScores(Selection),
     /// How far each residue of this lies from its like in the first structure, in the frame shown.
@@ -80,6 +82,8 @@ pub enum Source {
     Areas(Arc<Trajectory>, Vec<bool>, Open, usize),
     AreaFollowed(Arc<Trajectory>, Open),
     Contacts(Counted),
+    /// The pockets between these atoms of this, in a frame.
+    Pockets(Arc<Trajectory>, Vec<bool>, usize),
 }
 
 impl Source {
@@ -138,6 +142,12 @@ impl Source {
                 tables::areas(of, marked, &open.of_atoms(of, *frame))
             }
             Source::Contacts(of) => measuring::whole(of).await?.table(&of.run, &of.joining),
+            Source::Pockets(of, marked, frame) => {
+                measuring::have_frame(of, *frame).await;
+                let now = of.frames.at(*frame);
+                let atoms = pockets::atoms_of(of, marked);
+                pockets::table(of, &pockets::of(of, now.exact(), &atoms)?)
+            }
             Source::AreaFollowed(of, open) => {
                 let measure = |frames: &[usize]| open.followed_in(of, frames, SHARE);
                 let (areas, times): (Vec<_>, Vec<_>) =

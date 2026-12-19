@@ -34,6 +34,8 @@ pub enum Kind {
         /// Whether they are the oxygens of water, so that the number can be held against water's own.
         is_water: bool,
     },
+    /// In how many of a run's frames there is a pocket there, in percent ([`crate::pockets`]).
+    Room,
 }
 
 /// What an electrostatic potential is counted in.

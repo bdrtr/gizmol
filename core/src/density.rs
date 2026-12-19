@@ -5,6 +5,9 @@
 //! Space is cut into cells, and in each the atoms of every frame are counted: the number at a cell's middle is
 //! how many it held on average, by its volume, per Å³. That says something only where the frames are laid over one another,
 //! and the molecules whole: else what stands still by the protein is everywhere.
+//!
+//! The same cells count in how many of the frames there is a pocket at each place ([`Kind::Room`]): the room
+//! that the pockets of a frame have ([`crate::pockets::room`]), each cell of it once.
 
 use std::collections::HashMap;
 
@@ -88,6 +91,29 @@ impl Counts {
     /// Counts `atoms` in `frames` of `run`, with `share` of the machine's threads. A frame that cannot be read is
     /// none, and an atom that is not in one is nowhere.
     pub fn count(&mut self, run: &Trajectory, atoms: &[u32], frames: &[usize], share: f64) {
+        self.count_by(run, frames, share, |counts, at| counts.add(at, atoms));
+    }
+
+    /// Counts in each of `frames` of `run` the cells that the pockets between `atoms` have room in, each once.
+    /// A frame whose pockets cannot be looked for is none.
+    pub fn count_rooms(&mut self, run: &Trajectory, atoms: &[u32], frames: &[usize], share: f64) {
+        let cell = self.cell;
+        self.count_by(run, frames, share, |counts, at| {
+            if let Ok(pockets) = crate::pockets::of(run, at, atoms) {
+                counts.add_cells(crate::pockets::room(&pockets, cell));
+            }
+        });
+    }
+
+    /// Counts what `add` does of each of `frames` of `run`, where the atoms are in it, with `share` of the
+    /// machine's threads.
+    fn count_by(
+        &mut self,
+        run: &Trajectory,
+        frames: &[usize],
+        share: f64,
+        add: impl Fn(&mut Counts, &[[f64; 3]]) + Sync,
+    ) {
         let threads = (crate::parallel::threads() as f64 * share).round() as usize;
         let some = frames.len().div_ceil(threads.max(1)).max(1);
         let parts: Vec<&[usize]> = frames.chunks(some).collect();
@@ -99,7 +125,7 @@ impl Counts {
             };
             for &frame in parts[k] {
                 if let Ok(frame) = run.frames.once(frame) {
-                    counts.add(frame.exact(), atoms);
+                    add(&mut counts, frame.exact());
                 }
             }
             counts
@@ -110,13 +136,16 @@ impl Counts {
 
     /// Counts `atoms` of one frame, which are `at` these places.
     fn add(&mut self, at: &[[f64; 3]], atoms: &[u32]) {
+        let places = atoms.iter().map(|&atom| at[atom as usize]);
+        let there = places.filter(|place| place.iter().all(|v| v.is_finite()));
+        let cell = self.cell;
+        self.add_cells(there.map(|place| place.map(|v| (v / cell + 0.5).floor() as i32)));
+    }
+
+    /// Counts one more in each of `cells` of one frame; a cell's middle is where its numbers are, by its width.
+    fn add_cells(&mut self, cells: impl IntoIterator<Item = [i32; 3]>) {
         self.frames += 1;
-        for &atom in atoms {
-            let place = at[atom as usize];
-            if !place.iter().all(|v| v.is_finite()) {
-                continue;
-            }
-            let cell = place.map(|v| (v / self.cell + 0.5).floor() as i32);
+        for cell in cells {
             let block = cell.map(|k| k.div_euclid(SIDE));
             let [x, y, z] = cell.map(|k| k.rem_euclid(SIDE));
             let empty = || vec![0; (SIDE * SIDE * SIDE) as usize];
@@ -142,6 +171,18 @@ impl Counts {
 
     /// The map of it, with an empty cell all round; `is_water` is whether it is of water's oxygens. Or why there is none.
     pub fn map(&self, is_water: bool) -> Result<Map, String> {
+        let each = 1.0 / (self.frames as f64 * self.cell.powi(3));
+        self.map_as(Kind::Presence { is_water }, each)
+    }
+
+    /// The map of the [rooms counted](Self::count_rooms): in how many of the frames each cell had some, in
+    /// percent. Or why there is none.
+    pub fn map_of_rooms(&self) -> Result<Map, String> {
+        self.map_as(Kind::Room, 100.0 / self.frames as f64)
+    }
+
+    /// The map of it as `kind`, each count times `each`.
+    fn map_as(&self, kind: Kind, each: f64) -> Result<Map, String> {
         let mut low = [i32::MAX; 3];
         let mut high = [i32::MIN; 3];
         let mut found = Vec::new();
@@ -171,7 +212,6 @@ impl Counts {
                 self.cell
             ));
         };
-        let each = 1.0 / (self.frames as f64 * self.cell.powi(3));
         let mut values = vec![0.0f32; all];
         for (cell, count) in found {
             let [x, y, z]: [usize; 3] =
@@ -184,7 +224,7 @@ impl Counts {
             origin: low.map(|k| f64::from(k - 1) * self.cell),
             steps: [along(0), along(1), along(2)],
         };
-        Map::new(Kind::Presence { is_water }, grid, values, false)
+        Map::new(kind, grid, values, false)
     }
 }
 

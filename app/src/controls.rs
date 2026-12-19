@@ -114,6 +114,8 @@ pub enum Action {
     Morph,
     /// Shows where what is selected, or water, is through the run as a map, written in a file.
     Density,
+    /// Shows where the pockets between what is selected, or the proteins, are through the run, likewise.
+    PocketDensity,
     /// Draws what is shown into a picture file.
     Picture,
     /// The same with nothing behind the molecule: the picture is transparent there.
@@ -168,6 +170,8 @@ pub enum Action {
     Contacts,
     /// Writes beside the contacts drawn in how much of the run each is there, or no more.
     Share,
+    /// Draws the pockets between what is selected, or the proteins, DNA and RNA; or no more.
+    Pockets,
     /// Keeps the measurement between the atoms picked on the molecule.
     Keep,
     /// Shows the sequence panel, or hides it.
@@ -239,6 +243,7 @@ impl Action {
                 | Action::Plots
                 | Action::Clusters
                 | Action::Density
+                | Action::PocketDensity
                 | Action::Faster
                 | Action::Slower
                 | Action::Smoother
@@ -343,6 +348,7 @@ impl Action {
             Action::Export => "export",
             Action::Morph => "morph",
             Action::Density => "density",
+            Action::PocketDensity => "pocket-density",
             Action::Picture => "picture",
             Action::CutOut => "picture transparent",
             Action::Film(of) => return format!("film {}", of.name()),
@@ -368,6 +374,7 @@ impl Action {
             Action::Hide => "hide",
             Action::Name => "label",
             Action::Contacts => "contacts",
+            Action::Pockets => "pockets",
             Action::Share => "contacts-percent",
             Action::Keep => "measure",
             Action::Sequence => "panel sequence",
@@ -449,6 +456,7 @@ impl Action {
             Action::Export => "what is drawn, as a 3D model…",
             Action::Morph => "a morph of the structures, as a run",
             Action::Density => "density: where what is selected, or water, is through the run",
+            Action::PocketDensity => "pockets through the run: where there is room, and how often",
             Action::Picture => "picture",
             Action::CutOut => "picture, transparent",
             Action::Film(Of::Turn) => "film of a full turn",
@@ -476,6 +484,7 @@ impl Action {
             Action::Hide => "hide what is selected, or show all",
             Action::Name => "its residues' names, its atoms', none",
             Action::Contacts => "its hydrogen bonds, all its contacts, none",
+            Action::Pockets => "pockets: the room between its atoms",
             Action::Share => "in how much of the run each is there",
             Action::Keep => "keep what is measured",
             Action::Sequence => "sequence",
@@ -834,6 +843,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::Name,
                 Action::Contacts,
                 Action::Share,
+                Action::Pockets,
                 Action::Keep,
                 Action::NextAssembly,
                 Action::Neighbours,
@@ -910,6 +920,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::Plots,
                 Action::Clusters,
                 Action::Density,
+                Action::PocketDensity,
                 Action::Film(Of::Run),
             ],
         },

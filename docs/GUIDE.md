@@ -390,6 +390,45 @@ them all, with their mean length, of the shortest in each frame:
 echo 'follow-contacts ligand into held.csv' | gizmol md.gro md.xtc --no-window --run -
 ```
 
+## Pockets and cavities
+
+Where could something bind? *Pockets: the room between its atoms*, in the Show menu, finds the room there is
+between the atoms of what is selected or, with nothing selected, of the proteins, DNA and RNA: the groove a
+ligand lies in, a channel, a hole inside. Each pocket is filled with balls in a colour of its own, the largest
+in the first, and the corner says how many there are and how large the largest is. A click on one selects the
+residues it is between, to narrow to them (N) or to write them down; the menu's item again, and they are gone.
+`pockets protein` does it in a script, and `--pockets protein` from the command line:
+
+```bash
+gizmol 1iep --pockets "protein and chain A" --image pockets.png
+echo 'pocket-list protein into pockets.csv' | gizmol 1iep --no-window --run -
+```
+
+They are between the atoms that are said and no others: of `protein`, where a ligand is bound is a pocket; of
+`all`, what the ligand leaves of it. Hydrogens do not count, and the beads of a coarse-grained system have none.
+`pocket-list SELECTION` has each pocket as a row of a table: how large it is, in Å³, how many alpha spheres it
+is of, whether it is open, where its middle is, and the residues it is between, as a selection.
+
+They are found as fpocket finds them (Le Guilloux, Schmidtke & Tufféry, 2009; its version 4.2). A sphere that
+touches the middles of four atoms and holds none is an alpha sphere, and those with a radius from 3.4 to 6.2 Å
+are neither the gaps of a well packed inside nor the open water. Spheres whose middles are 2.4 Å apart or less
+are one pocket, one after another, and fewer than fifteen are none. A pocket's volume is that of its spheres,
+each taken 1.6 Å smaller than it is: about what is left beside the atoms. As in fpocket, a sphere between four
+atoms that move far more than most, and not alike, by their B factors, is left out; not where those are a
+prediction's confidence. There is no score here of how well a drug would bind: the largest pocket is first.
+
+A pocket is **closed**, a cavity, where a water in it has no way out: no path on which a ball stays 3 Å from
+the middle of every atom, which is a water beside a carbon. fpocket does not say this.
+
+### Pockets through a run
+
+Pockets open and close as a molecule moves. While they are drawn, each frame of a run has its own. *Pockets
+through the run*, in the Frames menu, finds them in every frame and shows where they were as a
+[map](#densities-orbitals-and-potentials): at each place, in how many of the frames there was room in a pocket,
+in percent. It is first drawn where that is half of them, and the wheel, or `level 20`, sets it.
+`pocket-density protein into open.dx` writes the map, in cells of 1 Å or `with cells of 2`. As for
+[where water stays](#where-water-and-ions-stay), lay the frames over one another first (G).
+
 ## Densities, orbitals and potentials
 
 A map gives a number at every point of a grid: a crystal's electron density, what an electron
@@ -1283,16 +1322,16 @@ selected), and with something after it exactly that, whatever there was. Scripts
 |---|---|
 | Files | `open FILE or IDENTIFIER...`, `add` the same beside what is shown, `close NAME`, `call NAME NEW`, `save FILE.gizmol` or `.gzs`, `run FILE`; `fetch maps` has [the maps](#the-map-of-an-entry) of the entry shown, `fetch` asks in the window, where `resume` opens what was shown the last time |
 | Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `conformations all` or `first`, `superpose on`, `superpose by SELECTION` or `superpose off`; `displacements SELECTION into FILE.csv`, [how far each residue lies](#what-moved) from its like in the first; `morph into FILE.pdb with 60 steps`, [the way](#from-one-to-another) from each to the next; `contact-map on` or `off`, [what touches what](#what-touches-what), in the window, and `touching SELECTION`, the same as a table |
-| A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `frames all`, `frames 1-1000 by 50` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` and `clusters SELECTION within 2` or `off` in the window: [what it comes down to](#what-a-run-comes-down-to); `density SELECTION into FILE.dx with cells of 1`, [where it is](#where-water-and-ions-stay) through the run, as a map |
+| A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `frames all`, `frames 1-1000 by 50` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` and `clusters SELECTION within 2` or `off` in the window: [what it comes down to](#what-a-run-comes-down-to); `density SELECTION into FILE.dx with cells of 1`, [where it is](#where-water-and-ions-stay) through the run, as a map; `pocket-density SELECTION into FILE.dx`, [where its pockets are](#pockets-through-a-run) |
 | A prediction | `pae`, `pae FILE`, `pae P69905` or `pae off`: [how far to trust it](#how-far-to-trust-a-prediction), in the window |
 | A protein | `ramachandran on` or `off`: [which residues are doubtful](#which-residues-are-doubtful), in the window; `rotamers on` or `off`, which [side chains](#and-their-side-chains) are; `backbone SELECTION` and `side-chains SELECTION`, the same as tables |
 | All of it | `style cartoon`, `colour chain`, `colour orange`, `values FILE column NAME from LOW to HIGH` or `off`, `clear` |
-| Some of it | `draw SELECTION as STYLE, COLOURING`, `hide`, `label`, `label-atoms`, `contacts` and `polar-contacts SELECTION`, `contacts-percent` and `polar-contacts-percent SELECTION` with [how much of a run each is there](#through-a-run), `around SELECTION` for the residues within 5 Å, `site SELECTION` for itself alone; `hide nothing`, and so on, takes those away |
+| Some of it | `draw SELECTION as STYLE, COLOURING`, `hide`, `label`, `label-atoms`, `contacts` and `polar-contacts SELECTION`, `contacts-percent` and `polar-contacts-percent SELECTION` with [how much of a run each is there](#through-a-run), `pockets SELECTION` for [the room between its atoms](#pockets-and-cavities), `around SELECTION` for the residues within 5 Å, `site SELECTION` for itself alone; `hide nothing`, and so on, takes those away |
 | What is in the list | `part 2 off`, `on`, `up`, `down`, `remove` or `as licorice, chain`; `list` says what there is |
 | Selected | `select SELECTION` or `nothing`, `extend around` or `chains`, `invert`; `style` and `colour` are then for that |
 | Measured | `measure ATOM to ATOM`, of three an angle, of four a dihedral; `measurement 1 off`, `on` or `remove` |
 | Area | `area SELECTION`, what water can touch of it in Å²; `areas` of each residue, `follow-area` in every frame |
-| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
+| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `pocket-list SELECTION`, the pockets between its atoms; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
 | Atoms, for others | `write SELECTION into FILE.pdb` or `.cif`, [where they are shown](#atoms-for-other-programs) |
 | What is drawn, for others | `export FILE.glb` or `.stl`, [a 3D model](#a-3d-model-for-slides-and-printers) |
 | Maps | `q-scores SELECTION into FILE.csv`, [how well each residue fits](#how-well-a-model-fits) the density shown; `level ±3 as lines`, `both-sides on`, `near SELECTION` or `nothing`, `scale 5` or `usual`, `map 1 off`; with `of 2:` before the rest, the second map |
@@ -1430,6 +1469,7 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 --label "SELECTION"                                 its residues' names beside them;
 --label-atoms "SELECTION"                           its atoms'
 --contacts "SELECTION"                              its contacts with the rest, all kinds
+--pockets "SELECTION"                               the pockets between its atoms, each in a colour
 --polar-contacts "SELECTION"                        its hydrogen bonds and salt bridges
 --contacts-percent, --polar-contacts-percent        the same, with the percentage of a run's frames that
                                                     each is there in
@@ -1557,7 +1597,7 @@ is.
   group is not `P 1` or its cell's angles are not all right, and else for a microscope's.
 - **Gaussian cube** (`.cube`, `.cub`): the molecule, and its density, orbitals or potential.
 - **OpenDX** (`.dx`), as APBS writes it: an electrostatic potential, in kT/e. One that gizmol wrote, or MDAnalysis,
-  is [where atoms are](#where-water-and-ions-stay) through a run.
+  is [where atoms are](#where-water-and-ions-stay) through a run, or where [pockets](#pockets-through-a-run) are.
 - **XTC**, **TRR** and **DCD**, over any of these: the positions of a [run](#trajectories), its box
   and its times. Velocities and forces are passed over.
 - **Amber's topology** (`.prmtop`, `.parm7`): the atoms' names and residues, their elements and charges,

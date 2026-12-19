@@ -158,18 +158,21 @@ impl Measurable for Counted {
     }
 }
 
-/// Where `atoms` of `run` are through all of it, counted in cells `cell` Å wide ([`Counts`]); `say` is told
-/// now and then in how many frames they are counted so far.
+/// Where `atoms` of `run` are through all of it, counted in cells `cell` Å wide ([`Counts`]), or where the
+/// pockets between them have `rooms`; `say` is told now and then in how many frames they are counted so far.
 pub async fn counted(
     run: &Trajectory,
-    atoms: &[u32],
+    (atoms, rooms): (&[u32], bool),
     cell: f64,
     say: impl Fn(usize),
 ) -> Result<Counts, String> {
     let mut counts = Counts::new(cell)?;
     let never = AtomicBool::new(false);
     go_over(run, [&never, &never], |frames, share, is_news| {
-        counts.count(run, atoms, frames, share);
+        match rooms {
+            true => counts.count_rooms(run, atoms, frames, share),
+            false => counts.count(run, atoms, frames, share),
+        }
         if is_news() {
             say(counts.frames());
         }

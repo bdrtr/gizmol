@@ -19,6 +19,7 @@ mod maps;
 mod menus;
 mod notes;
 mod page;
+mod pockets;
 mod prompt;
 mod protein;
 mod record;
@@ -681,6 +682,7 @@ pub fn run() -> bool {
     displaced::check(&dir, &mut checks);
     sugars::check(&dir, &mut checks);
     density::check(&dir, &mut checks);
+    pockets::check(&dir, &mut checks);
     surface::check(&dir, &mut checks);
     checks.push((
         "all that is in a window is where it should be on a dense screen, what is written large",

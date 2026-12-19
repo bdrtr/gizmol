@@ -33,6 +33,7 @@ mod lists;
 mod maps;
 mod pointer;
 mod pose;
+mod rooms;
 mod selection;
 mod sessions;
 mod sharing;
@@ -186,6 +187,8 @@ pub struct View {
     chemistry: Option<Arc<Chemistry>>,
     /// In how much of the run each of them is there.
     shares: Sharing,
+    /// The pockets drawn.
+    rooms: rooms::Rooms,
     /// Whether its frames are of several molecules, one each ([`Trajectory::is_of_several`]).
     pub is_of_several: bool,
     /// Its proteins.
@@ -393,6 +396,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         contacts: Vec::new(),
         chemistry: None,
         shares: Sharing::default(),
+        rooms: rooms::Rooms::default(),
         is_of_several: false,
         polymer: Polymer::default(),
         structure: Vec::new(),

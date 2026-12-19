@@ -162,6 +162,8 @@ pub enum Command {
     Morph(PathBuf, usize),
     /// Writes where the atoms of something are through the run into a file, as a map in cells so wide, Å.
     Density(Selection, PathBuf, f64),
+    /// Writes where the pockets between the atoms of something are through the run, likewise.
+    PocketDensity(Selection, PathBuf, f64),
     /// Says how much of something water can touch.
     Area(Bare),
     /// Says what there is: the structures, what is drawn, the maps, the measurements, the views.
@@ -181,6 +183,8 @@ pub enum Kind {
     Named,
     /// The contacts drawn.
     Joined,
+    /// The pockets drawn.
+    Pockets,
     /// The measurements, which are not parts but are let go like them.
     Measured,
 }
@@ -288,6 +292,7 @@ impl Command {
                 | Command::Model(_)
                 | Command::Morph(..)
                 | Command::Density(..)
+                | Command::PocketDensity(..)
         )
     }
 
@@ -316,7 +321,8 @@ impl Command {
             | Command::Write(_, path)
             | Command::Model(path)
             | Command::Morph(path, _)
-            | Command::Density(_, path, _) => Some(path),
+            | Command::Density(_, path, _)
+            | Command::PocketDensity(_, path, _) => Some(path),
             Command::Picture { out, .. } | Command::Film { out, .. } => Some(out),
             Command::Table(_, out) => out.as_mut(),
             Command::Trust(path) => path.as_mut(),
@@ -466,6 +472,7 @@ mod tests {
                 "from 0.1 to 10 Å",
             ),
             ("density water into it.dx in 2", "with cells of 0.5"),
+            ("pocket-density protein", "into FILE.dx"),
             ("clear all", "nothing comes after it"),
             ("smooth 4", "3, 5, 7"),
             (

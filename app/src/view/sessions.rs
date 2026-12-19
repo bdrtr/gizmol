@@ -181,12 +181,13 @@ impl View {
     }
 
     /// Starts counting where the atoms of `of` are through the run, as its frames are drawn, in cells `cell` Å
-    /// wide, and writing that into `out`, a map.
+    /// wide, and writing that into `out`, a map; or, of `rooms`, where the pockets between them are.
     pub(super) fn write_density(
         &mut self,
         of: &Selection,
         out: PathBuf,
         cell: f64,
+        rooms: bool,
     ) -> Result<(), String> {
         if !crate::writing::is_map(&out) {
             return Err("give a .dx to write".into());
@@ -198,7 +199,13 @@ impl View {
             return Err(self.no_run().into());
         }
         let marked = self.find(of)?.set.atoms;
-        let (atoms, is_water) = density::counted(&self.trajectory, &marked);
+        let (atoms, is_water) = match rooms {
+            true => (
+                gizmol_core::pockets::atoms_of(&self.trajectory, &marked),
+                false,
+            ),
+            false => density::counted(&self.trajectory, &marked),
+        };
         if atoms.is_empty() {
             return Err(format!("{}: none of it is an atom", of.text()));
         }
@@ -208,7 +215,10 @@ impl View {
         });
         let about = vec![
             format!("written by gizmol {}", env!("CARGO_PKG_VERSION")),
-            format!("{} of {}", of.text(), self.models.names()),
+            match rooms {
+                true => format!("pockets between {} of {}", of.text(), self.models.names()),
+                false => format!("{} of {}", of.text(), self.models.names()),
+            },
             laid.clone().unwrap_or("frames as they move".into()),
         ];
         // Where the molecule tumbles, or is cut at the box, nothing stays by it.
@@ -222,13 +232,36 @@ impl View {
             run: self.trajectory.clone(),
             atoms,
             is_water,
+            rooms,
             cell,
             about,
             but: but.map(String::from),
         };
         self.errands
             .write(Writing::start_density(dense, out.clone()));
-        self.note_done(Command::Density(of.clone(), out, cell));
+        self.note_done(match rooms {
+            true => Command::PocketDensity(of.clone(), out, cell),
+            false => Command::Density(of.clone(), out, cell),
+        });
+        Ok(())
+    }
+
+    /// The same of the pockets between what is selected or, with nothing, between the proteins, DNA and RNA,
+    /// or all; and shows it once it is written, on what is shown.
+    pub(super) fn show_pocket_density(&mut self) -> Result<(), String> {
+        let selected = self.selected.found().cloned();
+        let of = match &selected {
+            Some(found) => self.said_now(found),
+            None => {
+                let chains = Selection::parse("protein or nucleic").ok();
+                let chains = chains.filter(|of| self.find(of).is_ok());
+                chains.unwrap_or_else(Selection::all)
+            }
+        };
+        let name = format!("{}-pockets", self.models.each()[0].called);
+        let out = still::free_path(&self.folder, &name, "dx");
+        self.write_density(&of, out.clone(), density::USUAL, true)?;
+        self.errands.open_written(out, true);
         Ok(())
     }
 
@@ -247,7 +280,7 @@ impl View {
         };
         let name = format!("{}-density", self.models.each()[0].called);
         let out = still::free_path(&self.folder, &name, "dx");
-        self.write_density(&of, out.clone(), density::USUAL)?;
+        self.write_density(&of, out.clone(), density::USUAL, false)?;
         self.errands.open_written(out, true);
         Ok(())
     }

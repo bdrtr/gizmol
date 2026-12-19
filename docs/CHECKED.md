@@ -4,7 +4,7 @@ What gizmol works out, beside what other programs say of the same entries of the
 where they do. Anyone can repeat it; how is said under each.
 
 Last done on 11 December 2026; contacts, atoms written, maps, the fit to them and what is selected laid over another, on 16 December;
-sugars, on 17 December; where atoms are through a run, on 20 December.
+sugars, on 17 December; where atoms are through a run, and pockets, on 20 December.
 
 | | Against | On | The same |
 |---|---|---|---|
@@ -21,6 +21,7 @@ sugars, on 17 December; where atoms are through a run, on 20 December.
 | How well residues fit a map: the Q-score | the EMDB | 6028 residues of 3 entries | all but 11, to the thousandth it gives |
 | The predicted aligned error | numpy | a dimer by ColabFold, five models, and p53 of AlphaFold's database | all, to 6·10⁻⁷ Å |
 | Where atoms are through a run | MDAnalysis 2.11.0; numpy, of what MDAnalysis reads | 553,185 atoms counted in 171 frames, and 127,440 in 10; 494,190 with the frames laid over one another | every one in the same cell; all but 3 |
+| Pockets: which, between which atoms, how large | fpocket 4.2.5 | 517 pockets of 17 entries | all found; 514 of the very same spheres and atoms; volumes 0.8 % apart, as far as its Monte Carlo goes |
 | The clusters of a run | GROMACS 2026.3 | a run of 2001 frames and an NMR entry of 116 models, within 14 distances | each cluster, but for which of several as large comes first |
 | What is drawn as a 3D model | glTF's validator, trimesh, Blender 5.3 | twelve drawings: balls, sticks, cartoons, surfaces and maps | no fault found; every ball where the file has its atom |
 | Whether a backbone is bent as others are | MolProbity, in the wwPDB's validation reports | 193,575 amino acids of 273 entries | 99.97 %: all but 62 |
@@ -250,6 +251,30 @@ and made the protein whole, numpy took for each water the image whose middle is 
 frame over the alpha carbons of gizmol's first (`atoms name CA into ca.csv`) and counted on gizmol's grid. Of 494,190
 oxygens, 3 are in a cell beside gizmol's, and all 3078 ions are in the same. (By the oxygen's own nearest image and
 not its molecule's, 1 % differ, all of them more than 8 Å from the protein, where the box ends.)
+
+## Pockets
+
+`cargo run --release -p gizmol-core --example pocketed -- 1iep.pdb all atoms.csv spheres.csv` has the pockets as a
+table, the atoms they were looked for among, and every alpha sphere with its pocket. fpocket 4.2.5, built from its
+source, was given the same files, the proteins of 1IEP, 4HHB, 3PTB, 1HSG, 1AKE, 1CBS, 1CA2, 1ATP, 1BRS, 12E8, 1A0S,
+1A2K, 1ACJ, 1BL8, 1CDK, 1CLL and 1CHO as gizmol writes them (`write protein into 1iep.pdb`): 65,209 atoms but
+hydrogens. Both find 517 pockets. 514 are of the very same alpha spheres, in place and in radius to the digits
+fpocket writes, and between the very same atoms; of 15,679 spheres in gizmol's pockets and 15,678 in fpocket's,
+15,677 are the same. The three pockets that differ do by one sphere each, of 1ATP and 1A0S; why those are in the
+one and not in the other was not looked into.
+
+fpocket takes a pocket's volume by Monte Carlo and gizmol sums it over columns. Over the 514 pockets gizmol's is
+0.01 % smaller on average, and they are 0.8 % apart, standard deviation: 3.2 % at most, of a small pocket. fpocket
+lists pockets by its score, which gizmol has not, and gizmol by their volume.
+
+The spheres that are in no pocket fpocket does not write. Those were held against qhull, the library fpocket
+itself calls, as scipy 1.18.1 has it, with fpocket's rules worked out again in numpy: of 33,724 alpha spheres in
+the same entries, read from their mmCIF files, 33,720 are the same.
+
+Whether a pocket is closed is no number of fpocket's. It was held against a grid: the points 3 Å or more from every
+atom, and which of them are joined to those outside (scipy's `ndimage.label`). Every sphere that gizmol has closed,
+1,181 in these entries, is closed on the grid too. A grid of 0.4 Å closes 124 more, where the way out is hardly
+wider than a water needs: 27 of them are 1ATP's, of which a grid of 0.25 Å closes 18, and the fewer the finer it is.
 
 ## How well a model fits its map
 
