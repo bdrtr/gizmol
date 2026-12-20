@@ -44,7 +44,7 @@ mod reading;
 mod table;
 mod writing;
 
-pub use reading::{grouping, read_size, read_values};
+pub use reading::{grouping, read_size, read_values, swayed};
 use reading::{read_action, without_remark};
 pub use table::help;
 use table::{unknown, WORDS};
@@ -138,6 +138,12 @@ pub enum Command {
     Clusters(Option<Grouping>),
     /// Shows the helices and strands of the run, of the amino acids of something; or no more.
     Secondary(Option<Selection>),
+    /// Shows the motions the run mostly makes, by something, and one of them, from 0, as arrows if it is
+    /// said; or no more.
+    Pca(Option<(Selection, Option<usize>)>),
+    /// Writes the frames of the run that lie along one of those motions, from 0, by something, into a file,
+    /// in so many steps from one end to the other.
+    Mode(usize, Selection, PathBuf, usize),
     /// Draws what is shown into a picture's file, what is written on it so many times as large as is
     /// usual.
     Picture {
@@ -295,6 +301,7 @@ impl Command {
                 | Command::Morph(..)
                 | Command::Density(..)
                 | Command::PocketDensity(..)
+                | Command::Mode(..)
         )
     }
 
@@ -324,7 +331,8 @@ impl Command {
             | Command::Model(path)
             | Command::Morph(path, _)
             | Command::Density(_, path, _)
-            | Command::PocketDensity(_, path, _) => Some(path),
+            | Command::PocketDensity(_, path, _)
+            | Command::Mode(_, _, path, _) => Some(path),
             Command::Picture { out, .. } | Command::Film { out, .. } => Some(out),
             Command::Table(_, out) => out.as_mut(),
             Command::Trust(path) => path.as_mut(),
@@ -475,6 +483,9 @@ mod tests {
             ),
             ("density water into it.dx in 2", "with cells of 0.5"),
             ("pocket-density protein", "into FILE.dx"),
+            ("mode 0 of protein into m.pdb", "from 1"),
+            ("mode 1 protein into m.pdb", "mode 1 of SELECTION"),
+            ("mode 1 of protein into m.xyz", "give a .pdb or a .cif"),
             ("clear all", "nothing comes after it"),
             ("smooth 4", "3, 5, 7"),
             (

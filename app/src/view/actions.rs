@@ -241,6 +241,7 @@ impl View {
             Action::ContactMap => self.toggle_touching()?,
             Action::Clusters => self.toggle_clusters()?,
             Action::Secondary => self.toggle_folds()?,
+            Action::Pca => self.toggle_motions()?,
             Action::Plots => {
                 self.plotted = match self.plotted {
                     Some(_) => None,
@@ -422,6 +423,7 @@ impl View {
             Action::ContactMap => self.touching.is_some(),
             Action::Clusters => self.clustered.is_some(),
             Action::Secondary => self.folded.is_some(),
+            Action::Pca => self.moved.is_some(),
             Action::Sequence => panels.sequence,
             Action::Parts => panels.parts,
             Action::Corner => panels.corner,

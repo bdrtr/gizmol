@@ -200,3 +200,13 @@ follow-secondary chain A into folds.csv
 secondary
 secondary protein
 secondary off
+modes protein
+modes chain A into modes.csv
+follow-modes protein
+follow-modes chain A into along.csv
+pca
+pca protein
+pca chain A with mode 2
+pca off
+mode 1 of protein into swing.pdb
+mode 2 of chain A into "the second.cif" with 30 steps

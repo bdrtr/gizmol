@@ -31,6 +31,7 @@ mod files;
 mod fit;
 mod lists;
 mod maps;
+mod modes;
 mod pointer;
 mod pose;
 mod rooms;
@@ -129,6 +130,7 @@ use errands::{Errands, Then};
 pub use eye::Eye;
 use fit::Fitting;
 pub use maps::Mapped;
+pub use modes::{Arrows, Swayed, STEPS};
 use pointer::Gesture;
 use pose::KeyedFor;
 pub use pose::{First, Look, Pose};
@@ -230,6 +232,10 @@ pub struct View {
     contact_rows: touching::Rows,
     /// What the clusters of the run are by, if they are shown; never with those.
     pub clustered: Option<Clustered>,
+    /// Which of the run's motions are shown, if they are.
+    pub moved: Option<Swayed>,
+    /// The motion that is drawn on the molecule as arrows, if one is.
+    arrows: Option<Arrows>,
     /// What the helices and strands of the run are shown of, if they are, its distances measured in a frame.
     pub folded: Option<(Selection, usize)>,
     /// How well what is shown fits the density it is shown with, where something is coloured by that.
@@ -419,6 +425,8 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         touching: None,
         contact_rows: None,
         clustered: None,
+        moved: None,
+        arrows: None,
         folded: None,
         fitting: Fitting::default(),
         displacing: Displacing::default(),
@@ -474,6 +482,7 @@ pub fn setup_panels(world: &mut World, font: FontId) {
     crate::touching::setup(world, font);
     crate::clusters::setup(world, font);
     crate::folds::setup(world, font);
+    crate::motions::setup(world, font);
     menu::setup(world, font);
     page::setup(world);
 }
@@ -547,6 +556,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
         || crate::touching::covers(world, at)
         || crate::clusters::covers(world, at)
         || crate::folds::covers(world, at)
+        || crate::motions::covers(world, at)
         || timeline::covers(world, at)
         || sequence::covers(world, at);
     pointer::follow(world, &mut view, input, dt, over_panel);
@@ -574,6 +584,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     crate::touching::update(world, &mut view, pointer);
     crate::clusters::update(world, &mut view, pointer);
     crate::folds::update(world, &mut view, pointer);
+    crate::motions::update(world, &mut view, pointer);
     timeline::update(world, &mut view, pointer);
     view.history.follow(view.state());
 

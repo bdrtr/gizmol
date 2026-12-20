@@ -14,6 +14,7 @@ use gizmo::core::time::Instant;
 use gizmol_core::clusters::{Clusters, Comparing, Distances};
 use gizmol_core::contacts::{Chemistry, Joining, Shares};
 use gizmol_core::density::Counts;
+use gizmol_core::modes::{Gathering, Modes};
 use gizmol_core::motion::{coarse_to_fine, Fit, Measuring, Representatives};
 use gizmol_core::polymer::Polymer;
 use gizmol_core::secondary::{self, Secondary};
@@ -66,6 +67,11 @@ impl Of {
             onto: onto.map(|(onto, fit, by)| (onto.clone(), fit.clone(), by)),
             what,
         }
+    }
+
+    /// The run, as its frames move.
+    pub fn run(&self) -> &Arc<Trajectory> {
+        &self.run
     }
 
     /// Whether it is of the same atoms as `other`, though their run may have gone on.
@@ -307,6 +313,83 @@ impl Measurable for Of {
             }
         })
         .await;
+        Ok(())
+    }
+}
+
+/// The frames of a run, to be gone through for the motions it mostly makes.
+#[derive(Clone, PartialEq)]
+pub struct Moved(pub Of);
+
+/// The motions a run mostly makes.
+pub struct Motions {
+    /// The atoms they are of, by their place in their own structure.
+    pub atoms: Representatives,
+    /// The frame the others are laid over, from 0.
+    pub over: usize,
+    /// How much of the going through is done, 1 being all.
+    pub done: f64,
+    /// They, once it is.
+    pub modes: Option<Arc<Modes>>,
+    /// How each frame was laid over that one.
+    pub fit: Fit,
+}
+
+impl Measurable for Moved {
+    type Found = Motions;
+
+    async fn measure(
+        &self,
+        [stop, played]: [&AtomicBool; 2],
+        say: &impl Fn(Motions),
+    ) -> Result<(), String> {
+        let (run, (what, frame)) = (&*self.0.run, &self.0.what);
+        let last = run.frames.count() - 1;
+        let over = self.0.onto.as_ref();
+        let over = over.map_or(0, |(onto, ..)| onto.frame.min(last));
+        for k in [(*frame).min(last), over] {
+            ready(run, &[k], 1, stop).await;
+        }
+        let atoms = stand_for(what, run, &Polymer::of(run), (*frame).min(last))?;
+        let fit = match &self.0.onto {
+            Some((_, fit, _)) => fit.clone(),
+            None => Fit::new(run, &atoms.atoms, 0)?,
+        };
+        let mut gathering = Gathering::new(run, fit.clone(), &atoms.atoms);
+        let share = || match played.load(Ordering::Relaxed) {
+            true => SHARE_PLAYED,
+            false => SHARE,
+        };
+        let (chosen, at_once) = (gathering.chosen().to_vec(), at_once(run));
+        let (mut taken, mut few) = (0, 16);
+        while taken < chosen.len() {
+            if stop.load(Ordering::Relaxed) {
+                return Ok(());
+            }
+            let began = Instant::now();
+            let next = &chosen[taken..chosen.len().min(taken + few)];
+            let next = &next[..ready(run, next, at_once, stop).await];
+            gathering.take(run, next, share());
+            taken += next.len();
+            few = next_few(few, next.len(), began.elapsed(), chosen.len());
+            say(Motions {
+                atoms: atoms.clone(),
+                over,
+                done: 0.9 * taken as f64 / chosen.len() as f64,
+                modes: None,
+                fit: fit.clone(),
+            });
+            // (in a browser, the page draws a frame meanwhile)
+            crate::host::pause(Duration::ZERO).await;
+        }
+        let modes = gathering.done(share())?;
+        say(Motions {
+            atoms,
+            over,
+            done: 1.0,
+            modes: Some(Arc::new(modes)),
+            fit,
+        });
         Ok(())
     }
 }

@@ -55,6 +55,15 @@ pub struct Dense {
     pub but: Option<String>,
 }
 
+/// What is written of a run along one of its motions.
+pub struct Swung {
+    /// The run, and what its motions are by.
+    pub moved: measuring::Moved,
+    /// Which of them, from 0, and in how many steps from one end to the other.
+    pub mode: usize,
+    pub steps: usize,
+}
+
 /// Whether the name of `out` says that it is a map as gizmol writes one: OpenDX.
 pub fn is_map(out: &Path) -> bool {
     let extension = out.extension();
@@ -140,6 +149,61 @@ impl Writing {
             }
             but.iter().for_each(|but| said += &format!(" · {but}"));
             Ok(Said::Note(said))
+        });
+        Writing { work, doing }
+    }
+
+    /// Starts finding the motions that `swung` has and writing the frames that lie along one of them into
+    /// `out`, as `format` has it: all the atoms of the run but water, each frame laid as the motions were
+    /// found.
+    pub fn start_swing(swung: Swung, out: PathBuf, format: Format) -> Writing {
+        let doing = Arc::new(Mutex::new(Some(
+            "motions: going through the frames…".to_string(),
+        )));
+        let work = Pending::awaiting(move || async move {
+            let Swung { moved, mode, steps } = swung;
+            let found = measuring::whole(&moved).await.map_err(not_written)?;
+            let modes = found
+                .modes
+                .as_ref()
+                .ok_or_else(|| not_written("its frames were not read".into()))?;
+            if mode >= modes.each.len() {
+                let count = modes.each.len();
+                return Err(not_written(format!(
+                    "it has {count} motions worked out, and this is number {}",
+                    mode + 1
+                )));
+            }
+            let run = moved.0.run().fitted(&found.fit);
+            let polymer = Polymer::of(&run);
+            let bonds = gizmol_core::bonds::of(&run);
+            let is_water = |i: usize| {
+                run.labels
+                    .get(i)
+                    .is_some_and(|l| gizmol_core::polymer::is_water(&l.residue))
+            };
+            let marked: Vec<bool> = (0..run.elements.len()).map(|i| !is_water(i)).collect();
+            let mut frames = Vec::new();
+            for k in modes.swing(mode, steps) {
+                measuring::have_frame(&run, k).await;
+                frames.push(run.frames.get(k).map_err(not_written)?);
+                crate::host::pause(std::time::Duration::ZERO).await;
+            }
+            let frames: Vec<&Frame> = frames.iter().map(|frame| &**frame).collect();
+            let written = writing::write_frames(&run, &polymer, &bonds, &marked, &frames, format);
+            let written = written.map_err(not_written)?;
+            let wrote = crate::host::write(&out, written.text.as_bytes());
+            wrote.map_err(|e| not_written(e.to_string()))?;
+            // (a browser's page has no files but those it is given)
+            #[cfg(target_arch = "wasm32")]
+            gizmol_core::files::give(out.clone(), written.text.as_bytes().to_vec());
+            let (what, count) = (about(&written), frames.len());
+            let share = 100.0 * modes.share(mode);
+            let out = out.display();
+            Ok(Said::Note(format!(
+                "written: {out}, {count} frames of {what} along motion {}, {share:.1} % of all",
+                mode + 1
+            )))
         });
         Writing { work, doing }
     }

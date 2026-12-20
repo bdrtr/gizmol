@@ -145,6 +145,9 @@ fn redraw(world: &mut World, view: &mut View) {
     view.drawing.show(world, &shapes, &colours, sky.as_ref());
     let rooms = view.rooms_drawn(&wanted);
     view.drawing.show_rooms(world, &rooms);
+    let arrows = view.arrows_drawn(&wanted);
+    view.drawing
+        .show_arrows(world, &arrows, super::modes::ARROWS);
     let of_residues = match ribbons.is_empty() {
         true => Vec::new(),
         false => {

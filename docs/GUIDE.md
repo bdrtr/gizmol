@@ -1001,6 +1001,28 @@ They are found from where the atoms are in each frame, by DSSP's rules as [a car
 file states of the one structure in it. `follow-secondary protein into folds.csv` writes a row for each frame:
 how many amino acids are in a helix, how many in a strand, and each as a letter, `H`, `E` or `-`.
 
+### The motions it mostly makes
+
+A protein's thousands of atoms do not move each on its own: a domain closes over another, a loop swings, and a
+few such motions are most of what a run does. *Motions: the ways the run mostly moves*, in the Frames menu,
+`pca protein` or `--pca protein`, finds them: the principal components of the alpha carbons and C4′s of what is
+selected, or of everything, every frame laid over one as G has it, or over the first.
+
+In the **square** each frame is a dot: across, how far it is along the first motion, Å, and up, along the second,
+to the same scale; early frames are blue and late ones yellow, so a run that goes from one state to another is two
+clouds of two colours, and one that comes back is one. The pointer says the frame under it, and a press goes to
+it. Under the square each of the first five says how much of all the motion it is. A click on one draws it on the
+molecule as **arrows**, each atom's the way it goes, the longest 7 Å whatever the motion's size, which is in the
+percentage; `pca protein with mode 1` does it in a script. *Play it* shows the frames of the run that lie along
+that motion, from one end of it to the other and back, as a run of its own: they are frames of the run itself,
+chosen and put in order, so nothing in them is made up. `mode 1 of protein into swing.pdb with 20 steps` writes
+them.
+
+`modes protein into modes.csv` has the first ten as a table, and `follow-modes protein` where each frame is along
+the first five. How much the atoms move along a motion is its variance, Å², over the frames less one, as numpy
+and MDAnalysis count; GROMACS's `covar` divides by the frames, and has all smaller by that. Of a run of more
+frames than fit, frames evenly apart are gone through, and the panel says how many.
+
 ### Smoothing
 
 Atoms shake faster than a protein moves. **E**, or the last button beside the timeline, draws each
@@ -1349,7 +1371,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 |---|---|
 | Files | `open FILE or IDENTIFIER...`, `add` the same beside what is shown, `close NAME`, `call NAME NEW`, `save FILE.gizmol` or `.gzs`, `run FILE`; `fetch maps` has [the maps](#the-map-of-an-entry) of the entry shown, `fetch` asks in the window, where `resume` opens what was shown the last time |
 | Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `conformations all` or `first`, `superpose on`, `superpose by SELECTION` or `superpose off`; `displacements SELECTION into FILE.csv`, [how far each residue lies](#what-moved) from its like in the first; `morph into FILE.pdb with 60 steps`, [the way](#from-one-to-another) from each to the next; `contact-map on` or `off`, [what touches what](#what-touches-what), in the window, and `touching SELECTION`, the same as a table |
-| A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `frames all`, `frames 1-1000 by 50` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` and `clusters SELECTION within 2` or `off` in the window: [what it comes down to](#what-a-run-comes-down-to); `secondary SELECTION` or `off`, [which parts keep their fold](#which-parts-keep-their-fold); `density SELECTION into FILE.dx with cells of 1`, [where it is](#where-water-and-ions-stay) through the run, as a map; `pocket-density SELECTION into FILE.dx`, [where its pockets are](#pockets-through-a-run) |
+| A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `frames all`, `frames 1-1000 by 50` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` and `clusters SELECTION within 2` or `off` in the window: [what it comes down to](#what-a-run-comes-down-to); `secondary SELECTION` or `off`, [which parts keep their fold](#which-parts-keep-their-fold); `pca SELECTION with mode 1` or `off`, [the motions it mostly makes](#the-motions-it-mostly-makes), and `mode 1 of SELECTION into FILE.pdb`, the frames along one; `density SELECTION into FILE.dx with cells of 1`, [where it is](#where-water-and-ions-stay) through the run, as a map; `pocket-density SELECTION into FILE.dx`, [where its pockets are](#pockets-through-a-run) |
 | A prediction | `pae`, `pae FILE`, `pae P69905` or `pae off`: [how far to trust it](#how-far-to-trust-a-prediction), in the window |
 | A protein | `ramachandran on` or `off`: [which residues are doubtful](#which-residues-are-doubtful), in the window; `rotamers on` or `off`, which [side chains](#and-their-side-chains) are; `backbone SELECTION` and `side-chains SELECTION`, the same as tables |
 | All of it | `style cartoon`, `colour chain`, `colour orange`, `values FILE column NAME from LOW to HIGH` or `off`, `clear` |
@@ -1358,7 +1380,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | Selected | `select SELECTION` or `nothing`, `extend around` or `chains`, `invert`; `style` and `colour` are then for that |
 | Measured | `measure ATOM to ATOM`, of three an angle, of four a dihedral; `measurement 1 off`, `on` or `remove` |
 | Area | `area SELECTION`, what water can touch of it in Å²; `areas` of each residue, `follow-area` in every frame |
-| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-gyration SELECTION`, [how compact](#how-a-run-moves) it is in every frame; `follow-secondary SELECTION`, its helices and strands in every frame; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `pocket-list SELECTION`, the pockets between its atoms; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
+| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-gyration SELECTION`, [how compact](#how-a-run-moves) it is in every frame; `follow-secondary SELECTION`, its helices and strands in every frame; `modes SELECTION`, the motions it mostly makes, and `follow-modes SELECTION`, each frame along them; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `pocket-list SELECTION`, the pockets between its atoms; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
 | Atoms, for others | `write SELECTION into FILE.pdb` or `.cif`, [where they are shown](#atoms-for-other-programs) |
 | What is drawn, for others | `export FILE.glb` or `.stl`, [a 3D model](#a-3d-model-for-slides-and-printers) |
 | Maps | `q-scores SELECTION into FILE.csv`, [how well each residue fits](#how-well-a-model-fits) the density shown; `level ±3 as lines`, `both-sides on`, `near SELECTION` or `nothing`, `scale 5` or `usual`, `map 1 off`; with `of 2:` before the rest, the second map |
@@ -1472,6 +1494,7 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 --plot "SELECTION"                                  the plots of how it moves, in the window
 --clusters "SELECTION [within N]"                   which of its frames are alike, and what stands for them
 --secondary "SELECTION"                             which amino acids are in a helix or a strand in every frame
+--pca "SELECTION [with mode 1]"                     the motions a run mostly makes, and one of them as arrows
 --pae FILE | P69905                                 how far a prediction trusts how its parts lie
 --ramachandran                                      how each amino acid's backbone is bent, and which are doubtful
 --rotamers                                          the same of its side chain

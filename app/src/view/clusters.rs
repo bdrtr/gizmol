@@ -17,6 +17,8 @@ impl View {
         (self.trust, self.bends) = (None, None);
         (self.clustered, self.touching) = (None, None);
         self.folded = None;
+        self.moved = None;
+        self.set_arrows(None);
     }
 
     /// Shows the helices and strands of the run, of the amino acids `of` something, or no more.

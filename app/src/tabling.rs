@@ -16,7 +16,10 @@ use gizmol_core::select::Selection;
 use gizmol_core::{gyration, map_fit, pockets, rotamers, secondary, tables, Trajectory};
 
 use crate::host::Pending;
-use crate::measuring::{self, Alike, Counted, Of, SHARE};
+use crate::measuring::{self, Alike, Counted, Moved, Of, SHARE};
+
+/// How many of a run's motions a table has each frame along.
+const FOLLOWED: usize = 5;
 use crate::script::Said;
 
 /// What there is a table of.
@@ -44,6 +47,10 @@ pub enum Table {
     Gyration(Selection),
     /// Which of its amino acids are in a helix or a strand in every frame.
     Folds(Selection),
+    /// The motions a run mostly makes, by something: how much of all its motion each is.
+    Modes(Selection),
+    /// Where each frame is along the first of those.
+    ModesFollowed(Selection),
     /// How well each residue of this fits the density shown, in the frame shown.
     QScores(Selection),
     /// How far each residue of this lies from its like in the first structure, in the frame shown.
@@ -92,6 +99,8 @@ pub enum Source {
     Gyration(Arc<Trajectory>, Vec<(u32, f64)>),
     /// The helices and strands of this in every frame, of the amino acids with one of these atoms.
     Folds(Arc<Trajectory>, Arc<Polymer>, Vec<bool>),
+    /// The motions this mostly makes, or where each frame is along the first of them.
+    Modes(Moved, bool),
 }
 
 impl Source {
@@ -150,6 +159,14 @@ impl Source {
                 tables::areas(of, marked, &open.of_atoms(of, *frame))
             }
             Source::Contacts(of) => measuring::whole(of).await?.table(&of.run, &of.joining),
+            Source::Modes(of, followed) => {
+                let found = measuring::whole(of).await?;
+                let modes = found.modes.as_ref().ok_or("its frames were not read")?;
+                match followed {
+                    true => modes.followed(FOLLOWED),
+                    false => modes.table(),
+                }
+            }
             Source::Folds(of, polymer, marked) => {
                 let measure = |frames: &[usize]| secondary::followed_in(of, polymer, frames, SHARE);
                 let found = measuring::each_frame(of, measure).await;

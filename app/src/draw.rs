@@ -35,6 +35,8 @@ pub struct Drawing {
     sticks: Copies,
     /// What fills the pockets drawn: a ball for each of their alpha spheres.
     rooms: Copies,
+    /// The arrows of a motion.
+    arrows: Entity,
     ribbons: Entity,
     /// One for each surface drawn at once so far, and one at least.
     surfaces: Vec<Surface>,
@@ -108,6 +110,7 @@ impl Drawing {
             sticks: set(Form::Stick),
             rooms: set(Form::Ball),
             ribbons: new_mesh(world),
+            arrows: new_mesh(world),
             surfaces: vec![Surface::new(world)],
             light: Light::default(),
             colours: Default::default(),
@@ -187,6 +190,23 @@ impl Drawing {
     /// The spheres' set: a copy per atom.
     pub fn balls(&self) -> Entity {
         self.balls.first()
+    }
+
+    /// Draws `arrows`, if it has triangles, all in `colour` (sRGB).
+    pub fn show_arrows(&self, world: &mut World, arrows: &TriMesh, colour: [f32; 3]) {
+        let owners = arrows
+            .owner
+            .iter()
+            .max()
+            .map_or(0, |last| *last as usize + 1);
+        let colours = vec![colour; owners];
+        let data = (!arrows.is_empty()).then(|| mesh_data(arrows, &colours, None));
+        show_mesh(world, self.arrows, data);
+    }
+
+    /// The arrows' mesh: a `MeshData` while some are drawn.
+    pub fn arrows(&self) -> Entity {
+        self.arrows
     }
 
     /// Draws `rooms`, the balls that fill the pockets, each in its colour (sRGB), and no others.

@@ -464,6 +464,21 @@ pub(super) const WORDS: &[Word] = &[
         },
     ),
     word(
+        "pca",
+        "SELECTION [with mode 1], or off",
+        "the motions it mostly makes through the run: its principal components, the frames along the first two, and one as arrows",
+        |rest| match rest {
+            "off" => Ok(Command::Pca(None)),
+            rest => Ok(Command::Pca(Some(swayed(rest)?))),
+        },
+    ),
+    word(
+        "mode",
+        "NUMBER of SELECTION into FILE.pdb or .cif [with 20 steps]",
+        "writes the frames of the run that lie along one of those motions, one after another and back",
+        read_mode,
+    ),
+    word(
         "ramachandran",
         "on or off",
         "how each amino acid's backbone is bent, over how others are",
@@ -567,6 +582,18 @@ pub(super) const WORDS: &[Word] = &[
         "SELECTION [into FILE.csv]",
         "a table of which of its amino acids are in a helix or a strand in every frame",
         |rest| read_table(rest, |of| Ok(Table::Folds(selection(of)?))),
+    ),
+    word(
+        "modes",
+        "SELECTION [into FILE.csv]",
+        "a table of the motions it mostly makes through the run, and how much of all its motion each is",
+        |rest| read_table(rest, |of| Ok(Table::Modes(selection(of)?))),
+    ),
+    word(
+        "follow-modes",
+        "SELECTION [into FILE.csv]",
+        "a table of where each frame is along the first five of those",
+        |rest| read_table(rest, |of| Ok(Table::ModesFollowed(selection(of)?))),
     ),
     word(
         "follow-clusters",

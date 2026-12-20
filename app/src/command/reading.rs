@@ -231,6 +231,58 @@ pub(super) fn read_density(
     }
 }
 
+/// What a run's motions are by, and which of them is drawn as arrows if one is, from 0: `protein with mode 1`.
+pub fn swayed(text: &str) -> Result<(Selection, Option<usize>), String> {
+    let (by, mode) = match text.rsplit_once(" with mode ") {
+        Some((by, number)) => {
+            let number: usize = number
+                .trim()
+                .parse()
+                .map_err(|_| format!("{number} is no number of a motion"))?;
+            (
+                by,
+                Some(
+                    number
+                        .checked_sub(1)
+                        .ok_or("the motions are numbered from 1")?,
+                ),
+            )
+        }
+        None => (text, None),
+    };
+    Ok((selection(by)?, mode))
+}
+
+/// Which of a run's motions, by what, the file its frames go into, and in how many steps if that is said.
+pub(super) fn read_mode(rest: &str) -> Result<Command, String> {
+    let wrong = "say which and of what: mode 1 of SELECTION into FILE.pdb";
+    let (number, rest) = rest.split_once(" of ").ok_or(wrong)?;
+    let number: usize = number.trim().parse().map_err(|_| wrong)?;
+    let mode = number
+        .checked_sub(1)
+        .ok_or("the motions are numbered from 1")?;
+    let (of, after) = rest
+        .rsplit_once(" into ")
+        .ok_or("say the file it goes into: into FILE.pdb or .cif")?;
+    let words = split(after)?;
+    let (out, steps) = match &words[..] {
+        [out] => (out, crate::view::STEPS),
+        [out, with, steps, of] if with == "with" && of == "steps" => {
+            let count = steps.parse().ok().filter(|count| *count > 0);
+            (
+                out,
+                count.ok_or_else(|| format!("{steps} is no number of steps"))?,
+            )
+        }
+        _ => return Err("into FILE.pdb, and after it as in: with 20 steps".into()),
+    };
+    let out = PathBuf::from(out);
+    match Format::of(&out) {
+        Some(_) => Ok(Command::Mode(mode, selection(of.trim())?, out, steps)),
+        None => Err(format!("{}: give a .pdb or a .cif", out.display())),
+    }
+}
+
 /// The file what is drawn is written into, whose name says as what.
 pub(super) fn read_export(rest: &str) -> Result<Command, String> {
     let out = PathBuf::from(one_word(rest)?);

@@ -89,6 +89,7 @@ pub mod map_fit;
 pub mod measure;
 pub mod mesh;
 pub mod model;
+pub mod modes;
 pub mod morph;
 pub mod motion;
 pub mod name;

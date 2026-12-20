@@ -133,6 +133,18 @@ impl Display for Command {
             // (without the marks it would take it away)
             Command::Trust(Some(file)) if file.as_os_str() == "off" => f.write_str("pae \"off\""),
             Command::Trust(Some(file)) => write!(f, "pae {}", Path(file)),
+            Command::Pca(None) => f.write_str("pca off"),
+            Command::Pca(Some((by, None))) => write!(f, "pca {}", by.text()),
+            Command::Pca(Some((by, Some(mode)))) => {
+                write!(f, "pca {} with mode {}", by.text(), mode + 1)
+            }
+            Command::Mode(mode, of, out, steps) => {
+                write!(f, "mode {} of {} into {}", mode + 1, of.text(), Path(out))?;
+                match *steps {
+                    crate::view::STEPS => Ok(()),
+                    steps => write!(f, " with {steps} steps"),
+                }
+            }
             Command::Secondary(None) => f.write_str("secondary off"),
             Command::Secondary(Some(of)) => write!(f, "secondary {}", of.text()),
             Command::Clusters(None) => f.write_str("clusters off"),
@@ -176,6 +188,8 @@ impl Display for Command {
                     Table::Pockets(of) => write!(f, "pocket-list {}", of.text()),
                     Table::Gyration(of) => write!(f, "follow-gyration {}", of.text()),
                     Table::Folds(of) => write!(f, "follow-secondary {}", of.text()),
+                    Table::Modes(of) => write!(f, "modes {}", of.text()),
+                    Table::ModesFollowed(of) => write!(f, "follow-modes {}", of.text()),
                     Table::QScores(of) => write!(f, "q-scores {}", of.text()),
                     Table::Displacements(of) => write!(f, "displacements {}", of.text()),
                     Table::Areas(of) => write!(f, "areas {of}"),

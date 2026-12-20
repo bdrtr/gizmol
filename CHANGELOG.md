@@ -40,6 +40,10 @@ any of them may change how something works.
   by frames; a press on it goes to the frame. `follow-secondary protein into folds.csv` has every frame's as letters.
 - How long a contact lasts: the table of `follow-contacts` has, beside in how much of the run each is there, how many
   times it formed, how long it lasts on average and at the longest.
+- The motions a run mostly makes: *motions* in the Frames menu, `pca protein` or `--pca protein`, finds the principal
+  components of the alpha carbons, shows the frames along the first two as a square and how much of all the motion
+  each is, draws one on the molecule as arrows, and plays the frames of the run that lie along it. `modes` and
+  `follow-modes` have them as tables, and `mode 1 of protein into swing.pdb` writes the frames along one.
 
 ## [0.6.0] — 2026-12-16
 

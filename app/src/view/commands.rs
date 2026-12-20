@@ -8,7 +8,7 @@ use gizmol_core::measure::Measure;
 
 use crate::command::{self, Change, Command, Kind, Name, Size};
 use crate::film::{self, Film};
-use crate::measuring::{Alike, Of};
+use crate::measuring::{Alike, Moved, Of};
 use crate::models::file_name;
 use crate::orbit;
 use crate::pace::Pace;
@@ -277,6 +277,8 @@ impl View {
             Command::Trust(Some(path)) => self.show_trust_of(path)?,
             Command::Clusters(by) => self.show_clusters(by.as_ref())?,
             Command::Secondary(of) => self.show_folds(of.as_ref())?,
+            Command::Pca(by) => self.show_motions(by.as_ref().map(|(by, mode)| (by, *mode)))?,
+            Command::Mode(mode, of, out, steps) => self.swing(*mode, of, out.clone(), *steps)?,
             Command::Plot(of) => {
                 if self.trajectory.frames.count() < 2 {
                     return Err(self.no_run().into());
@@ -728,6 +730,8 @@ impl View {
                 let (atoms, open) = self.open_of(of)?;
                 Source::Areas(self.trajectory.clone(), atoms, open, self.frame())
             }
+            Table::Modes(of) => Source::Modes(Moved(run(of)?.0), false),
+            Table::ModesFollowed(of) => Source::Modes(Moved(run(of)?.0), true),
             Table::Folds(of) => {
                 let atoms = self.find(of)?.set.atoms;
                 let amino = self.polymer.backbones.iter().flat_map(|b| &b.residues);

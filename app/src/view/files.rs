@@ -58,6 +58,8 @@ impl View {
         self.plotted = self.plotted.take().map(|_| (Selection::all(), 0));
         self.clustered = None;
         self.folded = None;
+        self.moved = None;
+        self.set_arrows(None);
         self.let_go();
         (self.stops, self.stop, self.trip) = (Arc::default(), None, None);
         let colouring = self.scene.look().1;

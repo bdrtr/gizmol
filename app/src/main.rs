@@ -52,6 +52,7 @@
 //! --rotamers                   the same of its side chain
 //! --contact-map                which residues touch which and, of two structures, where that differs
 //! --secondary "protein"        which amino acids are in a helix or a strand in every frame of a run
+//! --pca "protein"              the motions a run mostly makes: the principal components of its alpha carbons
 //! --clusters "all within 2"     which frames of a run are alike, within 2 Å of one, and the few that stand for
 //!                              all, shown as the window opens; without `within` the distance is found
 //! --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface |
@@ -113,6 +114,7 @@ mod measuring;
 mod menu;
 mod modelling;
 mod models;
+mod motions;
 mod mp4;
 mod notes;
 mod open;
@@ -177,7 +179,7 @@ use crate::view::First;
 
 const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose | --superpose-by SELECTION] [--style STYLE] [--colour COLOURING] \
 [--background BACKGROUND] [--light LIGHT] [--outlines] [--depth-cue] [--key] [--size SIZE] \
-[--assembly NUMBER] [--neighbours 'within DISTANCE of SELECTION'] [--values 'TABLE column NAME from LOW to HIGH'] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--frames 'all, 1-20 or 1-1000 by 50'] [--plot SELECTION] [--pae 'FILE or ACCESSION'] [--ramachandran] [--rotamers] [--contact-map] [--clusters 'SELECTION [within N]'] [--secondary SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
+[--assembly NUMBER] [--neighbours 'within DISTANCE of SELECTION'] [--values 'TABLE column NAME from LOW to HIGH'] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--frames 'all, 1-20 or 1-1000 by 50'] [--plot SELECTION] [--pae 'FILE or ACCESSION'] [--ramachandran] [--rotamers] [--contact-map] [--clusters 'SELECTION [within N]'] [--secondary SELECTION] [--pca SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--level 'LEVEL as SHAPE around SELECTION'] [--scale NUMBER] \
 [--label SELECTION] [--label-atoms SELECTION] [--contacts SELECTION] [--polar-contacts SELECTION] [--contacts-percent SELECTION] [--polar-contacts-percent SELECTION] [--pockets SELECTION] [--measure 'ATOM to ATOM...'] \
 [--around SELECTION] [--select SELECTION] [--text-size SIZE] [--image OUT.png [--interface] | --film OUT.mp4 [--film-of turn|run|views] [--seconds SECONDS]] \
@@ -313,6 +315,7 @@ fn parse(args: &[String]) -> Result<Job, String> {
             "--rotamers" => look.bends = Some(Angles::SideChains),
             "--contact-map" => look.touching = true,
             "--secondary" => look.secondary = Some(selection(value("--secondary")?)?),
+            "--pca" => look.motions = Some(command::swayed(value("--pca")?)?),
             "--clusters" => {
                 let given = value("--clusters")?;
                 let by = command::grouping(given).map_err(|e| format!("--clusters {given}: {e}"));
@@ -469,6 +472,7 @@ fn parse(args: &[String]) -> Result<Job, String> {
             ("--contact-map", look.touching),
             ("--clusters", look.clusters.is_some()),
             ("--secondary", look.secondary.is_some()),
+            ("--pca", look.motions.is_some()),
             ("--background transparent", transparent),
         ];
         if let Some((option, _)) = not_for_one.iter().find(|(_, is_given)| *is_given) {
@@ -507,6 +511,9 @@ fn parse(args: &[String]) -> Result<Job, String> {
         }
         (Some(_), _) if look.secondary.is_some() && !interface => {
             Err("--secondary is for a window, or --interface".into())
+        }
+        (Some(_), _) if look.motions.is_some() && !interface => {
+            Err("--pca is for a window, or --interface".into())
         }
         (Some(_), _) if look.touching && !interface => {
             Err("--contact-map is for a window, or --interface".into())
