@@ -227,3 +227,10 @@ base-pair-list nucleic
 base-pair-list chain A into pairs.csv
 select paired
 select unpaired
+proteins all
+proteins chain A
+protein-numbers all
+protein-numbers chain A into numbers.csv
+select uniprot P69905
+select uniprot 58-87, 92
+select uniprot P69905, 58-87

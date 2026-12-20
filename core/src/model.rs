@@ -139,6 +139,44 @@ impl Structure {
     }
 }
 
+/// Where a residue is in a protein of UniProt's, the database of sequences: which protein, and which of its
+/// amino acids, as a file of the Protein Data Bank's or of a prediction says.
+#[doc(alias("UniProt", "SIFTS", "DBREF", "struct_ref_seq"))]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Reference {
+    /// The protein's accession there: `P69905`. Empty for a residue that is of none: a ligand, a water, a
+    /// tag that was added to the protein.
+    pub protein: Name,
+    /// The residue's number in that protein's sequence, from 1; 0 with no protein.
+    pub position: u32,
+}
+
+impl Reference {
+    /// It, if it is of a protein.
+    pub fn known(self) -> Option<Reference> {
+        (self.position > 0).then_some(self)
+    }
+}
+
+/// A stretch of a chain that is a stretch of a protein of UniProt's, one residue to one amino acid.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Stretch {
+    /// Which of the system's structures it is in, from 0.
+    pub structure: usize,
+    /// The chain, as its authors named it.
+    pub chain: Name,
+    /// Its first and its last residue, by their places in the chain's sequence
+    /// ([`Trajectory::in_sequence`]).
+    pub places: [u32; 2],
+    /// The protein's accession: `P69905`.
+    pub protein: Name,
+    /// Which of the protein's amino acids the first of its residues is, from 1.
+    pub at: u32,
+    /// Whether SIFTS says so, which keeps up with UniProt, and not the file alone, whose numbers are as old
+    /// as it is.
+    pub is_checked: bool,
+}
+
 /// What a file says it is in the public archives.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Archived {
@@ -226,6 +264,12 @@ pub struct Trajectory {
     pub crystal: Option<Crystal>,
     /// What it is in the public archives, where the file says so.
     pub archived: Option<Archived>,
+    /// Each atom's residue's place in the sequence of its chain as the archive counts it, from 1 (mmCIF's
+    /// `label_seq_id`), 0 for one that is not of a polymer; empty for a file that has none.
+    pub in_sequence: Vec<u32>,
+    /// Which stretches of its chains are which stretches of proteins of UniProt's
+    /// ([`references`](Self::references)), as the file says or as SIFTS does; none where neither names one.
+    pub proteins: Vec<Stretch>,
     /// What such a symmetry put beside the other atoms ([`with_neighbours`](Self::with_neighbours)).
     pub neighbours: Vec<Neighbour>,
     /// Numbers of someone's own for its residues, where a table was given
@@ -268,6 +312,8 @@ impl Trajectory {
             structures: Vec::new(),
             crystal: None,
             archived: None,
+            in_sequence: Vec::new(),
+            proteins: Vec::new(),
             neighbours: Vec::new(),
             values: None,
             fit: None,
@@ -497,6 +543,8 @@ impl Trajectory {
             structures: self.structures.clone(),
             crystal: self.crystal.clone(),
             archived: self.archived.clone(),
+            in_sequence: self.in_sequence.clone(),
+            proteins: self.proteins.clone(),
             neighbours: self.neighbours.clone(),
             values: self.values.clone(),
             fit: None,

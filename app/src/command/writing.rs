@@ -189,6 +189,7 @@ impl Display for Command {
                     Table::Pockets(of) => write!(f, "pocket-list {}", of.text()),
                     Table::Interfaces(of) => write!(f, "interface-list {}", of.text()),
                     Table::BasePairs(of) => write!(f, "base-pair-list {}", of.text()),
+                    Table::Proteins(of) => write!(f, "protein-numbers {}", of.text()),
                     Table::Crossing(first, second) => {
                         write!(
                             f,
@@ -241,6 +242,7 @@ impl Display for Command {
             Command::Interface(first, second) => {
                 write!(f, "interface {} with {}", first.text(), second.text())
             }
+            Command::Proteins(of) => write!(f, "proteins {}", of.text()),
             Command::List => f.write_str("list"),
             Command::Help(None) => f.write_str("help"),
             Command::Help(Some(word)) => write!(f, "help {word}"),

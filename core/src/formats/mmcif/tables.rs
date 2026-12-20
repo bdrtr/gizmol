@@ -43,6 +43,64 @@ impl Table {
     }
 }
 
+/// Which stretches of the chains are which stretches of proteins of UniProt's, as `_struct_ref`,
+/// `_struct_ref_seq` and `_struct_ref_seq_dif` state it. A residue the file says has no like in the protein,
+/// a tag, ends a stretch, and the next begins after it.
+pub(super) fn proteins([proteins, aligned, differing]: [&Table; 3]) -> Vec<Stretch> {
+    let number = |text: Option<&str>| text.and_then(|t| t.trim().parse::<i64>().ok());
+    let of_uniprot: Vec<&str> = proteins
+        .rows()
+        .filter(|get| get("db_name").is_some_and(|name| name.eq_ignore_ascii_case("UNP")))
+        .filter_map(|get| get("id"))
+        .collect();
+    // What the protein has nothing for: `db_mon_id` is left out there.
+    let mut added: Vec<(&str, i64)> = Vec::new();
+    for get in differing.rows() {
+        if let (None, Some(align), Some(place)) =
+            (get("db_mon_id"), get("align_id"), number(get("seq_num")))
+        {
+            added.push((align, place));
+        }
+    }
+    let mut stretches = Vec::new();
+    for get in aligned.rows() {
+        let Some(of) = get("ref_id").filter(|id| of_uniprot.contains(id)) else {
+            continue;
+        };
+        let stated = proteins.rows().find(|row| row("id") == Some(of));
+        let protein =
+            get("pdbx_db_accession").or_else(|| stated.and_then(|row| row("pdbx_db_accession")));
+        let ends = ["seq_align_beg", "seq_align_end", "db_align_beg"].map(|item| number(get(item)));
+        let ([Some(from), Some(to), Some(at)], Some(protein), Some(chain)) =
+            (ends, protein, get("pdbx_strand_id"))
+        else {
+            continue;
+        };
+        let align = get("align_id").unwrap_or("");
+        let mut left_out: Vec<i64> = added.iter().filter(|a| a.0 == align).map(|a| a.1).collect();
+        left_out.retain(|place| (from..=to).contains(place));
+        left_out.sort_unstable();
+        left_out.push(to + 1);
+        let mut first = from;
+        for end in left_out {
+            // (what lies before the protein's first amino acid is of none of them)
+            let first_in = first.max(from + 1 - at);
+            if first_in < end && first_in >= 1 {
+                stretches.push(Stretch {
+                    structure: 0,
+                    chain: chain.into(),
+                    places: [first_in as u32, (end - 1) as u32],
+                    protein: protein.trim().into(),
+                    at: (at + first_in - from) as u32,
+                    is_checked: false,
+                });
+            }
+            first = end + 1;
+        }
+    }
+    stretches
+}
+
 /// A `_struct_conf` row's helix or strand, or a `_struct_sheet_range` row's strand; `get` reads the
 /// row's items by name.
 pub(super) fn span<'a>(category: &str, get: impl Fn(&str) -> Option<&'a str>) -> Option<Span> {

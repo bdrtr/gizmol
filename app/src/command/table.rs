@@ -598,6 +598,18 @@ pub(super) const WORDS: &[Word] = &[
         |rest| turn(Action::Interfaces, rest),
     ),
     word(
+        "proteins",
+        "SELECTION",
+        "says which proteins of UniProt's its chains are, and which of each one's amino acids are here",
+        |rest| Ok(Command::Proteins(selection(rest)?)),
+    ),
+    word(
+        "protein-numbers",
+        "SELECTION [into FILE.csv]",
+        "a table of its residues that are of a protein of UniProt's: which, and which of its amino acids",
+        |rest| read_table(rest, |of| Ok(Table::Proteins(selection(of)?))),
+    ),
+    word(
         "base-pair-list",
         "SELECTION [into FILE.csv]",
         "a table of the base pairs of its DNA and RNA: which nucleotide with which, and how held",

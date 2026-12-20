@@ -182,6 +182,24 @@ impl System<'_> {
             Expression::Serial(ranges) => (0..count)
                 .map(|i| ranges.iter().any(|r| r.contains(&t.number_of(i))))
                 .collect(),
+            Expression::Protein(proteins, ranges) => {
+                let references = t.references();
+                if references.is_empty() {
+                    return Err(SelectError {
+                        message: "the file names no protein of UniProt's that its chains are of"
+                            .into(),
+                        at: None,
+                    });
+                }
+                let is_it = |reference: &crate::Reference| {
+                    reference.position > 0
+                        && (proteins.is_empty()
+                            || proteins.iter().any(|p| reference.protein == **p))
+                        && (ranges.is_empty()
+                            || ranges.iter().any(|r| r.contains(&reference.position)))
+                };
+                references.iter().map(is_it).collect()
+            }
             Expression::BFactor(comparison, value) => {
                 self.compared(&t.b_factors, "B factors", *comparison, *value)?
             }

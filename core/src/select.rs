@@ -123,6 +123,9 @@ enum Expression {
     Occupancy(Comparison, f32),
     /// Atoms by their number in the file, from 1.
     Serial(Vec<RangeInclusive<usize>>),
+    /// Residues by where they are in a protein of UniProt's: of these proteins, or of any with none named,
+    /// and at these of its amino acids, or at any.
+    Protein(Vec<String>, Vec<RangeInclusive<u32>>),
     BFactor(Comparison, f32),
     Charge(Comparison, f32),
     Within(f64, Box<Expression>),

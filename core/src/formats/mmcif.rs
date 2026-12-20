@@ -53,7 +53,7 @@ use crate::bonds::Order;
 use crate::conformations::Conformations;
 use crate::crystal::Crystal;
 use crate::dictionary;
-use crate::model::Archived;
+use crate::model::{Archived, Stretch};
 use crate::secondary::{Secondary, Span};
 use crate::{AtomLabel, Element, Filling, Name, Trajectory, UnitCell};
 
@@ -61,7 +61,7 @@ mod atoms;
 mod tables;
 
 use atoms::{read_atoms, Atoms, Link, Partner};
-use tables::{assemblies, axes, span, unit_cell, Table};
+use tables::{assemblies, axes, proteins, span, unit_cell, Table};
 
 /// The bonds of each kind of residue, a standard one's double and triple ones alone, by its name
 /// and the name of the atom at one end: the other end's name, and the order where it is not single.
@@ -94,7 +94,21 @@ const CELL: &str = "_cell";
 const SITES: &str = "_atom_sites";
 
 /// The small categories, each read into a [`Table`].
-const TABLES: [&str; 7] = [CONF, SHEET_RANGE, ASSEMBLY, ASSEMBLY_GEN, OPER, CELL, SITES];
+const REF: &str = "_struct_ref";
+const REF_SEQ: &str = "_struct_ref_seq";
+const REF_SEQ_DIF: &str = "_struct_ref_seq_dif";
+const TABLES: [&str; 10] = [
+    CONF,
+    SHEET_RANGE,
+    ASSEMBLY,
+    ASSEMBLY_GEN,
+    OPER,
+    CELL,
+    SITES,
+    REF,
+    REF_SEQ,
+    REF_SEQ_DIF,
+];
 
 /// The category that states how a predicted structure's quality is measured (ModelCIF).
 const METRIC: &str = "_ma_qa_metric";
@@ -328,7 +342,8 @@ impl Entry {
         atoms.gather();
         let linked = atoms.linked(&links);
         let mut stated: Vec<(u32, u32)> = linked.iter().map(|&(bond, _)| bond).collect();
-        let [conf, sheets, named, made_of, operations, cell, sites] = &tables;
+        let [conf, sheets, named, made_of, operations, cell, sites, referred, aligned, differing] =
+            &tables;
         let cell = cell.rows().next().and_then(unit_cell);
         let is_p1 = group.replace(' ', "") == "P1";
         let cell = cell.map(|cell| match is_p1 && !is_found {
@@ -345,6 +360,8 @@ impl Entry {
         let bonds = orders.iter().map(|&(bond, _)| bond);
         stated.extend(bonds.filter(|&(a, _)| !atoms.is_standard(a)));
         let alternates = atoms.alternates.count();
+        let proteins = proteins([referred, aligned, differing]);
+        let in_sequence = std::mem::take(&mut atoms.sequence);
         let mut trajectory = assemble(atoms.models, &title, stated, spans, "_atom_site rows")?;
         let states_orders = templates
             .values()
@@ -367,6 +384,10 @@ impl Entry {
         trajectory.alternates = alternates;
         trajectory.assemblies = assemblies;
         trajectory.archived = Archived::stated(&id, volumes);
+        if in_sequence.iter().any(|&place| place > 0) {
+            trajectory.in_sequence = in_sequence;
+        }
+        trajectory.proteins = proteins;
         trajectory.crystal = Crystal::stated(&group, cell, sites.rows().next().and_then(axes));
         Ok(trajectory)
     }

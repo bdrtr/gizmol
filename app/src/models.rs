@@ -121,7 +121,14 @@ pub fn load(files: &Files) -> Result<Watched, String> {
             (Conformations::All, [alone]) => formats::read_all(alone),
             _ => formats::read_over(&paths[0], &paths[1..]),
         };
-        read.map(Arc::new)
+        read.map(|mut read| {
+            // Which proteins the chains of an entry of the PDB's are, as SIFTS said when it was fetched: the
+            // file's own numbers are as old as the file.
+            if let Some(stretches) = crate::fetch::proteins_of(&paths[0]) {
+                read.proteins = stretches;
+            }
+            Arc::new(read)
+        })
     };
     let structure = std::iter::once(crate::fetch::found(&files.structure));
     let paths = structure.chain(files.run.iter().cloned());

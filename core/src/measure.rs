@@ -114,6 +114,9 @@ pub fn describe(trajectory: &Trajectory, frame: usize, atom: u32) -> String {
         true => format!("({x:.3}, {y:.3}, {z:.3})"),
         false => "not in this frame".to_string(),
     };
+    if let Some(reference) = trajectory.reference_of(i) {
+        line += &format!("  {} {}", reference.protein, reference.position);
+    }
     let is_of = |n: &&Neighbour| n.atoms.contains(&atom);
     if let Some(neighbour) = trajectory.neighbours.iter().find(is_of) {
         line += &format!("  at {}", neighbour.symmetry);

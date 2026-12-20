@@ -5,6 +5,9 @@
 //! Bank (`EMD-11638`). These can be of hundreds of megabytes: how large they are is asked first
 //! ([`size_of`]).
 //!
+//! With an entry of the PDB's comes what SIFTS says its chains are, which proteins of UniProt's, asked of PDBe
+//! once and kept beside it ([`proteins_of`]).
+//!
 //! Nothing else in gizmol uses the network, and this only for the entry asked for. What was
 //! fetched is kept in the platform's folder for such files ([`folder`]) and read from there the
 //! next time; delete a file there to have it fetched again. In a browser it is kept until the page
@@ -120,10 +123,11 @@ impl Entry {
     }
 
     /// The name of the file that what its archive says of it is kept in: of a map of the EMDB's, the level
-    /// its authors advise.
+    /// its authors advise; of an entry of the PDB's, which proteins its chains are.
     fn said_name(&self) -> Option<String> {
         match self {
             Entry::Volume(number) => Some(format!("emd_{number}.json")),
+            Entry::Pdb(id) => Some(format!("{}.proteins.json", id.to_ascii_lowercase())),
             _ => None,
         }
     }
@@ -182,6 +186,9 @@ struct Archives {
     emdb: String,
     /// What the EMDB says of a map, `EMD-` and its number after it.
     emdb_said: String,
+    /// Which proteins of UniProt's the chains of an entry of the PDB's are, as SIFTS has it at PDBe, the
+    /// entry's name after it.
+    proteins: String,
 }
 
 impl Default for Archives {
@@ -196,6 +203,7 @@ impl Default for Archives {
             pdbe: "https://www.ebi.ac.uk/pdbe/entry-files/".into(),
             emdb: "https://files.wwpdb.org/pub/emdb/structures/".into(),
             emdb_said: "https://www.ebi.ac.uk/emdb/api/entry/map/".into(),
+            proteins: "https://www.ebi.ac.uk/pdbe/api/mappings/uniprot_segments/".into(),
         }
     }
 }
@@ -209,6 +217,15 @@ impl Archives {
                 Some(format!("{}{protein}", self.alphafold))
             }
             Entry::Volume(_) => Some(format!("{}{}", self.emdb_said, entry.id())),
+            _ => None,
+        }
+    }
+
+    /// What is asked once `entry` is there, and kept beside it ([`Entry::said_name`]): of an entry of the
+    /// PDB's, which proteins its chains are. The entry is there without it.
+    fn asked_after(&self, entry: &Entry) -> Option<String> {
+        match entry {
+            Entry::Pdb(id) => Some(format!("{}{}", self.proteins, id.to_ascii_lowercase())),
             _ => None,
         }
     }
@@ -263,6 +280,14 @@ pub fn folder() -> PathBuf {
 pub fn path_of(entry: &Entry) -> PathBuf {
     let first = entry.file_names().swap_remove(0);
     kept(&folder(), entry).unwrap_or_else(|| folder().join(first))
+}
+
+/// Which proteins of UniProt's the chains of the entry at `path` are, as SIFTS had it when the entry was
+/// fetched; nothing for a file that is no entry fetched, or was fetched without.
+pub fn proteins_of(path: &Path) -> Option<Vec<gizmol_core::Stretch>> {
+    let said = folder().join(entry_at(path)?.said_name()?);
+    let said = gizmol_core::files::read_to_string(&said).ok()?;
+    gizmol_core::proteins::stated(&said).ok()
 }
 
 /// The level that the map at `path` is best seen at, as its authors told the archive it was fetched from.
@@ -348,6 +373,8 @@ fn fetch_into(
     progress: &Progress,
 ) -> Result<PathBuf, String> {
     if let Some(kept) = kept(folder, entry) {
+        // (one fetched by a gizmol that did not ask yet)
+        ask_after(folder, archives, entry);
         return Ok(kept);
     }
     std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
@@ -371,7 +398,34 @@ fn fetch_into(
     if let (Ok(_), Some(answer), Some(name)) = (&fetched, answer, entry.said_name()) {
         std::fs::write(folder.join(name), answer).ok();
     }
+    if fetched.is_ok() {
+        ask_after(folder, archives, entry);
+    }
     fetched
+}
+
+/// Has what is asked once `entry` is there kept beside it, unless it is: an answer that is what it should
+/// be, or that there is none to have, so that it is asked once. Nothing where the server is not reached.
+#[cfg(not(target_arch = "wasm32"))]
+fn ask_after(folder: &Path, archives: &Archives, entry: &Entry) {
+    let (Some(address), Some(name)) = (archives.asked_after(entry), entry.said_name()) else {
+        return;
+    };
+    let kept = folder.join(name);
+    if kept.exists() {
+        return;
+    }
+    let Ok(answer) = agent().get(&address).call() else {
+        return;
+    };
+    let said = match answer.status().as_u16() {
+        200 => answer.into_body().read_to_string().ok(),
+        404 => Some("{}".into()),
+        _ => None,
+    };
+    if let Some(said) = said.filter(|said| gizmol_core::proteins::stated(said).is_ok()) {
+        std::fs::write(kept, said).ok();
+    }
 }
 
 /// How many bytes are to be fetched for `entries`, but for those kept already.
@@ -442,6 +496,22 @@ async fn fetch_in_browser(entry: &Entry) -> Result<PathBuf, String> {
     }
     if let (Ok(_), Some(answer), Some(name)) = (&fetched, answer, entry.said_name()) {
         gizmol_core::files::give(folder.join(name), answer.into_bytes());
+    }
+    if let (Ok(_), Some(address), Some(name)) =
+        (&fetched, archives.asked_after(entry), entry.said_name())
+    {
+        use crate::host::browser::Failed;
+        let said = match crate::host::browser::get(&address).await {
+            Ok(said) => Some(said),
+            Err(Failed::Status(404)) => Some(b"{}".to_vec()),
+            Err(_) => None,
+        };
+        let is_one = |said: &Vec<u8>| {
+            std::str::from_utf8(said).is_ok_and(|said| gizmol_core::proteins::stated(said).is_ok())
+        };
+        if let Some(said) = said.filter(is_one) {
+            gizmol_core::files::give(folder.join(name), said);
+        }
     }
     fetched
 }
@@ -755,6 +825,12 @@ mod tests {
         gz.finish().expect("in memory")
     }
 
+    /// What PDBe answers for crambin.
+    const SAID: &str = r#"{"1crn": {"UniProt": {"P01542": {"identifier": "CRAM_CRAAB", "name": "CRAM_CRAAB",
+        "mappings": [{"entity_id": 1, "chain_id": "A", "struct_asym_id": "A", "unp_start": 1, "unp_end": 46,
+        "start": {"author_residue_number": 1, "author_insertion_code": "", "residue_number": 1},
+        "end": {"author_residue_number": 46, "author_insertion_code": "", "residue_number": 46}}]}}}}"#;
+
     #[test]
     fn an_entry_is_fetched_once_and_only_a_structure_is_kept() {
         let crambin = include_str!("../../core/tests/data/1crn.cif");
@@ -762,6 +838,7 @@ mod tests {
         let page = b"<html>Log in to the network</html>".to_vec();
         let (address, asked) = server(vec![
             ("/1CRN.bcif.gz", 200, binary.to_vec()),
+            ("/said/1crn", 200, SAID.as_bytes().to_vec()),
             ("/2CRN.bcif.gz", 200, page.clone()),
             ("/2CRN.cif.gz", 200, page),
             ("/3CRN.cif.gz", 503, Vec::new()),
@@ -769,7 +846,8 @@ mod tests {
         ]);
         let folder = std::env::temp_dir().join(format!("gizmol-fetch-{}", std::process::id()));
         let archives = Archives {
-            pdb: [address.clone(), address],
+            pdb: [address.clone(), address.clone()],
+            proteins: format!("{address}said/"),
             ..Archives::default()
         };
         let come = Progress::default();
@@ -779,11 +857,16 @@ mod tests {
         assert_eq!(path, folder.join("1crn.bcif.gz"));
         let t = gizmol_core::read(&path).expect("it reads");
         assert_eq!(t.elements.len(), 327);
-        assert_eq!((fetch("1CRN"), asked()), (Ok(path), 1), "kept");
+        // What SIFTS says of it came with it, and is kept beside it.
+        let said = std::fs::read_to_string(folder.join("1crn.proteins.json")).expect("it is kept");
+        let stretches = gizmol_core::proteins::stated(&said).expect("it is read");
+        assert_eq!((stretches.len(), stretches[0].at), (1, 1));
+        assert_eq!((fetch("1CRN"), asked()), (Ok(path), 2), "kept");
         // One that is there as text alone, which is kept as that.
         let path = fetch("5CRN").expect("it is there");
         assert_eq!(path, folder.join("5crn.cif.gz"));
-        assert_eq!((fetch("5CRN"), asked()), (Ok(path), 3), "kept");
+        // (SIFTS has nothing for it, which is kept too, so that it is asked once)
+        assert_eq!((fetch("5CRN"), asked()), (Ok(path), 5), "kept");
 
         for (id, says) in [
             ("2CRN", "not a structure"),
@@ -798,7 +881,13 @@ mod tests {
             .map(|f| f.expect("a file").file_name())
             .collect();
         kept.sort();
-        assert_eq!(kept, ["1crn.bcif.gz", "5crn.cif.gz"]);
+        let expected = [
+            "1crn.bcif.gz",
+            "1crn.proteins.json",
+            "5crn.cif.gz",
+            "5crn.proteins.json",
+        ];
+        assert_eq!(kept, expected);
         std::fs::remove_dir_all(&folder).ok();
     }
 

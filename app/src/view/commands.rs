@@ -349,6 +349,11 @@ impl View {
                 let area = open.whole(&self.trajectory, self.frame());
                 return Ok(format!("{area:.1} Å²"));
             }
+            Command::Proteins(of) => {
+                let atoms = self.find(of)?.set.atoms;
+                let found = gizmol_core::proteins::of(&self.trajectory, &atoms);
+                return Ok(gizmol_core::proteins::said(&self.trajectory, &found));
+            }
             Command::List => return Ok(self.listed()),
             Command::Help(word) => return command::help(word.as_deref()),
         }
@@ -772,6 +777,13 @@ impl View {
                 let sides = [first, second].map(|of| self.find(of).map(|found| found.set.atoms));
                 let [first, second] = sides;
                 Source::Interface(self.trajectory.clone(), [first?, second?], self.frame())
+            }
+            Table::Proteins(of) => {
+                let atoms = self.find(of)?.set.atoms;
+                if self.trajectory.proteins.is_empty() {
+                    return Err(gizmol_core::proteins::said(&self.trajectory, &[]));
+                }
+                Source::Proteins(self.trajectory.clone(), atoms)
             }
             Table::BasePairs(of) => {
                 let atoms = self.find(of)?.set.atoms;

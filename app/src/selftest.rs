@@ -26,6 +26,7 @@ mod page;
 mod pockets;
 mod prompt;
 mod protein;
+mod proteins;
 mod record;
 mod sequence_panel;
 mod session;
@@ -691,6 +692,7 @@ pub fn run() -> bool {
     motions::check(&dir, &mut checks);
     interface::check(&dir, &mut checks);
     base_pairs::check(&dir, &mut checks);
+    proteins::check(&dir, &mut checks);
     surface::check(&dir, &mut checks);
     checks.push((
         "all that is in a window is where it should be on a dense screen, what is written large",

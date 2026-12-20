@@ -262,6 +262,27 @@ give, or why not is said.
       window; a click selects one.
 - [x] The base pairs of DNA and RNA: which base pairs with which and how, drawn, selected, and as a table.
 
+## 1.9 — What is known of it already
+
+A structure is opened to see something that is known of its protein by other means: the active site, the
+domain a paper is about, the residue a disease changes. All of that is written in the protein's own numbers, in
+UniProt and the databases around it, and is looked up there today, and then counted over to the structure's
+numbers by hand.
+
+**Done when** someone who opens an entry can say from gizmol alone which protein each chain is and which of its
+amino acids each residue is, where UniProt has its sites, its domains and its variants, and which residues the
+archive's own validation doubts: each selected, coloured and listed. Every number is the one SIFTS, UniProt or
+the wwPDB gives, or why not is said.
+
+- [x] Which protein a chain is, and where in it: every residue's number in its protein of UniProt's, as SIFTS
+      has it; said, selected by, and as a table.
+- [ ] What UniProt says of the protein there: its sites, regions and modified residues, fetched by its
+      accession; selected by kind, named at a click, and listed.
+- [ ] Its domains, Pfam's and CATH's: each in a colour of its own, and selected by name.
+- [ ] Its variants: the ones UniProt knows and what each does, on the structure; selected and listed.
+- [ ] What the wwPDB's validation report says of each residue: its fit to the density, its clashes, its
+      outliers; as colours and a table.
+
 ## Not in 1.x
 
 Building and editing molecules, docking, running simulations: others do these well, and gizmol
@@ -292,6 +313,10 @@ ligand drawn flat.
 1.7 is for those who run simulations again, the owner's choice among four (20 December 2026): the other three were
 what holds a complex together, what the databases know of an entry, and materials. From the smallest to the largest,
 as 1.6; each has GROMACS and MDAnalysis to be held against.
+
+1.9 is the third of them, chosen after 0.7.0 (20 December 2026). The numbers first, as all the rest is written in
+them; then by how near to hand each is: UniProt's own entry has the sites and the variants, the domains and the
+validation are each another's.
 
 1.8 is the second of those four, chosen next (20 December 2026). It builds on what there is, the area water can
 touch and the contacts, so the two small ones first; the base pairs last, as they are a thing of their own.

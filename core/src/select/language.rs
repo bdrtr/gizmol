@@ -138,6 +138,8 @@ enum Word {
     Occupancy,
     /// Atoms' numbers in the file follow.
     Serial,
+    /// A protein of UniProt's, and numbers in it, follow.
+    Protein,
     /// A comparison and a number follow.
     BFactor,
     /// The same.
@@ -190,6 +192,7 @@ fn word(text: &str) -> Option<Word> {
         "alt" | "altloc" => Some(Word::Alternate),
         "occupancy" => Some(Word::Occupancy),
         "serial" => Some(Word::Serial),
+        "uniprot" => Some(Word::Protein),
         "b" | "bfactor" | "beta" | "confidence" | "plddt" => Some(Word::BFactor),
         "charge" => Some(Word::Charge),
         "within" => Some(Word::Within),
@@ -354,6 +357,7 @@ impl<'a> Parser<'a> {
                 Expression::Occupancy(comparison, number)
             }
             Word::Serial => self.serials()?,
+            Word::Protein => self.proteins()?,
             Word::BFactor => {
                 let (comparison, number) = self.compared(token, "b > 50")?;
                 Expression::BFactor(comparison, number)
@@ -471,6 +475,37 @@ impl<'a> Parser<'a> {
             ranges.push(first..=last);
             if !self.takes(",") {
                 return Ok(Expression::Serial(ranges));
+            }
+        }
+    }
+
+    /// Proteins of UniProt's and numbers in them, with commas between: `uniprot P69905`, `uniprot 58-87, 92`,
+    /// `uniprot P69905, 58-87`.
+    fn proteins(&mut self) -> Result<Expression, SelectError> {
+        let (mut proteins, mut ranges) = (Vec::new(), Vec::new());
+        loop {
+            let token = self.name("a protein's accession in UniProt, or numbers in one,")?;
+            let text = token.text;
+            let (first, last) = text.split_once('-').unwrap_or((text, text));
+            let number = |t: &str| t.parse::<u32>().ok().filter(|&n| n > 0);
+            match (number(first), number(last)) {
+                (Some(first), Some(last)) if last < first => {
+                    return Err(error(token.at, format!("`{text}` ends before it begins")));
+                }
+                (Some(first), Some(last)) => ranges.push(first..=last),
+                // (an isoform's accession has a dash too: P12345-2)
+                _ if text.starts_with(|c: char| c.is_ascii_alphabetic()) => {
+                    proteins.push(text.to_ascii_uppercase())
+                }
+                _ => {
+                    let message = format!(
+                        "`{text}` is neither a protein's accession nor a number in one: `uniprot P69905, 58-87`"
+                    );
+                    return Err(error(token.at, message));
+                }
+            }
+            if !self.takes(",") {
+                return Ok(Expression::Protein(proteins, ranges));
             }
         }
     }

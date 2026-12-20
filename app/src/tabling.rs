@@ -55,6 +55,8 @@ pub enum Table {
     Interfaces(Selection),
     /// The base pairs of something's DNA and RNA, in the frame shown.
     BasePairs(Selection),
+    /// Where the residues of something are in the proteins of UniProt's that its chains are of.
+    Proteins(Selection),
     /// How compact something is in every frame: its radius of gyration.
     Gyration(Selection),
     /// Which of its amino acids are in a helix or a strand in every frame.
@@ -119,6 +121,8 @@ pub enum Source {
         Vec<bool>,
         usize,
     ),
+    /// Where the residues of this with one of these atoms are in their proteins.
+    Proteins(Arc<Trajectory>, Vec<bool>),
     /// The base pairs of this that have one of these atoms, in a frame.
     BasePairs(Arc<Trajectory>, Arc<Polymer>, Vec<bool>, usize),
     /// The radius of gyration of these atoms of this, each with its mass, in every frame.
@@ -204,6 +208,7 @@ impl Source {
                     measuring::each_frame(of, measure).await.into_iter().unzip();
                 tables::over_frames(measuring::GYRATION, &radii, &times)
             }
+            Source::Proteins(of, marked) => gizmol_core::proteins::table(of, marked),
             Source::BasePairs(of, polymer, marked, frame) => {
                 measuring::have_frame(of, *frame).await;
                 let pairs = base_pairs::of(of, polymer, of.frames.at(*frame).exact());

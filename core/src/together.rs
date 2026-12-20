@@ -7,7 +7,7 @@ use std::sync::Arc;
 use crate::assembly::Operation;
 use crate::crystal::Neighbour;
 use crate::frames::Frames;
-use crate::model::Structure;
+use crate::model::{Stretch, Structure};
 use crate::secondary::Span;
 use crate::{AtomLabel, Frame, Trajectory};
 
@@ -25,6 +25,7 @@ impl Trajectory {
         let each = || several.iter().map(|(t, _)| *t);
         let mut structures: Vec<Structure> = Vec::new();
         let mut secondary: Vec<Span> = Vec::new();
+        let mut proteins: Vec<Stretch> = Vec::new();
         let mut bonds = Vec::new();
         let mut orders = std::collections::BTreeMap::new();
         let mut start = 0u32;
@@ -33,6 +34,10 @@ impl Trajectory {
             bonds.extend(t.bonds.iter().copied().map(moved));
             orders.extend(t.orders.iter().map(|(&bond, &order)| (moved(bond), order)));
             let first = structures.len();
+            proteins.extend(t.proteins.iter().map(|stretch| Stretch {
+                structure: first + stretch.structure,
+                ..stretch.clone()
+            }));
             secondary.extend(t.secondary.iter().map(|span| Span {
                 structure: first + span.structure,
                 ..span.clone()
@@ -141,6 +146,11 @@ impl Trajectory {
             structures,
             crystal: None,
             archived: None,
+            in_sequence: match some_have(&|t| !t.in_sequence.is_empty()) {
+                true => each().flat_map(|t| filled(&t.in_sequence, t, 0)).collect(),
+                false => Vec::new(),
+            },
+            proteins,
             neighbours,
             values: None,
             fit: None,

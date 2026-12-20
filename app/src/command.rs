@@ -176,6 +176,8 @@ pub enum Command {
     Area(Bare),
     /// Says how large the interface of something with something else is, and selects its residues.
     Interface(Selection, Selection),
+    /// Says which proteins of UniProt's the chains of something are, and which of their amino acids it has.
+    Proteins(Selection),
     /// Says what there is: the structures, what is drawn, the maps, the measurements, the views.
     List,
     /// Says what the commands are, or one of them.

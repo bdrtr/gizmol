@@ -42,6 +42,9 @@ pub(super) struct Atoms {
     /// Each atom's chain as the archive names it, `label_asym_id`, in the first model: what the
     /// assemblies are stated in.
     pub(super) chains: Vec<Name>,
+    /// Each atom's place in the sequence of its chain as the archive counts it, `label_seq_id`, in the first
+    /// model, 0 for one that has none: what the proteins of other databases are stated by.
+    pub(super) sequence: Vec<u32>,
 }
 
 /// One partner of a `_struct_conn` row.
@@ -72,6 +75,7 @@ impl Atoms {
             letters: HashMap::new(),
             has_auth_seq: false,
             chains: Vec::new(),
+            sequence: Vec::new(),
         }
     }
 
@@ -180,6 +184,7 @@ impl Atoms {
         known.sort_unstable_by_key(|&(now, _)| now);
         self.known = known.into_iter().map(|(_, atom)| atom).collect();
         self.chains = order.iter().map(|&i| self.chains[i as usize]).collect();
+        self.sequence = order.iter().map(|&i| self.sequence[i as usize]).collect();
     }
 
     /// Whether atom `i` of the first model is of a residue of [`dictionary`]'s.
@@ -380,6 +385,8 @@ pub(super) fn read_atoms(rows: &mut impl Rows, atoms: &mut Atoms) -> Result<(), 
             model.places.push(place);
             let chain = get(label_chain).or_else(|| get(auth_chain));
             atoms.chains.push(chain.unwrap_or_default());
+            let place = number(label_seq).filter(|n| *n >= 1.0);
+            atoms.sequence.push(place.map_or(0, |n| n as u32));
         }
         model.elements.push(element);
         model.positions.push(position);

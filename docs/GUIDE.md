@@ -41,7 +41,8 @@ can also be given on the command line.
 `4HHB` is that entry of the Protein Data Bank; `P69905`, a UniProt accession, is the structure
 AlphaFold's database has of that protein. What was fetched is kept in the system's cache folder,
 under `gizmol`, and read from there the next time. Its map is fetched [likewise](#the-map-of-an-entry).
-gizmol uses the network for nothing else, but to fetch an entry that a [session](#sessions) names.
+With an entry of the Protein Data Bank, PDBe is asked [which proteins its chains are](#which-protein-a-chain-is),
+once. gizmol uses the network for nothing else, but to fetch an entry that a [session](#sessions) names.
 
 A file that is open is watched, and read again when it changes. If the last frame is shown, new ones
 are followed as they come, so gizmol can be pointed at the output of a running simulation. A file
@@ -115,6 +116,7 @@ The words:
 | `water`, `ion` | an ion is a residue of one atom |
 | `ligand` | everything else: cofactors, drugs, sugars, lipids |
 | `sugar` | of those, the sugars that [have a symbol](#sugars-as-symbols) |
+| `uniprot P69905`, `uniprot 58-87` | the residues of that protein of UniProt's, and those at these of a protein's own numbers: [which protein a chain is](#which-protein-a-chain-is) |
 | `paired`, `unpaired` | of DNA and RNA, the nucleotides whose bases [pair with another's](#base-pairs), and those whose do not |
 | `neighbours` | what [the crystal has beside it](#what-a-crystal-has-beside-it), where that is shown |
 | `backbone`, `sidechain` | of proteins; of DNA and RNA, the sugars and phosphates, and the bases |
@@ -727,6 +729,31 @@ row of a table.
 The two parts are whatever is said: two chains, a protein and its DNA, a ligand and all else (`ligand with
 protein`). Areas depend on how wide atoms are taken to be; gizmol's are the elements' own, and PISA's are within a
 few percent of them.
+
+## Which protein a chain is
+
+The numbers a structure's authors gave its residues are often not the protein's own: a construct begins in the
+middle of it, a crystallographer counts as an older structure did, a protease is numbered from its own first
+residue and not its polyprotein's. What is known of a protein, in UniProt and in papers, is known by the protein's
+numbers. An entry of the Protein Data Bank says which protein of UniProt's each chain is, and which stretch of
+it: `proteins all` says so for what is shown, and a click on an atom has the protein and the residue's number in it
+after the atom's own.
+
+```
+proteins all
+chains A, B: P03367, 501 to 599 of it (as SIFTS has them)
+```
+
+`uniprot 58-87` selects the residues at those numbers of their proteins, `uniprot P69905` those of that protein,
+and `uniprot P69905, 58-87` both; `protein-numbers all into numbers.csv` has each residue with its protein and its
+number there.
+
+A file's own word for it is as old as the file: UniProt has since taken a first methionine into a sequence, made
+one protein of two, or renumbered a polyprotein, and of 105 well-known entries the files of 50 are behind in
+some residue. So with an entry opened by its identifier gizmol asks PDBe once for what SIFTS has, which is kept
+up with UniProt, and keeps the answer beside the entry; the numbers are then those, and `proteins` says whose
+they are. A file of your own has what it says itself, and so has a prediction of AlphaFold's, which is numbered
+as its protein. A PDB file's `DBREF` records are not read yet: open the entry as mmCIF for its proteins.
 
 ## Base pairs
 
@@ -1431,12 +1458,12 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | A prediction | `pae`, `pae FILE`, `pae P69905` or `pae off`: [how far to trust it](#how-far-to-trust-a-prediction), in the window |
 | A protein | `ramachandran on` or `off`: [which residues are doubtful](#which-residues-are-doubtful), in the window; `rotamers on` or `off`, which [side chains](#and-their-side-chains) are; `backbone SELECTION` and `side-chains SELECTION`, the same as tables |
 | All of it | `style cartoon`, `colour chain`, `colour orange`, `values FILE column NAME from LOW to HIGH` or `off`, `clear` |
-| Some of it | `draw SELECTION as STYLE, COLOURING`, `hide`, `label`, `label-atoms`, `contacts` and `polar-contacts SELECTION`, `contacts-percent` and `polar-contacts-percent SELECTION` with [how much of a run each is there](#through-a-run), `pockets SELECTION` for [the room between its atoms](#pockets-and-cavities), `base-pairs SELECTION` for [which base holds which](#base-pairs), `around SELECTION` for the residues within 5 Å, `site SELECTION` for itself alone; `hide nothing`, and so on, takes those away |
+| Some of it | `draw SELECTION as STYLE, COLOURING`, `hide`, `label`, `label-atoms`, `contacts` and `polar-contacts SELECTION`, `contacts-percent` and `polar-contacts-percent SELECTION` with [how much of a run each is there](#through-a-run), `pockets SELECTION` for [the room between its atoms](#pockets-and-cavities), `base-pairs SELECTION` for [which base holds which](#base-pairs), `proteins SELECTION` for [which proteins of UniProt's its chains are](#which-protein-a-chain-is), `around SELECTION` for the residues within 5 Å, `site SELECTION` for itself alone; `hide nothing`, and so on, takes those away |
 | What is in the list | `part 2 off`, `on`, `up`, `down`, `remove` or `as licorice, chain`; `list` says what there is |
 | Selected | `select SELECTION` or `nothing`, `extend around` or `chains`, `invert`; `style` and `colour` are then for that |
 | Measured | `measure ATOM to ATOM`, of three an angle, of four a dihedral; `measurement 1 off`, `on` or `remove` |
 | Area | `area SELECTION`, what water can touch of it in Å²; `areas` of each residue, `follow-area` in every frame; `interface SELECTION with SELECTION`, [how much two parts bury](#what-holds-a-complex-together) of one another, `interface-residues` the residues there, and `interface-contacts` what crosses between them; `interfaces on` or `off`, every two chains that touch, in the window, and `interface-list SELECTION` the same as a table |
-| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-gyration SELECTION`, [how compact](#how-a-run-moves) it is in every frame; `follow-secondary SELECTION`, its helices and strands in every frame; `modes SELECTION`, the motions it mostly makes, and `follow-modes SELECTION`, each frame along them; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `pocket-list SELECTION`, the pockets between its atoms; `base-pair-list SELECTION`, the base pairs of its DNA and RNA; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
+| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-gyration SELECTION`, [how compact](#how-a-run-moves) it is in every frame; `follow-secondary SELECTION`, its helices and strands in every frame; `modes SELECTION`, the motions it mostly makes, and `follow-modes SELECTION`, each frame along them; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `pocket-list SELECTION`, the pockets between its atoms; `base-pair-list SELECTION`, the base pairs of its DNA and RNA; `protein-numbers SELECTION`, each residue's protein of UniProt's and its number there; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
 | Atoms, for others | `write SELECTION into FILE.pdb` or `.cif`, [where they are shown](#atoms-for-other-programs) |
 | What is drawn, for others | `export FILE.glb` or `.stl`, [a 3D model](#a-3d-model-for-slides-and-printers) |
 | Maps | `q-scores SELECTION into FILE.csv`, [how well each residue fits](#how-well-a-model-fits) the density shown; `level ±3 as lines`, `both-sides on`, `near SELECTION` or `nothing`, `scale 5` or `usual`, `map 1 off`; with `of 2:` before the rest, the second map |

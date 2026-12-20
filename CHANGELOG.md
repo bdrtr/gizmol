@@ -5,6 +5,12 @@ any of them may change how something works.
 
 ## [Unreleased]
 
+- Which protein a chain is, and where in it: `proteins all` says which proteins of UniProt's the chains are and
+  which of their amino acids are there, `uniprot 58-87` and `uniprot P69905` select by the protein's own numbers,
+  a click on an atom has them too, and `protein-numbers` is the table. With an entry opened by its identifier
+  the numbers are those of SIFTS, asked of PDBe once and kept beside the entry: the file's own are often older
+  than UniProt's.
+
 ## [0.7.0] — 2026-12-20
 
 What differs between two structures, what a run does, and what holds a complex together: how far each residue

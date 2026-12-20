@@ -12,6 +12,7 @@ use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 
 use crate::bonds::Order;
+use crate::model::Stretch;
 use crate::secondary::Span;
 use crate::{AtomLabel, Filling, Frame, Name, Trajectory, FARTHEST};
 
@@ -159,6 +160,7 @@ impl Trajectory {
         let mut copied: Vec<u32> = Vec::new();
         let mut labels: Vec<AtomLabel> = Vec::new();
         let mut secondary: Vec<Span> = Vec::new();
+        let mut proteins: Vec<Stretch> = Vec::new();
         let mut bonds: Vec<(u32, u32)> = Vec::new();
         let mut orders = Vec::new();
         // Where each of the file's atoms is in the copy being made.
@@ -176,6 +178,13 @@ impl Trajectory {
                 labels.extend(atoms.map(|label| AtomLabel {
                     chain: renamed[&label.chain],
                     ..*label
+                }));
+                proteins.extend(self.proteins.iter().filter_map(|stretch| {
+                    let chain = *renamed.get(&stretch.chain)?;
+                    Some(Stretch {
+                        chain,
+                        ..stretch.clone()
+                    })
                 }));
                 secondary.extend(self.secondary.iter().filter_map(|span| {
                     let chain = renamed.get(&Name::new(&span.chain))?.to_string();
@@ -219,6 +228,13 @@ impl Trajectory {
             true => Vec::new(),
             false => copied.iter().map(|&a| of[a as usize]).collect(),
         };
+        let in_sequence = match self.in_sequence.is_empty() {
+            true => Vec::new(),
+            false => copied
+                .iter()
+                .map(|&a| self.in_sequence[a as usize])
+                .collect(),
+        };
         let made = Trajectory {
             elements: copied.iter().map(|&a| self.elements[a as usize]).collect(),
             labels,
@@ -244,6 +260,8 @@ impl Trajectory {
             structures: Vec::new(),
             crystal: None,
             archived: self.archived.clone(),
+            in_sequence,
+            proteins,
             neighbours: Vec::new(),
             values: None,
             fit: None,
