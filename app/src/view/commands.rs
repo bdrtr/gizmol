@@ -349,6 +349,18 @@ impl View {
                 let area = open.whole(&self.trajectory, self.frame());
                 return Ok(format!("{area:.1} Å²"));
             }
+            Command::Validation(command::Report::By(column)) => {
+                self.colour_by_validation(column)?
+            }
+            Command::Validation(command::Report::In(file)) => {
+                gizmol_core::validation::Report::read(
+                    &gizmol_core::files::read(file)
+                        .map_err(|e| format!("{}: {e}", file.display()))?,
+                )
+                .map_err(|why| format!("{}: {why}", file.display()))?;
+                self.validated = Some(file.clone());
+                return self.take_validation();
+            }
             Command::Domains(file) => {
                 let text = gizmol_core::files::read_to_string(file);
                 let text = text.map_err(|e| format!("{}: {e}", file.display()))?;
@@ -796,6 +808,10 @@ impl View {
                 let atoms = self.find(of)?.set.atoms;
                 gizmol_core::domains::said(&self.trajectory)?;
                 Source::Domains(self.trajectory.clone(), atoms)
+            }
+            Table::Validation(of) => {
+                let atoms = self.find(of)?.set.atoms;
+                Source::Validation(Arc::new(self.report()?), self.trajectory.clone(), atoms)
             }
             Table::Variants(of) => {
                 let atoms = self.find(of)?.set.atoms;

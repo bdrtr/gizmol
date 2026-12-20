@@ -20,3 +20,7 @@ site that it has not, and a region without a beginning, which UniProt writes of 
 
 `pdbe/1crn-mappings.json` is not PDBe's either: it has the shape of its answer to `mappings/1crn`, with crambin's
 family in Pfam as it is, and its one domain of CATH's cut in two for the tests, the first of them in two pieces.
+
+`wwpdb/1crn_validation.xml` is no report of the wwPDB's: it is written for the tests as its reports are, of four
+residues of crambin, with what a report can say of one: a fit, clashes, odd angles, a second conformation, an
+insertion code, a second model.

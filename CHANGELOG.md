@@ -17,6 +17,10 @@ any of them may change how something works.
 - The variants UniProt knows of a protein, on the structure: `variant` selects the residues that have one, a click
   says what is changed into what, and `variant-list` has each with the residue of every chain that lies there and
   whether the structure has the protein's amino acid there or the variant's.
+- The wwPDB's validation report of an entry, on the structure: *the wwPDB's validation report of it* in the Show
+  menu, or `validation`, fetches it; `validation RSRZ`, `RSCC`, `clashes`, `geometry` or `outliers` colours the
+  residues by it, `validation-list` has what it says of each, and `validation FILE.xml` reads a report of your
+  own, as a deposition gives it.
 - Domains, as Pfam and CATH have them: *domains* in the Show menu, or `domains`, fetches those of the entries
   shown; `colour pfam` and `colour cath` have each domain in a colour of its own, `domain PF00186` selects one
   by its accession or name, and `domain-list` is the table. Sessions and scripts with these colourings are

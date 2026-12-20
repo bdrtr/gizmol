@@ -4,7 +4,7 @@ Where gizmol is going, in the order it is meant to get there. A stage is done wh
 holds, not when its list is ticked: the list is the best guess at what that takes. Numbers are
 targets, not measurements.
 
-0.7.0 has what the stages 0.2 to 0.6, 1.1 and 1.3 to 1.8 list; of 1.0 all but a paper, and of 1.2 all but
+0.7.0 has what the stages 0.2 to 0.6, 1.1 and 1.3 to 1.8 list, and 1.9 is done since; of 1.0 all but a paper, and of 1.2 all but
 the measurements on machines of their own. What gizmol lacks is below. *(first)* marks a good first
 contribution: one module, with something beside it to copy.
 
@@ -280,7 +280,7 @@ the wwPDB gives, or why not is said.
       accession; selected by kind, named at a click, and listed.
 - [x] Its domains, Pfam's and CATH's: each in a colour of its own, and selected by name.
 - [x] Its variants: the ones UniProt knows and what each does, on the structure; selected and listed.
-- [ ] What the wwPDB's validation report says of each residue: its fit to the density, its clashes, its
+- [x] What the wwPDB's validation report says of each residue: its fit to the density, its clashes, its
       outliers; as colours and a table.
 
 ## Not in 1.x

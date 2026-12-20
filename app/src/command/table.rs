@@ -610,6 +610,25 @@ pub(super) const WORDS: &[Word] = &[
         |rest| Ok(Command::Known(one_word(rest)?.into())),
     ),
     word(
+        "validation",
+        "[RSRZ, RSCC, clashes, geometry or outliers, or FILE.xml]",
+        "the wwPDB's validation report: its entry's fetched, one read from a file, or the residues coloured by a number of it",
+        |rest| {
+            let word = one_word(rest)?;
+            let lower = word.to_ascii_lowercase();
+            Ok(Command::Validation(match lower.ends_with(".xml") || lower.ends_with(".xml.gz") {
+                true => crate::command::Report::In(word.into()),
+                false => crate::command::Report::By(word),
+            }))
+        },
+    ),
+    word(
+        "validation-list",
+        "SELECTION [into FILE.csv]",
+        "a table of what the wwPDB's validation report says of its residues",
+        |rest| read_table(rest, |of| Ok(Table::Validation(selection(of)?))),
+    ),
+    word(
         "variant-list",
         "SELECTION [into FILE.csv]",
         "a table of the variants UniProt knows of its proteins, each with the residue here that lies there",

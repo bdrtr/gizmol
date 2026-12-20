@@ -135,6 +135,33 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         unfetched && are_known && of_cath && forty_two && nothing && coloured && in_colours
             && tabled && has_each,
     ));
+    // What a validation report says of its residues, out of a file of the wwPDB's XML.
+    let xml = dir.join("report.xml");
+    write(
+        &xml,
+        include_str!("../../../core/tests/data/wwpdb/1crn_validation.xml"),
+        0,
+    );
+    let unread = does(&mut run, dir, "validation RSRZ").is_err();
+    let report = match does(&mut run, dir, "validation report.xml") {
+        Ok(Said::Answer(said)) => said,
+        _ => String::new(),
+    };
+    let is_read = report.starts_with("1CRN: 4 residues: 1 fit the density badly, 1 have clashes");
+    let fitted = does(&mut run, dir, "validation RSRZ").is_ok();
+    settle(&mut run);
+    seconds(&mut run, 0.1);
+    let by_fit = view(&run).look().1 == Colouring::Values && hud(&run).contains("RSRZ");
+    let no_such = does(&mut run, dir, "validation B").is_err();
+    let reported = does(&mut run, dir, "validation-list all into r.csv").is_ok();
+    until_written(&mut run);
+    let rows = std::fs::read_to_string(dir.join("r.csv")).unwrap_or_default();
+    let has_rows = rows.lines().count() == 4
+        && rows.lines().nth(2) == Some("A,2,THR,3.25,0.712,2,1,5,OUTLIER,OUTLIER");
+    checks.push((
+        "validation reads the wwPDB's report of an entry, colours the residues by its numbers, and the table has what it says of each",
+        unread && is_read && fitted && by_fit && no_such && reported && has_rows,
+    ));
     checks.push((
         "proteins says which protein of UniProt's a chain is, uniprot selects by its numbers, and the table has each residue's",
         told && selected && three && other && listed && is_listed,

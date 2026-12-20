@@ -29,6 +29,8 @@ pub(super) enum Then {
     Known,
     /// The domains in them are.
     Domains,
+    /// The validation report in the one is.
+    Validation,
     /// What is shown is saved in the one.
     Save,
     /// The script that makes it is.
@@ -284,6 +286,11 @@ impl View {
                 }))
             }
             Then::Trust => self.show_trust(paths.first().ok_or("no file was chosen")?),
+            Then::Validation => {
+                let said = self.take_validation()?;
+                self.say(said);
+                Ok(())
+            }
             Then::Domains => {
                 let said = self.take_domains()?;
                 self.say(said);

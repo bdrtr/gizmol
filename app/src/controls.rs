@@ -178,6 +178,8 @@ pub enum Action {
     Features,
     /// Takes in the domains of the entries shown, as Pfam and CATH have them, fetched where not kept.
     Domains,
+    /// Takes in the wwPDB's validation report of the entry shown, fetched where it is not kept.
+    Validation,
     /// Keeps the measurement between the atoms picked on the molecule.
     Keep,
     /// Shows the sequence panel, or hides it.
@@ -392,6 +394,7 @@ impl Action {
             Action::BasePairs => "base-pairs",
             Action::Features => "features",
             Action::Domains => "domains",
+            Action::Validation => "validation",
             Action::Share => "contacts-percent",
             Action::Keep => "measure",
             Action::Sequence => "panel sequence",
@@ -510,6 +513,7 @@ impl Action {
             Action::BasePairs => "base pairs: which base holds which",
             Action::Features => "what UniProt says of its proteins",
             Action::Domains => "domains: Pfam's and CATH's",
+            Action::Validation => "the wwPDB's validation report of it",
             Action::Share => "in how much of the run each is there",
             Action::Keep => "keep what is measured",
             Action::Sequence => "sequence",
@@ -875,6 +879,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::BasePairs,
                 Action::Features,
                 Action::Domains,
+                Action::Validation,
                 Action::Keep,
                 Action::NextAssembly,
                 Action::Neighbours,

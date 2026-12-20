@@ -63,6 +63,8 @@ pub enum Table {
     Domains(Selection),
     /// The variants UniProt knows of the proteins that something is of, with the residues there.
     Variants(Selection),
+    /// What the wwPDB's validation report says of the residues of something.
+    Validation(Selection),
     /// How compact something is in every frame: its radius of gyration.
     Gyration(Selection),
     /// Which of its amino acids are in a helix or a strand in every frame.
@@ -126,6 +128,12 @@ pub enum Source {
         Arc<Chemistry>,
         Vec<bool>,
         usize,
+    ),
+    /// What this report says of the residues of this that have one of these atoms.
+    Validation(
+        Arc<gizmol_core::validation::Report>,
+        Arc<Trajectory>,
+        Vec<bool>,
     ),
     /// The variants of the proteins that these atoms of this are of.
     Variants(Arc<Trajectory>, Vec<bool>),
@@ -224,6 +232,7 @@ impl Source {
             Source::Features(of, marked) => gizmol_core::features::table(of, marked)?,
             Source::Domains(of, marked) => gizmol_core::domains::table(of, marked)?,
             Source::Variants(of, marked) => gizmol_core::features::variants(of, marked)?,
+            Source::Validation(report, of, marked) => report.table_of(of, marked),
             Source::BasePairs(of, polymer, marked, frame) => {
                 measuring::have_frame(of, *frame).await;
                 let pairs = base_pairs::of(of, polymer, of.frames.at(*frame).exact());

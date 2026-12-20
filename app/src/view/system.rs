@@ -101,6 +101,112 @@ impl View {
         (self.eye.centre, self.eye.framed) = seen;
     }
 
+    /// The entry whose validation report is asked for: the first structure shown that is an entry of the
+    /// PDB's.
+    fn entry_validated(&self) -> Result<Entry, String> {
+        let mut entries = self.models.each().iter().filter_map(|model| {
+            let id = model
+                .file()
+                .archived
+                .as_ref()
+                .map(|archived| archived.id.clone());
+            match id.as_deref().and_then(Entry::parse) {
+                Some(Entry::Pdb(id)) => Some(id),
+                _ => None,
+            }
+        });
+        let id = entries.next().ok_or(
+            "no file here says which entry of the Protein Data Bank it is: its report is asked for by \
+             that, or read from a file, `validation FILE.xml`",
+        )?;
+        Ok(Entry::Validation(id))
+    }
+
+    /// Where the validation report is, and where its table goes: a file of one's own with the table where
+    /// tables are written, or the entry's with the table beside it, where entries are kept.
+    fn report_at(&self) -> Result<(PathBuf, PathBuf), String> {
+        if let Some(file) = &self.validated {
+            let name = file.file_name().unwrap_or_default().to_string_lossy();
+            let name = name.split('.').next().unwrap_or_default();
+            return Ok((
+                file.clone(),
+                self.folder.join(format!("{name}.validation.csv")),
+            ));
+        }
+        let entry = self.entry_validated()?;
+        let table = match &entry {
+            Entry::Validation(id) => format!("{}.validation.csv", id.to_ascii_lowercase()),
+            _ => return Err("there is no report".into()),
+        };
+        Ok((
+            crate::fetch::path_of(&entry),
+            crate::fetch::folder().join(table),
+        ))
+    }
+
+    /// Takes in the wwPDB's validation report: one's own file's, or the entry's, which is fetched first
+    /// where it is not kept, and then nothing is said yet. Else what it says.
+    pub(super) fn ask_validation(&mut self) -> Result<String, String> {
+        if self.validated.is_none() {
+            let entry = self.entry_validated()?;
+            if !crate::host::is_there(&crate::fetch::path_of(&entry)) {
+                if self.errands.is_fetching() {
+                    return Err("other entries are being fetched: one at a time".into());
+                }
+                self.errands.fetch(vec![entry], Then::Validation);
+                return Ok(String::new());
+            }
+        }
+        self.take_validation()
+    }
+
+    /// The validation report that is here.
+    pub(super) fn report(&self) -> Result<gizmol_core::validation::Report, String> {
+        let (file, _) = self.report_at()?;
+        let none = |_| "the validation report is not here yet: `validation` fetches it".to_string();
+        let bytes = gizmol_core::files::read(&file).map_err(none)?;
+        gizmol_core::validation::Report::read(&bytes)
+    }
+
+    /// Writes the table of the report that is here, and says what the report says and where the table is.
+    pub(super) fn take_validation(&mut self) -> Result<String, String> {
+        let (_, table) = self.report_at()?;
+        let report = self.report()?;
+        gizmol_core::files::give(&table, report.table(|_| true).into_bytes());
+        #[cfg(not(target_arch = "wasm32"))]
+        std::fs::write(&table, report.table(|_| true))
+            .map_err(|e| format!("{}: {e}", table.display()))?;
+        Ok(format!(
+            "{} · its table: {}",
+            report.said(),
+            table.display()
+        ))
+    }
+
+    /// Colours the residues by a column of the report's table: its fit, its clashes, in how many ways it is
+    /// an outlier.
+    pub(super) fn colour_by_validation(&mut self, column: &str) -> Result<(), String> {
+        let numbers = gizmol_core::validation::Report::NUMBERS;
+        let Some(column) = numbers
+            .iter()
+            .find(|name| name.eq_ignore_ascii_case(column))
+        else {
+            return Err(format!(
+                "the report has no number `{column}`: {}",
+                numbers.join(", ")
+            ));
+        };
+        let (_, table) = self.report_at()?;
+        self.take_validation()?;
+        // (a fit is an outlier from 2 on: the same colours in every entry say so)
+        let ends = (*column == "RSRZ").then_some([-4.0, 4.0]);
+        self.give_values(Some(Given {
+            file: table,
+            column: Some(column.to_string()),
+            ends,
+        }))
+    }
+
     /// Takes in the domains of the entries of the PDB's that are shown, which are kept where entries are;
     /// fetches them first where they are not, and then says nothing yet. Else what they are.
     pub(super) fn ask_domains(&mut self) -> Result<String, String> {

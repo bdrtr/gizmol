@@ -251,3 +251,10 @@ colour CATH
 variant-list all
 variant-list chain A into variants.csv
 select variant
+validation
+validation RSRZ
+validation outliers
+validation report.xml
+validation 1abc_validation.xml.gz
+validation-list all
+validation-list chain A into report.csv

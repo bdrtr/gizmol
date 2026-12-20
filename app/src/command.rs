@@ -49,6 +49,15 @@ use reading::{read_action, without_remark};
 pub use table::help;
 use table::{unknown, WORDS};
 
+/// What is asked of a validation report.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Report {
+    /// That the residues be coloured by this of its numbers.
+    By(String),
+    /// That it be read from this file, one's own.
+    In(PathBuf),
+}
+
 /// Something gizmol is told to do.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Command {
@@ -176,6 +185,8 @@ pub enum Command {
     Area(Bare),
     /// Says how large the interface of something with something else is, and selects its residues.
     Interface(Selection, Selection),
+    /// Colours the residues by a number of the wwPDB's validation report, or reads the report from a file.
+    Validation(Report),
     /// Reads the domains of an entry from a file of PDBe's JSON.
     Domains(PathBuf),
     /// Reads what UniProt says of a protein from a file of its JSON.
@@ -347,6 +358,7 @@ impl Command {
             Command::Table(_, out) => out.as_mut(),
             Command::Trust(path) => path.as_mut(),
             Command::Known(path) | Command::Domains(path) => Some(path),
+            Command::Validation(Report::In(path)) => Some(path),
             Command::Values(from) => from.as_mut().map(|from| &mut from.file),
             _ => None,
         }

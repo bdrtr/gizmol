@@ -187,6 +187,9 @@ pub struct View {
     pub contacts: Vec<Contact>,
     /// The base pairs drawn.
     pairs: Vec<gizmol_core::base_pairs::Pair>,
+    /// The validation report read from a file of one's own, where one was: it is asked in place of the
+    /// entry's.
+    validated: Option<PathBuf>,
     /// What contacts are found by, once any are drawn.
     chemistry: Option<Arc<Chemistry>>,
     /// In how much of the run each of them is there.
@@ -407,6 +410,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         bonds: Vec::new(),
         contacts: Vec::new(),
         pairs: Vec::new(),
+        validated: None,
         chemistry: None,
         shares: Sharing::default(),
         rooms: rooms::Rooms::default(),

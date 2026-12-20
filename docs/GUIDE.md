@@ -42,8 +42,9 @@ can also be given on the command line.
 AlphaFold's database has of that protein. What was fetched is kept in the system's cache folder,
 under `gizmol`, and read from there the next time. Its map is fetched [likewise](#the-map-of-an-entry).
 With an entry of the Protein Data Bank, PDBe is asked [which proteins its chains are](#which-protein-a-chain-is),
-once, and UniProt for [what it says of them](#what-uniprot-says-of-a-protein) when that is asked for. gizmol
-uses the network for nothing else, but to fetch an entry that a [session](#sessions) names.
+once, and UniProt for [what it says of them](#what-uniprot-says-of-a-protein), PDBe for [their
+domains](#domains) and the wwPDB for [its validation report](#what-the-archive-s-validation-says) when those are
+asked for. gizmol uses the network for nothing else, but to fetch an entry that a [session](#sessions) names.
 
 A file that is open is watched, and read again when it changes. If the last frame is shown, new ones
 are followed as they come, so gizmol can be pointed at the output of a running simulation. A file
@@ -837,6 +838,40 @@ for that reason: the variable domains of an antibody, a tag. `domains FILE.json`
 own, as `www.ebi.ac.uk/pdbe/api/mappings/1iep` gives it. A prediction of AlphaFold's is no entry of the PDB's and
 has none here; UniProt's own domains of it are [features](#what-uniprot-says-of-a-protein): `feature domain`.
 
+## What the archive's validation says
+
+Every entry of the Protein Data Bank has a validation report, the archive's own judgement of it: how well each
+residue fits the density that was measured, which atoms are too near to others, which bonds, angles, backbones
+and side chains are as hardly any are. *The wwPDB's validation report of it*, in the Show menu, or `validation`,
+fetches the report of the entry shown, once, and says what it has:
+
+```
+validation
+1IEP: 728 residues: 43 fit the density badly, 183 have clashes, 9 odd bonds or angles, 7 are Ramachandran outliers, 13 rotamer outliers · its table: …/1iep.validation.csv
+```
+
+`validation RSRZ` then colours the residues by a number of it, as [values of your own](#values-of-your-own) are
+coloured, with the key and all:
+
+| | |
+|---|---|
+| `RSRZ` | the fit to the density, in standard deviations from what residues of the kind have at that resolution: over 2 is an outlier; the colours run from −4 to 4 in every entry |
+| `RSCC` | how well the density of the model agrees with the measured about the residue: 1 is all |
+| `clashes` | how many of its atoms are too near to another's |
+| `geometry` | how many of its bonds, angles, chiral centres and planes are odd |
+| `outliers` | in how many of the five ways it is an outlier: fit, clashes, geometry, backbone, side chain |
+
+`validation-list all into report.csv` has what the report says of each residue, the backbone's and the side
+chain's verdicts too; the whole table is kept beside the entry, where `validation` says. `validation
+mine_validation.xml` reads a report of your own instead, as the wwPDB's deposition gives it for a structure that
+is not out yet, gzipped or not.
+
+The report is of the entry as it was deposited: the first model, each residue in its first conformation. A
+structure without measured data has no fit. Of several structures, it is the first entry's. The
+[Ramachandran plot and the rotamers](#which-residues-are-doubtful) are gizmol's own verdicts on whatever is shown; this
+is the archive's on its entry, and the two mostly agree. A page in a browser cannot ask for a report, as the
+wwPDB's server does not answer pages.
+
 ## Base pairs
 
 Which base of a DNA or an RNA holds which is its base pairs: the rungs of a double helix, and the pairs that fold
@@ -1540,12 +1575,12 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | A prediction | `pae`, `pae FILE`, `pae P69905` or `pae off`: [how far to trust it](#how-far-to-trust-a-prediction), in the window |
 | A protein | `ramachandran on` or `off`: [which residues are doubtful](#which-residues-are-doubtful), in the window; `rotamers on` or `off`, which [side chains](#and-their-side-chains) are; `backbone SELECTION` and `side-chains SELECTION`, the same as tables |
 | All of it | `style cartoon`, `colour chain`, `colour orange`, `values FILE column NAME from LOW to HIGH` or `off`, `clear` |
-| Some of it | `draw SELECTION as STYLE, COLOURING`, `hide`, `label`, `label-atoms`, `contacts` and `polar-contacts SELECTION`, `contacts-percent` and `polar-contacts-percent SELECTION` with [how much of a run each is there](#through-a-run), `pockets SELECTION` for [the room between its atoms](#pockets-and-cavities), `base-pairs SELECTION` for [which base holds which](#base-pairs), `proteins SELECTION` for [which proteins of UniProt's its chains are](#which-protein-a-chain-is), `features` or `features FILE.json` for [what UniProt says of them](#what-uniprot-says-of-a-protein), `domains` or `domains FILE.json` for [Pfam's and CATH's domains](#domains), `around SELECTION` for the residues within 5 Å, `site SELECTION` for itself alone; `hide nothing`, and so on, takes those away |
+| Some of it | `draw SELECTION as STYLE, COLOURING`, `hide`, `label`, `label-atoms`, `contacts` and `polar-contacts SELECTION`, `contacts-percent` and `polar-contacts-percent SELECTION` with [how much of a run each is there](#through-a-run), `pockets SELECTION` for [the room between its atoms](#pockets-and-cavities), `base-pairs SELECTION` for [which base holds which](#base-pairs), `proteins SELECTION` for [which proteins of UniProt's its chains are](#which-protein-a-chain-is), `features` or `features FILE.json` for [what UniProt says of them](#what-uniprot-says-of-a-protein), `domains` or `domains FILE.json` for [Pfam's and CATH's domains](#domains), `validation`, `validation RSRZ` or `validation FILE.xml` for [the wwPDB's validation report](#what-the-archive-s-validation-says), `around SELECTION` for the residues within 5 Å, `site SELECTION` for itself alone; `hide nothing`, and so on, takes those away |
 | What is in the list | `part 2 off`, `on`, `up`, `down`, `remove` or `as licorice, chain`; `list` says what there is |
 | Selected | `select SELECTION` or `nothing`, `extend around` or `chains`, `invert`; `style` and `colour` are then for that |
 | Measured | `measure ATOM to ATOM`, of three an angle, of four a dihedral; `measurement 1 off`, `on` or `remove` |
 | Area | `area SELECTION`, what water can touch of it in Å²; `areas` of each residue, `follow-area` in every frame; `interface SELECTION with SELECTION`, [how much two parts bury](#what-holds-a-complex-together) of one another, `interface-residues` the residues there, and `interface-contacts` what crosses between them; `interfaces on` or `off`, every two chains that touch, in the window, and `interface-list SELECTION` the same as a table |
-| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-gyration SELECTION`, [how compact](#how-a-run-moves) it is in every frame; `follow-secondary SELECTION`, its helices and strands in every frame; `modes SELECTION`, the motions it mostly makes, and `follow-modes SELECTION`, each frame along them; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `pocket-list SELECTION`, the pockets between its atoms; `base-pair-list SELECTION`, the base pairs of its DNA and RNA; `protein-numbers SELECTION`, each residue's protein of UniProt's and its number there; `feature-list SELECTION`, what UniProt says of its proteins; `domain-list SELECTION`, the domains of its proteins; `variant-list SELECTION`, the variants UniProt knows of them, with the residues there; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
+| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-gyration SELECTION`, [how compact](#how-a-run-moves) it is in every frame; `follow-secondary SELECTION`, its helices and strands in every frame; `modes SELECTION`, the motions it mostly makes, and `follow-modes SELECTION`, each frame along them; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `pocket-list SELECTION`, the pockets between its atoms; `base-pair-list SELECTION`, the base pairs of its DNA and RNA; `protein-numbers SELECTION`, each residue's protein of UniProt's and its number there; `feature-list SELECTION`, what UniProt says of its proteins; `domain-list SELECTION`, the domains of its proteins; `variant-list SELECTION`, the variants UniProt knows of them, with the residues there; `validation-list SELECTION`, what the validation report says of its residues; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
 | Atoms, for others | `write SELECTION into FILE.pdb` or `.cif`, [where they are shown](#atoms-for-other-programs) |
 | What is drawn, for others | `export FILE.glb` or `.stl`, [a 3D model](#a-3d-model-for-slides-and-printers) |
 | Maps | `q-scores SELECTION into FILE.csv`, [how well each residue fits](#how-well-a-model-fits) the density shown; `level ±3 as lines`, `both-sides on`, `near SELECTION` or `nothing`, `scale 5` or `usual`, `map 1 off`; with `of 2:` before the rest, the second map |

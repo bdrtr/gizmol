@@ -7,7 +7,8 @@
 //!
 //! With an entry of the PDB's comes what SIFTS says its chains are, which proteins of UniProt's, asked of PDBe
 //! once and kept beside it ([`proteins_of`]); and, when it is asked for, what UniProt says of those proteins
-//! ([`Entry::Protein`]).
+//! ([`Entry::Protein`]), their domains ([`Entry::Domains`]) and the entry's validation report
+//! ([`Entry::Validation`]).
 //!
 //! Nothing else in gizmol uses the network, and this only for the entry asked for. What was
 //! fetched is kept in the platform's folder for such files ([`folder`]) and read from there the
@@ -34,6 +35,9 @@ pub enum Entry {
     AlignedError(String),
     /// What UniProt says of a protein, by its accession there. It is not shown by itself either.
     Protein(String),
+    /// The wwPDB's validation report of an entry of the PDB's, by the entry's characters. Nor is this shown
+    /// by itself.
+    Validation(String),
     /// The domains of an entry of the PDB's, as Pfam and CATH have them and SIFTS lays them along its chains,
     /// by the entry's characters. Nor is this.
     Domains(String),
@@ -81,6 +85,7 @@ impl Entry {
             Entry::AlignedError(protein) => format!("the predicted aligned error of {protein}"),
             Entry::Protein(protein) => format!("what is known of {protein}"),
             Entry::Domains(id) => format!("the domains of {id}"),
+            Entry::Validation(id) => format!("the validation report of {id}"),
         }
     }
 
@@ -104,6 +109,7 @@ impl Entry {
             }
             Entry::Volume(_) => format!("{} from the EMDB", self.id()),
             Entry::Protein(_) => format!("{} from UniProt", self.id()),
+            Entry::Validation(_) => format!("{} from the wwPDB", self.id()),
         }
     }
 
@@ -132,6 +138,9 @@ impl Entry {
             Entry::AlignedError(protein) => vec![format!("AF-{protein}-F1-pae.json")],
             Entry::Protein(protein) => vec![format!("{protein}.uniprot.json")],
             Entry::Domains(id) => vec![format!("{}.domains.json", id.to_ascii_lowercase())],
+            Entry::Validation(id) => {
+                vec![format!("{}.validation.xml.gz", id.to_ascii_lowercase())]
+            }
         }
     }
 
@@ -149,6 +158,10 @@ impl Entry {
     fn check(&self, path: &Path) -> Result<(), String> {
         if let Entry::AlignedError(_) = self {
             return gizmol_core::aligned_error::AlignedError::read(path).map(|_| ());
+        }
+        if let Entry::Validation(_) = self {
+            let bytes = gizmol_core::files::read(path).map_err(|e| e.to_string())?;
+            return gizmol_core::validation::Report::read(&bytes).map(|_| ());
         }
         if let Entry::Domains(_) = self {
             let text = gizmol_core::files::read_to_string(path).map_err(|e| e.to_string())?;
@@ -214,6 +227,9 @@ struct Archives {
     uniprot: String,
     /// What SIFTS lays along the chains of an entry of the PDB's, at PDBe, the entry's name after it.
     along: String,
+    /// The wwPDB's validation reports: the two middle characters of the entry's name, the name, and the
+    /// file's after it.
+    validation: String,
 }
 
 impl Default for Archives {
@@ -231,6 +247,7 @@ impl Default for Archives {
             proteins: "https://www.ebi.ac.uk/pdbe/api/mappings/uniprot_segments/".into(),
             uniprot: "https://rest.uniprot.org/uniprotkb/".into(),
             along: "https://www.ebi.ac.uk/pdbe/api/mappings/".into(),
+            validation: "https://files.wwpdb.org/pub/pdb/validation_reports/".into(),
         }
     }
 }
@@ -285,6 +302,12 @@ impl Archives {
             Entry::Domains(id) => {
                 let id = id.to_ascii_lowercase();
                 return Ok(vec![Some(format!("{}{id}", self.along))]);
+            }
+            Entry::Validation(id) => {
+                let id = id.to_ascii_lowercase();
+                let middle = id.get(1..3).unwrap_or_default();
+                let file = format!("{middle}/{id}/{id}_validation.xml.gz");
+                return Ok(vec![Some(format!("{}{file}", self.validation))]);
             }
             Entry::AlphaFold(_) | Entry::AlignedError(_) => {}
         }

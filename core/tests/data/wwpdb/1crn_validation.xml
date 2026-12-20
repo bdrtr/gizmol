@@ -1,0 +1,17 @@
+<?xml version="1.0" ?>
+<wwPDB-validation-information>
+	<Entry pdbid="1CRN" clashscore="1.5" PDB-resolution="1.50"/>
+	<ModelledSubgroup rama="Favored" rota="m" rscc="0.981" rsr="0.050" rsrz="-0.412" model="1" chain="A" resnum="1" said="A" ent="1" seq="1" icode=" " resname="THR" altcode=" "/>
+	<ModelledSubgroup rama="OUTLIER" rota="OUTLIER" rscc="0.712" rsr="0.300" rsrz="3.250" model="1" chain="A" resnum="2" said="A" ent="1" seq="2" icode=" " resname="THR" altcode="A">
+		<clash atom="HG21" dist="1.79" clashmag="0.63" cid="1"/>
+		<clash atom="O" dist="2.01" clashmag="0.51" cid="2"/>
+		<angle-outlier atom0="N" atom1="CA" atom2="C" mean="111.0" stdev="2.7" obs="126.0" z="5.6"/>
+		<mog-bond-outlier atoms="C1,C2" Zscore="3.1"/>
+	</ModelledSubgroup>
+	<ModelledSubgroup rama="Favored" rota="p" rscc="0.650" rsr="0.350" rsrz="4.000" model="1" chain="A" resnum="2" said="A" ent="1" seq="2" icode=" " resname="THR" altcode="B"/>
+	<ModelledSubgroup rota="mt" rscc="0.950" rsr="0.080" rsrz="0.500" model="1" chain="A" resnum="3" said="A" ent="1" seq="3" icode=" " resname="CYS" altcode=" ">
+		<plane-outlier omega="150.1"/>
+	</ModelledSubgroup>
+	<ModelledSubgroup rama="Allowed" model="1" chain="A" resnum="4" said="A" ent="1" seq="4" icode="A" resname="CYS" altcode=" "/>
+	<ModelledSubgroup rama="OUTLIER" model="2" chain="A" resnum="1" said="A" ent="1" seq="1" icode=" " resname="THR" altcode=" "/>
+</wwPDB-validation-information>
