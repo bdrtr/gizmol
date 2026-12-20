@@ -17,3 +17,6 @@ The same entry in three formats: `tests/entries.rs` checks that all read alike.
 `uniprot/P01542.json` is not UniProt's: it is written for the tests in the shape of an entry of UniProt's as JSON
 (`rest.uniprot.org/uniprotkb/P01542.json`), with crambin's disulfides and its two variants as they are, a binding
 site that it has not, and a region without a beginning, which UniProt writes of other proteins.
+
+`pdbe/1crn-mappings.json` is not PDBe's either: it has the shape of its answer to `mappings/1crn`, with crambin's
+family in Pfam as it is, and its one domain of CATH's cut in two for the tests, the first of them in two pieces.

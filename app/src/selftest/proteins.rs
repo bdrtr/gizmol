@@ -83,6 +83,48 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         "features takes in what UniProt says of a protein, feature selects by its kinds, and the table has each with how much of it is here",
         unasked && is_known && bound && three_bound && featured && are_listed,
     ));
+    // Its domains, out of a file of PDBe's JSON.
+    let json = dir.join("mappings.json");
+    write(
+        &json,
+        include_str!("../../../core/tests/data/pdbe/1crn-mappings.json"),
+        0,
+    );
+    let unfetched = does(&mut run, dir, "select domain pfam").is_err();
+    let domains = match does(&mut run, dir, "domains mappings.json") {
+        Ok(Said::Answer(said)) => said,
+        _ => String::new(),
+    };
+    let are_known = domains.starts_with("Pfam: PF00321 Thionin (P01542 2-45) · CATH: 3.30.1350.10");
+    let of_cath = does(&mut run, dir, "select domain cath").is_ok();
+    let forty_two = {
+        let view = view(&run);
+        let atoms = view
+            .selected()
+            .map_or(Vec::new(), |found| found.set.atoms.clone());
+        let residues = view.trajectory.labels.iter().zip(&atoms);
+        let mut numbers: Vec<_> = residues
+            .filter(|(_, &is)| is)
+            .map(|(l, _)| l.number)
+            .collect();
+        numbers.dedup();
+        numbers.len() == 42
+    };
+    let nothing = does(&mut run, dir, "select nothing").is_ok();
+    let coloured = does(&mut run, dir, "colour cath").is_ok();
+    settle(&mut run);
+    seconds(&mut run, 0.1);
+    let in_colours = hud(&run).contains("CATH: 2 domains, each in a colour; white is in none");
+    let tabled = does(&mut run, dir, "domain-list all into d.csv").is_ok();
+    until_written(&mut run);
+    let table = std::fs::read_to_string(dir.join("d.csv")).unwrap_or_default();
+    let has_each = table.lines().count() == 4
+        && table.lines().nth(1) == Some("Pfam,PF00321,Thionin,P01542,2-45,44");
+    checks.push((
+        "domains takes in Pfam's and CATH's, domain selects them by name, a colouring has each in a colour of its own, and the table lists them",
+        unfetched && are_known && of_cath && forty_two && nothing && coloured && in_colours
+            && tabled && has_each,
+    ));
     checks.push((
         "proteins says which protein of UniProt's a chain is, uniprot selects by its numbers, and the table has each residue's",
         told && selected && three && other && listed && is_listed,

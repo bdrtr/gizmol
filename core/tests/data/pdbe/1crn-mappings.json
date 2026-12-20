@@ -1,0 +1,19 @@
+{"1crn": {
+ "Pfam": {"PF00321": {"description": "Plant thionin", "identifier": "Plant thionin", "name": "Thionin",
+   "mappings": [{"entity_id": 1, "chain_id": "A", "struct_asym_id": "A", "coverage": 1,
+     "start": {"author_residue_number": 2, "author_insertion_code": "", "residue_number": 2},
+     "end": {"author_residue_number": 45, "author_insertion_code": "", "residue_number": 45}}]}},
+ "CATH": {"3.30.1350.10": {"name": "Crambin", "class": "Alpha Beta", "architecture": "2-Layer Sandwich",
+   "topology": "Thionin-like", "homology": "Thionin-like", "identifier": "Thionin-like",
+   "mappings": [
+    {"domain": "1crnA01", "segment_id": 1, "entity_id": 1, "chain_id": "A", "struct_asym_id": "A",
+     "start": {"author_residue_number": 1, "author_insertion_code": "", "residue_number": 1},
+     "end": {"author_residue_number": 20, "author_insertion_code": "", "residue_number": 20}},
+    {"domain": "1crnA02", "segment_id": 1, "entity_id": 1, "chain_id": "A", "struct_asym_id": "A",
+     "start": {"author_residue_number": 21, "author_insertion_code": "", "residue_number": 21},
+     "end": {"author_residue_number": 30, "author_insertion_code": "", "residue_number": 30}},
+    {"domain": "1crnA01", "segment_id": 2, "entity_id": 1, "chain_id": "A", "struct_asym_id": "A",
+     "start": {"author_residue_number": 31, "author_insertion_code": "", "residue_number": 31},
+     "end": {"author_residue_number": 42, "author_insertion_code": "", "residue_number": 42}}]}},
+ "SCOP": {}
+}}

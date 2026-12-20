@@ -101,6 +101,82 @@ impl View {
         (self.eye.centre, self.eye.framed) = seen;
     }
 
+    /// Takes in the domains of the entries of the PDB's that are shown, which are kept where entries are;
+    /// fetches them first where they are not, and then says nothing yet. Else what they are.
+    pub(super) fn ask_domains(&mut self) -> Result<String, String> {
+        let entries = self.entries_shown()?;
+        let is_kept = |entry: &Entry| crate::host::is_there(&crate::fetch::path_of(entry));
+        let missing: Vec<Entry> = entries.into_iter().filter(|e| !is_kept(e)).collect();
+        if missing.is_empty() {
+            return self.take_domains();
+        }
+        if self.errands.is_fetching() {
+            return Err("other entries are being fetched: one at a time".into());
+        }
+        self.errands.fetch(missing, Then::Domains);
+        Ok(String::new())
+    }
+
+    /// The domains of the entries of the PDB's that the structures shown are, by what their files say they
+    /// are.
+    fn entries_shown(&self) -> Result<Vec<Entry>, String> {
+        if self.trajectory.proteins.is_empty() {
+            return Err("none of its chains is named as a protein of UniProt's".into());
+        }
+        let mut entries = Vec::new();
+        for model in self.models.each() {
+            let id = model
+                .file()
+                .archived
+                .as_ref()
+                .map(|archived| archived.id.clone());
+            let entry = id.as_deref().and_then(Entry::parse);
+            if let Some(Entry::Pdb(id)) = entry {
+                let entry = Entry::Domains(id);
+                if !entries.contains(&entry) {
+                    entries.push(entry);
+                }
+            }
+        }
+        match entries.is_empty() {
+            true => Err(
+                "no file here says which entry of the Protein Data Bank it is: \
+                         its domains are asked for by that"
+                    .into(),
+            ),
+            false => Ok(entries),
+        }
+    }
+
+    /// Takes in what is kept of the domains of the entries shown, and says them.
+    pub(super) fn take_domains(&mut self) -> Result<String, String> {
+        let mut domains = Vec::new();
+        for entry in self.entries_shown()? {
+            let kept = crate::fetch::path_of(&entry);
+            let text = gizmol_core::files::read_to_string(&kept);
+            let text = text.map_err(|e| format!("{}: {e}", entry.describe()))?;
+            domains.extend(gizmol_core::domains::stated(
+                &text,
+                &self.trajectory.proteins,
+            )?);
+        }
+        self.know_domains(domains)
+    }
+
+    /// Has the `domains` of some proteins on the structures shown, and says them.
+    pub(super) fn know_domains(
+        &mut self,
+        domains: Vec<gizmol_core::domains::Domain>,
+    ) -> Result<String, String> {
+        if domains.is_empty() {
+            return Err("Pfam and CATH have no domains for the proteins here".into());
+        }
+        self.models.know_domains(domains);
+        let system = self.models.system();
+        self.load_in_place(system);
+        gizmol_core::domains::said(&self.trajectory)
+    }
+
     /// Takes in what UniProt says of the proteins shown, which is kept where entries are; fetches it first
     /// where it is not, and then says nothing yet. Else what it says, a line a protein.
     pub(super) fn ask_known(&mut self) -> Result<String, String> {

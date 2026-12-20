@@ -195,6 +195,12 @@ impl View {
                 self.toggle_pairs()?;
                 self.replan();
             }
+            Action::Domains => {
+                let said = self.ask_domains()?;
+                if !said.is_empty() {
+                    self.say(said);
+                }
+            }
             Action::Features => {
                 let said = self.ask_known()?;
                 if let Some(first) = said.lines().next() {

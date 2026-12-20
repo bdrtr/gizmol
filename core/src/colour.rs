@@ -37,6 +37,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 use std::ops::Range;
 
+use crate::domains::Classified;
 use crate::map::Map;
 use crate::measure::signed;
 use crate::mesh::TriMesh;
@@ -70,6 +71,10 @@ pub enum Colouring {
     Charge,
     /// Each amino acid by how hydrophobic it is ([`hydrophobicity()`]).
     Hydrophobicity,
+    /// Each domain that Pfam has of its proteins in a colour of its own ([`Trajectory::domains`]).
+    Pfam,
+    /// Each domain that CATH has of them.
+    Cath,
     /// Each residue by [`Trajectory::values`].
     Values,
     /// Each residue by how well it fits a map ([`Trajectory::fit`]).
@@ -113,6 +118,10 @@ pub(crate) const DNA: [f32; 3] = written(0xAE00FE);
 /// RNA's.
 pub(crate) const RNA: [f32; 3] = written(0xFD0081);
 
+/// The colour of what is in no domain, where domains are coloured: white, since every grey between is
+/// one of the chains' colours to some eye (the module `sight` holds it to that).
+pub const OUTSIDE: [f32; 3] = [1.0, 1.0, 1.0];
+
 /// For chains, ten colours of which any two are told apart, by those who do not see red from green
 /// too (the module `sight` holds them to it): the nearest to Tableau 10 that are. Its own third and
 /// fifth, a red and a green, are one colour to such eyes. The first four differ most, since most
@@ -149,7 +158,7 @@ const RAINBOW: [[f32; 3]; 9] = [
 impl Colouring {
     /// Every colouring there is but for those of [one's own](Colouring::Own), in the order a viewer
     /// steps through them.
-    pub const ALL: [Colouring; 12] = [
+    pub const ALL: [Colouring; 14] = [
         Colouring::Standard,
         Colouring::Chain,
         Colouring::Rainbow,
@@ -157,6 +166,8 @@ impl Colouring {
         Colouring::Confidence,
         Colouring::Charge,
         Colouring::Hydrophobicity,
+        Colouring::Pfam,
+        Colouring::Cath,
         Colouring::Values,
         Colouring::QScore,
         Colouring::Displacement,
@@ -174,6 +185,8 @@ impl Colouring {
             Colouring::Confidence => "confidence",
             Colouring::Charge => "charge",
             Colouring::Hydrophobicity => "hydrophobicity",
+            Colouring::Pfam => "Pfam",
+            Colouring::Cath => "CATH",
             Colouring::Values => "values",
             Colouring::QScore => "Q-score",
             Colouring::Displacement => "displacement",
@@ -201,6 +214,32 @@ impl Colouring {
                 Colouring::ALL.map(Colouring::name).join(", ")
             )
         })
+    }
+
+    /// Whose domains this colours by, if it does.
+    pub fn classified(self) -> Option<Classified> {
+        match self {
+            Colouring::Pfam => Some(Classified::Pfam),
+            Colouring::Cath => Some(Classified::Cath),
+            _ => None,
+        }
+    }
+
+    /// Which of the domains this colours by each atom's residue is in, counted among those from 0: the
+    /// colour it takes of the chains' in turn. None for an atom that is in none, which is [`OUTSIDE`].
+    pub fn domains(self, trajectory: &Trajectory) -> Vec<Option<usize>> {
+        let by = self.classified();
+        let is_its = |domain: &crate::domains::Domain| Some(domain.by) == by;
+        let mut rank = Vec::with_capacity(trajectory.domains.len());
+        let mut before = 0;
+        for domain in &trajectory.domains {
+            rank.push(before);
+            before += usize::from(is_its(domain));
+        }
+        let of = trajectory.in_domains(is_its);
+        of.into_iter()
+            .map(|domain| domain.map(|k| rank[k]))
+            .collect()
     }
 
     /// The numbers `trajectory` was given that this colours residues by, if it was given them.
@@ -232,6 +271,13 @@ impl Colouring {
             }
             Colouring::Potential => false,
             Colouring::Structure => trajectory.structures.len() > 1,
+            Colouring::Pfam | Colouring::Cath => {
+                let by = self.classified();
+                trajectory
+                    .domains
+                    .iter()
+                    .any(|domain| Some(domain.by) == by)
+            }
             _ => true,
         }
     }
@@ -255,6 +301,21 @@ impl Colouring {
                              Kyte & Doolittle 1982"
                         .into(),
                     false => "hydrophobicity: there are no amino acids".into(),
+                });
+            }
+            Colouring::Pfam | Colouring::Cath => {
+                let by = self.classified()?;
+                let count = trajectory.domains.iter().filter(|d| d.by == by).count();
+                return Some(match count {
+                    0 => format!(
+                        "{}: its domains are not here: `domains` fetches them",
+                        by.name()
+                    ),
+                    1 => format!("{}: 1 domain, in a colour; white is in none", by.name()),
+                    _ => format!(
+                        "{}: {count} domains, each in a colour; white is in none",
+                        by.name()
+                    ),
                 });
             }
             Colouring::Values => {
@@ -351,6 +412,12 @@ impl Colouring {
                     *colour = by_value[i].unwrap_or(*colour);
                 }
             }
+            Colouring::Pfam | Colouring::Cath if self.suits(trajectory) => {
+                let domains = self.domains(trajectory);
+                for (i, colour) in colours.iter_mut().enumerate().filter(|(i, _)| carbon(*i)) {
+                    *colour = domains[i].map_or(OUTSIDE, |k| CHAINS[k % CHAINS.len()]);
+                }
+            }
             Colouring::Own(own) => {
                 let painted = colours.iter_mut().enumerate().filter(|(i, _)| carbon(*i));
                 painted.for_each(|(_, colour)| *colour = own.shares());
@@ -358,6 +425,8 @@ impl Colouring {
             Colouring::Chain
             | Colouring::BFactor
             | Colouring::Confidence
+            | Colouring::Pfam
+            | Colouring::Cath
             | Colouring::Structure => {}
         }
         colours
@@ -448,10 +517,19 @@ impl Colouring {
                 }
                 colours
             }
-            Colouring::Own(own) => vec![own.shares(); polymer.monomers().count()],
-            Colouring::Charge | Colouring::Potential | Colouring::Structure => {
-                Colouring::Standard.residues(trajectory, polymer, structure)
+            Colouring::Pfam | Colouring::Cath if self.suits(trajectory) => {
+                let domains = self.domains(trajectory);
+                let traces = polymer.monomers().map(|(_, trace)| domains[trace as usize]);
+                traces
+                    .map(|domain| domain.map_or(OUTSIDE, |k| CHAINS[k % CHAINS.len()]))
+                    .collect()
             }
+            Colouring::Own(own) => vec![own.shares(); polymer.monomers().count()],
+            Colouring::Charge
+            | Colouring::Potential
+            | Colouring::Pfam
+            | Colouring::Cath
+            | Colouring::Structure => Colouring::Standard.residues(trajectory, polymer, structure),
         }
     }
 

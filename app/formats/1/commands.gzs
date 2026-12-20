@@ -240,3 +240,11 @@ feature-list all
 feature-list chain A into known.csv
 select feature active-site
 select feature binding-site, site
+domains
+domains 1dhf.json
+domain-list all
+domain-list chain A into domains.csv
+select domain PF00186
+select domain pfam, 3.40.430.10
+colour Pfam
+colour CATH

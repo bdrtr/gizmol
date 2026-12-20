@@ -9,6 +9,7 @@ use gizmo::app::hot_data::{HotData, Reload};
 use gizmol_core::assembly::{Assembly, Operation};
 use gizmol_core::conformations::Conformations;
 use gizmol_core::crystal::Around;
+use gizmol_core::domains::Domain;
 use gizmol_core::ensemble::Ensemble;
 use gizmol_core::features::Known;
 use gizmol_core::formats;
@@ -747,6 +748,8 @@ pub struct Models {
     valued: Option<Valued>,
     /// What UniProt says of proteins, as far as it was read: of those that are shown, the system has it.
     known: Vec<Arc<Known>>,
+    /// The domains of proteins, likewise.
+    domains: Vec<Domain>,
 }
 
 /// Values for the residues of what is shown, out of a table.
@@ -789,6 +792,7 @@ impl Models {
             ensemble: None,
             valued: None,
             known: Vec::new(),
+            domains: Vec::new(),
         };
         models.arrange(arranged)?;
         Ok(models)
@@ -803,6 +807,7 @@ impl Models {
             ensemble: None,
             valued: None,
             known: Vec::new(),
+            domains: Vec::new(),
         };
         others.into_iter().for_each(|model| models.add(model));
         models
@@ -1196,10 +1201,16 @@ impl Models {
             proteins.any(|stretch| stretch.protein == known.accession)
         };
         let known: Vec<Arc<Known>> = self.known.iter().filter(is_shown).cloned().collect();
-        let together = match known.is_empty() {
+        let is_of_one = |domain: &&Domain| {
+            let mut proteins = together.proteins.iter();
+            proteins.any(|stretch| stretch.protein == domain.protein)
+        };
+        let domains: Vec<Domain> = self.domains.iter().filter(is_of_one).cloned().collect();
+        let together = match known.is_empty() && domains.is_empty() {
             true => together,
             false => Arc::new(Trajectory {
                 known,
+                domains,
                 ..(*together).clone()
             }),
         };
@@ -1224,6 +1235,14 @@ impl Models {
         let is_new = |old: &Arc<Known>| !known.iter().any(|k| k.accession == old.accession);
         self.known.retain(is_new);
         self.known.extend(known);
+    }
+
+    /// Takes in the domains of some proteins, in place of those of the same proteins that were read before;
+    /// the next [`system`](Self::system) has them.
+    pub fn know_domains(&mut self, domains: Vec<Domain>) {
+        let is_other = |old: &Domain| !domains.iter().any(|d| d.protein == old.protein);
+        self.domains.retain(is_other);
+        self.domains.extend(domains);
     }
 
     /// Gives `system`, which is all of them, the values that a table has for its residues, or takes those

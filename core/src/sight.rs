@@ -93,6 +93,10 @@ fn all_apart(what: &str, colours: &[Colour]) {
 #[test]
 fn colours_that_say_something_are_told_apart_by_every_eye() {
     all_apart("chains", &CHAINS);
+    // (and what is in no domain from every domain, which take the chains' colours)
+    let mut domains = CHAINS.to_vec();
+    domains.push(crate::colour::OUTSIDE);
+    all_apart("domains", &domains);
     // (to other elements one looks closer, or has their names written)
     let sulphur = Element::from_number(16).expect("sulphur");
     let elements = [Element::C, Element::N, Element::O, sulphur, Element::P];

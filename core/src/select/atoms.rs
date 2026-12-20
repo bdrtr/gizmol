@@ -182,6 +182,9 @@ impl System<'_> {
             Expression::Serial(ranges) => (0..count)
                 .map(|i| ranges.iter().any(|r| r.contains(&t.number_of(i))))
                 .collect(),
+            Expression::Domain(names) => t
+                .of_domains(names)
+                .map_err(|message| SelectError { message, at: None })?,
             Expression::Feature(kinds) => t
                 .featured(kinds)
                 .map_err(|message| SelectError { message, at: None })?,

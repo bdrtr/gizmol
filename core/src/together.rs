@@ -26,6 +26,12 @@ impl Trajectory {
         let mut structures: Vec<Structure> = Vec::new();
         let mut secondary: Vec<Span> = Vec::new();
         let mut proteins: Vec<Stretch> = Vec::new();
+        let mut domains: Vec<crate::domains::Domain> = Vec::new();
+        for domain in each().flat_map(|t| &t.domains) {
+            if !domains.contains(domain) {
+                domains.push(domain.clone());
+            }
+        }
         let mut known: Vec<std::sync::Arc<crate::features::Known>> = Vec::new();
         for of in each().flat_map(|t| &t.known) {
             if !known.iter().any(|k| k.accession == of.accession) {
@@ -157,6 +163,7 @@ impl Trajectory {
                 false => Vec::new(),
             },
             proteins,
+            domains,
             known,
             neighbours,
             values: None,

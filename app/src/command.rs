@@ -176,6 +176,8 @@ pub enum Command {
     Area(Bare),
     /// Says how large the interface of something with something else is, and selects its residues.
     Interface(Selection, Selection),
+    /// Reads the domains of an entry from a file of PDBe's JSON.
+    Domains(PathBuf),
     /// Reads what UniProt says of a protein from a file of its JSON.
     Known(PathBuf),
     /// Says which proteins of UniProt's the chains of something are, and which of their amino acids it has.
@@ -344,7 +346,7 @@ impl Command {
             Command::Picture { out, .. } | Command::Film { out, .. } => Some(out),
             Command::Table(_, out) => out.as_mut(),
             Command::Trust(path) => path.as_mut(),
-            Command::Known(path) => Some(path),
+            Command::Known(path) | Command::Domains(path) => Some(path),
             Command::Values(from) => from.as_mut().map(|from| &mut from.file),
             _ => None,
         }

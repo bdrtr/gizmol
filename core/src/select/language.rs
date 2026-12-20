@@ -142,6 +142,8 @@ enum Word {
     Protein,
     /// Kinds of UniProt's features follow.
     Feature,
+    /// Domains' names follow.
+    Domain,
     /// A comparison and a number follow.
     BFactor,
     /// The same.
@@ -196,6 +198,7 @@ fn word(text: &str) -> Option<Word> {
         "serial" => Some(Word::Serial),
         "uniprot" => Some(Word::Protein),
         "feature" | "features" => Some(Word::Feature),
+        "domain" | "domains" => Some(Word::Domain),
         "b" | "bfactor" | "beta" | "confidence" | "plddt" => Some(Word::BFactor),
         "charge" => Some(Word::Charge),
         "within" => Some(Word::Within),
@@ -361,6 +364,10 @@ impl<'a> Parser<'a> {
             }
             Word::Serial => self.serials()?,
             Word::Protein => self.proteins()?,
+            Word::Domain => {
+                let names = self.names("a domain's name or accession, or pfam or cath,", false)?;
+                Expression::Domain(names.into_iter().map(|name| name.name).collect())
+            }
             Word::Feature => {
                 let kinds = self.names("a kind of UniProt's features, as active-site,", false)?;
                 Expression::Feature(kinds.into_iter().map(|kind| kind.name).collect())

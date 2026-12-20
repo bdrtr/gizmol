@@ -34,6 +34,9 @@ pub enum Entry {
     AlignedError(String),
     /// What UniProt says of a protein, by its accession there. It is not shown by itself either.
     Protein(String),
+    /// The domains of an entry of the PDB's, as Pfam and CATH have them and SIFTS lays them along its chains,
+    /// by the entry's characters. Nor is this.
+    Domains(String),
     /// The electron density of an X-ray entry of the PDB's, 2mFo−DFc, by the entry's characters.
     Density(String),
     /// The differences of what was measured to its model, mFo−DFc.
@@ -77,6 +80,7 @@ impl Entry {
             Entry::Volume(number) => format!("EMD-{number}"),
             Entry::AlignedError(protein) => format!("the predicted aligned error of {protein}"),
             Entry::Protein(protein) => format!("what is known of {protein}"),
+            Entry::Domains(id) => format!("the domains of {id}"),
         }
     }
 
@@ -95,7 +99,9 @@ impl Entry {
             Entry::AlphaFold(_) | Entry::AlignedError(_) => {
                 format!("{} from AlphaFold's database", self.id())
             }
-            Entry::Density(_) | Entry::Differences(_) => format!("{} from PDBe", self.id()),
+            Entry::Density(_) | Entry::Differences(_) | Entry::Domains(_) => {
+                format!("{} from PDBe", self.id())
+            }
             Entry::Volume(_) => format!("{} from the EMDB", self.id()),
             Entry::Protein(_) => format!("{} from UniProt", self.id()),
         }
@@ -125,6 +131,7 @@ impl Entry {
             Entry::Volume(number) => vec![format!("emd_{number}.map.gz")],
             Entry::AlignedError(protein) => vec![format!("AF-{protein}-F1-pae.json")],
             Entry::Protein(protein) => vec![format!("{protein}.uniprot.json")],
+            Entry::Domains(id) => vec![format!("{}.domains.json", id.to_ascii_lowercase())],
         }
     }
 
@@ -142,6 +149,10 @@ impl Entry {
     fn check(&self, path: &Path) -> Result<(), String> {
         if let Entry::AlignedError(_) = self {
             return gizmol_core::aligned_error::AlignedError::read(path).map(|_| ());
+        }
+        if let Entry::Domains(_) = self {
+            let text = gizmol_core::files::read_to_string(path).map_err(|e| e.to_string())?;
+            return gizmol_core::domains::stated(&text, &[]).map(|_| ());
         }
         if let Entry::Protein(_) = self {
             let text = gizmol_core::files::read_to_string(path).map_err(|e| e.to_string())?;
@@ -201,6 +212,8 @@ struct Archives {
     proteins: String,
     /// UniProt's entries, the accession and `.json` after it.
     uniprot: String,
+    /// What SIFTS lays along the chains of an entry of the PDB's, at PDBe, the entry's name after it.
+    along: String,
 }
 
 impl Default for Archives {
@@ -217,6 +230,7 @@ impl Default for Archives {
             emdb_said: "https://www.ebi.ac.uk/emdb/api/entry/map/".into(),
             proteins: "https://www.ebi.ac.uk/pdbe/api/mappings/uniprot_segments/".into(),
             uniprot: "https://rest.uniprot.org/uniprotkb/".into(),
+            along: "https://www.ebi.ac.uk/pdbe/api/mappings/".into(),
         }
     }
 }
@@ -267,6 +281,10 @@ impl Archives {
             }
             Entry::Protein(protein) => {
                 return Ok(vec![Some(format!("{}{protein}.json", self.uniprot))]);
+            }
+            Entry::Domains(id) => {
+                let id = id.to_ascii_lowercase();
+                return Ok(vec![Some(format!("{}{id}", self.along))]);
             }
             Entry::AlphaFold(_) | Entry::AlignedError(_) => {}
         }

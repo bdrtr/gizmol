@@ -191,6 +191,7 @@ impl Display for Command {
                     Table::BasePairs(of) => write!(f, "base-pair-list {}", of.text()),
                     Table::Proteins(of) => write!(f, "protein-numbers {}", of.text()),
                     Table::Features(of) => write!(f, "feature-list {}", of.text()),
+                    Table::Domains(of) => write!(f, "domain-list {}", of.text()),
                     Table::Crossing(first, second) => {
                         write!(
                             f,
@@ -245,6 +246,7 @@ impl Display for Command {
             }
             Command::Proteins(of) => write!(f, "proteins {}", of.text()),
             Command::Known(file) => write!(f, "features {}", Path(file)),
+            Command::Domains(file) => write!(f, "domains {}", Path(file)),
             Command::List => f.write_str("list"),
             Command::Help(None) => f.write_str("help"),
             Command::Help(Some(word)) => write!(f, "help {word}"),

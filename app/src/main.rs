@@ -59,6 +59,7 @@
 //! --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface |
 //!                              sugar-symbols
 //! --colour standard | chain | rainbow | b-factor | confidence | charge | hydrophobicity |
+//!                              pfam | cath (its domains, once `domains` fetched them) |
 //!                              q-score (how well each residue fits the density given) |
 //!                              displacement (how far it lies from its like in the first) | structure
 //! --colour orange | ff8c00      everything in a colour of one's own
@@ -196,7 +197,7 @@ const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose
   IDENTIFIER: an entry of the PDB (4hhb), or a UniProt accession (P69905) for AlphaFold's model,
   or a map: 1iep-density, 1iep-differences (PDBe), EMD-11638 (the EMDB)
   STYLE: ball-and-stick, space-filling, licorice, cartoon, surface, see-through-surface, sugar-symbols
-  COLOURING: standard, chain, rainbow, b-factor, confidence, charge, hydrophobicity, values (of --values), q-score (how well it fits
+  COLOURING: standard, chain, rainbow, b-factor, confidence, charge, hydrophobicity, pfam and cath (domains, once fetched), values (of --values), q-score (how well it fits
              its density), displacement (how far it is from its like in the first), potential, structure (each of several
              a colour), or one for everything: orange, ff8c00
   BACKGROUND: grey, white, black, transparent (with --image)

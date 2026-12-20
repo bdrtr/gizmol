@@ -263,6 +263,17 @@ impl<'a> Drawn<'a> {
                 let line = || Entry::Colour(own.shares(), self.said.clone());
                 return is_seen.then(line).into_iter().collect();
             }
+            Colouring::Pfam | Colouring::Cath => {
+                let by = self.colouring.classified();
+                let of = self.colouring.domains(t);
+                let its: Vec<_> = t.domains.iter().filter(|d| Some(d.by) == by).collect();
+                let called = |k: usize| format!("{} {}", its[k].accession, its[k].name);
+                let mut lines = self.grouped(|i| of[i], called, ["", ""]);
+                if self.grouping().any(|i| of[i].is_none()) {
+                    lines.push(Entry::Colour(colour::OUTSIDE, "in no domain".into()));
+                }
+                return lines;
+            }
             Colouring::Structure if t.structures.len() > 1 => {
                 let called = |k: usize| t.structures[k].name.clone();
                 return self.grouped(|i| Some(t.structure_of(i)), called, ["", ""]);

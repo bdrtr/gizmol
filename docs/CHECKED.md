@@ -4,7 +4,7 @@ What gizmol works out, beside what other programs say of the same entries of the
 where they do. Anyone can repeat it; how is said under each.
 
 Last done on 11 December 2026; contacts, atoms written, maps, the fit to them and what is selected laid over another, on 16 December;
-sugars, on 17 December; where atoms are through a run, pockets, the radius of gyration, helices and strands, how long hydrogen bonds last, the motions of a run, interfaces, base pairs, the proteins of chains and UniProt's features, on 20 December.
+sugars, on 17 December; where atoms are through a run, pockets, the radius of gyration, helices and strands, how long hydrogen bonds last, the motions of a run, interfaces, base pairs, the proteins of chains, UniProt's features and domains, on 20 December.
 
 | | Against | On | The same |
 |---|---|---|---|
@@ -24,6 +24,7 @@ sugars, on 17 December; where atoms are through a run, pockets, the radius of gy
 | Pockets: which, between which atoms, how large | fpocket 4.2.5 | 517 pockets of 17 entries | all found; 514 of the very same spheres and atoms; volumes 0.8 % apart, as far as its Monte Carlo goes |
 | Which of a protein's amino acids a residue is | SIFTS, from PDBe | 357,981 residues of 105 entries | all, once SIFTS's own stretches are had; the files' own words alone, 342,546 |
 | What UniProt says of a protein, on its residues | UniProt's entries read with Python, SIFTS and gemmi | 3,198 features of 25 entries | all: the same place, the same words, as many residues of each in the structure |
+| The domains of Pfam and CATH | PDBe's answer read with Python and gemmi | 82 families of 25 entries | 77 with as many residues; 40,114 of 41,150 residues: the rest lie where a chain is of no protein of UniProt's |
 | The base pairs of DNA and RNA | what the wwPDB's own files state (`_ndb_struct_na_base_pair`) | 564 pairs of 12 entries | 534, and of the 470 whose kind is stated every one of the same kind; 25 more that the files have not |
 | The interface of two chains: its area, its residues | PDBePISA | 18 interfaces of 8 entries, 1074 residues | areas 0.6 % smaller on average, 4.2 % apart at most; the residues the same but 28 of which hardly anything is buried |
 | The motions a run mostly makes | numpy, of what MDAnalysis reads; GROMACS 2026.3's `covar` | the first ten of two runs, 2172 frames | all: how much the atoms move along each, and where each frame is along the first five, to the 10⁻⁴ of the tables |
@@ -249,6 +250,15 @@ same out of UniProt's JSON, with SIFTS's stretches and the residues gemmi finds 
 (`~/.cache/gizmol-try/features_check.py`), for 25 entries, from dihydrofolate reductase and haemoglobin to GroEL,
 an antibody, HIV's reverse transcriptase and a receptor fused to lysozyme: 3,198 features, each at the same
 place, with the same words and the same count.
+
+## Domains
+
+`domain-list all` has how many residues of the file are in each domain. The same out of PDBe's
+`mappings/` answer, laid along the chains with gemmi (`~/.cache/gizmol-try/domains_check.py`), for the 25 entries
+above, per family of Pfam's and superfamily of CATH's: 77 of 82 have as many residues. gizmol keeps a domain by
+where it lies in its protein, and so has none where a chain is of no protein of UniProt's: the immunoglobulin
+folds of the three antibodies (1K4C, 1IGY, 1HZH) have 1,954 of CATH's 2,986 residues, their variable domains being
+of none, and two domains of 1TIM lack two residues each. In all 40,114 of 41,150 residues.
 
 ## Base pairs
 

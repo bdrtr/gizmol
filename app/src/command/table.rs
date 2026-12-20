@@ -610,6 +610,18 @@ pub(super) const WORDS: &[Word] = &[
         |rest| Ok(Command::Known(one_word(rest)?.into())),
     ),
     word(
+        "domains",
+        "[FILE.json]",
+        "the domains of its entry, as Pfam and CATH have them: fetched, or read from a file of PDBe's JSON",
+        |rest| Ok(Command::Domains(one_word(rest)?.into())),
+    ),
+    word(
+        "domain-list",
+        "SELECTION [into FILE.csv]",
+        "a table of the domains of its proteins: whose, where in the protein, how much of each is here",
+        |rest| read_table(rest, |of| Ok(Table::Domains(selection(of)?))),
+    ),
+    word(
         "feature-list",
         "SELECTION [into FILE.csv]",
         "a table of what UniProt says of its proteins: each feature, where, and how much of it is here",

@@ -78,6 +78,7 @@ pub mod delaunay;
 pub mod density;
 pub mod dictionary;
 pub mod displaced;
+pub mod domains;
 pub mod element;
 pub mod ensemble;
 pub mod features;

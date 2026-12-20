@@ -14,6 +14,10 @@ any of them may change how something works.
   `features`, fetches the entries of the proteins shown; then `feature active-site` or `feature binding-site`
   selects by a kind of feature, a click on an atom names what its residue is, and `feature-list` has every
   feature with how much of it the structure has.
+- Domains, as Pfam and CATH have them: *domains* in the Show menu, or `domains`, fetches those of the entries
+  shown; `colour pfam` and `colour cath` have each domain in a colour of its own, `domain PF00186` selects one
+  by its accession or name, and `domain-list` is the table. Sessions and scripts with these colourings are
+  refused by earlier versions.
 
 ## [0.7.0] — 2026-12-20
 

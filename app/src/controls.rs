@@ -176,6 +176,8 @@ pub enum Action {
     BasePairs,
     /// Takes in what UniProt says of the proteins shown, fetched where it is not kept.
     Features,
+    /// Takes in the domains of the entries shown, as Pfam and CATH have them, fetched where not kept.
+    Domains,
     /// Keeps the measurement between the atoms picked on the molecule.
     Keep,
     /// Shows the sequence panel, or hides it.
@@ -389,6 +391,7 @@ impl Action {
             Action::Pockets => "pockets",
             Action::BasePairs => "base-pairs",
             Action::Features => "features",
+            Action::Domains => "domains",
             Action::Share => "contacts-percent",
             Action::Keep => "measure",
             Action::Sequence => "panel sequence",
@@ -458,6 +461,8 @@ impl Action {
             Action::Colour(Colouring::Values) => "values of your own",
             Action::Colour(Colouring::QScore) => "Q-score: how well it fits its density",
             Action::Colour(Colouring::Displacement) => "displacement from the first structure",
+            Action::Colour(Colouring::Pfam) => "Pfam's domains",
+            Action::Colour(Colouring::Cath) => "CATH's domains",
             Action::Colour(colouring) => {
                 name = colouring.name();
                 &name
@@ -504,6 +509,7 @@ impl Action {
             Action::Pockets => "pockets: the room between its atoms",
             Action::BasePairs => "base pairs: which base holds which",
             Action::Features => "what UniProt says of its proteins",
+            Action::Domains => "domains: Pfam's and CATH's",
             Action::Share => "in how much of the run each is there",
             Action::Keep => "keep what is measured",
             Action::Sequence => "sequence",
@@ -868,6 +874,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::Pockets,
                 Action::BasePairs,
                 Action::Features,
+                Action::Domains,
                 Action::Keep,
                 Action::NextAssembly,
                 Action::Neighbours,

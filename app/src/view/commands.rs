@@ -349,6 +349,13 @@ impl View {
                 let area = open.whole(&self.trajectory, self.frame());
                 return Ok(format!("{area:.1} Å²"));
             }
+            Command::Domains(file) => {
+                let text = gizmol_core::files::read_to_string(file);
+                let text = text.map_err(|e| format!("{}: {e}", file.display()))?;
+                let domains = gizmol_core::domains::stated(&text, &self.trajectory.proteins);
+                let domains = domains.map_err(|why| format!("{}: {why}", file.display()))?;
+                return self.know_domains(domains);
+            }
             Command::Known(file) => {
                 let text = gizmol_core::files::read_to_string(file);
                 let text = text.map_err(|e| format!("{}: {e}", file.display()))?;
@@ -784,6 +791,11 @@ impl View {
                 let sides = [first, second].map(|of| self.find(of).map(|found| found.set.atoms));
                 let [first, second] = sides;
                 Source::Interface(self.trajectory.clone(), [first?, second?], self.frame())
+            }
+            Table::Domains(of) => {
+                let atoms = self.find(of)?.set.atoms;
+                gizmol_core::domains::said(&self.trajectory)?;
+                Source::Domains(self.trajectory.clone(), atoms)
             }
             Table::Features(of) => {
                 let atoms = self.find(of)?.set.atoms;

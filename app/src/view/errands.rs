@@ -27,6 +27,8 @@ pub(super) enum Then {
     Trust,
     /// What UniProt says in them is taken in.
     Known,
+    /// The domains in them are.
+    Domains,
     /// What is shown is saved in the one.
     Save,
     /// The script that makes it is.
@@ -282,6 +284,11 @@ impl View {
                 }))
             }
             Then::Trust => self.show_trust(paths.first().ok_or("no file was chosen")?),
+            Then::Domains => {
+                let said = self.take_domains()?;
+                self.say(said);
+                Ok(())
+            }
             Then::Known => {
                 let said = self.take_known()?;
                 self.say(said.lines().next().unwrap_or_default().to_string());
