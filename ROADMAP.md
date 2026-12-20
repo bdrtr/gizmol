@@ -276,7 +276,7 @@ the wwPDB gives, or why not is said.
 
 - [x] Which protein a chain is, and where in it: every residue's number in its protein of UniProt's, as SIFTS
       has it; said, selected by, and as a table.
-- [ ] What UniProt says of the protein there: its sites, regions and modified residues, fetched by its
+- [x] What UniProt says of the protein there: its sites, regions and modified residues, fetched by its
       accession; selected by kind, named at a click, and listed.
 - [ ] Its domains, Pfam's and CATH's: each in a colour of its own, and selected by name.
 - [ ] Its variants: the ones UniProt knows and what each does, on the structure; selected and listed.

@@ -46,6 +46,43 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let table = std::fs::read_to_string(dir.join("p.csv")).unwrap_or_default();
     let is_listed =
         table.lines().count() == 47 && table.lines().nth(3) == Some("A,CYS,3,crambin,P01542,3");
+    // What UniProt says of it, out of a file of its JSON.
+    let json = dir.join("P01542.json");
+    write(
+        &json,
+        include_str!("../../../core/tests/data/uniprot/P01542.json"),
+        0,
+    );
+    let unasked = does(&mut run, dir, "select feature binding-site").is_err();
+    let known = match does(&mut run, dir, "features P01542.json") {
+        Ok(Said::Answer(said)) => said,
+        _ => String::new(),
+    };
+    let is_known =
+        known.starts_with("P01542 CRAM_CRAAB, Crambin: 3 disulfide bonds, 1 binding site");
+    let bound = does(&mut run, dir, "select feature binding-site").is_ok();
+    let three_bound = {
+        let view = view(&run);
+        let atoms = view
+            .selected()
+            .map_or(Vec::new(), |found| found.set.atoms.clone());
+        let residues = view.trajectory.labels.iter().zip(&atoms);
+        let mut numbers: Vec<_> = residues
+            .filter(|(_, &is)| is)
+            .map(|(l, _)| l.number)
+            .collect();
+        numbers.dedup();
+        numbers.iter().map(|n| n.to_string()).collect::<Vec<_>>() == ["12", "13", "14"]
+    };
+    let featured = does(&mut run, dir, "feature-list all into f.csv").is_ok();
+    until_written(&mut run);
+    let features = std::fs::read_to_string(dir.join("f.csv")).unwrap_or_default();
+    let are_listed = features.lines().count() == 9
+        && features.lines().nth(2) == Some("P01542,CRAM_CRAAB,Disulfide bond,3,40,,,,2");
+    checks.push((
+        "features takes in what UniProt says of a protein, feature selects by its kinds, and the table has each with how much of it is here",
+        unasked && is_known && bound && three_bound && featured && are_listed,
+    ));
     checks.push((
         "proteins says which protein of UniProt's a chain is, uniprot selects by its numbers, and the table has each residue's",
         told && selected && three && other && listed && is_listed,

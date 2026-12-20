@@ -116,6 +116,9 @@ pub fn describe(trajectory: &Trajectory, frame: usize, atom: u32) -> String {
     };
     if let Some(reference) = trajectory.reference_of(i) {
         line += &format!("  {} {}", reference.protein, reference.position);
+        for feature in trajectory.features_at(i, 3) {
+            line += &format!("  {feature}");
+        }
     }
     let is_of = |n: &&Neighbour| n.atoms.contains(&atom);
     if let Some(neighbour) = trajectory.neighbours.iter().find(is_of) {

@@ -10,6 +10,7 @@ use gizmol_core::assembly::{Assembly, Operation};
 use gizmol_core::conformations::Conformations;
 use gizmol_core::crystal::Around;
 use gizmol_core::ensemble::Ensemble;
+use gizmol_core::features::Known;
 use gizmol_core::formats;
 use gizmol_core::motion::{representatives, Fit, Representatives};
 use gizmol_core::polymer::Polymer;
@@ -744,6 +745,8 @@ pub struct Models {
     ensemble: Option<Ensemble>,
     /// The values given for their residues, if any are.
     valued: Option<Valued>,
+    /// What UniProt says of proteins, as far as it was read: of those that are shown, the system has it.
+    known: Vec<Arc<Known>>,
 }
 
 /// Values for the residues of what is shown, out of a table.
@@ -785,6 +788,7 @@ impl Models {
             around: None,
             ensemble: None,
             valued: None,
+            known: Vec::new(),
         };
         models.arrange(arranged)?;
         Ok(models)
@@ -798,6 +802,7 @@ impl Models {
             around: None,
             ensemble: None,
             valued: None,
+            known: Vec::new(),
         };
         others.into_iter().for_each(|model| models.add(model));
         models
@@ -1186,6 +1191,18 @@ impl Models {
     /// All of them as one system, laid out as asked, with the values given for its residues.
     pub fn system(&mut self) -> Arc<Trajectory> {
         let together = self.together();
+        let is_shown = |known: &&Arc<Known>| {
+            let mut proteins = together.proteins.iter();
+            proteins.any(|stretch| stretch.protein == known.accession)
+        };
+        let known: Vec<Arc<Known>> = self.known.iter().filter(is_shown).cloned().collect();
+        let together = match known.is_empty() {
+            true => together,
+            false => Arc::new(Trajectory {
+                known,
+                ..(*together).clone()
+            }),
+        };
         let Some(valued) = &mut self.valued else {
             return together;
         };
@@ -1199,6 +1216,14 @@ impl Models {
                 together
             }
         }
+    }
+
+    /// Takes in what UniProt says of some proteins, in place of what was read of them before; the next
+    /// [`system`](Self::system) has it.
+    pub fn know(&mut self, known: Vec<Arc<Known>>) {
+        let is_new = |old: &Arc<Known>| !known.iter().any(|k| k.accession == old.accession);
+        self.known.retain(is_new);
+        self.known.extend(known);
     }
 
     /// Gives `system`, which is all of them, the values that a table has for its residues, or takes those

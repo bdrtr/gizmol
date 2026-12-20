@@ -174,6 +174,8 @@ pub enum Action {
     Pockets,
     /// Draws the base pairs of what is selected, or of all the DNA and RNA; or no more.
     BasePairs,
+    /// Takes in what UniProt says of the proteins shown, fetched where it is not kept.
+    Features,
     /// Keeps the measurement between the atoms picked on the molecule.
     Keep,
     /// Shows the sequence panel, or hides it.
@@ -386,6 +388,7 @@ impl Action {
             Action::Contacts => "contacts",
             Action::Pockets => "pockets",
             Action::BasePairs => "base-pairs",
+            Action::Features => "features",
             Action::Share => "contacts-percent",
             Action::Keep => "measure",
             Action::Sequence => "panel sequence",
@@ -500,6 +503,7 @@ impl Action {
             Action::Contacts => "its hydrogen bonds, all its contacts, none",
             Action::Pockets => "pockets: the room between its atoms",
             Action::BasePairs => "base pairs: which base holds which",
+            Action::Features => "what UniProt says of its proteins",
             Action::Share => "in how much of the run each is there",
             Action::Keep => "keep what is measured",
             Action::Sequence => "sequence",
@@ -863,6 +867,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::Share,
                 Action::Pockets,
                 Action::BasePairs,
+                Action::Features,
                 Action::Keep,
                 Action::NextAssembly,
                 Action::Neighbours,

@@ -26,6 +26,12 @@ impl Trajectory {
         let mut structures: Vec<Structure> = Vec::new();
         let mut secondary: Vec<Span> = Vec::new();
         let mut proteins: Vec<Stretch> = Vec::new();
+        let mut known: Vec<std::sync::Arc<crate::features::Known>> = Vec::new();
+        for of in each().flat_map(|t| &t.known) {
+            if !known.iter().any(|k| k.accession == of.accession) {
+                known.push(of.clone());
+            }
+        }
         let mut bonds = Vec::new();
         let mut orders = std::collections::BTreeMap::new();
         let mut start = 0u32;
@@ -151,6 +157,7 @@ impl Trajectory {
                 false => Vec::new(),
             },
             proteins,
+            known,
             neighbours,
             values: None,
             fit: None,

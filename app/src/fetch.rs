@@ -6,7 +6,8 @@
 //! ([`size_of`]).
 //!
 //! With an entry of the PDB's comes what SIFTS says its chains are, which proteins of UniProt's, asked of PDBe
-//! once and kept beside it ([`proteins_of`]).
+//! once and kept beside it ([`proteins_of`]); and, when it is asked for, what UniProt says of those proteins
+//! ([`Entry::Protein`]).
 //!
 //! Nothing else in gizmol uses the network, and this only for the entry asked for. What was
 //! fetched is kept in the platform's folder for such files ([`folder`]) and read from there the
@@ -31,6 +32,8 @@ pub enum Entry {
     /// How far that prediction trusts where its parts lie to one another, by the same accession. It is not
     /// shown by itself, so nobody names it.
     AlignedError(String),
+    /// What UniProt says of a protein, by its accession there. It is not shown by itself either.
+    Protein(String),
     /// The electron density of an X-ray entry of the PDB's, 2mFo−DFc, by the entry's characters.
     Density(String),
     /// The differences of what was measured to its model, mFo−DFc.
@@ -73,6 +76,7 @@ impl Entry {
             Entry::Differences(id) => format!("{id}-differences"),
             Entry::Volume(number) => format!("EMD-{number}"),
             Entry::AlignedError(protein) => format!("the predicted aligned error of {protein}"),
+            Entry::Protein(protein) => format!("what is known of {protein}"),
         }
     }
 
@@ -93,6 +97,7 @@ impl Entry {
             }
             Entry::Density(_) | Entry::Differences(_) => format!("{} from PDBe", self.id()),
             Entry::Volume(_) => format!("{} from the EMDB", self.id()),
+            Entry::Protein(_) => format!("{} from UniProt", self.id()),
         }
     }
 
@@ -119,6 +124,7 @@ impl Entry {
             }
             Entry::Volume(number) => vec![format!("emd_{number}.map.gz")],
             Entry::AlignedError(protein) => vec![format!("AF-{protein}-F1-pae.json")],
+            Entry::Protein(protein) => vec![format!("{protein}.uniprot.json")],
         }
     }
 
@@ -136,6 +142,10 @@ impl Entry {
     fn check(&self, path: &Path) -> Result<(), String> {
         if let Entry::AlignedError(_) = self {
             return gizmol_core::aligned_error::AlignedError::read(path).map(|_| ());
+        }
+        if let Entry::Protein(_) = self {
+            let text = gizmol_core::files::read_to_string(path).map_err(|e| e.to_string())?;
+            return gizmol_core::features::read(&text).map(|_| ());
         }
         let (read, what) = match self.is_map() {
             true => (gizmol_core::formats::read_maps(path).map(|_| ()), "map"),
@@ -189,6 +199,8 @@ struct Archives {
     /// Which proteins of UniProt's the chains of an entry of the PDB's are, as SIFTS has it at PDBe, the
     /// entry's name after it.
     proteins: String,
+    /// UniProt's entries, the accession and `.json` after it.
+    uniprot: String,
 }
 
 impl Default for Archives {
@@ -204,6 +216,7 @@ impl Default for Archives {
             emdb: "https://files.wwpdb.org/pub/emdb/structures/".into(),
             emdb_said: "https://www.ebi.ac.uk/emdb/api/entry/map/".into(),
             proteins: "https://www.ebi.ac.uk/pdbe/api/mappings/uniprot_segments/".into(),
+            uniprot: "https://rest.uniprot.org/uniprotkb/".into(),
         }
     }
 }
@@ -251,6 +264,9 @@ impl Archives {
             Entry::Volume(number) => {
                 let name = format!("EMD-{number}/map/emd_{number}.map.gz");
                 return Ok(vec![Some(format!("{}{name}", self.emdb))]);
+            }
+            Entry::Protein(protein) => {
+                return Ok(vec![Some(format!("{}{protein}.json", self.uniprot))]);
             }
             Entry::AlphaFold(_) | Entry::AlignedError(_) => {}
         }

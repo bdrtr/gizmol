@@ -42,7 +42,8 @@ can also be given on the command line.
 AlphaFold's database has of that protein. What was fetched is kept in the system's cache folder,
 under `gizmol`, and read from there the next time. Its map is fetched [likewise](#the-map-of-an-entry).
 With an entry of the Protein Data Bank, PDBe is asked [which proteins its chains are](#which-protein-a-chain-is),
-once. gizmol uses the network for nothing else, but to fetch an entry that a [session](#sessions) names.
+once, and UniProt for [what it says of them](#what-uniprot-says-of-a-protein) when that is asked for. gizmol
+uses the network for nothing else, but to fetch an entry that a [session](#sessions) names.
 
 A file that is open is watched, and read again when it changes. If the last frame is shown, new ones
 are followed as they come, so gizmol can be pointed at the output of a running simulation. A file
@@ -117,6 +118,7 @@ The words:
 | `ligand` | everything else: cofactors, drugs, sugars, lipids |
 | `sugar` | of those, the sugars that [have a symbol](#sugars-as-symbols) |
 | `uniprot P69905`, `uniprot 58-87` | the residues of that protein of UniProt's, and those at these of a protein's own numbers: [which protein a chain is](#which-protein-a-chain-is) |
+| `feature active-site`, `feature binding-site, site` | the residues that UniProt has such a feature for: [what UniProt says of a protein](#what-uniprot-says-of-a-protein) |
 | `paired`, `unpaired` | of DNA and RNA, the nucleotides whose bases [pair with another's](#base-pairs), and those whose do not |
 | `neighbours` | what [the crystal has beside it](#what-a-crystal-has-beside-it), where that is shown |
 | `backbone`, `sidechain` | of proteins; of DNA and RNA, the sugars and phosphates, and the bases |
@@ -754,6 +756,39 @@ some residue. So with an entry opened by its identifier gizmol asks PDBe once fo
 up with UniProt, and keeps the answer beside the entry; the numbers are then those, and `proteins` says whose
 they are. A file of your own has what it says itself, and so has a prediction of AlphaFold's, which is numbered
 as its protein. A PDB file's `DBREF` records are not read yet: open the entry as mmCIF for its proteins.
+
+## What UniProt says of a protein
+
+Where a protein's active site is, what binds where, which residues are modified, where its domains begin and end
+and which residues vary between people is written in its entry of UniProt's, each as a feature: a kind, and a
+stretch of the protein in its own numbers. *What UniProt says of its proteins*, in the Show menu, or `features`,
+fetches the entries of the proteins shown, once, and says what each has:
+
+```
+features
+P00374 DYR_HUMAN, Dihydrofolate reductase: 1 domain, 8 binding sites, 1 alternative sequence, 2 natural variants, 8 mutagenesis, 1 sequence conflict
+```
+
+From then on `feature binding-site` selects the residues that have such a feature, by the kind's name in
+UniProt with dashes for its spaces: `active-site`, `binding-site`, `site`, `modified-residue`, `domain`, `region`,
+`disulfide-bond`, `natural-variant`, `mutagenesis` and the rest, several with commas between; a kind the proteins
+have none of is answered with those they have. A click on an atom says what its residue is, after its number in
+the protein. `feature-list all into known.csv` has every feature of the proteins: where it is, what UniProt says of
+it, for a variant what is changed into what, and how many of its residues are among those asked for, since a
+structure seldom has all of a protein.
+
+```bash
+gizmol 1dhf --run - <<'END'
+features
+draw feature binding-site as licorice
+label feature natural-variant
+picture bound.png
+END
+```
+
+What was fetched is kept beside the entries and is there the next time without being asked for. `features
+P00374.json` reads an entry from a file of your own, as `rest.uniprot.org/uniprotkb/P00374.json` gives it. An
+isoform has no entry of its own, and a protein that UniProt has since made others of is refused with their names.
 
 ## Base pairs
 
@@ -1458,12 +1493,12 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | A prediction | `pae`, `pae FILE`, `pae P69905` or `pae off`: [how far to trust it](#how-far-to-trust-a-prediction), in the window |
 | A protein | `ramachandran on` or `off`: [which residues are doubtful](#which-residues-are-doubtful), in the window; `rotamers on` or `off`, which [side chains](#and-their-side-chains) are; `backbone SELECTION` and `side-chains SELECTION`, the same as tables |
 | All of it | `style cartoon`, `colour chain`, `colour orange`, `values FILE column NAME from LOW to HIGH` or `off`, `clear` |
-| Some of it | `draw SELECTION as STYLE, COLOURING`, `hide`, `label`, `label-atoms`, `contacts` and `polar-contacts SELECTION`, `contacts-percent` and `polar-contacts-percent SELECTION` with [how much of a run each is there](#through-a-run), `pockets SELECTION` for [the room between its atoms](#pockets-and-cavities), `base-pairs SELECTION` for [which base holds which](#base-pairs), `proteins SELECTION` for [which proteins of UniProt's its chains are](#which-protein-a-chain-is), `around SELECTION` for the residues within 5 Å, `site SELECTION` for itself alone; `hide nothing`, and so on, takes those away |
+| Some of it | `draw SELECTION as STYLE, COLOURING`, `hide`, `label`, `label-atoms`, `contacts` and `polar-contacts SELECTION`, `contacts-percent` and `polar-contacts-percent SELECTION` with [how much of a run each is there](#through-a-run), `pockets SELECTION` for [the room between its atoms](#pockets-and-cavities), `base-pairs SELECTION` for [which base holds which](#base-pairs), `proteins SELECTION` for [which proteins of UniProt's its chains are](#which-protein-a-chain-is), `features` or `features FILE.json` for [what UniProt says of them](#what-uniprot-says-of-a-protein), `around SELECTION` for the residues within 5 Å, `site SELECTION` for itself alone; `hide nothing`, and so on, takes those away |
 | What is in the list | `part 2 off`, `on`, `up`, `down`, `remove` or `as licorice, chain`; `list` says what there is |
 | Selected | `select SELECTION` or `nothing`, `extend around` or `chains`, `invert`; `style` and `colour` are then for that |
 | Measured | `measure ATOM to ATOM`, of three an angle, of four a dihedral; `measurement 1 off`, `on` or `remove` |
 | Area | `area SELECTION`, what water can touch of it in Å²; `areas` of each residue, `follow-area` in every frame; `interface SELECTION with SELECTION`, [how much two parts bury](#what-holds-a-complex-together) of one another, `interface-residues` the residues there, and `interface-contacts` what crosses between them; `interfaces on` or `off`, every two chains that touch, in the window, and `interface-list SELECTION` the same as a table |
-| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-gyration SELECTION`, [how compact](#how-a-run-moves) it is in every frame; `follow-secondary SELECTION`, its helices and strands in every frame; `modes SELECTION`, the motions it mostly makes, and `follow-modes SELECTION`, each frame along them; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `pocket-list SELECTION`, the pockets between its atoms; `base-pair-list SELECTION`, the base pairs of its DNA and RNA; `protein-numbers SELECTION`, each residue's protein of UniProt's and its number there; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
+| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-gyration SELECTION`, [how compact](#how-a-run-moves) it is in every frame; `follow-secondary SELECTION`, its helices and strands in every frame; `modes SELECTION`, the motions it mostly makes, and `follow-modes SELECTION`, each frame along them; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `pocket-list SELECTION`, the pockets between its atoms; `base-pair-list SELECTION`, the base pairs of its DNA and RNA; `protein-numbers SELECTION`, each residue's protein of UniProt's and its number there; `feature-list SELECTION`, what UniProt says of its proteins; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
 | Atoms, for others | `write SELECTION into FILE.pdb` or `.cif`, [where they are shown](#atoms-for-other-programs) |
 | What is drawn, for others | `export FILE.glb` or `.stl`, [a 3D model](#a-3d-model-for-slides-and-printers) |
 | Maps | `q-scores SELECTION into FILE.csv`, [how well each residue fits](#how-well-a-model-fits) the density shown; `level ±3 as lines`, `both-sides on`, `near SELECTION` or `nothing`, `scale 5` or `usual`, `map 1 off`; with `of 2:` before the rest, the second map |

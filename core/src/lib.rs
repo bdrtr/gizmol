@@ -80,6 +80,7 @@ pub mod dictionary;
 pub mod displaced;
 pub mod element;
 pub mod ensemble;
+pub mod features;
 pub mod files;
 pub mod formats;
 pub mod frames;

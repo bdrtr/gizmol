@@ -101,6 +101,61 @@ impl View {
         (self.eye.centre, self.eye.framed) = seen;
     }
 
+    /// Takes in what UniProt says of the proteins shown, which is kept where entries are; fetches it first
+    /// where it is not, and then says nothing yet. Else what it says, a line a protein.
+    pub(super) fn ask_known(&mut self) -> Result<String, String> {
+        let entries = self.proteins_shown()?;
+        let is_kept = |entry: &Entry| crate::host::is_there(&crate::fetch::path_of(entry));
+        let missing: Vec<Entry> = entries.into_iter().filter(|e| !is_kept(e)).collect();
+        if missing.is_empty() {
+            return self.take_known();
+        }
+        if self.errands.is_fetching() {
+            return Err("other entries are being fetched: one at a time".into());
+        }
+        self.errands.fetch(missing, Then::Known);
+        Ok(String::new())
+    }
+
+    /// UniProt's entries of the proteins that the chains shown are of; an isoform has none of its own.
+    fn proteins_shown(&self) -> Result<Vec<Entry>, String> {
+        let mut proteins: Vec<String> = Vec::new();
+        for stretch in &self.trajectory.proteins {
+            let protein = stretch.protein.to_string();
+            if !protein.contains('-') && !proteins.contains(&protein) {
+                proteins.push(protein);
+            }
+        }
+        match proteins.is_empty() {
+            true => Err("none of its chains is named as a protein of UniProt's".into()),
+            false => Ok(proteins.into_iter().map(Entry::Protein).collect()),
+        }
+    }
+
+    /// Takes in what is kept of UniProt's entries of the proteins shown, and says it; or why one is not
+    /// what it should be.
+    pub(super) fn take_known(&mut self) -> Result<String, String> {
+        let mut known = Vec::new();
+        for entry in self.proteins_shown()? {
+            let kept = crate::fetch::path_of(&entry);
+            let text = gizmol_core::files::read_to_string(&kept);
+            let text = text.map_err(|e| format!("{}: {e}", entry.describe()))?;
+            known.push(Arc::new(gizmol_core::features::read(&text)?));
+        }
+        self.know(known)
+    }
+
+    /// Has what UniProt says of some proteins, `known`, on the structures shown, and says it.
+    pub(super) fn know(
+        &mut self,
+        known: Vec<Arc<gizmol_core::features::Known>>,
+    ) -> Result<String, String> {
+        self.models.know(known);
+        let system = self.models.system();
+        self.load_in_place(system);
+        gizmol_core::features::said(&self.trajectory)
+    }
+
     /// Gives the residues the values of the table `from` and colours what is selected, or everything, by
     /// them; or with none takes them away.
     pub(super) fn give_values(&mut self, from: Option<Given>) -> Result<(), String> {

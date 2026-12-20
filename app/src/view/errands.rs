@@ -25,6 +25,8 @@ pub(super) enum Then {
     Values,
     /// The predicted aligned error in the one is shown.
     Trust,
+    /// What UniProt says in them is taken in.
+    Known,
     /// What is shown is saved in the one.
     Save,
     /// The script that makes it is.
@@ -280,6 +282,11 @@ impl View {
                 }))
             }
             Then::Trust => self.show_trust(paths.first().ok_or("no file was chosen")?),
+            Then::Known => {
+                let said = self.take_known()?;
+                self.say(said.lines().next().unwrap_or_default().to_string());
+                Ok(())
+            }
             Then::Save | Then::SaveScript => {
                 let path = paths.first().cloned().ok_or("no file was chosen")?;
                 match then {

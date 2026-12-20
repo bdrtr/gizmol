@@ -234,3 +234,9 @@ protein-numbers chain A into numbers.csv
 select uniprot P69905
 select uniprot 58-87, 92
 select uniprot P69905, 58-87
+features
+features P69905.json
+feature-list all
+feature-list chain A into known.csv
+select feature active-site
+select feature binding-site, site

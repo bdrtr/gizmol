@@ -195,6 +195,12 @@ impl View {
                 self.toggle_pairs()?;
                 self.replan();
             }
+            Action::Features => {
+                let said = self.ask_known()?;
+                if let Some(first) = said.lines().next() {
+                    self.say(first.to_string());
+                }
+            }
             Action::Keep => {
                 let picked = self.picks().atoms();
                 let measured = Measured::new(&self.trajectory, &self.polymer, picked);

@@ -10,6 +10,10 @@ any of them may change how something works.
   a click on an atom has them too, and `protein-numbers` is the table. With an entry opened by its identifier
   the numbers are those of SIFTS, asked of PDBe once and kept beside the entry: the file's own are often older
   than UniProt's.
+- What UniProt says of a protein, on the structure: *what UniProt says of its proteins* in the Show menu, or
+  `features`, fetches the entries of the proteins shown; then `feature active-site` or `feature binding-site`
+  selects by a kind of feature, a click on an atom names what its residue is, and `feature-list` has every
+  feature with how much of it the structure has.
 
 ## [0.7.0] — 2026-12-20
 

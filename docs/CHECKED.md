@@ -4,7 +4,7 @@ What gizmol works out, beside what other programs say of the same entries of the
 where they do. Anyone can repeat it; how is said under each.
 
 Last done on 11 December 2026; contacts, atoms written, maps, the fit to them and what is selected laid over another, on 16 December;
-sugars, on 17 December; where atoms are through a run, pockets, the radius of gyration, helices and strands, how long hydrogen bonds last, the motions of a run, interfaces, base pairs and the proteins of chains, on 20 December.
+sugars, on 17 December; where atoms are through a run, pockets, the radius of gyration, helices and strands, how long hydrogen bonds last, the motions of a run, interfaces, base pairs, the proteins of chains and UniProt's features, on 20 December.
 
 | | Against | On | The same |
 |---|---|---|---|
@@ -23,6 +23,7 @@ sugars, on 17 December; where atoms are through a run, pockets, the radius of gy
 | Where atoms are through a run | MDAnalysis 2.11.0; numpy, of what MDAnalysis reads | 553,185 atoms counted in 171 frames, and 127,440 in 10; 494,190 with the frames laid over one another | every one in the same cell; all but 3 |
 | Pockets: which, between which atoms, how large | fpocket 4.2.5 | 517 pockets of 17 entries | all found; 514 of the very same spheres and atoms; volumes 0.8 % apart, as far as its Monte Carlo goes |
 | Which of a protein's amino acids a residue is | SIFTS, from PDBe | 357,981 residues of 105 entries | all, once SIFTS's own stretches are had; the files' own words alone, 342,546 |
+| What UniProt says of a protein, on its residues | UniProt's entries read with Python, SIFTS and gemmi | 3,198 features of 25 entries | all: the same place, the same words, as many residues of each in the structure |
 | The base pairs of DNA and RNA | what the wwPDB's own files state (`_ndb_struct_na_base_pair`) | 564 pairs of 12 entries | 534, and of the 470 whose kind is stated every one of the same kind; 25 more that the files have not |
 | The interface of two chains: its area, its residues | PDBePISA | 18 interfaces of 8 entries, 1074 residues | areas 0.6 % smaller on average, 4.2 % apart at most; the residues the same but 28 of which hardly anything is buried |
 | The motions a run mostly makes | numpy, of what MDAnalysis reads; GROMACS 2026.3's `covar` | the first ten of two runs, 2172 frames | all: how much the atoms move along each, and where each frame is along the first five, to the 10⁻⁴ of the tables |
@@ -240,6 +241,14 @@ its chain (`~/.cache/gizmol-try/sifts_check.py`), on 105 entries:
 - With the stretches SIFTS has, as gizmol asks for them with an entry, all 357,981 residues are where SIFTS has
   them. That is the same answer read twice, by gizmol and by gemmi with Python, so it holds the reading and the
   counting along a chain, not SIFTS.
+
+## What UniProt says of a protein
+
+`feature-list all` has every feature of an entry's proteins with how many of its residues the structure has. The
+same out of UniProt's JSON, with SIFTS's stretches and the residues gemmi finds in the file
+(`~/.cache/gizmol-try/features_check.py`), for 25 entries, from dihydrofolate reductase and haemoglobin to GroEL,
+an antibody, HIV's reverse transcriptase and a receptor fused to lysozyme: 3,198 features, each at the same
+place, with the same words and the same count.
 
 ## Base pairs
 

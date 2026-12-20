@@ -349,6 +349,13 @@ impl View {
                 let area = open.whole(&self.trajectory, self.frame());
                 return Ok(format!("{area:.1} Å²"));
             }
+            Command::Known(file) => {
+                let text = gizmol_core::files::read_to_string(file);
+                let text = text.map_err(|e| format!("{}: {e}", file.display()))?;
+                let known = gizmol_core::features::read(&text);
+                let known = known.map_err(|why| format!("{}: {why}", file.display()))?;
+                return self.know(vec![Arc::new(known)]);
+            }
             Command::Proteins(of) => {
                 let atoms = self.find(of)?.set.atoms;
                 let found = gizmol_core::proteins::of(&self.trajectory, &atoms);
@@ -777,6 +784,12 @@ impl View {
                 let sides = [first, second].map(|of| self.find(of).map(|found| found.set.atoms));
                 let [first, second] = sides;
                 Source::Interface(self.trajectory.clone(), [first?, second?], self.frame())
+            }
+            Table::Features(of) => {
+                let atoms = self.find(of)?.set.atoms;
+                // (why not, if it cannot be)
+                gizmol_core::features::said(&self.trajectory)?;
+                Source::Features(self.trajectory.clone(), atoms)
             }
             Table::Proteins(of) => {
                 let atoms = self.find(of)?.set.atoms;

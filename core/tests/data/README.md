@@ -13,3 +13,7 @@ all copyright restrictions (CC0 1.0).
 | `1axm_heparin.pdb` | 1AXM, a dimer of fibroblast growth factor joined by heparin (DiGabriele, A. D. et al., 1998), the first two sugars of the heparin |
 
 The same entry in three formats: `tests/entries.rs` checks that all read alike.
+
+`uniprot/P01542.json` is not UniProt's: it is written for the tests in the shape of an entry of UniProt's as JSON
+(`rest.uniprot.org/uniprotkb/P01542.json`), with crambin's disulfides and its two variants as they are, a binding
+site that it has not, and a region without a beginning, which UniProt writes of other proteins.

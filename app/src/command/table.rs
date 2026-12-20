@@ -604,6 +604,18 @@ pub(super) const WORDS: &[Word] = &[
         |rest| Ok(Command::Proteins(selection(rest)?)),
     ),
     word(
+        "features",
+        "[FILE.json]",
+        "what UniProt says of its proteins: fetched, or of one read from a file of UniProt's JSON",
+        |rest| Ok(Command::Known(one_word(rest)?.into())),
+    ),
+    word(
+        "feature-list",
+        "SELECTION [into FILE.csv]",
+        "a table of what UniProt says of its proteins: each feature, where, and how much of it is here",
+        |rest| read_table(rest, |of| Ok(Table::Features(selection(of)?))),
+    ),
+    word(
         "protein-numbers",
         "SELECTION [into FILE.csv]",
         "a table of its residues that are of a protein of UniProt's: which, and which of its amino acids",

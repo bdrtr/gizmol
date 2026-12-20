@@ -126,6 +126,8 @@ enum Expression {
     /// Residues by where they are in a protein of UniProt's: of these proteins, or of any with none named,
     /// and at these of its amino acids, or at any.
     Protein(Vec<String>, Vec<RangeInclusive<u32>>),
+    /// Residues that UniProt has a feature of one of these kinds for: `active-site`.
+    Feature(Vec<String>),
     BFactor(Comparison, f32),
     Charge(Comparison, f32),
     Within(f64, Box<Expression>),

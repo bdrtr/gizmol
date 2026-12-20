@@ -1,0 +1,14 @@
+{"entryType": "UniProtKB reviewed (Swiss-Prot)", "primaryAccession": "P01542", "uniProtkbId": "CRAM_CRAAB",
+ "proteinDescription": {"recommendedName": {"fullName": {"value": "Crambin"}}},
+ "features": [
+  {"type": "Chain", "location": {"start": {"value": 1, "modifier": "EXACT"}, "end": {"value": 46, "modifier": "EXACT"}}, "description": "Crambin", "featureId": "PRO_0000221486"},
+  {"type": "Disulfide bond", "location": {"start": {"value": 3, "modifier": "EXACT"}, "end": {"value": 40, "modifier": "EXACT"}}, "description": ""},
+  {"type": "Disulfide bond", "location": {"start": {"value": 4, "modifier": "EXACT"}, "end": {"value": 32, "modifier": "EXACT"}}, "description": ""},
+  {"type": "Disulfide bond", "location": {"start": {"value": 16, "modifier": "EXACT"}, "end": {"value": 26, "modifier": "EXACT"}}, "description": ""},
+  {"type": "Binding site", "location": {"start": {"value": 12, "modifier": "EXACT"}, "end": {"value": 14, "modifier": "EXACT"}}, "description": "", "ligand": {"name": "something", "id": "ChEBI:CHEBI:1"}},
+  {"type": "Natural variant", "location": {"start": {"value": 22, "modifier": "EXACT"}, "end": {"value": 22, "modifier": "EXACT"}}, "description": "in isoform SI", "alternativeSequence": {"originalSequence": "P", "alternativeSequences": ["S"]}},
+  {"type": "Natural variant", "location": {"start": {"value": 25, "modifier": "EXACT"}, "end": {"value": 25, "modifier": "EXACT"}}, "description": "in isoform SI", "alternativeSequence": {"originalSequence": "L", "alternativeSequences": ["I"]}},
+  {"type": "Region", "location": {"start": {"value": null, "modifier": "UNKNOWN"}, "end": {"value": 9, "modifier": "EXACT"}}, "description": "of no known beginning"},
+  {"type": "Helix", "location": {"start": {"value": 7, "modifier": "EXACT"}, "end": {"value": 17, "modifier": "EXACT"}}, "description": ""}
+ ],
+ "sequence": {"value": "TTCCPSIVARSNFNVCRLPGTPEALCATYTGCIIIPGATCPGDYAN", "length": 46}}
