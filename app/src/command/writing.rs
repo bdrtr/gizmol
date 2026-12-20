@@ -93,6 +93,7 @@ impl Display for Command {
                     Kind::Joined => "contacts",
                     Kind::Pockets => "pockets",
                     Kind::Paired => "base-pairs",
+                    Kind::Polyhedra => "polyhedra",
                     Kind::Measured => "measure",
                 };
                 write!(f, "{word} nothing")
@@ -194,6 +195,7 @@ impl Display for Command {
                     Table::Domains(of) => write!(f, "domain-list {}", of.text()),
                     Table::Variants(of) => write!(f, "variant-list {}", of.text()),
                     Table::Validation(of) => write!(f, "validation-list {}", of.text()),
+                    Table::Polyhedra => f.write_str("polyhedron-list"),
                     Table::Crossing(first, second) => {
                         write!(
                             f,
@@ -302,6 +304,7 @@ fn word_of(role: Role) -> &'static str {
         Role::Joined(Which::Polar, true) => "polar-contacts-percent",
         Role::Pockets => "pockets",
         Role::Paired => "base-pairs",
+        Role::Polyhedra => "polyhedra",
     }
 }
 

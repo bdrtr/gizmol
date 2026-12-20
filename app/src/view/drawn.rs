@@ -149,6 +149,9 @@ fn redraw(world: &mut World, view: &mut View) {
     let arrows = view.arrows_drawn(&wanted);
     view.drawing
         .show_arrows(world, &arrows, super::modes::ARROWS);
+    view.find_polyhedra(&wanted);
+    let (solids, of_solids) = view.polyhedra_drawn(&wanted);
+    view.drawing.show_polyhedra(world, &solids, &of_solids);
     let of_residues = match ribbons.is_empty() {
         true => Vec::new(),
         false => {
@@ -245,6 +248,72 @@ impl View {
         self.contacts
             .extend(bonds.contacts(&chemistry, now.exact()));
         self.pairs = pairs.into_iter().filter(is_wanted).collect();
+    }
+
+    /// Finds the polyhedra about the atoms asked for of what is `on` the screen.
+    fn find_polyhedra(&mut self, on: &Placed) {
+        self.polyhedra.clear();
+        if let Some(marked) = on.plan.enclosed() {
+            let found = gizmol_core::polyhedra::of(&self.trajectory, &self.bonds, marked, on.frame);
+            self.polyhedra = found;
+        }
+    }
+
+    /// The polyhedra drawn, as a mesh about what `placed` has at the origin, and the colour of each: its
+    /// middle atom's element's.
+    fn polyhedra_drawn(&self, placed: &Placed) -> (TriMesh, Vec<[f32; 3]>) {
+        let now = self.trajectory.frames.at(placed.frame);
+        let count = now.positions.len() as u32;
+        let is_there = |solid: &gizmol_core::polyhedra::Polyhedron| {
+            solid.centre < count && solid.corners.iter().all(|&corner| corner < count)
+        };
+        if !self.polyhedra.iter().all(is_there) {
+            return (TriMesh::default(), Vec::new());
+        }
+        let mesh = gizmol_core::polyhedra::mesh(&self.polyhedra, &now.positions, placed.centre);
+        let colour = |solid: &gizmol_core::polyhedra::Polyhedron| {
+            self.trajectory.particle(solid.centre as usize).color()
+        };
+        (mesh, self.polyhedra.iter().map(colour).collect())
+    }
+
+    /// The polyhedra drawn.
+    pub fn polyhedra(&self) -> &[gizmol_core::polyhedra::Polyhedron] {
+        &self.polyhedra
+    }
+
+    /// What the HUD says of the polyhedra drawn.
+    pub fn polyhedra_said(&self) -> Option<String> {
+        let of = self.scene.enclosed()?;
+        let of = match of.is_all() {
+            true => "all".into(),
+            false => crate::hud::for_a_line(of.text()),
+        };
+        Some(format!(
+            "polyhedra about {of}: {}",
+            gizmol_core::polyhedra::said(&self.polyhedra)
+        ))
+    }
+
+    /// Draws polyhedra about what is selected or, with nothing, about the metals; or no more, where those
+    /// are drawn.
+    pub(super) fn toggle_polyhedra(&mut self) -> Result<(), String> {
+        let (of, frame) = match self.selected.found() {
+            Some(found) => (found.of.clone(), found.frame),
+            None => {
+                if self.scene.enclose_nothing() {
+                    return Ok(());
+                }
+                let metals = Selection::parse("metal").map_err(|e| e.to_string())?;
+                (metals, self.frame())
+            }
+        };
+        match self.scene.enclosed() == Some(&of) {
+            true => _ = self.scene.enclose_nothing(),
+            false => self.scene.enclose(of, frame),
+        }
+        self.selected.move_part(|_| None);
+        Ok(())
     }
 
     /// What the HUD says of the base pairs drawn.

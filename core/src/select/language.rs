@@ -175,6 +175,7 @@ fn word(text: &str) -> Option<Word> {
         "ion" | "ions" => kind(Kind::Ion),
         "ligand" | "ligands" => kind(Kind::Ligand),
         "sugar" | "sugars" => is(Expression::Sugar),
+        "metal" | "metals" => is(Expression::Metal),
         "paired" => is(Expression::Paired(true)),
         "unpaired" => is(Expression::Paired(false)),
         "backbone" | "mainchain" => is(Expression::Backbone),

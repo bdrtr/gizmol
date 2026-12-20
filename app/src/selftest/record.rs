@@ -114,6 +114,8 @@ const LINES: &[&str] = &[
     "pockets nothing",
     "base-pairs nucleic",
     "base-pairs nothing",
+    "polyhedra all",
+    "polyhedra nothing",
     "pockets",
     "label nothing",
     "part 1 off",

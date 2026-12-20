@@ -216,6 +216,8 @@ pub enum Kind {
     Pockets,
     /// The base pairs drawn.
     Paired,
+    /// The polyhedra drawn.
+    Polyhedra,
     /// The measurements, which are not parts but are let go like them.
     Measured,
 }

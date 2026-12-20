@@ -174,6 +174,8 @@ pub enum Action {
     Pockets,
     /// Draws the base pairs of what is selected, or of all the DNA and RNA; or no more.
     BasePairs,
+    /// Draws polyhedra about what is selected, or about the metals; or no more.
+    Polyhedra,
     /// Takes in what UniProt says of the proteins shown, fetched where it is not kept.
     Features,
     /// Takes in the domains of the entries shown, as Pfam and CATH have them, fetched where not kept.
@@ -392,6 +394,7 @@ impl Action {
             Action::Contacts => "contacts",
             Action::Pockets => "pockets",
             Action::BasePairs => "base-pairs",
+            Action::Polyhedra => "polyhedra",
             Action::Features => "features",
             Action::Domains => "domains",
             Action::Validation => "validation",
@@ -511,6 +514,7 @@ impl Action {
             Action::Contacts => "its hydrogen bonds, all its contacts, none",
             Action::Pockets => "pockets: the room between its atoms",
             Action::BasePairs => "base pairs: which base holds which",
+            Action::Polyhedra => "polyhedra: an atom's neighbours as a solid",
             Action::Features => "what UniProt says of its proteins",
             Action::Domains => "domains: Pfam's and CATH's",
             Action::Validation => "the wwPDB's validation report of it",
@@ -877,6 +881,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::Share,
                 Action::Pockets,
                 Action::BasePairs,
+                Action::Polyhedra,
                 Action::Features,
                 Action::Domains,
                 Action::Validation,

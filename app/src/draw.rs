@@ -37,6 +37,8 @@ pub struct Drawing {
     rooms: Copies,
     /// The arrows of a motion.
     arrows: Entity,
+    /// The polyhedra about atoms: their faces, which are seen through.
+    polyhedra: Entity,
     ribbons: Entity,
     /// One for each surface drawn at once so far, and one at least.
     surfaces: Vec<Surface>,
@@ -111,6 +113,7 @@ impl Drawing {
             rooms: set(Form::Ball),
             ribbons: new_mesh(world),
             arrows: new_mesh(world),
+            polyhedra: new_veil(world),
             surfaces: vec![Surface::new(world)],
             light: Light::default(),
             colours: Default::default(),
@@ -202,6 +205,17 @@ impl Drawing {
         let colours = vec![colour; owners];
         let data = (!arrows.is_empty()).then(|| mesh_data(arrows, &colours, None));
         show_mesh(world, self.arrows, data);
+    }
+
+    /// Draws `polyhedra`, if it has triangles, each solid in its own of `colours` (sRGB).
+    pub fn show_polyhedra(&self, world: &mut World, polyhedra: &TriMesh, colours: &[[f32; 3]]) {
+        let data = (!polyhedra.is_empty()).then(|| mesh_data(polyhedra, colours, None));
+        show_mesh(world, self.polyhedra, data);
+    }
+
+    /// The polyhedra's mesh: a `MeshData` while some are drawn.
+    pub fn polyhedra(&self) -> Entity {
+        self.polyhedra
     }
 
     /// The arrows' mesh: a `MeshData` while some are drawn.
@@ -301,6 +315,16 @@ pub fn new_mesh(world: &mut World) -> Entity {
         Transform::new(Vec3::ZERO),
         GlobalTransform::default(),
         surface_material(false, Light::default()),
+        MeshRenderer::new(),
+    ))
+}
+
+/// A mesh that is seen through, as a see-through surface is: its nearest layer over what is inside.
+pub fn new_veil(world: &mut World) -> Entity {
+    world.spawn_bundle((
+        Transform::new(Vec3::ZERO),
+        GlobalTransform::default(),
+        surface_material(true, Light::default()),
         MeshRenderer::new(),
     ))
 }

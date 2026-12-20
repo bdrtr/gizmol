@@ -255,6 +255,13 @@ validation
 validation RSRZ
 validation outliers
 cells 2 2 2 into larger.vasp
+polyhedra
+polyhedra metal
+polyhedra element Ti
+polyhedra nothing
+polyhedron-list
+polyhedron-list into solids.csv
+select metal
 validation report.xml
 validation 1abc_validation.xml.gz
 validation-list all

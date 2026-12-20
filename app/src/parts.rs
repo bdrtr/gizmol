@@ -647,7 +647,7 @@ fn make_part_row(world: &mut World, font: FontId, part: &Part, amiss: Option<&st
         Role::Hidden => "hidden".into(),
         Role::Site => "nothing but this, in the cartoon".into(),
         Role::Named(naming) => naming.name().into(),
-        role @ (Role::Joined(..) | Role::Pockets | Role::Paired) => role.text(),
+        role @ (Role::Joined(..) | Role::Pockets | Role::Paired | Role::Polyhedra) => role.text(),
     };
     let second = match amiss {
         Some(amiss) => (amiss, WRONG),

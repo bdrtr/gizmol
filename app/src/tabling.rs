@@ -65,6 +65,8 @@ pub enum Table {
     Variants(Selection),
     /// What the wwPDB's validation report says of the residues of something.
     Validation(Selection),
+    /// The polyhedra drawn.
+    Polyhedra,
     /// How compact something is in every frame: its radius of gyration.
     Gyration(Selection),
     /// Which of its amino acids are in a helix or a strand in every frame.
@@ -127,6 +129,12 @@ pub enum Source {
         Arc<Polymer>,
         Arc<Chemistry>,
         Vec<bool>,
+        usize,
+    ),
+    /// These polyhedra of this, in a frame.
+    Polyhedra(
+        Arc<Trajectory>,
+        Vec<gizmol_core::polyhedra::Polyhedron>,
         usize,
     ),
     /// What this report says of the residues of this that have one of these atoms.
@@ -233,6 +241,10 @@ impl Source {
             Source::Domains(of, marked) => gizmol_core::domains::table(of, marked)?,
             Source::Variants(of, marked) => gizmol_core::features::variants(of, marked)?,
             Source::Validation(report, of, marked) => report.table_of(of, marked),
+            Source::Polyhedra(of, polyhedra, frame) => {
+                measuring::have_frame(of, *frame).await;
+                gizmol_core::polyhedra::table(of, polyhedra, *frame)
+            }
             Source::BasePairs(of, polymer, marked, frame) => {
                 measuring::have_frame(of, *frame).await;
                 let pairs = base_pairs::of(of, polymer, of.frames.at(*frame).exact());

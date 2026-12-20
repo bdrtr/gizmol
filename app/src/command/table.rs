@@ -267,6 +267,18 @@ pub(super) const WORDS: &[Word] = &[
         |rest| have(rest, Role::Paired, Kind::Paired),
     ),
     word(
+        "polyhedra",
+        "SELECTION or nothing",
+        "draws the neighbours of each of its atoms as the corners of a solid, where it has four or more",
+        |rest| have(rest, Role::Polyhedra, Kind::Polyhedra),
+    ),
+    word(
+        "polyhedron-list",
+        "",
+        "a table of the polyhedra drawn: each one's atom, corners, their distance and its volume; `into FILE.csv` after it writes it there",
+        |rest| read_table(&format!("all {rest}"), |_| Ok(Table::Polyhedra)),
+    ),
+    word(
         "pockets",
         "SELECTION or nothing",
         "draws the pockets between its atoms, each in a colour, the largest first",

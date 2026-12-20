@@ -218,6 +218,7 @@ fn shown(view: &View) -> Vec<String> {
     lines.extend(contacts_found(view));
     lines.extend(view.pockets_said());
     lines.extend(view.pairs_said());
+    lines.extend(view.polyhedra_said());
     lines.extend(view.maps_said());
     // What is hidden of it.
     let hidden = said(Role::Hidden);

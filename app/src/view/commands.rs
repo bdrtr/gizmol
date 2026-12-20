@@ -162,6 +162,7 @@ impl View {
                     }
                     Role::Pockets => scene.hollow(of.clone(), frame),
                     Role::Paired => scene.pair(of.clone(), frame),
+                    Role::Polyhedra => scene.enclose(of.clone(), frame),
                 });
                 if *role == Role::Site {
                     self.turn_about_site();
@@ -176,6 +177,7 @@ impl View {
                     Kind::Joined => _ = scene.join_nothing(),
                     Kind::Pockets => _ = scene.hollow_nothing(),
                     Kind::Paired => _ = scene.pair_nothing(),
+                    Kind::Polyhedra => _ = scene.enclose_nothing(),
                     Kind::Measured => scene.measures.clear(),
                 });
                 if was_site && *kind == Kind::Around {
@@ -823,6 +825,15 @@ impl View {
                 let atoms = self.find(of)?.set.atoms;
                 gizmol_core::domains::said(&self.trajectory)?;
                 Source::Domains(self.trajectory.clone(), atoms)
+            }
+            Table::Polyhedra => {
+                // (those of what is asked for, whether they were drawn yet or not)
+                let Some(marked) = self.plan.enclosed() else {
+                    return Err("no polyhedra are drawn: polyhedra SELECTION draws them".into());
+                };
+                let (t, frame) = (self.trajectory.clone(), self.frame());
+                let found = gizmol_core::polyhedra::of(&t, &self.bonds, marked, frame);
+                Source::Polyhedra(t, found, frame)
             }
             Table::Validation(of) => {
                 let atoms = self.find(of)?.set.atoms;

@@ -104,6 +104,7 @@ mod parallel;
 pub mod pick;
 pub mod plot;
 pub mod pockets;
+pub mod polyhedra;
 pub mod polymer;
 pub mod proteins;
 pub mod ramachandran;

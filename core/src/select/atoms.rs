@@ -92,6 +92,11 @@ impl System<'_> {
                     })
                     .collect()
             }
+            Expression::Metal => t
+                .elements
+                .iter()
+                .map(|element| element.is_metal())
+                .collect(),
             Expression::Paired(is_paired) => {
                 self.needs_names()?;
                 let now = t.frames.at(self.frame);

@@ -195,6 +195,10 @@ impl View {
                 self.toggle_pairs()?;
                 self.replan();
             }
+            Action::Polyhedra => {
+                self.toggle_polyhedra()?;
+                self.replan();
+            }
             Action::Validation => {
                 let said = self.ask_validation()?;
                 if !said.is_empty() {

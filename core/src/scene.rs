@@ -61,6 +61,8 @@ pub enum Role {
     Pockets,
     /// The hydrogen bonds between those of their bases that pair are drawn ([`crate::base_pairs`]).
     Paired,
+    /// Their neighbours are the corners of solids ([`crate::polyhedra`]).
+    Polyhedra,
 }
 
 impl Part {
@@ -96,6 +98,7 @@ impl Part {
             | Role::Named(_)
             | Role::Joined(..)
             | Role::Pockets
+            | Role::Polyhedra
             | Role::Paired => None,
         }
     }
@@ -113,6 +116,7 @@ impl Role {
             Role::Joined(which, true) => format!("{}, percent", which.name()),
             Role::Pockets => "pockets".into(),
             Role::Paired => "base pairs".into(),
+            Role::Polyhedra => "polyhedra".into(),
         }
     }
 
@@ -129,6 +133,7 @@ impl Role {
             Role::Joined(Which::All, true),
             Role::Pockets,
             Role::Paired,
+            Role::Polyhedra,
         ];
         match others.into_iter().find(|role| role.text() == text) {
             Some(role) => Ok(role),
@@ -288,6 +293,27 @@ impl Scene {
         self.parts.len() < before
     }
 
+    /// Draws the polyhedra about `of`.
+    pub fn enclose(&mut self, of: Selection, frame: usize) {
+        self.parts
+            .retain(|p| p.role != Role::Polyhedra || p.of != of);
+        self.parts.push(Part::new(of, Role::Polyhedra, frame));
+    }
+
+    /// Draws no polyhedra; whether there were any.
+    pub fn enclose_nothing(&mut self) -> bool {
+        let before = self.parts.len();
+        self.parts.retain(|p| p.role != Role::Polyhedra);
+        self.parts.len() < before
+    }
+
+    /// What the polyhedra drawn are about, if some are.
+    pub fn enclosed(&self) -> Option<&Selection> {
+        let mut parts = self.parts.iter().rev();
+        let part = parts.find(|part| part.on && part.role == Role::Polyhedra);
+        part.map(|part| &part.of)
+    }
+
     /// Draws the base pairs of `of`, found in frame `frame`.
     pub fn pair(&mut self, of: Selection, frame: usize) {
         self.parts.retain(|p| p.role != Role::Paired || p.of != of);
@@ -389,6 +415,7 @@ impl Scene {
             joined: Vec::new(),
             pockets: None,
             paired: None,
+            polyhedra: None,
         };
         for (k, part) in self.parts.iter().enumerate().filter(|(_, part)| part.on) {
             if let Some((style, _)) = part.look() {
@@ -423,6 +450,9 @@ impl Scene {
         let paired = self.parts.iter().enumerate().rev();
         let mut paired = paired.filter(|(_, part)| part.on && part.role == Role::Paired);
         plan.paired = paired.find_map(|(k, _)| plan.found[k].is_ok().then_some(k));
+        let enclosed = self.parts.iter().enumerate().rev();
+        let mut enclosed = enclosed.filter(|(_, part)| part.on && part.role == Role::Polyhedra);
+        plan.polyhedra = enclosed.find_map(|(k, _)| plan.found[k].is_ok().then_some(k));
         plan
     }
 }

@@ -187,6 +187,8 @@ pub struct View {
     pub contacts: Vec<Contact>,
     /// The base pairs drawn.
     pairs: Vec<gizmol_core::base_pairs::Pair>,
+    /// The polyhedra drawn.
+    polyhedra: Vec<gizmol_core::polyhedra::Polyhedron>,
     /// The validation report read from a file of one's own, where one was: it is asked in place of the
     /// entry's.
     validated: Option<PathBuf>,
@@ -410,6 +412,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         bonds: Vec::new(),
         contacts: Vec::new(),
         pairs: Vec::new(),
+        polyhedra: Vec::new(),
         validated: None,
         chemistry: None,
         shares: Sharing::default(),

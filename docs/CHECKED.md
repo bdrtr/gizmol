@@ -25,6 +25,7 @@ sugars, on 17 December; where atoms are through a run, pockets, the radius of gy
 | The contents of a crystal's unit cell | gemmi's operations and cell | 2,396 atoms of 23 entries of the Crystallography Open Database | all, within 0.01 Å |
 | A POSCAR's atoms | ASE, which wrote the files | 4,780 atoms of 46 files | all, within 10⁻⁴ Å |
 | A crystal's cell several times over | ASE's `repeat` | 2,028 atoms of 10 crystals, 2 × 3 × 2 cells | all, within 10⁻⁶ Å |
+| Polyhedra: which atoms have one, its corners, their distance, its volume | ASE's neighbours and scipy's convex hulls | 376 polyhedra of 10 crystals | all |
 | Which of a protein's amino acids a residue is | SIFTS, from PDBe | 357,981 residues of 105 entries | all, once SIFTS's own stretches are had; the files' own words alone, 342,546 |
 | What UniProt says of a protein, on its residues | UniProt's entries read with Python, SIFTS and gemmi | 3,198 features of 25 entries | all: the same place, the same words, as many residues of each in the structure |
 | What the wwPDB's validation report says of each residue | the same reports read with Python's XML reader | 6,873 residues of 12 entries | all: the same fit, agreement, clashes, geometry and verdicts |
@@ -246,6 +247,10 @@ says they are; no real one was at hand.
   in ångström; gizmol's atoms are ASE's own of those 46 files, all 4,780 within 10⁻⁴ Å.
 - `cells 2 3 2 into FILE`, against ASE's `repeat` of the cell gizmol wrote once (`cells_check.py`): 10 crystals,
   2,028 atoms, each within 10⁻⁶ Å of its like.
+- `polyhedra metal` on each of those crystals 3 × 3 × 3 cells large (`polyhedra_check.py`): ASE's neighbour list
+  with gizmol's rule for a bond, once within the file and once with the cell repeated for ever, says which metals
+  have all their neighbours there, and scipy's convex hull how much room they enclose. The same 376 atoms have a
+  polyhedron, each with as many corners, the same mean distance and the same volume, to the table's three decimals.
 
 ## Which protein a chain is
 

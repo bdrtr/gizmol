@@ -11,6 +11,10 @@ any of them may change how something works.
   all`, puts the atoms of the next cells beside it, so that what the cell's faces cut is whole; `cells 2 2 2
   into larger.vasp` writes the cell several times over and shows that. Two metals of such a crystal are not
   bonded.
+- Polyhedra: *polyhedra* in the Show menu, `polyhedra metal` or `--polyhedra metal`, draws the neighbours of
+  each atom asked for as the corners of a solid, the octahedron about a titanium, where all of them are there;
+  `polyhedron-list` has each with its corners, their distance and its volume, and `metal` selects the metals.
+  Sessions and scripts with polyhedra are refused by earlier versions.
 - Which protein a chain is, and where in it: `proteins all` says which proteins of UniProt's the chains are and
   which of their amino acids are there, `uniprot 58-87` and `uniprot P69905` select by the protein's own numbers,
   a click on an atom has them too, and `protein-numbers` is the table. With an entry opened by its identifier

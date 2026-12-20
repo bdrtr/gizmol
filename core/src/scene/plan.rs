@@ -35,6 +35,8 @@ pub struct Plan {
     pub(super) pockets: Option<usize>,
     /// The part whose base pairs are drawn, if one's are.
     pub(super) paired: Option<usize>,
+    /// The part whose atoms have polyhedra about them, if one's have.
+    pub(super) polyhedra: Option<usize>,
     /// Each part's style and colouring.
     pub(super) looks: Vec<Option<(Style, Colouring)>>,
     /// What each part is of.
@@ -63,6 +65,11 @@ impl Plan {
     /// The atoms that the pockets drawn are between, if some are.
     pub fn hollowed(&self) -> Option<&[bool]> {
         self.found[self.pockets?].as_deref().ok()
+    }
+
+    /// The atoms that polyhedra are drawn about, if some are.
+    pub fn enclosed(&self) -> Option<&[bool]> {
+        self.found[self.polyhedra?].as_deref().ok()
     }
 
     /// The atoms whose base pairs are drawn, if some are.
