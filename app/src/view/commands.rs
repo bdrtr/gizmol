@@ -797,6 +797,11 @@ impl View {
                 gizmol_core::domains::said(&self.trajectory)?;
                 Source::Domains(self.trajectory.clone(), atoms)
             }
+            Table::Variants(of) => {
+                let atoms = self.find(of)?.set.atoms;
+                gizmol_core::features::said(&self.trajectory)?;
+                Source::Variants(self.trajectory.clone(), atoms)
+            }
             Table::Features(of) => {
                 let atoms = self.find(of)?.set.atoms;
                 // (why not, if it cannot be)

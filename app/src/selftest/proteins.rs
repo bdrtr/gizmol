@@ -79,6 +79,16 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
     let features = std::fs::read_to_string(dir.join("f.csv")).unwrap_or_default();
     let are_listed = features.lines().count() == 9
         && features.lines().nth(2) == Some("P01542,CRAM_CRAAB,Disulfide bond,3,40,,,,2");
+    let varied = does(&mut run, dir, "variant-list all into v.csv").is_ok();
+    until_written(&mut run);
+    let variants = std::fs::read_to_string(dir.join("v.csv")).unwrap_or_default();
+    let has_variants = variants.lines().count() == 3
+        && variants.lines().nth(1)
+            == Some("P01542,22,22,P,S,in isoform SI,A,PRO,22,crambin,P as the protein");
+    checks.push((
+        "variant-list has the variants UniProt knows of a protein, each with the residue that lies there and what it is",
+        varied && has_variants && does(&mut run, dir, "select variant").is_ok(),
+    ));
     checks.push((
         "features takes in what UniProt says of a protein, feature selects by its kinds, and the table has each with how much of it is here",
         unasked && is_known && bound && three_bound && featured && are_listed,

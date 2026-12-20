@@ -192,6 +192,7 @@ impl Display for Command {
                     Table::Proteins(of) => write!(f, "protein-numbers {}", of.text()),
                     Table::Features(of) => write!(f, "feature-list {}", of.text()),
                     Table::Domains(of) => write!(f, "domain-list {}", of.text()),
+                    Table::Variants(of) => write!(f, "variant-list {}", of.text()),
                     Table::Crossing(first, second) => {
                         write!(
                             f,

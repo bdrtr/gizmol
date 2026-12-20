@@ -119,6 +119,7 @@ The words:
 | `sugar` | of those, the sugars that [have a symbol](#sugars-as-symbols) |
 | `uniprot P69905`, `uniprot 58-87` | the residues of that protein of UniProt's, and those at these of a protein's own numbers: [which protein a chain is](#which-protein-a-chain-is) |
 | `domain PF00186`, `domain pfam`, `domain cath` | the residues in that [domain](#domains), by its accession or its name, or in any of Pfam's or of CATH's |
+| `variant` | the residues where UniProt knows a [variant](#what-uniprot-says-of-a-protein) of the protein |
 | `feature active-site`, `feature binding-site, site` | the residues that UniProt has such a feature for: [what UniProt says of a protein](#what-uniprot-says-of-a-protein) |
 | `paired`, `unpaired` | of DNA and RNA, the nucleotides whose bases [pair with another's](#base-pairs), and those whose do not |
 | `neighbours` | what [the crystal has beside it](#what-a-crystal-has-beside-it), where that is shown |
@@ -787,6 +788,16 @@ draw feature binding-site as licorice
 label feature natural-variant
 picture bound.png
 END
+```
+
+The variants UniProt knows, those that people or strains have and what each does, are features too: `variant`
+selects the residues that have one, a click on such a residue says what is changed into what, and `variant-list all
+into variants.csv` has each with the residue of every chain that lies there, by the number its authors gave it,
+and whether the structure has there what the protein has, what the variant has, or another amino acid:
+
+```
+protein,from,to,was,is,what,chain,residue,number,structure,here it is
+P68871,7,7,E,V,in SKCA; Hb S; at heterozygosity confers resistance to malaria; dbSNP:rs334,B,GLU,6,4hhb,E as the protein
 ```
 
 What was fetched is kept beside the entries and is there the next time without being asked for. `features
@@ -1534,7 +1545,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | Selected | `select SELECTION` or `nothing`, `extend around` or `chains`, `invert`; `style` and `colour` are then for that |
 | Measured | `measure ATOM to ATOM`, of three an angle, of four a dihedral; `measurement 1 off`, `on` or `remove` |
 | Area | `area SELECTION`, what water can touch of it in Å²; `areas` of each residue, `follow-area` in every frame; `interface SELECTION with SELECTION`, [how much two parts bury](#what-holds-a-complex-together) of one another, `interface-residues` the residues there, and `interface-contacts` what crosses between them; `interfaces on` or `off`, every two chains that touch, in the window, and `interface-list SELECTION` the same as a table |
-| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-gyration SELECTION`, [how compact](#how-a-run-moves) it is in every frame; `follow-secondary SELECTION`, its helices and strands in every frame; `modes SELECTION`, the motions it mostly makes, and `follow-modes SELECTION`, each frame along them; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `pocket-list SELECTION`, the pockets between its atoms; `base-pair-list SELECTION`, the base pairs of its DNA and RNA; `protein-numbers SELECTION`, each residue's protein of UniProt's and its number there; `feature-list SELECTION`, what UniProt says of its proteins; `domain-list SELECTION`, the domains of its proteins; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
+| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-gyration SELECTION`, [how compact](#how-a-run-moves) it is in every frame; `follow-secondary SELECTION`, its helices and strands in every frame; `modes SELECTION`, the motions it mostly makes, and `follow-modes SELECTION`, each frame along them; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `pocket-list SELECTION`, the pockets between its atoms; `base-pair-list SELECTION`, the base pairs of its DNA and RNA; `protein-numbers SELECTION`, each residue's protein of UniProt's and its number there; `feature-list SELECTION`, what UniProt says of its proteins; `domain-list SELECTION`, the domains of its proteins; `variant-list SELECTION`, the variants UniProt knows of them, with the residues there; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
 | Atoms, for others | `write SELECTION into FILE.pdb` or `.cif`, [where they are shown](#atoms-for-other-programs) |
 | What is drawn, for others | `export FILE.glb` or `.stl`, [a 3D model](#a-3d-model-for-slides-and-printers) |
 | Maps | `q-scores SELECTION into FILE.csv`, [how well each residue fits](#how-well-a-model-fits) the density shown; `level ±3 as lines`, `both-sides on`, `near SELECTION` or `nothing`, `scale 5` or `usual`, `map 1 off`; with `of 2:` before the rest, the second map |

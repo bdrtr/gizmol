@@ -198,6 +198,7 @@ fn word(text: &str) -> Option<Word> {
         "serial" => Some(Word::Serial),
         "uniprot" => Some(Word::Protein),
         "feature" | "features" => Some(Word::Feature),
+        "variant" | "variants" => is(Expression::Feature(vec![crate::features::VARIANT.into()])),
         "domain" | "domains" => Some(Word::Domain),
         "b" | "bfactor" | "beta" | "confidence" | "plddt" => Some(Word::BFactor),
         "charge" => Some(Word::Charge),

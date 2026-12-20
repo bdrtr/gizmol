@@ -610,6 +610,12 @@ pub(super) const WORDS: &[Word] = &[
         |rest| Ok(Command::Known(one_word(rest)?.into())),
     ),
     word(
+        "variant-list",
+        "SELECTION [into FILE.csv]",
+        "a table of the variants UniProt knows of its proteins, each with the residue here that lies there",
+        |rest| read_table(rest, |of| Ok(Table::Variants(selection(of)?))),
+    ),
+    word(
         "domains",
         "[FILE.json]",
         "the domains of its entry, as Pfam and CATH have them: fetched, or read from a file of PDBe's JSON",

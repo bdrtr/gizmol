@@ -260,7 +260,12 @@ impl Trajectory {
             .iter()
             .filter(|f| !f.is_of_a_structure() && f.has(reference.position));
         let said = here.map(|feature| {
-            let kind = in_a_line(&feature.kind);
+            let kind = match &feature.change {
+                [from, to] if !from.is_empty() || !to.is_empty() => {
+                    format!("{} {from}→{to}", in_a_line(&feature.kind))
+                }
+                _ => in_a_line(&feature.kind),
+            };
             match feature.note.is_empty() {
                 true => kind,
                 false => format!("{kind}: {}", feature.note),
@@ -268,6 +273,87 @@ impl Trajectory {
         });
         said.take(most).collect()
     }
+}
+
+/// The kind of feature that is a variant of the protein, as people or strains have it.
+pub const VARIANT: &str = "Natural variant";
+
+/// A table of the variants UniProt knows of the proteins that the atoms `marked` are of: where each is in
+/// its protein, what is changed into what and what is said of it, and the residue of each chain that lies
+/// there, as its authors numbered it, with whether it is what the protein has, or what the variant has. A
+/// variant that no residue here lies at has a line without one.
+pub fn variants(trajectory: &Trajectory, marked: &[bool]) -> Result<String, String> {
+    if trajectory.known.is_empty() {
+        return Err(none_known(trajectory));
+    }
+    // The residues of each protein among the atoms marked, by where they are in it: the first atom of each.
+    let mut here: HashMap<(Name, u32), Vec<usize>> = HashMap::new();
+    let mut shown: Vec<Name> = Vec::new();
+    let references = trajectory.references();
+    for residue in trajectory.residues() {
+        let first = residue.start as usize;
+        let reference = references.get(first).copied().unwrap_or_default();
+        if reference.position > 0 && marked[first..residue.end as usize].contains(&true) {
+            here.entry((reference.protein, reference.position))
+                .or_default()
+                .push(first);
+            if !shown.contains(&reference.protein) {
+                shown.push(reference.protein);
+            }
+        }
+    }
+    let mut table =
+        String::from("protein,from,to,was,is,what,chain,residue,number,structure,here it is\n");
+    let known = trajectory
+        .known
+        .iter()
+        .filter(|known| shown.contains(&known.accession));
+    for known in known {
+        for variant in known.features.iter().filter(|f| f.kind == VARIANT) {
+            let [from, to] = variant.ends;
+            let [was, is] = &variant.change;
+            let said = format!(
+                "{},{from},{to},{},{},{}",
+                known.accession,
+                field(was),
+                field(is),
+                field(&variant.note)
+            );
+            let residues = (from..=to).flat_map(|position| {
+                let at = here.get(&(known.accession, position));
+                at.into_iter().flatten().map(move |&atom| (position, atom))
+            });
+            let mut lines = 0;
+            for (position, atom) in residues {
+                let label = &trajectory.labels[atom];
+                let structure = trajectory.structures.get(trajectory.structure_of(atom));
+                let letter = crate::sequence::letter(&label.residue, false).to_string();
+                // (of a stretch that varies, each residue against its own letter)
+                let along = (position - from) as usize;
+                let one = |letters: &str| letters.chars().nth(along).map(String::from);
+                let as_what = match (to - from + 1) as usize == was.chars().count() {
+                    true if one(was).as_ref() == Some(&letter) => "as the protein",
+                    true if is.split('/').any(|is| one(is).as_ref() == Some(&letter)) => {
+                        "as the variant"
+                    }
+                    true => "another",
+                    false => "",
+                };
+                table += &format!(
+                    "{said},{},{},{},{},{letter} {as_what}\n",
+                    field(&label.chain),
+                    field(&label.residue),
+                    field(&label.number),
+                    structure.map_or(String::new(), |s| field(&s.name)),
+                );
+                lines += 1;
+            }
+            if lines == 0 {
+                table += &format!("{said},,,,,\n");
+            }
+        }
+    }
+    Ok(table)
 }
 
 /// What is said of the proteins of `trajectory` in lines, one a protein; or why nothing is.
@@ -435,6 +521,58 @@ mod tests {
         assert_eq!(
             part.lines().nth(5),
             Some("P01542,CRAM_CRAAB,Binding site,12,14,something,,,0")
+        );
+    }
+
+    #[test]
+    fn the_variants_are_listed_with_the_residues_that_lie_there() {
+        let t = crambin();
+        let all = vec![true; t.elements.len()];
+        let listed = variants(&t, &all).expect("it is known");
+        let rows: Vec<&str> = listed.lines().collect();
+        assert_eq!(rows.len(), 3);
+        assert_eq!(
+            rows[1],
+            "P01542,22,22,P,S,in isoform SI,A,PRO,22,,P as the protein"
+        );
+        assert_eq!(
+            rows[2],
+            "P01542,25,25,L,I,in isoform SI,A,ILE,25,,I as the variant"
+        );
+        assert_eq!(selected(&t, "variant"), Ok(vec!["22".into(), "25".into()]));
+        // A structure of the other form, and one that has neither there; a variant that is not here at all.
+        let mut other = t.clone();
+        let (pro, ile) = (
+            t.residues().nth(21).expect("there"),
+            t.residues().nth(24).expect("there"),
+        );
+        for label in &mut other.labels[pro.start as usize..pro.end as usize] {
+            label.residue = "SER".into();
+        }
+        for label in &mut other.labels[ile.start as usize..ile.end as usize] {
+            label.residue = "VAL".into();
+        }
+        let listed = variants(&other, &all).expect("it is known");
+        assert!(listed
+            .lines()
+            .nth(1)
+            .is_some_and(|row| row.ends_with(",S as the variant")));
+        assert!(listed
+            .lines()
+            .nth(2)
+            .is_some_and(|row| row.ends_with(",V another")));
+        let first: Vec<bool> = (0..t.elements.len())
+            .map(|atom| atom < pro.end as usize)
+            .collect();
+        let listed = variants(&t, &first).expect("it is known");
+        assert_eq!(
+            listed.lines().nth(2),
+            Some("P01542,25,25,L,I,in isoform SI,,,,,")
+        );
+        // At a click, what is changed into what.
+        assert_eq!(
+            t.features_at(pro.start as usize, 3),
+            ["natural variant P→S: in isoform SI"]
         );
     }
 }

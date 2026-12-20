@@ -248,3 +248,6 @@ select domain PF00186
 select domain pfam, 3.40.430.10
 colour Pfam
 colour CATH
+variant-list all
+variant-list chain A into variants.csv
+select variant

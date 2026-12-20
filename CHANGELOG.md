@@ -14,6 +14,9 @@ any of them may change how something works.
   `features`, fetches the entries of the proteins shown; then `feature active-site` or `feature binding-site`
   selects by a kind of feature, a click on an atom names what its residue is, and `feature-list` has every
   feature with how much of it the structure has.
+- The variants UniProt knows of a protein, on the structure: `variant` selects the residues that have one, a click
+  says what is changed into what, and `variant-list` has each with the residue of every chain that lies there and
+  whether the structure has the protein's amino acid there or the variant's.
 - Domains, as Pfam and CATH have them: *domains* in the Show menu, or `domains`, fetches those of the entries
   shown; `colour pfam` and `colour cath` have each domain in a colour of its own, `domain PF00186` selects one
   by its accession or name, and `domain-list` is the table. Sessions and scripts with these colourings are
