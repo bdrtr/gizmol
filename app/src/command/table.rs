@@ -455,6 +455,15 @@ pub(super) const WORDS: &[Word] = &[
         },
     ),
     word(
+        "secondary",
+        "SELECTION, or off",
+        "which of its amino acids are in a helix or a strand in every frame, as a square",
+        |rest| match rest {
+            "off" => Ok(Command::Secondary(None)),
+            rest => Ok(Command::Secondary(Some(selection(rest)?))),
+        },
+    ),
+    word(
         "ramachandran",
         "on or off",
         "how each amino acid's backbone is bent, over how others are",
@@ -552,6 +561,12 @@ pub(super) const WORDS: &[Word] = &[
         "SELECTION [into FILE.csv]",
         "a table of how compact it is in every frame: its radius of gyration, by its atoms' masses",
         |rest| read_table(rest, |of| Ok(Table::Gyration(selection(of)?))),
+    ),
+    word(
+        "follow-secondary",
+        "SELECTION [into FILE.csv]",
+        "a table of which of its amino acids are in a helix or a strand in every frame",
+        |rest| read_table(rest, |of| Ok(Table::Folds(selection(of)?))),
     ),
     word(
         "follow-clusters",

@@ -230,6 +230,8 @@ pub struct View {
     contact_rows: touching::Rows,
     /// What the clusters of the run are by, if they are shown; never with those.
     pub clustered: Option<Clustered>,
+    /// What the helices and strands of the run are shown of, if they are, its distances measured in a frame.
+    pub folded: Option<(Selection, usize)>,
     /// How well what is shown fits the density it is shown with, where something is coloured by that.
     fitting: Fitting,
     /// How far its residues lie from their like in the first structure, where something is coloured by that.
@@ -417,6 +419,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         touching: None,
         contact_rows: None,
         clustered: None,
+        folded: None,
         fitting: Fitting::default(),
         displacing: Displacing::default(),
         legend: Vec::new(),
@@ -470,6 +473,7 @@ pub fn setup_panels(world: &mut World, font: FontId) {
     bends::setup(world, font);
     crate::touching::setup(world, font);
     crate::clusters::setup(world, font);
+    crate::folds::setup(world, font);
     menu::setup(world, font);
     page::setup(world);
 }
@@ -542,6 +546,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
         || bends::covers(world, at)
         || crate::touching::covers(world, at)
         || crate::clusters::covers(world, at)
+        || crate::folds::covers(world, at)
         || timeline::covers(world, at)
         || sequence::covers(world, at);
     pointer::follow(world, &mut view, input, dt, over_panel);
@@ -568,6 +573,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     view.follow_touching();
     crate::touching::update(world, &mut view, pointer);
     crate::clusters::update(world, &mut view, pointer);
+    crate::folds::update(world, &mut view, pointer);
     timeline::update(world, &mut view, pointer);
     view.history.follow(view.state());
 

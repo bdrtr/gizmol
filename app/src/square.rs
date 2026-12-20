@@ -18,7 +18,7 @@ use gizmo::ui::{
 };
 
 use crate::widgets::{self, button, label, placed, plain, CLEAR, LABEL, LIT, QUIET};
-use crate::{bends, clusters, page, plots, prompt, sequence, timeline, touching, trust};
+use crate::{bends, clusters, folds, page, plots, prompt, sequence, timeline, touching, trust};
 
 /// A square's width and height, and the least of them in a low window, pixels.
 pub const SIDE: f32 = 300.0;
@@ -47,6 +47,10 @@ pub const PICTURE_LAYER: i32 = 1;
 pub const MARK_LAYER: i32 = 2;
 pub const POINTER_LAYER: i32 = 3;
 
+/// How many panels have a square: the predicted aligned error, the plots of how amino acids are bent, the
+/// contact map, the clusters of a run, and its helices and strands.
+const PANELS: usize = 5;
+
 /// The pictures that squares are drawn from, which the renderer has.
 struct Canvases(Vec<SpriteImageId>);
 
@@ -56,7 +60,7 @@ pub fn ready(world: &mut World, renderer: &mut Renderer) {
     let empty = vec![0; PIXELS * PIXELS * 4];
     let side = PIXELS as u32;
     let mut images = Vec::new();
-    for _ in 0..4 {
+    for _ in 0..PANELS {
         match renderer.load_sprite_rgba(&empty, side, side, SpriteFilter::Nearest) {
             Ok(image) => images.push(image),
             Err(e) => eprintln!("gizmol: a plot cannot be drawn here: {e}"),
@@ -279,6 +283,7 @@ pub fn top(world: &World) -> Option<f32> {
         bends::root(world),
         touching::root(world),
         clusters::root(world),
+        folds::root(world),
     ];
     let mut places = roots.into_iter().flatten();
     places.find_map(|root| Some(widgets::place(world, root)?.0.y))

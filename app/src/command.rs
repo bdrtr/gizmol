@@ -136,6 +136,8 @@ pub enum Command {
     Plot(Selection),
     /// Shows the clusters of the run; or no more.
     Clusters(Option<Grouping>),
+    /// Shows the helices and strands of the run, of the amino acids of something; or no more.
+    Secondary(Option<Selection>),
     /// Draws what is shown into a picture's file, what is written on it so many times as large as is
     /// usual.
     Picture {

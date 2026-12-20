@@ -5,8 +5,10 @@ use crate::clusters::{Clusters, Distances};
 use crate::contact_map::{ContactMap, Where};
 use crate::displaced::{self, Like};
 use crate::map_fit;
+use crate::polymer::Polymer;
 use crate::ramachandran::Bend;
 use crate::rotamers::SideChain;
+use crate::secondary::Secondary;
 use crate::Trajectory;
 
 /// What is measured in each frame, as `heading` says, to four decimals: the frames from 1, and when each
@@ -19,6 +21,50 @@ pub fn over_frames(heading: &str, values: &[f64], times: &[Option<f64>]) -> Stri
         let time = times.get(k).copied().flatten();
         let time = column_of(time, timed);
         table += &format!("{},{time}{value:.4}\n", k + 1);
+    }
+    table
+}
+
+/// The helices and strands of each frame ([`crate::secondary::followed_in`]): how many of the amino acids
+/// with an atom `marked` are in a helix and in a strand, and each of them as a letter, `H`, `E` or `-`, one
+/// chain after another with a blank between; before the first row, which amino acids those are.
+pub fn folds(
+    polymer: &Polymer,
+    marked: &[bool],
+    found: &[Option<(Vec<Secondary>, Option<f64>)>],
+) -> String {
+    let amino = polymer.backbones.iter().flat_map(|b| &b.residues);
+    let wanted: Vec<bool> = amino.map(|r| marked[r.ca as usize]).collect();
+    let ends: Vec<usize> = polymer
+        .backbones
+        .iter()
+        .scan(0, |sum, b| {
+            *sum += b.residues.len();
+            Some(*sum)
+        })
+        .collect();
+    let timed = found.iter().flatten().any(|(_, time)| time.is_some());
+    let time = if timed { "time (ps)," } else { "" };
+    let mut table = format!("frame,{time}in a helix,in a strand,each amino acid\n");
+    for (k, found) in found.iter().enumerate() {
+        let Some((each, time)) = found else {
+            continue;
+        };
+        let (mut helix, mut strand, mut letters) = (0, 0, String::new());
+        for (m, structure) in each.iter().enumerate().filter(|(m, _)| wanted[*m]) {
+            if ends.contains(&m) && !letters.is_empty() {
+                letters.push(' ');
+            }
+            letters.push(match structure {
+                Secondary::Helix => 'H',
+                Secondary::Sheet => 'E',
+                Secondary::Coil => '-',
+            });
+            helix += usize::from(*structure == Secondary::Helix);
+            strand += usize::from(*structure == Secondary::Sheet);
+        }
+        let time = column_of(*time, timed);
+        table += &format!("{},{time}{helix},{strand},{letters}\n", k + 1);
     }
     table
 }

@@ -214,6 +214,8 @@ pub enum Action {
     Lower,
     /// Shows which frames of the run are alike; or no more.
     Clusters,
+    /// Shows which amino acids are in a helix or a strand in every frame of the run; or no more.
+    Secondary,
     /// Shows how each amino acid's backbone is bent; or no more.
     Ramachandran,
     /// Shows how each amino acid's side chain is bent; or no more.
@@ -242,6 +244,7 @@ impl Action {
                 | Action::Ensemble
                 | Action::Plots
                 | Action::Clusters
+                | Action::Secondary
                 | Action::Density
                 | Action::PocketDensity
                 | Action::Faster
@@ -393,6 +396,7 @@ impl Action {
             Action::Ensemble => "frames",
             Action::Plots => "plot",
             Action::Clusters => "clusters",
+            Action::Secondary => "secondary",
             Action::Trust => "pae",
             Action::ContactMap => "contact-map",
             Action::Ramachandran => "ramachandran",
@@ -503,6 +507,7 @@ impl Action {
             Action::Ensemble => "its frames, or models, at once",
             Action::Plots => "plots of how it moves",
             Action::Clusters => "clusters: the frames that are alike",
+            Action::Secondary => "helices and strands through the run",
             Action::Trust => "predicted aligned error (PAE)",
             Action::ContactMap => "contact map: which residues touch",
             Action::Ramachandran => "Ramachandran plot",
@@ -919,6 +924,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::LessSmooth,
                 Action::Plots,
                 Action::Clusters,
+                Action::Secondary,
                 Action::Density,
                 Action::PocketDensity,
                 Action::Film(Of::Run),

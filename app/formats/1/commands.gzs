@@ -195,3 +195,8 @@ pocket-density protein into open.dx
 pocket-density chain A into "where it opens.dx" with cells of 2
 follow-gyration protein
 follow-gyration chain A into compact.csv
+follow-secondary protein
+follow-secondary chain A into folds.csv
+secondary
+secondary protein
+secondary off

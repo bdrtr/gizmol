@@ -14,6 +14,7 @@ mod dna;
 mod ensemble;
 mod finish;
 mod fit;
+mod folds;
 mod history;
 mod maps;
 mod menus;
@@ -683,6 +684,7 @@ pub fn run() -> bool {
     sugars::check(&dir, &mut checks);
     density::check(&dir, &mut checks);
     pockets::check(&dir, &mut checks);
+    folds::check(&dir, &mut checks);
     surface::check(&dir, &mut checks);
     checks.push((
         "all that is in a window is where it should be on a dense screen, what is written large",

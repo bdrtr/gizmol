@@ -38,6 +38,8 @@ pub struct Look {
     pub touching: bool,
     /// What the clusters of the run are by, if they are shown.
     pub clusters: Option<Grouping>,
+    /// What the helices and strands of the run are of, if they are shown.
+    pub secondary: Option<Selection>,
     /// The style, if not the default for what is shown ([`Style::default_for`]).
     pub style: Option<Style>,
     /// The colouring.
@@ -106,6 +108,7 @@ impl Default for Look {
             bends: None,
             touching: false,
             clusters: None,
+            secondary: None,
             style: None,
             colouring: Colouring::default(),
             parts: Vec::new(),
@@ -264,6 +267,9 @@ impl View {
         }
         if let Some(by) = &look.clusters {
             amiss.extend(self.show_clusters(Some(by)).err());
+        }
+        if let Some(of) = &look.secondary {
+            amiss.extend(self.show_folds(Some(of)).err());
         }
         if let Some(path) = &look.trust {
             amiss.extend(self.show_trust_of(path).err());

@@ -276,6 +276,7 @@ impl View {
             Command::Trust(None) => self.trust = None,
             Command::Trust(Some(path)) => self.show_trust_of(path)?,
             Command::Clusters(by) => self.show_clusters(by.as_ref())?,
+            Command::Secondary(of) => self.show_folds(of.as_ref())?,
             Command::Plot(of) => {
                 if self.trajectory.frames.count() < 2 {
                     return Err(self.no_run().into());
@@ -726,6 +727,15 @@ impl View {
             Table::Areas(of) => {
                 let (atoms, open) = self.open_of(of)?;
                 Source::Areas(self.trajectory.clone(), atoms, open, self.frame())
+            }
+            Table::Folds(of) => {
+                let atoms = self.find(of)?.set.atoms;
+                let amino = self.polymer.backbones.iter().flat_map(|b| &b.residues);
+                if !amino.clone().any(|residue| atoms[residue.ca as usize]) {
+                    return Err(format!("{}: there is no amino acid in it", of.text()));
+                }
+                let polymer = Arc::new(self.polymer.clone());
+                Source::Folds(self.trajectory.clone(), polymer, atoms)
             }
             Table::Gyration(of) => {
                 let atoms = self.find(of)?.set.atoms;

@@ -16,6 +16,50 @@ impl View {
     pub(super) fn clear_corner(&mut self) {
         (self.trust, self.bends) = (None, None);
         (self.clustered, self.touching) = (None, None);
+        self.folded = None;
+    }
+
+    /// Shows the helices and strands of the run, of the amino acids `of` something, or no more.
+    pub(super) fn show_folds(&mut self, of: Option<&Selection>) -> Result<(), String> {
+        let Some(of) = of else {
+            self.folded = None;
+            return Ok(());
+        };
+        if self.trajectory.frames.count() < 2 {
+            return Err(self.no_run().into());
+        }
+        let what = (self.find(of)?.of, self.frame());
+        self.folded_of(&what)?;
+        self.clear_corner();
+        self.folded = Some(what);
+        Ok(())
+    }
+
+    /// Shows them of what is selected, or of everything; or no more.
+    pub(super) fn toggle_folds(&mut self) -> Result<(), String> {
+        let of = self.said_or_all().0;
+        self.show_folds(self.folded.is_none().then_some(&of))
+    }
+
+    /// The amino acids of `what` in the run that is shown, to be gone through for their helices and strands;
+    /// or why there are none.
+    pub fn folded_of(
+        &self,
+        (of, frame): &(Selection, usize),
+    ) -> Result<crate::measuring::Folded, String> {
+        let last = self.trajectory.frames.count() - 1;
+        let atoms = of.atoms(&self.trajectory, &self.polymer, (*frame).min(last));
+        let atoms = atoms.map_err(|e| format!("{}: {e}", of.text()))?;
+        let amino = self.polymer.backbones.iter().flat_map(|b| &b.residues);
+        let wanted: Vec<bool> = amino.map(|residue| atoms[residue.ca as usize]).collect();
+        if !wanted.contains(&true) {
+            return Err(format!("{}: there is no amino acid in it", of.text()));
+        }
+        Ok(crate::measuring::Folded {
+            run: self.trajectory.clone(),
+            polymer: Arc::new(self.polymer.clone()),
+            wanted: Arc::new(wanted),
+        })
     }
 
     /// Shows the clusters of the run `by` something, or no more.

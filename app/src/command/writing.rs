@@ -133,6 +133,8 @@ impl Display for Command {
             // (without the marks it would take it away)
             Command::Trust(Some(file)) if file.as_os_str() == "off" => f.write_str("pae \"off\""),
             Command::Trust(Some(file)) => write!(f, "pae {}", Path(file)),
+            Command::Secondary(None) => f.write_str("secondary off"),
+            Command::Secondary(Some(of)) => write!(f, "secondary {}", of.text()),
             Command::Clusters(None) => f.write_str("clusters off"),
             Command::Clusters(Some(by)) => write!(f, "clusters {by}"),
             Command::Plot(of) => write!(f, "plot {}", of.text()),
@@ -173,6 +175,7 @@ impl Display for Command {
                     Table::Touching(of) => write!(f, "touching {}", of.text()),
                     Table::Pockets(of) => write!(f, "pocket-list {}", of.text()),
                     Table::Gyration(of) => write!(f, "follow-gyration {}", of.text()),
+                    Table::Folds(of) => write!(f, "follow-secondary {}", of.text()),
                     Table::QScores(of) => write!(f, "q-scores {}", of.text()),
                     Table::Displacements(of) => write!(f, "displacements {}", of.text()),
                     Table::Areas(of) => write!(f, "areas {of}"),

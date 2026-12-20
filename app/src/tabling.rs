@@ -13,7 +13,7 @@ use gizmol_core::motion::followed_in;
 use gizmol_core::notes::Measured;
 use gizmol_core::polymer::Polymer;
 use gizmol_core::select::Selection;
-use gizmol_core::{gyration, map_fit, pockets, rotamers, tables, Trajectory};
+use gizmol_core::{gyration, map_fit, pockets, rotamers, secondary, tables, Trajectory};
 
 use crate::host::Pending;
 use crate::measuring::{self, Alike, Counted, Of, SHARE};
@@ -42,6 +42,8 @@ pub enum Table {
     Pockets(Selection),
     /// How compact something is in every frame: its radius of gyration.
     Gyration(Selection),
+    /// Which of its amino acids are in a helix or a strand in every frame.
+    Folds(Selection),
     /// How well each residue of this fits the density shown, in the frame shown.
     QScores(Selection),
     /// How far each residue of this lies from its like in the first structure, in the frame shown.
@@ -88,6 +90,8 @@ pub enum Source {
     Pockets(Arc<Trajectory>, Vec<bool>, usize),
     /// The radius of gyration of these atoms of this, each with its mass, in every frame.
     Gyration(Arc<Trajectory>, Vec<(u32, f64)>),
+    /// The helices and strands of this in every frame, of the amino acids with one of these atoms.
+    Folds(Arc<Trajectory>, Arc<Polymer>, Vec<bool>),
 }
 
 impl Source {
@@ -146,6 +150,11 @@ impl Source {
                 tables::areas(of, marked, &open.of_atoms(of, *frame))
             }
             Source::Contacts(of) => measuring::whole(of).await?.table(&of.run, &of.joining),
+            Source::Folds(of, polymer, marked) => {
+                let measure = |frames: &[usize]| secondary::followed_in(of, polymer, frames, SHARE);
+                let found = measuring::each_frame(of, measure).await;
+                tables::folds(polymer, marked, &found)
+            }
             Source::Gyration(of, weighed) => {
                 let measure = |frames: &[usize]| gyration::followed_in(of, weighed, frames, SHARE);
                 let (radii, times): (Vec<_>, Vec<_>) =

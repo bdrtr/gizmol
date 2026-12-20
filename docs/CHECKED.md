@@ -4,7 +4,7 @@ What gizmol works out, beside what other programs say of the same entries of the
 where they do. Anyone can repeat it; how is said under each.
 
 Last done on 11 December 2026; contacts, atoms written, maps, the fit to them and what is selected laid over another, on 16 December;
-sugars, on 17 December; where atoms are through a run, pockets, and the radius of gyration, on 20 December.
+sugars, on 17 December; where atoms are through a run, pockets, the radius of gyration, and helices and strands through a run, on 20 December.
 
 | | Against | On | The same |
 |---|---|---|---|
@@ -22,6 +22,7 @@ sugars, on 17 December; where atoms are through a run, pockets, and the radius o
 | The predicted aligned error | numpy | a dimer by ColabFold, five models, and p53 of AlphaFold's database | all, to 6·10⁻⁷ Å |
 | Where atoms are through a run | MDAnalysis 2.11.0; numpy, of what MDAnalysis reads | 553,185 atoms counted in 171 frames, and 127,440 in 10; 494,190 with the frames laid over one another | every one in the same cell; all but 3 |
 | Pockets: which, between which atoms, how large | fpocket 4.2.5 | 517 pockets of 17 entries | all found; 514 of the very same spheres and atoms; volumes 0.8 % apart, as far as its Monte Carlo goes |
+| Helices and strands through a run | GROMACS 2026.3's `dssp` | 99,912 amino acids in 2172 frames of two runs | all but 10 |
 | The radius of gyration | GROMACS 2026.3, MDAnalysis 2.11.0 | 2172 frames of two runs | all, to the 10⁻⁴ Å the table has |
 | The clusters of a run | GROMACS 2026.3 | a run of 2001 frames and an NMR entry of 116 models, within 14 distances | each cluster, but for which of several as large comes first |
 | What is drawn as a 3D model | glTF's validator, trimesh, Blender 5.3 | twelve drawings: balls, sticks, cartoons, surfaces and maps | no fault found; every ball where the file has its atom |
@@ -219,6 +220,15 @@ laid by all, and of each chain by each. numpy has the same of the file for the f
 and 145 residues, and for AlphaFold's P04637, and gemmi has the same residues in the same order. The square
 drawn is the one that ColabFold drew of it, the same way up. AlphaFold 3's files are read as their description
 says they are; no real one was at hand.
+
+## Helices and strands through a run
+
+`follow-secondary protein into folds.csv` has each amino acid of each frame as `H`, `E` or `-`. GROMACS's
+`dssp -hmode dssp`, which places the hydrogens as DSSP does, has eight kinds; counted as [above](#helices-and-strands),
+its `H` a helix, its `E` a strand and the rest neither, it has the same of every amino acid in the 171 frames of
+crambin in water, 7,866, and of 92,036 of the 92,046 in the 2001 frames of crambin in a vacuum. The ten are in four
+frames: a turn at the end of a helix, or the two pairs of a short ladder, that the one has and the other has not.
+Why was not looked into.
 
 ## The radius of gyration
 

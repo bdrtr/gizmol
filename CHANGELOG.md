@@ -35,6 +35,9 @@ any of them may change how something works.
   Sessions and scripts with pockets are refused by earlier versions.
 - How compact a run stays: the plots (V) have each frame's radius of gyration beside its RMSD, at a button, and
   `follow-gyration protein into compact.csv` writes it as a table; the numbers are those of GROMACS's `gyrate`.
+- Which parts keep their fold: *helices and strands through the run* in the Frames menu, `secondary protein` or
+  `--secondary protein`, shows which amino acid is in a helix or a strand in every frame, as a square of amino acids
+  by frames; a press on it goes to the frame. `follow-secondary protein into folds.csv` has every frame's as letters.
 
 ## [0.6.0] — 2026-12-16
 

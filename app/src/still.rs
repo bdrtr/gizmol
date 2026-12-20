@@ -214,7 +214,9 @@ async fn draw(
         // The plots of a run are drawn once it is measured.
         run.frame(1.0 / 60.0, view::update);
         let is_measuring = |world: &gizmo::prelude::World| {
-            crate::plots::is_measuring(world) || crate::clusters::is_measuring(world)
+            crate::plots::is_measuring(world)
+                || crate::clusters::is_measuring(world)
+                || crate::folds::is_measuring(world)
         };
         while is_measuring(&run.world) {
             crate::host::pause(std::time::Duration::from_millis(5)).await;

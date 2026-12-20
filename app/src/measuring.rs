@@ -16,6 +16,7 @@ use gizmol_core::contacts::{Chemistry, Joining, Shares};
 use gizmol_core::density::Counts;
 use gizmol_core::motion::{coarse_to_fine, Fit, Measuring, Representatives};
 use gizmol_core::polymer::Polymer;
+use gizmol_core::secondary::{self, Secondary};
 use gizmol_core::select::{self, Selection};
 use gizmol_core::{gyration, tables, Trajectory};
 
@@ -303,6 +304,125 @@ impl Measurable for Of {
                     gyration: measuring.gyration().to_vec(),
                     through,
                 });
+            }
+        })
+        .await;
+        Ok(())
+    }
+}
+
+/// The amino acids of a run whose helices and strands are found in every frame.
+#[derive(Clone)]
+pub struct Folded {
+    pub run: Arc<Trajectory>,
+    pub polymer: Arc<Polymer>,
+    /// Whether each amino acid, as the polymer has them one after another, is one of them.
+    pub wanted: Arc<Vec<bool>>,
+}
+
+impl PartialEq for Folded {
+    /// Whether it is the very same run, and the same amino acids.
+    fn eq(&self, other: &Folded) -> bool {
+        Arc::ptr_eq(&self.run, &other.run) && self.wanted == other.wanted
+    }
+}
+
+/// The helices and strands of a run's frames.
+#[derive(Clone)]
+pub struct Folds {
+    /// The alpha carbon of each amino acid they are of.
+    pub amino: Arc<Vec<u32>>,
+    /// What each of those is in, in each frame; none of a frame not gone through, or not read.
+    pub each: Vec<Option<Arc<Vec<Secondary>>>>,
+    /// How many of the frames were gone through.
+    pub through: usize,
+}
+
+impl Folds {
+    /// In how much of the frames gone through an amino acid is in a helix, and in a strand, on average.
+    pub fn shares(&self) -> [f64; 2] {
+        let known = self.each.iter().flatten();
+        let (mut helix, mut strand, mut all) = (0usize, 0usize, 0usize);
+        for each in known {
+            helix += each.iter().filter(|s| **s == Secondary::Helix).count();
+            strand += each.iter().filter(|s| **s == Secondary::Sheet).count();
+            all += each.len();
+        }
+        [helix, strand].map(|count| count as f64 / all.max(1) as f64)
+    }
+
+    /// A picture of them `pixels` wide and high, sRGB with an alpha: the frames along it, the amino acids down
+    /// it, a place as much of a helix's and a strand's colour as what is there is those, else `neither`, and
+    /// `unknown` where no frame is gone through.
+    pub fn picture(&self, pixels: usize, neither: [u8; 3], unknown: [u8; 3]) -> Vec<u8> {
+        let (frames, amino) = (self.each.len().max(1), self.amino.len().max(1));
+        // How many of each there are in every pixel: helix, strand, all.
+        let mut counts = vec![[0u32; 3]; pixels * pixels];
+        let to = |k: usize, count: usize| (k * pixels / count).min(pixels - 1);
+        let ends =
+            |k: usize, count: usize| to(k, count)..=to(k + 1, count).max(to(k, count) + 1) - 1;
+        for (frame, each) in self.each.iter().enumerate() {
+            let Some(each) = each else {
+                continue;
+            };
+            for (m, kind) in each.iter().enumerate() {
+                for y in ends(m, amino) {
+                    for x in ends(frame, frames) {
+                        let count = &mut counts[(y * pixels + x).min(pixels * pixels - 1)];
+                        count[0] += u32::from(*kind == Secondary::Helix);
+                        count[1] += u32::from(*kind == Secondary::Sheet);
+                        count[2] += 1;
+                    }
+                }
+            }
+        }
+        let colours = [Secondary::Helix, Secondary::Sheet].map(|kind| kind.colour());
+        let mut picture = Vec::with_capacity(pixels * pixels * 4);
+        for [helix, strand, all] in counts {
+            let colour = match all {
+                0 => unknown,
+                _ => std::array::from_fn(|c| {
+                    let rest = all - helix - strand;
+                    let sum = helix as f32 * colours[0][c] * 255.0
+                        + strand as f32 * colours[1][c] * 255.0
+                        + rest as f32 * f32::from(neither[c]);
+                    (sum / all as f32).round() as u8
+                }),
+            };
+            picture.extend(colour);
+            picture.push(255);
+        }
+        picture
+    }
+}
+
+impl Measurable for Folded {
+    type Found = Folds;
+
+    async fn measure(
+        &self,
+        stop_and_played: [&AtomicBool; 2],
+        say: &impl Fn(Folds),
+    ) -> Result<(), String> {
+        let amino = self.polymer.backbones.iter().flat_map(|b| &b.residues);
+        let wanted = self.wanted.iter().zip(amino).filter(|(is, _)| **is);
+        let mut folds = Folds {
+            amino: Arc::new(wanted.map(|(_, residue)| residue.ca).collect()),
+            each: vec![None; self.run.frames.count()],
+            through: 0,
+        };
+        go_over(&self.run, stop_and_played, |frames, share, is_news| {
+            let found = secondary::followed_in(&self.run, &self.polymer, frames, share);
+            for (&k, found) in frames.iter().zip(found) {
+                let wanted = |(each, _): (Vec<Secondary>, _)| {
+                    let wanted = each.iter().zip(&*self.wanted).filter(|(_, is)| **is);
+                    Arc::new(wanted.map(|(kind, _)| *kind).collect())
+                };
+                folds.each[k] = found.map(wanted);
+            }
+            folds.through += frames.len();
+            if is_news() {
+                say(folds.clone());
             }
         })
         .await;

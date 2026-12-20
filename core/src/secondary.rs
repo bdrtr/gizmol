@@ -104,6 +104,29 @@ pub fn assign(trajectory: &Trajectory, polymer: &Polymer, frame: usize) -> Vec<V
     out
 }
 
+/// Each amino acid's structure in each of `frames` of `trajectory`, in their order, one amino acid after
+/// another as [`Polymer::monomers`] has them, and when each frame is where its file says: from where the
+/// atoms are in that frame, whatever a file states, which is of one frame alone. On a `share` of the machine's
+/// threads; none of a frame that cannot be read.
+pub fn followed_in(
+    trajectory: &Trajectory,
+    polymer: &Polymer,
+    frames: &[usize],
+    share: f64,
+) -> Vec<Option<(Vec<Secondary>, Option<f64>)>> {
+    let beads = polymer.backbones.iter().all(|b| b.residues[0].is_bead());
+    let found = |k: usize| {
+        let frame = trajectory.frames.once(frames[k]).ok()?;
+        let each = match beads {
+            true => trace_at(trajectory, polymer, frame.exact()),
+            false => hydrogen_bonds_at(trajectory, polymer, frame.exact()),
+        };
+        Some((each.concat(), frame.time))
+    };
+    let threads = (crate::parallel::threads() as f64 * share).round() as usize;
+    crate::parallel::in_parallel_on(threads, frames.len(), found)
+}
+
 /// Whether the file of each of the system's structures states helices and strands.
 pub fn stated(trajectory: &Trajectory) -> Vec<bool> {
     let mut stated = vec![false; trajectory.structures.len().max(1)];
@@ -325,7 +348,11 @@ const TRACED_RUNGS: usize = 3;
 /// module's description says, for coarse-grained proteins.
 pub fn from_trace(trajectory: &Trajectory, polymer: &Polymer, frame: usize) -> Vec<Vec<Secondary>> {
     let now = trajectory.frames.at(frame);
-    let p = now.exact();
+    trace_at(trajectory, polymer, now.exact())
+}
+
+/// The same where the atoms are at `p`.
+fn trace_at(trajectory: &Trajectory, polymer: &Polymer, p: &[[f64; 3]]) -> Vec<Vec<Secondary>> {
     let mut beads: Vec<[f64; 3]> = Vec::new();
     let (mut start, mut backbone_of) = (Vec::new(), Vec::new());
     for (b, backbone) in polymer.backbones.iter().enumerate() {
@@ -431,7 +458,15 @@ pub fn from_hydrogen_bonds(
     frame: usize,
 ) -> Vec<Vec<Secondary>> {
     let now = trajectory.frames.at(frame);
-    let p = now.exact();
+    hydrogen_bonds_at(trajectory, polymer, now.exact())
+}
+
+/// The same where the atoms are at `p`.
+fn hydrogen_bonds_at(
+    trajectory: &Trajectory,
+    polymer: &Polymer,
+    p: &[[f64; 3]],
+) -> Vec<Vec<Secondary>> {
     let at = |i: u32| p[i as usize];
     // Every amino acid, backbone after backbone; `start[b]` is backbone `b`'s first.
     let mut amides: Vec<Amide> = Vec::new();
