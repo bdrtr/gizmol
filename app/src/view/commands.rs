@@ -361,6 +361,21 @@ impl View {
                 self.validated = Some(file.clone());
                 return self.take_validation();
             }
+            Command::Cells(counts, out) => {
+                // (what is beside the cell already is not of it)
+                let mut of = vec![true; self.trajectory.elements.len()];
+                for beside in &self.trajectory.neighbours {
+                    of[beside.atoms.start as usize..beside.atoms.end as usize].fill(false);
+                }
+                let larger = self
+                    .trajectory
+                    .cells_beside(*counts, &of, self.frame(), 2_000_000)?;
+                let text = gizmol_core::formats::vasp::write(&larger)?;
+                crate::host::write(out, text.as_bytes())?;
+                #[cfg(target_arch = "wasm32")]
+                gizmol_core::files::give(out.clone(), text.into_bytes());
+                self.open(std::slice::from_ref(out), false)?;
+            }
             Command::Domains(file) => {
                 let text = gizmol_core::files::read_to_string(file);
                 let text = text.map_err(|e| format!("{}: {e}", file.display()))?;

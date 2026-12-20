@@ -24,3 +24,6 @@ family in Pfam as it is, and its one domain of CATH's cut in two for the tests, 
 `wwpdb/1crn_validation.xml` is no report of the wwPDB's: it is written for the tests as its reports are, of four
 residues of crambin, with what a report can say of one: a fit, clashes, odd angles, a second conformation, an
 insertion code, a second model.
+
+`crystals/rutile.cif` is rutile as a crystal's CIF has it, written for the tests: the cell and the two atoms of
+Baur's refinement (1956), the sixteen operations of P 4₂/m n m, and a block before it that is not the crystal.

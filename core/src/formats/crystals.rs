@@ -232,6 +232,8 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
         ..Trajectory::single("", elements, Vec::new())
     };
     trajectory.labels = labels;
+    // What is beside the cell is the cell again, a whole edge further: the symmetry is in its contents.
+    trajectory.crystal = Crystal::stated("P 1", Some(cell), None);
     if occupancies.iter().any(|&part| part != 1.0) {
         trajectory.occupancies = occupancies;
     }
@@ -243,47 +245,7 @@ mod tests {
     use super::*;
 
     /// Rutile, as the Crystallography Open Database has such: two atoms listed, six in the cell.
-    const RUTILE: &str = "\
-data_global
-_journal_name_full 'A journal'
-data_rutile
-_chemical_name_mineral 'Rutile'
-_chemical_formula_sum 'O2 Ti'
-_cell_length_a 4.5937(2)
-_cell_length_b 4.5937(2)
-_cell_length_c 2.9587(1)
-_cell_angle_alpha 90
-_cell_angle_beta 90
-_cell_angle_gamma 90
-_symmetry_space_group_name_H-M 'P 42/m n m'
-loop_
-_symmetry_equiv_pos_as_xyz
-x,y,z
--y+1/2,x+1/2,z+1/2
-y+1/2,-x+1/2,z+1/2
-x+1/2,-y+1/2,-z+1/2
--x+1/2,y+1/2,-z+1/2
-y,x,-z
--x,-y,z
--y,-x,-z
--x,-y,-z
-y+1/2,-x+1/2,-z+1/2
--y+1/2,x+1/2,-z+1/2
--x+1/2,y+1/2,z+1/2
-x+1/2,-y+1/2,z+1/2
--y,-x,z
-x,y,-z
-y,x,z
-loop_
-_atom_site_label
-_atom_site_type_symbol
-_atom_site_fract_x
-_atom_site_fract_y
-_atom_site_fract_z
-_atom_site_occupancy
-Ti1 Ti4+ 0 0 0 1
-O1 O2- 0.3049(3) 0.3049(3) 0 1.0
-";
+    pub(super) const RUTILE: &str = include_str!("../../tests/data/crystals/rutile.cif");
 
     #[test]
     fn the_cell_is_filled_by_the_symmetry_and_an_atom_on_an_axis_is_there_once() {
@@ -323,5 +285,20 @@ O1 O2- 0.3049(3) 0.3049(3) 0 1.0
         assert!(parse(&odd).is_err_and(|e| e.to_string().contains("no element")));
         assert_eq!(element("Fe3+"), element("FE1"));
         assert_eq!(element("O12A").map(|e| e.symbol()), Some("O"));
+    }
+}
+
+#[cfg(test)]
+mod bonded {
+    #[test]
+    fn two_metals_of_a_crystal_are_not_bonded() {
+        let t = super::parse(super::tests::RUTILE).expect("it reads");
+        assert!(t.is_of_atoms_alone());
+        let bonds = crate::bonds::of(&t);
+        let is_metal = |i: u32| t.elements[i as usize].is_metal();
+        assert!(
+            !bonds.is_empty() && bonds.iter().all(|&(i, j)| is_metal(i) != is_metal(j)),
+            "{bonds:?}"
+        );
     }
 }

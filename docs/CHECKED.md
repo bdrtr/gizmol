@@ -24,6 +24,7 @@ sugars, on 17 December; where atoms are through a run, pockets, the radius of gy
 | Pockets: which, between which atoms, how large | fpocket 4.2.5 | 517 pockets of 17 entries | all found; 514 of the very same spheres and atoms; volumes 0.8 % apart, as far as its Monte Carlo goes |
 | The contents of a crystal's unit cell | gemmi's operations and cell | 2,396 atoms of 23 entries of the Crystallography Open Database | all, within 0.01 Å |
 | A POSCAR's atoms | ASE, which wrote the files | 4,780 atoms of 46 files | all, within 10⁻⁴ Å |
+| A crystal's cell several times over | ASE's `repeat` | 2,028 atoms of 10 crystals, 2 × 3 × 2 cells | all, within 10⁻⁶ Å |
 | Which of a protein's amino acids a residue is | SIFTS, from PDBe | 357,981 residues of 105 entries | all, once SIFTS's own stretches are had; the files' own words alone, 342,546 |
 | What UniProt says of a protein, on its residues | UniProt's entries read with Python, SIFTS and gemmi | 3,198 features of 25 entries | all: the same place, the same words, as many residues of each in the structure |
 | What the wwPDB's validation report says of each residue | the same reports read with Python's XML reader | 6,873 residues of 12 entries | all: the same fit, agreement, clashes, geometry and verdicts |
@@ -243,6 +244,8 @@ says they are; no real one was at hand.
   to 500 atoms a cell: all 2,396 atoms within 0.01 Å.
 - VASP's POSCAR, against ASE 3.30.0: ASE read the same 23 CIFs and wrote each as a POSCAR twice, in fractions and
   in ångström; gizmol's atoms are ASE's own of those 46 files, all 4,780 within 10⁻⁴ Å.
+- `cells 2 3 2 into FILE`, against ASE's `repeat` of the cell gizmol wrote once (`cells_check.py`): 10 crystals,
+  2,028 atoms, each within 10⁻⁶ Å of its like.
 
 ## Which protein a chain is
 

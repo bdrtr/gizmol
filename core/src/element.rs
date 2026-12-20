@@ -364,6 +364,16 @@ impl Element {
         covalent.is_some() && vdw.is_some() && color.is_some()
     }
 
+    /// Whether it is a metal: of the alkali and alkaline earth metals, the transition metals, the
+    /// lanthanides and actinides, or of those after them, aluminium to bismuth. Boron, silicon, germanium,
+    /// arsenic, antimony and tellurium are none here.
+    pub fn is_metal(self) -> bool {
+        matches!(
+            self.0,
+            3 | 4 | 11..=13 | 19..=31 | 37..=50 | 55..=83 | 87..=116
+        ) && !matches!(self.0, 32 | 33 | 51 | 52)
+    }
+
     /// Single-bond covalent radius, Å.
     pub fn covalent_radius(self) -> f64 {
         data(self.0).0.unwrap_or(FALLBACK_COVALENT)

@@ -970,6 +970,30 @@ after the last to the atoms as the file lists them. Of several structures it is 
 
 Copies of chain `A` are called `A-2`, `A-3` and so on. A picked atom keeps its number in the file.
 
+## Crystals of chemistry and materials
+
+A mineral, a salt or a framework comes as [a CIF with its atoms in fractions of the cell, or as a
+POSCAR](#what-is-read-from-a-file), and opens as the contents of one unit cell; **U** draws the cell. Two metals
+that lie near are not bonded in such a crystal, as they would be by their sizes: in an oxide each is held by
+the oxygens between.
+
+The cell's faces cut what the crystal holds together: an atom on a corner is there once and its like on the
+other corners is not, and a titanium at the cell's edge has two of its six oxygens. **Ctrl+B**, or `neighbours
+within 2.2 of all`, puts beside the cell the atoms of the next cells that are so near to it, as [what a crystal
+has beside it](#what-a-crystal-has-beside-it) is shown of a protein, atom by atom here: with the reach of a bond,
+every atom of the cell has all its bonds. `neighbours` selects them, to be drawn in another way or hidden.
+
+`cells 2 2 2 into larger.vasp` writes the cell so many times along each of its edges, as a POSCAR, and shows
+that: a larger cell of the same crystal, for a figure, or to go on with elsewhere.
+
+```bash
+gizmol rutile.cif --run - <<'END'
+neighbours within 2.2 of all
+box on
+picture rutile.png
+END
+```
+
 ## What a crystal has beside it
 
 A loop can be as it is because another molecule of the crystal leans on it, and a pocket can be closed
@@ -1572,7 +1596,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | | |
 |---|---|
 | Files | `open FILE or IDENTIFIER...`, `add` the same beside what is shown, `close NAME`, `call NAME NEW`, `save FILE.gizmol` or `.gzs`, `run FILE`; `fetch maps` has [the maps](#the-map-of-an-entry) of the entry shown, `fetch` asks in the window, where `resume` opens what was shown the last time |
-| Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `conformations all` or `first`, `superpose on`, `superpose by SELECTION` or `superpose off`; `displacements SELECTION into FILE.csv`, [how far each residue lies](#what-moved) from its like in the first; `morph into FILE.pdb with 60 steps`, [the way](#from-one-to-another) from each to the next; `contact-map on` or `off`, [what touches what](#what-touches-what), in the window, and `touching SELECTION`, the same as a table |
+| Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `cells 2 2 2 into FILE.vasp` for [a crystal's cell several times over](#crystals-of-chemistry-and-materials), `conformations all` or `first`, `superpose on`, `superpose by SELECTION` or `superpose off`; `displacements SELECTION into FILE.csv`, [how far each residue lies](#what-moved) from its like in the first; `morph into FILE.pdb with 60 steps`, [the way](#from-one-to-another) from each to the next; `contact-map on` or `off`, [what touches what](#what-touches-what), in the window, and `touching SELECTION`, the same as a table |
 | A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `frames all`, `frames 1-1000 by 50` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` and `clusters SELECTION within 2` or `off` in the window: [what it comes down to](#what-a-run-comes-down-to); `secondary SELECTION` or `off`, [which parts keep their fold](#which-parts-keep-their-fold); `pca SELECTION with mode 1` or `off`, [the motions it mostly makes](#the-motions-it-mostly-makes), and `mode 1 of SELECTION into FILE.pdb`, the frames along one; `density SELECTION into FILE.dx with cells of 1`, [where it is](#where-water-and-ions-stay) through the run, as a map; `pocket-density SELECTION into FILE.dx`, [where its pockets are](#pockets-through-a-run) |
 | A prediction | `pae`, `pae FILE`, `pae P69905` or `pae off`: [how far to trust it](#how-far-to-trust-a-prediction), in the window |
 | A protein | `ramachandran on` or `off`: [which residues are doubtful](#which-residues-are-doubtful), in the window; `rotamers on` or `off`, which [side chains](#and-their-side-chains) are; `backbone SELECTION` and `side-chains SELECTION`, the same as tables |

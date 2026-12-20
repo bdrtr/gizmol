@@ -254,6 +254,7 @@ select variant
 validation
 validation RSRZ
 validation outliers
+cells 2 2 2 into larger.vasp
 validation report.xml
 validation 1abc_validation.xml.gz
 validation-list all

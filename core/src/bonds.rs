@@ -153,6 +153,12 @@ pub fn of(trajectory: &Trajectory) -> Vec<(u32, u32)> {
             .all(|&k| !trajectory.states_bonds_of(k as usize))
     });
     keep_apart(trajectory, &mut bonds);
+    // In a crystal of chemistry's, an oxide or a salt, two metals that lie near are not bonded: each is
+    // held by what is between them.
+    if trajectory.is_of_atoms_alone() {
+        let is_metal = |i: u32| trajectory.elements[i as usize].is_metal();
+        bonds.retain(|&(i, j)| !(is_metal(i) && is_metal(j)));
+    }
     let cell = first.cell.filter(|cell| cell.filling != Filling::Crystal);
     if cell.is_some() {
         leave_alone(trajectory, &mut bonds);

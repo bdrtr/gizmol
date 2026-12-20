@@ -542,6 +542,19 @@ pub(super) const WORDS: &[Word] = &[
         read_write,
     ),
     word(
+        "cells",
+        "A B C into FILE.vasp",
+        "writes the crystal's cell so many times along each of its edges as a POSCAR, and shows that",
+        |rest| {
+            let (counts, out) = rest.split_once(" into ").ok_or("say the file it goes into: 2 2 2 into FILE.vasp")?;
+            let counts: Vec<u32> = counts.split_whitespace().filter_map(|n| n.parse().ok()).collect();
+            let [a, b, c] = counts[..] else {
+                return Err("say how many cells along each edge: 2 2 2".into());
+            };
+            Ok(Command::Cells([a, b, c], one_word(out)?.into()))
+        },
+    ),
+    word(
         "morph",
         "into FILE.pdb or .cif [with 60 steps]",
         "writes the way from each structure to the next, where they lie, as frames",

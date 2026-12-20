@@ -487,11 +487,25 @@ impl Trajectory {
         )
     }
 
+    /// Whether it is a crystal as chemistry and materials write one: atoms that have names, and are of no
+    /// residues. Those are the files of crystals alone; a system made of one, with what is beside its cell,
+    /// is one too, though the copies are told apart as chains are.
+    pub fn is_of_atoms_alone(&self) -> bool {
+        let is_bare =
+            |label: &crate::AtomLabel| label.residue.is_empty() && label.number.is_empty();
+        !self.labels.is_empty() && self.labels.iter().all(is_bare)
+    }
+
     /// The atoms of each chain by its name, its ligands' and water's among them.
     fn chains_of_atoms(&self) -> Vec<Vec<Range<u32>>> {
         let count = self.elements.len() as u32;
         if self.labels.len() != self.elements.len() {
             return std::iter::once(0..count).map(|all| vec![all]).collect();
+        }
+        // A crystal of chemistry's has no chains: each atom is beside the others by itself, so that what
+        // comes of a neighbouring cell is the atoms near, and not all of the cell.
+        if self.is_of_atoms_alone() {
+            return (0..count).map(|atom| ranges(&[atom])).collect();
         }
         let mut places: HashMap<Name, usize> = HashMap::new();
         let mut chains: Vec<Vec<u32>> = Vec::new();

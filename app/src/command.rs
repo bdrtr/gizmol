@@ -187,6 +187,8 @@ pub enum Command {
     Interface(Selection, Selection),
     /// Colours the residues by a number of the wwPDB's validation report, or reads the report from a file.
     Validation(Report),
+    /// Writes the crystal's cell so many times along each edge into a POSCAR, and shows that.
+    Cells([u32; 3], PathBuf),
     /// Reads the domains of an entry from a file of PDBe's JSON.
     Domains(PathBuf),
     /// Reads what UniProt says of a protein from a file of its JSON.
@@ -357,7 +359,7 @@ impl Command {
             Command::Picture { out, .. } | Command::Film { out, .. } => Some(out),
             Command::Table(_, out) => out.as_mut(),
             Command::Trust(path) => path.as_mut(),
-            Command::Known(path) | Command::Domains(path) => Some(path),
+            Command::Known(path) | Command::Domains(path) | Command::Cells(_, path) => Some(path),
             Command::Validation(Report::In(path)) => Some(path),
             Command::Values(from) => from.as_mut().map(|from| &mut from.file),
             _ => None,

@@ -295,7 +295,7 @@ watch a mode a program worked out. Every atom is where gemmi and ASE have it.
 
 - [x] What crystals are written in: a CIF with atoms in fractions of the cell, filled by its symmetry, and
       VASP's POSCAR.
-- [ ] More of it than the cell: cells side by side, and the atoms and bonds that its faces cut made whole.
+- [x] More of it than the cell: cells side by side, and the atoms and bonds that its faces cut made whole.
 - [ ] Polyhedra: about the atoms asked for, their neighbours as the corners of a solid.
 - [ ] Vibrations: the modes a program found, each as arrows and as a motion to play.
 

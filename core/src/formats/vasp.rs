@@ -22,8 +22,9 @@
 
 use super::common::symbol;
 use super::{error, ParseError};
+use crate::crystal::Crystal;
 use crate::frames::Frames;
-use crate::{Element, Filling, Frame, Trajectory, UnitCell};
+use crate::{AtomLabel, Element, Filling, Frame, Trajectory, UnitCell};
 
 /// Whether a file is one by its name, in any case: `POSCAR`, `CONTCAR`, `POSCAR_relaxed`, `CONTCAR.1`.
 pub fn is_named(name: &str) -> bool {
@@ -151,16 +152,132 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     if positions.is_empty() {
         return Err(error(at, "no atoms: each kind has none"));
     }
+    let cell = cell.filled(Filling::Crystal);
     let frame = Frame {
         comment: comment.trim().to_string(),
         positions,
-        cell: Some(cell.filled(Filling::Crystal)),
+        cell: Some(cell),
         ..Frame::default()
     };
+    let labels = elements.iter().map(|element| AtomLabel {
+        name: element.symbol().into(),
+        ..AtomLabel::default()
+    });
     Ok(Trajectory {
+        labels: labels.collect(),
+        // (what is beside the cell is the cell again, a whole edge further)
+        crystal: Crystal::stated("P 1", Some(cell), None),
         frames: Frames::held(vec![frame]),
         ..Trajectory::single("", elements, Vec::new())
     })
+}
+
+impl Trajectory {
+    /// Its cell so many times along each of its edges, with the atoms of each: a larger cell that is the
+    /// same crystal. Of the atoms `wanted`, in the frame `frame`. Or why there is none: it has no cell, or it
+    /// would have more than `most` atoms.
+    #[doc(alias("supercell"))]
+    pub fn cells_beside(
+        &self,
+        counts: [u32; 3],
+        wanted: &[bool],
+        frame: usize,
+        most: usize,
+    ) -> Result<Trajectory, String> {
+        let now = self.frames.at(frame);
+        let cell = now.cell.ok_or("it has no cell to put beside itself")?;
+        let cells = counts
+            .iter()
+            .map(|&count| count as usize)
+            .product::<usize>();
+        let atoms: Vec<usize> = (0..self.elements.len())
+            .filter(|&atom| wanted[atom])
+            .collect();
+        if cells == 0 || atoms.is_empty() {
+            return Err("say how many cells along each edge, one at the least, as 2 2 2".into());
+        }
+        if atoms.len().saturating_mul(cells) > most {
+            let count = atoms.len().saturating_mul(cells);
+            return Err(format!("that would be {count} atoms, too many"));
+        }
+        let mut elements = Vec::with_capacity(atoms.len() * cells);
+        let mut positions = Vec::with_capacity(atoms.len() * cells);
+        let mut labels = Vec::new();
+        let places = now.exact();
+        for a in 0..counts[0] {
+            for b in 0..counts[1] {
+                for c in 0..counts[2] {
+                    let steps = [a, b, c].map(f64::from);
+                    let by =
+                        [0, 1, 2].map(|k| (0..3).map(|e| steps[e] * cell.edges[e][k]).sum::<f64>());
+                    for &atom in &atoms {
+                        elements.push(self.elements[atom]);
+                        positions.push([0, 1, 2].map(|k| places[atom][k] + by[k]));
+                        if let Some(label) = self.labels.get(atom) {
+                            labels.push(*label);
+                        }
+                    }
+                }
+            }
+        }
+        let mut edges = cell.edges;
+        for (edge, count) in edges.iter_mut().zip(counts) {
+            *edge = edge.map(|x| x * f64::from(count));
+        }
+        let larger = UnitCell { edges, ..cell };
+        let [a, b, c] = counts;
+        let made = Frame {
+            comment: format!("{} ({a} × {b} × {c} cells)", now.comment)
+                .trim()
+                .to_string(),
+            positions,
+            cell: Some(larger),
+            ..Frame::default()
+        };
+        Ok(Trajectory {
+            labels,
+            crystal: Crystal::stated("P 1", Some(larger.filled(Filling::Crystal)), None),
+            frames: Frames::held(vec![made]),
+            ..Trajectory::single("", elements, Vec::new())
+        })
+    }
+}
+
+/// A crystal as a POSCAR, in fractions of its cell, ten decimals: its first frame's atoms, those of one
+/// element together, as VASP has them. Or why it is none: it has no cell.
+pub fn write(trajectory: &Trajectory) -> Result<String, String> {
+    let frame = trajectory.frames.at(0);
+    let cell = frame.cell.ok_or("it has no cell, which a POSCAR is of")?;
+    let mut kinds: Vec<(Element, Vec<usize>)> = Vec::new();
+    for (atom, &element) in trajectory.elements.iter().enumerate() {
+        match kinds.iter_mut().find(|(kind, _)| *kind == element) {
+            Some((_, atoms)) => atoms.push(atom),
+            None => kinds.push((element, vec![atom])),
+        }
+    }
+    let comment = frame.comment.lines().next().unwrap_or("").trim();
+    let mut out = format!(
+        "{}\n1.0\n",
+        if comment.is_empty() {
+            "a crystal"
+        } else {
+            comment
+        }
+    );
+    for [x, y, z] in cell.edges {
+        out += &format!("{x:.10} {y:.10} {z:.10}\n");
+    }
+    let symbols: Vec<&str> = kinds.iter().map(|(kind, _)| kind.symbol()).collect();
+    let counts: Vec<String> = kinds
+        .iter()
+        .map(|(_, atoms)| atoms.len().to_string())
+        .collect();
+    out += &format!("{}\n{}\nDirect\n", symbols.join(" "), counts.join(" "));
+    for atom in kinds.iter().flat_map(|(_, atoms)| atoms) {
+        let [x, y, z] = cell.fractions(frame.positions[*atom]);
+        out += &format!("{x:.10} {y:.10} {z:.10}\n");
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -215,5 +332,40 @@ Direct
         let short = RUTILE.lines().take(11).collect::<Vec<_>>().join("\n");
         assert!(parse(&short).is_err_and(|e| e.to_string().contains("ends before")));
         assert!(is_named("POSCAR") && is_named("contcar.relaxed") && !is_named("OUTCAR"));
+    }
+
+    #[test]
+    fn cells_side_by_side_are_a_larger_cell_and_are_written_as_they_are_read() {
+        let t = parse(RUTILE).expect("it reads");
+        let all = vec![true; 6];
+        let larger = t
+            .cells_beside([2, 1, 3], &all, 0, 1000)
+            .expect("it has a cell");
+        assert_eq!(larger.elements.len(), 36);
+        let frame = larger.frames.at(0);
+        let cell = frame.cell.expect("a cell");
+        assert_eq!(cell.edges[0][0], 2.0 * 4.5937);
+        assert_eq!(cell.edges[2][2], 3.0 * 2.9587);
+        // The last of them is the first's sixth atom, a cell along a and two along c.
+        let last = frame.positions[35];
+        let first = t.frames.at(0).positions[5];
+        assert!(
+            (last[0] - first[0] - 4.5937).abs() < 1e-9
+                && (last[2] - first[2] - 5.9174).abs() < 1e-9
+        );
+        assert!(t
+            .cells_beside([2, 2, 2], &all, 0, 40)
+            .is_err_and(|e| e.contains("too many")));
+        assert!(t.cells_beside([0, 2, 2], &all, 0, 400).is_err());
+        // Written and read again: the same atoms, those of an element together.
+        let again = parse(&write(&larger).expect("it has a cell")).expect("it reads");
+        assert_eq!(again.elements.len(), 36);
+        let symbols: Vec<&str> = again.elements.iter().map(|e| e.symbol()).collect();
+        assert!(
+            symbols[..12].iter().all(|s| *s == "Ti") && symbols[12..].iter().all(|s| *s == "O")
+        );
+        let near = |a: [f64; 3], b: [f64; 3]| (0..3).all(|k| (a[k] - b[k]).abs() < 1e-8);
+        assert!(near(again.frames.at(0).positions[0], frame.positions[0]));
+        assert!(again.frames.at(0).comment.ends_with("(2 × 1 × 3 cells)"));
     }
 }

@@ -7,7 +7,10 @@ any of them may change how something works.
 
 - Crystals as chemistry and materials write them: a CIF with its atoms in fractions of the cell (the
   Crystallography Open Database's, a refinement program's) opens as the contents of its unit cell, every atom
-  that the symmetry makes; and VASP's `POSCAR` and `CONTCAR` are read.
+  that the symmetry makes; and VASP's `POSCAR` and `CONTCAR` are read. Ctrl+B, or `neighbours within 2.2 of
+  all`, puts the atoms of the next cells beside it, so that what the cell's faces cut is whole; `cells 2 2 2
+  into larger.vasp` writes the cell several times over and shows that. Two metals of such a crystal are not
+  bonded.
 - Which protein a chain is, and where in it: `proteins all` says which proteins of UniProt's the chains are and
   which of their amino acids are there, `uniprot 58-87` and `uniprot P69905` select by the protein's own numbers,
   a click on an atom has them too, and `protein-numbers` is the table. With an entry opened by its identifier

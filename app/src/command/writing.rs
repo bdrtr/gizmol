@@ -249,6 +249,7 @@ impl Display for Command {
             Command::Proteins(of) => write!(f, "proteins {}", of.text()),
             Command::Known(file) => write!(f, "features {}", Path(file)),
             Command::Domains(file) => write!(f, "domains {}", Path(file)),
+            Command::Cells([a, b, c], out) => write!(f, "cells {a} {b} {c} into {}", Path(out)),
             Command::Validation(crate::command::Report::By(column)) => {
                 write!(f, "validation {column}")
             }
