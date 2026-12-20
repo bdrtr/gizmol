@@ -333,7 +333,14 @@ impl View {
                 if let Some(residues) = found.selected(&t) {
                     self.select(&residues)?;
                 }
-                return Ok(format!("interface: {}", found.said(&t)));
+                let chemistry = self.chemistry();
+                let crossing = found.crossing(&chemistry, t.frames.at(frame).exact());
+                let held = gizmol_core::interface::counted(&crossing);
+                let said = found.said(&t);
+                return Ok(match held.is_empty() {
+                    true => format!("interface: {said}"),
+                    false => format!("interface: {said} · across it {held}"),
+                });
             }
             Command::Area(of) => {
                 let (_, open) = self.open_of(of)?;
@@ -763,6 +770,17 @@ impl View {
                 let sides = [first, second].map(|of| self.find(of).map(|found| found.set.atoms));
                 let [first, second] = sides;
                 Source::Interface(self.trajectory.clone(), [first?, second?], self.frame())
+            }
+            Table::Crossing(first, second) => {
+                let sides = [first, second].map(|of| self.find(of).map(|found| found.set.atoms));
+                let [first, second] = sides;
+                let sides = [first?, second?];
+                Source::Crossing(
+                    self.trajectory.clone(),
+                    self.chemistry(),
+                    sides,
+                    self.frame(),
+                )
             }
             Table::Pockets(of) => {
                 let atoms = self.find(of)?.set.atoms;

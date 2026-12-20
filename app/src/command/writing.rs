@@ -186,6 +186,14 @@ impl Display for Command {
                     Table::SideChains(of) => write!(f, "side-chains {}", of.text()),
                     Table::Touching(of) => write!(f, "touching {}", of.text()),
                     Table::Pockets(of) => write!(f, "pocket-list {}", of.text()),
+                    Table::Crossing(first, second) => {
+                        write!(
+                            f,
+                            "interface-contacts {} with {}",
+                            first.text(),
+                            second.text()
+                        )
+                    }
                     Table::Interface(first, second) => {
                         write!(
                             f,

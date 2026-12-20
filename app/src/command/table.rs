@@ -586,6 +586,17 @@ pub(super) const WORDS: &[Word] = &[
         },
     ),
     word(
+        "interface-contacts",
+        "SELECTION with SELECTION [into FILE.csv]",
+        "a table of what crosses the interface of the two: hydrogen bonds, salt bridges and the other contacts",
+        |rest| {
+            read_table(rest, |of| {
+                let (first, second) = pair(of)?;
+                Ok(Table::Crossing(first, second))
+            })
+        },
+    ),
+    word(
         "areas",
         "SELECTION [beside SELECTION] [into FILE.csv]",
         "a table of that of each of its residues",

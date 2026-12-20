@@ -46,6 +46,8 @@ any of them may change how something works.
   `follow-modes` have them as tables, and `mode 1 of protein into swing.pdb` writes the frames along one.
 - The interface of two parts of a complex: `interface chain A with chain B` says how large it is and what each
   buries of the other, as PISA counts it, and selects the residues there; `interface-residues` has them as a table.
+  It says what crosses the interface too, how many hydrogen bonds, salt bridges and other contacts, and
+  `interface-contacts` lists them.
 
 ## [0.6.0] — 2026-12-16
 

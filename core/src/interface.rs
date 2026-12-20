@@ -5,8 +5,12 @@
 //! any of it is buried.
 //!
 //! Water is of neither part: what lies between two chains in a crystal is not what they are.
+//!
+//! What holds the two together is what crosses the interface: the contacts ([`crate::contacts`]) between an
+//! atom of the one and an atom of the other.
 
 use crate::area::Open;
+use crate::contacts::{Chemistry, Contact, Joining, Kind, Which};
 use crate::polymer::is_water;
 use crate::select;
 use crate::tables::field;
@@ -195,10 +199,71 @@ impl Interface {
         table
     }
 
+    /// What crosses it: the contacts between an atom of the one part and an atom of the other, where the atoms
+    /// are at `positions`; of each, the atom of the first part first.
+    pub fn crossing(&self, chemistry: &Chemistry, positions: &[[f64; 3]]) -> Vec<Contact> {
+        let either = self.sides[0].iter().zip(&self.sides[1]);
+        let joining = Joining {
+            of: vec![(self.sides[0].clone(), Which::All)],
+            hidden: either.map(|(first, second)| !first && !second).collect(),
+        };
+        let mut contacts = joining.contacts(chemistry, positions);
+        for contact in &mut contacts {
+            if self.sides[1][contact.atoms[0] as usize] {
+                contact.atoms.reverse();
+                contact.groups.reverse();
+            }
+        }
+        contacts.sort_by_key(|contact| (contact.kind, contact.atoms));
+        contacts
+    }
+
     /// The residues at it as they are selected; none where the two do not touch.
     pub fn selected(&self, trajectory: &Trajectory) -> Option<String> {
         select::of_residues(trajectory, &self.atoms(trajectory))
     }
+}
+
+/// How many of each kind `contacts` are, in words: `8 hydrogen bonds, 3 salt bridges`; nothing of none.
+pub fn counted(contacts: &[Contact]) -> String {
+    let of = |kind: Kind| {
+        contacts
+            .iter()
+            .filter(|contact| contact.kind == kind)
+            .count()
+    };
+    let kinds = Kind::ALL.into_iter().filter(|kind| of(*kind) > 0);
+    let said = kinds.map(|kind| format!("{} {}", of(kind), kind.name(of(kind))));
+    said.collect::<Vec<_>>().join(", ")
+}
+
+/// `contacts`, which cross an interface, as a table: of what kind each is, the atom of the first part and
+/// that of the second, and how long it is.
+pub fn crossing_table(trajectory: &Trajectory, contacts: &[Contact]) -> String {
+    let named = trajectory.labels.len() == trajectory.elements.len();
+    let mut table = String::from(match named {
+        true => {
+            "contact,chain,residue,number,atom,other chain,other residue,other number,other atom,length (Å)\n"
+        }
+        false => "contact,index,other index,length (Å)\n",
+    });
+    for contact in contacts {
+        table += contact.kind.name(1);
+        for atom in contact.atoms {
+            let atom = atom as usize;
+            table.push(',');
+            table += &match named {
+                true => {
+                    let label = &trajectory.labels[atom];
+                    let parts = [&label.chain, &label.residue, &label.number, &label.name];
+                    parts.map(|part| field(part)).join(",")
+                }
+                false => trajectory.number_of(atom).to_string(),
+            };
+        }
+        table += &format!(",{:.2}\n", contact.length);
+    }
+    table
 }
 
 #[cfg(test)]

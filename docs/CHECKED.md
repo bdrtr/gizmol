@@ -237,6 +237,13 @@ residue differs by 2 Å² on average, and by 21 Å² at most.
 The two do not take atoms to be equally wide, which is all that the area of a surface depends on: gizmol's radii
 are the elements' own, and it counts hydrogens where a file has them. Which PISA's are, its numbers do not say.
 
+`interface-contacts` lists what crosses an interface. PISA lists hydrogen bonds and salt bridges by pairs of atoms
+and by distance alone; gizmol by Baker and Hubbard's rule, with the hydrogens placed, and salt bridges by groups.
+Counted as pairs of residues that either joins, the same 18 interfaces have 142 in both, 36 in PISA alone, of which
+20 are farther than 3.5 Å from donor to acceptor, and 18 in gizmol alone. Of salt bridges alone, 26 pairs of
+residues are in both, 2 in PISA alone and 5 in gizmol alone, which takes two charged groups up to 5.5 Å apart
+(PLIP's measure) where PISA takes two atoms within 4 Å.
+
 ## The motions a run mostly makes
 
 `modes protein into modes.csv` has how much the alpha carbons move along each of the first ten motions, Å², and

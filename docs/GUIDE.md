@@ -708,6 +708,13 @@ say `protein and chain A` where a chain's ligands and ions are not to count eith
 `interface-residues chain A with chain B into interface.csv` has each residue at it, with how much of it water can
 touch in its own part alone and how much of that is buried.
 
+The answer goes on with what crosses the interface: how many hydrogen bonds, salt bridges and other
+[contacts](#hydrogen-bonds-and-contacts) there are between an atom of the one part and an atom of the other, by the
+rules those are drawn by. `interface-contacts chain A with chain B into held.csv` lists them, each with its two
+atoms and its length. PISA counts otherwise: a hydrogen bond there is an acceptor within 3.9 Å or so of a donor,
+whichever way its hydrogen points, and a salt bridge two charged atoms within 4 Å, each pair of atoms once; here a
+hydrogen bond has its hydrogen within 2.5 Å and pointing, and a salt bridge is two groups, once.
+
 The two parts are whatever is said: two chains, a protein and its DNA, a ligand and all else (`ligand with
 protein`). Areas depend on how wide atoms are taken to be; gizmol's are the elements' own, and PISA's are within a
 few percent of them.
@@ -1401,7 +1408,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | What is in the list | `part 2 off`, `on`, `up`, `down`, `remove` or `as licorice, chain`; `list` says what there is |
 | Selected | `select SELECTION` or `nothing`, `extend around` or `chains`, `invert`; `style` and `colour` are then for that |
 | Measured | `measure ATOM to ATOM`, of three an angle, of four a dihedral; `measurement 1 off`, `on` or `remove` |
-| Area | `area SELECTION`, what water can touch of it in Å²; `areas` of each residue, `follow-area` in every frame; `interface SELECTION with SELECTION`, [how much two parts bury](#what-holds-a-complex-together) of one another, and `interface-residues` the residues there |
+| Area | `area SELECTION`, what water can touch of it in Å²; `areas` of each residue, `follow-area` in every frame; `interface SELECTION with SELECTION`, [how much two parts bury](#what-holds-a-complex-together) of one another, `interface-residues` the residues there, and `interface-contacts` what crosses between them |
 | Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-gyration SELECTION`, [how compact](#how-a-run-moves) it is in every frame; `follow-secondary SELECTION`, its helices and strands in every frame; `modes SELECTION`, the motions it mostly makes, and `follow-modes SELECTION`, each frame along them; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `pocket-list SELECTION`, the pockets between its atoms; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
 | Atoms, for others | `write SELECTION into FILE.pdb` or `.cif`, [where they are shown](#atoms-for-other-programs) |
 | What is drawn, for others | `export FILE.glb` or `.stl`, [a 3D model](#a-3d-model-for-slides-and-printers) |
