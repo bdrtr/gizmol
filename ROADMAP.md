@@ -283,6 +283,22 @@ the wwPDB gives, or why not is said.
 - [x] What the wwPDB's validation report says of each residue: its fit to the density, its clashes, its
       outliers; as colours and a table.
 
+## 1.10 — Crystals and materials
+
+gizmol reads what biology and simulations write. A mineral, a battery's cathode or a framework comes as a CIF
+with its atoms in fractions of a cell, or out of VASP, and is looked at in VESTA or OVITO: by its cell and how
+it repeats, the bonds that go on into the next cell, the polyhedra about its metals, and how it vibrates.
+
+**Done when** someone with a crystal's CIF or a POSCAR can make the figure a paper on it has, with the cell,
+the atoms and bonds the cell's faces cut made whole, and the polyhedra about the atoms they choose; and can
+watch a mode a program worked out. Every atom is where gemmi and ASE have it.
+
+- [x] What crystals are written in: a CIF with atoms in fractions of the cell, filled by its symmetry, and
+      VASP's POSCAR.
+- [ ] More of it than the cell: cells side by side, and the atoms and bonds that its faces cut made whole.
+- [ ] Polyhedra: about the atoms asked for, their neighbours as the corners of a solid.
+- [ ] Vibrations: the modes a program found, each as arrows and as a motion to play.
+
 ## Not in 1.x
 
 Building and editing molecules, docking, running simulations: others do these well, and gizmol
@@ -313,6 +329,9 @@ ligand drawn flat.
 1.7 is for those who run simulations again, the owner's choice among four (20 December 2026): the other three were
 what holds a complex together, what the databases know of an entry, and materials. From the smallest to the largest,
 as 1.6; each has GROMACS and MDAnalysis to be held against.
+
+1.10 is the last of the four, which the owner left to be taken when the rest was done (21 December 2026). What
+is read first; then by what a figure of a crystal needs before it is one.
 
 1.9 is the third of them, chosen after 0.7.0 (20 December 2026). The numbers first, as all the rest is written in
 them; then by how near to hand each is: UniProt's own entry has the sites and the variants, the domains and the

@@ -183,6 +183,11 @@ pub struct Crystal {
 }
 
 impl Crystal {
+    /// The group's operations but for whole edges of the cell; none where the group is not known.
+    pub(crate) fn operations(&self) -> &[Symmetry] {
+        &self.operations
+    }
+
     /// The one a file states by its space group and cell; none where it names no group, or where the cell
     /// is a simulation's box. `along` is what the file says tells how far along the cell's edges a point
     /// is: three rows, each with what is added to it.

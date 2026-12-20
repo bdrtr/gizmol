@@ -5,6 +5,9 @@ any of them may change how something works.
 
 ## [Unreleased]
 
+- Crystals as chemistry and materials write them: a CIF with its atoms in fractions of the cell (the
+  Crystallography Open Database's, a refinement program's) opens as the contents of its unit cell, every atom
+  that the symmetry makes; and VASP's `POSCAR` and `CONTCAR` are read.
 - Which protein a chain is, and where in it: `proteins all` says which proteins of UniProt's the chains are and
   which of their amino acids are there, `uniprot 58-87` and `uniprot P69905` select by the protein's own numbers,
   a click on an atom has them too, and `protein-numbers` is the table. With an entry opened by its identifier

@@ -1871,6 +1871,14 @@ is.
   opened with a DCD file, NAMD's binary coordinates or a PDB file after it.
 - **NAMD's binary coordinates** (`.coor`), as NAMD and psfgen write them: a frame, over a PSF. The box
   is in another file (`.xsc`), which is not read.
+- **A crystal's CIF**, as chemistry and materials write it (the Crystallography Open Database, the CSD, a
+  refinement program): atoms in fractions of the cell, of which the file lists one of each kind that the crystal's
+  symmetry repeats. What is shown is the contents of the unit cell: every atom the symmetry makes, by the
+  operations the file lists or, with none, those of the space group it names; an atom on an axis or a plane is
+  there once. The first data block that has atoms is read.
+- **VASP's POSCAR and CONTCAR**, by those names (`POSCAR`, `CONTCAR.relaxed`) or as `.vasp` and `.poscar`: the
+  cell and the atoms, in fractions of it or in ångström, with a scale or the cell's volume. A file of VASP 4,
+  without the line that says what its atoms are, is read where its comment says so.
 - **LAMMPS's data file** (`.data`, `.lmp`, or `data.` and a name, as LAMMPS's examples are named): the
   atoms of the styles `full`, `molecular`, `bond`, `angle`, `charge`, `atomic` and `sphere`, as the
   section `Atoms` says after a `#` or as many columns as it has, in the order of their numbers; their

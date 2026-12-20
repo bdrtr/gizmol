@@ -81,6 +81,19 @@ impl UnitCell {
         }
     }
 
+    /// How far along each edge the point `at` is from the corner, in fractions of the edges.
+    #[doc(alias("fractional coordinates"))]
+    pub fn fractions(&self, at: [f64; 3]) -> [f64; 3] {
+        let [a, b, c] = self.edges;
+        let volume = dot(cross(a, b), c);
+        let from = [
+            at[0] - self.corner[0],
+            at[1] - self.corner[1],
+            at[2] - self.corner[2],
+        ];
+        [cross(b, c), cross(c, a), cross(a, b)].map(|row| dot(row, from) / volume)
+    }
+
     /// The same with its atoms so in it.
     pub fn filled(self, filling: Filling) -> UnitCell {
         UnitCell { filling, ..self }

@@ -22,6 +22,8 @@ sugars, on 17 December; where atoms are through a run, pockets, the radius of gy
 | The predicted aligned error | numpy | a dimer by ColabFold, five models, and p53 of AlphaFold's database | all, to 6·10⁻⁷ Å |
 | Where atoms are through a run | MDAnalysis 2.11.0; numpy, of what MDAnalysis reads | 553,185 atoms counted in 171 frames, and 127,440 in 10; 494,190 with the frames laid over one another | every one in the same cell; all but 3 |
 | Pockets: which, between which atoms, how large | fpocket 4.2.5 | 517 pockets of 17 entries | all found; 514 of the very same spheres and atoms; volumes 0.8 % apart, as far as its Monte Carlo goes |
+| The contents of a crystal's unit cell | gemmi's operations and cell | 2,396 atoms of 23 entries of the Crystallography Open Database | all, within 0.01 Å |
+| A POSCAR's atoms | ASE, which wrote the files | 4,780 atoms of 46 files | all, within 10⁻⁴ Å |
 | Which of a protein's amino acids a residue is | SIFTS, from PDBe | 357,981 residues of 105 entries | all, once SIFTS's own stretches are had; the files' own words alone, 342,546 |
 | What UniProt says of a protein, on its residues | UniProt's entries read with Python, SIFTS and gemmi | 3,198 features of 25 entries | all: the same place, the same words, as many residues of each in the structure |
 | What the wwPDB's validation report says of each residue | the same reports read with Python's XML reader | 6,873 residues of 12 entries | all: the same fit, agreement, clashes, geometry and verdicts |
@@ -229,6 +231,18 @@ laid by all, and of each chain by each. numpy has the same of the file for the f
 and 145 residues, and for AlphaFold's P04637, and gemmi has the same residues in the same order. The square
 drawn is the one that ColabFold drew of it, the same way up. AlphaFold 3's files are read as their description
 says they are; no real one was at hand.
+
+## Crystals
+
+`--example filled` prints where each atom of a crystal's cell is, in fractions of the edges
+(`~/.cache/gizmol-try/filled_check.py`, `poscar_check.py`).
+
+- A CIF's cell filled by its symmetry, against gemmi 0.7.5: each site moved by each operation the file lists, with
+  gemmi's own reading of the operations and of the cell, and an atom within 0.05 Å of one that the same site made
+  already left out, as gizmol does. 23 entries of the Crystallography Open Database, minerals and compounds of up
+  to 500 atoms a cell: all 2,396 atoms within 0.01 Å.
+- VASP's POSCAR, against ASE 3.30.0: ASE read the same 23 CIFs and wrote each as a POSCAR twice, in fractions and
+  in ångström; gizmol's atoms are ASE's own of those 46 files, all 4,780 within 10⁻⁴ Å.
 
 ## Which protein a chain is
 

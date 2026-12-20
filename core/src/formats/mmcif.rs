@@ -38,8 +38,8 @@
 //!   crystal has beside them ([`crate::crystal`]).
 //! - `_struct.title`: the frames' comment.
 //!
-//! Only the first data block is read. A small-molecule CIF, whose atoms are in fractional
-//! coordinates (`_atom_site_fract_x`), is refused by name: it is not read yet.
+//! Only the first data block is read. A crystal as chemistry writes it, whose atoms are in fractions of
+//! the cell's edges (`_atom_site_fract_x`), is another reader's ([`super::crystals`]).
 
 use std::collections::{HashMap, HashSet};
 use std::ops::Range;
@@ -234,6 +234,9 @@ pub fn parse_all(text: &str) -> Result<Trajectory, ParseError> {
 }
 
 fn read(text: &str, conformations: Conformations) -> Result<Trajectory, ParseError> {
+    if text.contains("_atom_site_fract_x") {
+        return super::crystals::parse(text);
+    }
     let mut reader = Reader::new(text);
     if !matches!(reader.statement(), Ok(Some(Statement::Data(_)))) {
         return Err(error(
@@ -244,11 +247,9 @@ fn read(text: &str, conformations: Conformations) -> Result<Trajectory, ParseErr
     let mut entry = Entry::new(conformations);
     while let Some(mut category) = reader.category()? {
         let mut tags = category.tags.iter();
+        // A crystal as chemistry writes it, with its atoms in fractions of the cell: another reader's.
         if tags.any(|t| t.text.eq_ignore_ascii_case("_atom_site_fract_x")) {
-            return Err(error(
-                category.tags[0].line,
-                "a small-molecule CIF (fractional coordinates, _atom_site_fract_x): not read yet",
-            ));
+            return super::crystals::parse(text);
         }
         entry.take(category.name(), &mut category)?;
     }
@@ -898,10 +899,7 @@ HETATM O O HOH D . ? HOH ? 301 ? 3.0 0.0 0.0
         );
 
         let small = "data_salt\nloop_\n_atom_site_label\n_atom_site_fract_x\nNa1 0.0\n";
-        assert!(parse(small)
-            .unwrap_err()
-            .message
-            .contains("small-molecule CIF"));
+        assert!(parse(small).unwrap_err().message.contains("no atoms"));
 
         assert!(parse("HEADER    1ABC\n")
             .unwrap_err()

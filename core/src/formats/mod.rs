@@ -23,6 +23,7 @@ pub mod bcif;
 mod ccp4;
 pub mod cif;
 mod common;
+pub mod crystals;
 pub mod cube;
 mod dcd;
 pub mod dx;
@@ -42,6 +43,7 @@ pub mod sdf;
 mod stored;
 mod tpr;
 mod trr;
+pub mod vasp;
 mod xtc;
 pub mod xyz;
 
@@ -159,6 +161,13 @@ pub const FORMATS: &[Format] = &[
         name: "LAMMPS data",
         extensions: &["data", "lmp"],
         parse: Parse::Text(lammps::parse),
+        parse_all: None,
+        places: true,
+    },
+    Format {
+        name: "VASP POSCAR",
+        extensions: &["vasp", "poscar"],
+        parse: Parse::Text(vasp::parse),
         parse_all: None,
         places: true,
     },
@@ -290,13 +299,17 @@ pub fn is_placeless(path: &Path) -> bool {
 /// The format a path's extension names, in any case; for a gzipped file, the extension before
 /// `.gz`; or its name, as LAMMPS's examples name a data file (`data.peptide`).
 pub fn for_path(path: &Path) -> Option<&'static Format> {
-    let extension = inner_extension(path)?;
+    let extension = inner_extension(path).unwrap_or_default();
     let is_it = |f: &&Format| f.extensions.contains(&extension.as_str());
     let named = || {
-        let data = |f: &&Format| f.name == "LAMMPS data";
-        lammps_named(path, "data.")
-            .then(|| FORMATS.iter().find(data))
-            .flatten()
+        // (VASP's files have no ending at all: POSCAR, CONTCAR)
+        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("");
+        let of = match (lammps_named(path, "data."), vasp::is_named(name)) {
+            (true, _) => "LAMMPS data",
+            (_, true) => "VASP POSCAR",
+            _ => return None,
+        };
+        FORMATS.iter().find(|f| f.name == of)
     };
     FORMATS.iter().find(is_it).or_else(named)
 }
