@@ -833,8 +833,10 @@ END
 
 A domain is kept by where it lies in its protein, in UniProt's numbers, so that copies of a chain in an assembly
 and the same protein in another structure have it too; two chains whose domains end a residue apart have one
-domain, as far as either goes. What lies on a stretch of a chain that is of no protein of UniProt's is left out
-for that reason: the variable domains of an antibody, a tag. `domains FILE.json` reads them from a file of your
+domain, as far as either goes. A few residues of a domain that are of no protein of UniProt's, a tag's, are left
+out for that reason. A domain that is mostly of none, as the variable domains of an antibody are, is kept by
+its chain instead, `chain H 1-107` by the chain's own sequence from its first residue: it is that chain's
+alone, in a colour of its own, and the key tells several of one family apart by where each is. `domains FILE.json` reads them from a file of your
 own, as `www.ebi.ac.uk/pdbe/api/mappings/1iep` gives it. A prediction of AlphaFold's is no entry of the PDB's and
 has none here; UniProt's own domains of it are [features](#what-uniprot-says-of-a-protein): `feature domain`.
 

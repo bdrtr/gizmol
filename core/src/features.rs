@@ -189,7 +189,7 @@ impl Known {
 
 /// Why nothing is known of the proteins of `trajectory`, in words for someone who asked.
 fn none_known(trajectory: &Trajectory) -> String {
-    match trajectory.proteins.is_empty() {
+    match !trajectory.names_proteins() {
         true => "none of its chains is named as a protein of UniProt's".into(),
         false => "what UniProt says of its proteins is not here yet: `features` fetches it".into(),
     }

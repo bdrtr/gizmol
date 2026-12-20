@@ -71,12 +71,23 @@ impl Domain {
         let pieces = self.pieces.iter().map(|[from, to]| format!("{from}-{to}"));
         pieces.collect::<Vec<_>>().join(" ")
     }
+
+    /// What it lies along and where, in words: `P00520 242-493`; of one that lies along a chain of no
+    /// protein, the chain and its places in that: `chain H 1-107`.
+    pub fn along(&self) -> String {
+        match self.protein.as_str().split_once(':') {
+            Some((_, chain)) => format!("chain {chain} {}", self.placed()),
+            None => format!("{} {}", self.protein, self.placed()),
+        }
+    }
 }
 
 /// The domains of an entry of the Protein Data Bank's, out of PDBe's `answer` to `mappings/` and the entry's
 /// name, which has them along the chains: each along its protein, by the `stretches` of the chains that are
-/// stretches of proteins. What two chains of one protein both have is one domain. A part of a domain that is
-/// of no protein, a tag's, is left out.
+/// stretches of proteins. What two chains of one protein both have is one domain. A few residues of a domain
+/// that are of no protein, a tag's, are left out; one that is mostly of none, as an antibody's variable
+/// domain, lies along its chain taken as a protein of its own ([`Stretch::is_own`]), and is that chain's
+/// alone.
 #[doc(alias("SIFTS"))]
 pub fn stated(answer: &str, stretches: &[Stretch]) -> Result<Vec<Domain>, String> {
     let wrong = || String::from("this is not what PDBe answers for an entry's domains");
@@ -95,8 +106,9 @@ pub fn stated(answer: &str, stretches: &[Stretch]) -> Result<Vec<Domain>, String
                     Classified::Cath => text("topology").or(text("identifier")),
                 };
                 let mappings = family.get("mappings").and_then(|m| m.as_array());
-                // (the pieces of each domain: CATH names the domain a piece is of, Pfam has one a row)
-                let mut found: Vec<(String, Name, Vec<[u32; 2]>)> = Vec::new();
+                // (the pieces of each domain along its chain: CATH names the domain a piece is of, Pfam
+                // has one a row)
+                let mut along: Vec<(String, Name, Vec<[u32; 2]>)> = Vec::new();
                 for (row, mapping) in mappings.ok_or_else(wrong)?.iter().enumerate() {
                     let number = |end: &str| {
                         let place = mapping.get(end)?.get("residue_number")?.as_u64()?;
@@ -110,42 +122,71 @@ pub fn stated(answer: &str, stretches: &[Stretch]) -> Result<Vec<Domain>, String
                     };
                     let of = mapping.get("domain").and_then(|d| d.as_str());
                     let of = of.map_or(format!("{chain} {row}"), String::from);
-                    for stretch in stretches.iter().filter(|s| s.chain == chain) {
-                        let from = first.max(stretch.places[0]);
-                        let to = last.min(stretch.places[1]);
-                        if from > to {
-                            continue;
-                        }
-                        let along = |place: u32| stretch.at + place - stretch.places[0];
-                        let piece = [along(from), along(to)];
-                        let same = |d: &&mut (String, Name, Vec<[u32; 2]>)| {
-                            d.0 == of && d.1 == stretch.protein
-                        };
-                        match found.iter_mut().find(same) {
-                            Some(domain) => domain.2.push(piece),
-                            None => found.push((of.clone(), stretch.protein, vec![piece])),
-                        }
+                    let chain = Name::new(chain);
+                    let piece = [first.min(last), first.max(last)];
+                    match along.iter_mut().find(|d| d.0 == of && d.1 == chain) {
+                        Some(domain) => domain.2.push(piece),
+                        None => along.push((of, chain, vec![piece])),
                     }
                 }
-                for (_, protein, pieces) in found {
-                    let domain = Domain {
-                        by,
-                        accession: accession.clone(),
-                        name: name.unwrap_or_default().trim().to_string(),
-                        protein,
-                        // (stretches that follow one another without a gap are one piece)
-                        pieces: united(&pieces, &[]),
+                // Along its protein, where nearly all of it is of one; else along the chain itself.
+                let mut found: Vec<(Name, Vec<[u32; 2]>)> = Vec::new();
+                for (_, chain, places) in along {
+                    let length: u32 = places.iter().map(|[from, to]| to - from + 1).sum();
+                    let lie_along = |is_own: bool| {
+                        let mut pieces: Vec<(Name, [u32; 2])> = Vec::new();
+                        let of_chain = stretches.iter().filter(|s| s.chain == chain);
+                        for stretch in of_chain.filter(|s| s.is_own() == is_own) {
+                            for [first, last] in &places {
+                                let from = (*first).max(stretch.places[0]);
+                                let to = (*last).min(stretch.places[1]);
+                                if from <= to {
+                                    let at = |place: u32| stretch.at + place - stretch.places[0];
+                                    pieces.push((stretch.protein, [at(from), at(to)]));
+                                }
+                            }
+                        }
+                        pieces
                     };
-                    // What another chain of the protein has as well is the same domain, also where its
-                    // ends are a residue or two from the other's: the two are one, as far as either goes.
-                    let alike = |other: &&mut Domain| {
-                        let same = (other.by, &other.accession, other.protein);
-                        same == (domain.by, &domain.accession, domain.protein)
-                            && 2 * shared(other, &domain) >= other.length().min(domain.length())
+                    let of_proteins = lie_along(false);
+                    let covered: u32 = of_proteins
+                        .iter()
+                        .map(|(_, [from, to])| to - from + 1)
+                        .sum();
+                    let pieces = match length - covered.min(length) <= (length / 10).max(LEFT_OUT) {
+                        true => of_proteins,
+                        false => match lie_along(true) {
+                            own if own.is_empty() => of_proteins,
+                            own => own,
+                        },
                     };
-                    match domains.iter_mut().find(alike) {
-                        Some(other) => other.pieces = united(&other.pieces, &domain.pieces),
-                        None => domains.push(domain),
+                    for (protein, piece) in pieces {
+                        match found.iter_mut().find(|domain| domain.0 == protein) {
+                            Some(domain) => domain.1.push(piece),
+                            None => found.push((protein, vec![piece])),
+                        }
+                    }
+                    // (each domain of each chain by itself: two of a family in a chain are two)
+                    for (protein, pieces) in found.drain(..) {
+                        let domain = Domain {
+                            by,
+                            accession: accession.clone(),
+                            name: name.unwrap_or_default().trim().to_string(),
+                            protein,
+                            // (stretches that follow one another without a gap are one piece)
+                            pieces: united(&pieces, &[]),
+                        };
+                        // What another chain of the protein has as well is the same domain, also where its
+                        // ends are a residue or two from the other's: the two are one, as far as either goes.
+                        let alike = |other: &&mut Domain| {
+                            let same = (other.by, &other.accession, other.protein);
+                            same == (domain.by, &domain.accession, domain.protein)
+                                && 2 * shared(other, &domain) >= other.length().min(domain.length())
+                        };
+                        match domains.iter_mut().find(alike) {
+                            Some(other) => other.pieces = united(&other.pieces, &domain.pieces),
+                            None => domains.push(domain),
+                        }
                     }
                 }
             }
@@ -155,6 +196,10 @@ pub fn stated(answer: &str, stretches: &[Stretch]) -> Result<Vec<Domain>, String
     domains.sort_by_key(order);
     Ok(domains)
 }
+
+/// How many residues of a domain may be of no protein, for it to lie along its protein all the same,
+/// without them: a tag, a residue that UniProt has not. A tenth of it, where that is more.
+const LEFT_OUT: u32 = 5;
 
 /// How many amino acids two domains both have.
 fn shared(one: &Domain, other: &Domain) -> u32 {
@@ -183,7 +228,11 @@ fn united(one: &[[u32; 2]], other: &[[u32; 2]]) -> Vec<[u32; 2]> {
 /// Why no domains are known of `trajectory`, in words for someone who asked.
 fn none_known(trajectory: &Trajectory) -> String {
     match trajectory.proteins.is_empty() {
-        true => "none of its chains is named as a protein of UniProt's".into(),
+        true => {
+            "the file does not say where its residues are in their chains, as an mmCIF file does: \
+                 domains are laid along those"
+                .into()
+        }
         false => "the domains of its proteins are not here yet: `domains` fetches them".into(),
     }
 }
@@ -205,21 +254,23 @@ impl Trajectory {
         if of_protein.is_empty() {
             return atoms;
         }
-        let references = self.references();
-        let mut last = (Reference::default(), None);
-        for (atom, reference) in atoms.iter_mut().zip(&references) {
-            if reference.position == 0 {
-                continue;
+        // An atom's residue is of its protein, and of its chain taken as one: a domain lies along either.
+        for references in [self.references(), self.own_references()] {
+            let mut last = (Reference::default(), None);
+            for (atom, reference) in atoms.iter_mut().zip(&references) {
+                if reference.position == 0 || atom.is_some() {
+                    continue;
+                }
+                if *reference != last.0 {
+                    let domains = of_protein.get(&reference.protein);
+                    let has = |k: &&usize| self.domains[**k].has(reference.position);
+                    last = (
+                        *reference,
+                        domains.and_then(|d| d.iter().find(has)).copied(),
+                    );
+                }
+                *atom = last.1;
             }
-            if *reference != last.0 {
-                let domains = of_protein.get(&reference.protein);
-                let has = |k: &&usize| self.domains[**k].has(reference.position);
-                last = (
-                    *reference,
-                    domains.and_then(|d| d.iter().find(has)).copied(),
-                );
-            }
-            *atom = last.1;
         }
         atoms
     }
@@ -263,7 +314,7 @@ pub fn said(trajectory: &Trajectory) -> Result<String, String> {
             .domains
             .iter()
             .filter(|domain| domain.by == by)
-            .map(|d| format!("{} {} ({} {})", d.accession, d.name, d.protein, d.placed()))
+            .map(|d| format!("{} {} ({})", d.accession, d.name, d.along()))
             .collect();
         (!its.is_empty()).then(|| format!("{}: {}", by.name(), its.join(", ")))
     };
@@ -344,15 +395,30 @@ mod tests {
             table.lines().nth(2),
             Some("CATH,3.30.1350.10,Thionin-like,P01542,1-20 31-42,32")
         );
-        // Along the protein: with the chain a stretch further along it, so are they; and a part that is of
-        // no protein is left out.
+        // Along the protein: with the chain a stretch further along it, so are they, and the two residues
+        // that are then of no protein are left out.
+        let answer = include_str!("../tests/data/pdbe/1crn-mappings.json");
         let mut moved = t.proteins.clone();
-        (moved[0].places, moved[0].at) = ([11, 46], 111);
-        let further = stated(
-            include_str!("../tests/data/pdbe/1crn-mappings.json"),
-            &moved,
+        (moved[0].places, moved[0].at) = ([4, 46], 104);
+        let further = stated(answer, &moved).expect("it reads");
+        assert_eq!(
+            (further[0].protein.as_str(), &further[0].pieces),
+            ("P01542", &vec![[104, 145]])
         );
-        assert_eq!(further.expect("it reads")[0].pieces, [[111, 145]]);
+        // With most of a domain of no protein it lies along the chain itself, and is found there.
+        (moved[0].places, moved[0].at) = ([31, 46], 131);
+        let mut antibody = t.clone();
+        antibody.proteins = moved;
+        antibody.domains = stated(answer, &antibody.proteins).expect("it reads");
+        let of_pfam = &antibody.domains[0];
+        assert_eq!(
+            (of_pfam.protein.as_str(), &of_pfam.pieces),
+            ("1CRN:A", &vec![[2, 45]])
+        );
+        assert_eq!(of_pfam.along(), "chain A 2-45");
+        assert_eq!(selected(&antibody, "domain pfam"), Ok(44));
+        assert_eq!(selected(&antibody, "domain cath"), Ok(42));
+        assert_eq!(selected(&antibody, "uniprot 131-140"), Ok(10));
         // Before they are fetched, how to; what is no answer; an entry with none.
         let mut unasked = t.clone();
         unasked.domains.clear();

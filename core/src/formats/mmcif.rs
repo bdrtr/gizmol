@@ -388,6 +388,7 @@ impl Entry {
             trajectory.in_sequence = in_sequence;
         }
         trajectory.proteins = proteins;
+        trajectory.own_its_chains();
         trajectory.crystal = Crystal::stated(&group, cell, sites.rows().next().and_then(axes));
         Ok(trajectory)
     }

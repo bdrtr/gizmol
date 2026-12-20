@@ -23,8 +23,9 @@ any of them may change how something works.
   own, as a deposition gives it.
 - Domains, as Pfam and CATH have them: *domains* in the Show menu, or `domains`, fetches those of the entries
   shown; `colour pfam` and `colour cath` have each domain in a colour of its own, `domain PF00186` selects one
-  by its accession or name, and `domain-list` is the table. Sessions and scripts with these colourings are
-  refused by earlier versions.
+  by its accession or name, and `domain-list` is the table. An antibody's variable domains, which are of no
+  protein of UniProt's, are had by their chains. Sessions and scripts with these colourings are refused by
+  earlier versions.
 
 ## [0.7.0] — 2026-12-20
 

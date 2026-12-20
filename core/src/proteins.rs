@@ -14,16 +14,82 @@ use crate::tables::field;
 use crate::{Name, Trajectory};
 
 impl Trajectory {
+    /// Whether a file or SIFTS names a protein of UniProt's that a chain of it is of.
+    pub fn names_proteins(&self) -> bool {
+        self.proteins.iter().any(|stretch| !stretch.is_own())
+    }
+
     /// Where each atom's residue is in a protein of UniProt's, by its [stretches](Self::proteins); empty
     /// where it names no protein.
     pub fn references(&self) -> Vec<Reference> {
+        self.references_by(false)
+    }
+
+    /// Where each atom's residue is in its chain taken as a protein of its own ([`Stretch::is_own`]); empty
+    /// for a file that does not say where its residues are in their chains.
+    pub fn own_references(&self) -> Vec<Reference> {
+        self.references_by(true)
+    }
+
+    /// Has every chain stand for itself too: one stretch that is all of it, along itself, in place of those
+    /// it had so. Of a file as it was read, before copies are made of its chains.
+    pub fn own_its_chains(&mut self) {
+        self.proteins.retain(|stretch| !stretch.is_own());
         let count = self.elements.len();
-        if self.proteins.is_empty() || self.in_sequence.len() != count || self.labels.len() != count
+        if self.in_sequence.len() != count || self.labels.len() != count {
+            return;
+        }
+        let entry = self
+            .archived
+            .as_ref()
+            .map_or("", |archived| archived.id.as_str());
+        let mut ends: Vec<((usize, Name), [u32; 2])> = Vec::new();
+        for (atom, &place) in self
+            .in_sequence
+            .iter()
+            .enumerate()
+            .filter(|(_, place)| **place > 0)
         {
+            let chain = (self.structure_of(atom), self.labels[atom].chain);
+            match ends.last_mut().filter(|(last, _)| *last == chain) {
+                Some((_, [first, last])) => {
+                    (*first, *last) = ((*first).min(place), (*last).max(place))
+                }
+                None => match ends.iter_mut().find(|(other, _)| *other == chain) {
+                    Some((_, [first, last])) => {
+                        (*first, *last) = ((*first).min(place), (*last).max(place))
+                    }
+                    None => ends.push((chain, [place; 2])),
+                },
+            }
+        }
+        let own = ends
+            .into_iter()
+            .map(|((structure, chain), places)| Stretch {
+                structure,
+                chain,
+                places,
+                protein: format!("{}:{chain}", entry.to_ascii_uppercase())
+                    .as_str()
+                    .into(),
+                at: places[0],
+                is_checked: true,
+            });
+        self.proteins.extend(own);
+    }
+
+    fn references_by(&self, own: bool) -> Vec<Reference> {
+        let count = self.elements.len();
+        let any = self.proteins.iter().any(|stretch| stretch.is_own() == own);
+        if !any || self.in_sequence.len() != count || self.labels.len() != count {
             return Vec::new();
         }
         let mut of_chain: HashMap<(usize, Name), Vec<&Stretch>> = HashMap::new();
-        for stretch in &self.proteins {
+        for stretch in self
+            .proteins
+            .iter()
+            .filter(|stretch| stretch.is_own() == own)
+        {
             let chain = (stretch.structure, stretch.chain);
             of_chain.entry(chain).or_default().push(stretch);
         }
@@ -63,7 +129,10 @@ impl Trajectory {
         let (structure, chain) = (self.structure_of(atom), self.labels.get(atom)?.chain);
         let mut stretches = self.proteins.iter().filter(|stretch| {
             let is_along = (stretch.places[0]..=stretch.places[1]).contains(&place);
-            stretch.structure == structure && stretch.chain == chain && is_along
+            stretch.structure == structure
+                && stretch.chain == chain
+                && is_along
+                && !stretch.is_own()
         });
         stretches.next().map(|stretch| Reference {
             protein: stretch.protein,
@@ -201,7 +270,11 @@ pub fn said(trajectory: &Trajectory, proteins: &[Protein]) -> String {
     });
     let said = each.collect::<Vec<_>>().join(" · ");
     // Whose word that is: a file's own numbers are as old as the file.
-    let by = match trajectory.proteins.iter().all(|stretch| stretch.is_checked) {
+    let mut named = trajectory
+        .proteins
+        .iter()
+        .filter(|stretch| !stretch.is_own());
+    let by = match named.all(|stretch| stretch.is_checked) {
         true => "as SIFTS has them",
         false => "as the file says, which may be older than UniProt's numbers",
     };

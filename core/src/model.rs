@@ -159,6 +159,10 @@ impl Reference {
 }
 
 /// A stretch of a chain that is a stretch of a protein of UniProt's, one residue to one amino acid.
+///
+/// Each chain has one more, [its own](Self::is_own), that is all of it along itself: its "protein" is the
+/// entry and the chain, `1IGY:H`, and its numbers are the chain's places. What is said of a chain where it
+/// is of no protein, the domains of an antibody's variable part, is kept by that.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stretch {
     /// Which of the system's structures it is in, from 0.
@@ -175,6 +179,14 @@ pub struct Stretch {
     /// Whether SIFTS says so, which keeps up with UniProt, and not the file alone, whose numbers are as old
     /// as it is.
     pub is_checked: bool,
+}
+
+impl Stretch {
+    /// Whether it is a chain along itself, and of no protein of UniProt's: none of those has a colon in
+    /// its accession.
+    pub fn is_own(&self) -> bool {
+        self.protein.as_str().contains(':')
+    }
 }
 
 /// What a file says it is in the public archives.

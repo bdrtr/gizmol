@@ -128,6 +128,7 @@ pub fn load(files: &Files) -> Result<Watched, String> {
             // file's own numbers are as old as the file.
             if let Some(stretches) = crate::fetch::proteins_of(&paths[0]) {
                 read.proteins = stretches;
+                read.own_its_chains();
             }
             Arc::new(read)
         })

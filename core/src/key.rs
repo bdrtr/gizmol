@@ -267,7 +267,17 @@ impl<'a> Drawn<'a> {
                 let by = self.colouring.classified();
                 let of = self.colouring.domains(t);
                 let its: Vec<_> = t.domains.iter().filter(|d| Some(d.by) == by).collect();
-                let called = |k: usize| format!("{} {}", its[k].accession, its[k].name);
+                // (several of one family are told apart by where each is)
+                let called = |k: usize| {
+                    let alike = its
+                        .iter()
+                        .filter(|d| d.accession == its[k].accession)
+                        .count();
+                    match alike {
+                        1 => format!("{} {}", its[k].accession, its[k].name),
+                        _ => format!("{} {}, {}", its[k].accession, its[k].name, its[k].along()),
+                    }
+                };
                 let mut lines = self.grouped(|i| of[i], called, ["", ""]);
                 if self.grouping().any(|i| of[i].is_none()) {
                     lines.push(Entry::Colour(colour::OUTSIDE, "in no domain".into()));

@@ -826,7 +826,7 @@ impl View {
             }
             Table::Proteins(of) => {
                 let atoms = self.find(of)?.set.atoms;
-                if self.trajectory.proteins.is_empty() {
+                if !self.trajectory.names_proteins() {
                     return Err(gizmol_core::proteins::said(&self.trajectory, &[]));
                 }
                 Source::Proteins(self.trajectory.clone(), atoms)

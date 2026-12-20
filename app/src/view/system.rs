@@ -226,9 +226,6 @@ impl View {
     /// The domains of the entries of the PDB's that the structures shown are, by what their files say they
     /// are.
     fn entries_shown(&self) -> Result<Vec<Entry>, String> {
-        if self.trajectory.proteins.is_empty() {
-            return Err("none of its chains is named as a protein of UniProt's".into());
-        }
         let mut entries = Vec::new();
         for model in self.models.each() {
             let id = model
@@ -304,7 +301,7 @@ impl View {
         let mut proteins: Vec<String> = Vec::new();
         for stretch in &self.trajectory.proteins {
             let protein = stretch.protein.to_string();
-            if !protein.contains('-') && !proteins.contains(&protein) {
+            if !protein.contains('-') && !stretch.is_own() && !proteins.contains(&protein) {
                 proteins.push(protein);
             }
         }

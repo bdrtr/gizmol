@@ -26,7 +26,7 @@ sugars, on 17 December; where atoms are through a run, pockets, the radius of gy
 | What UniProt says of a protein, on its residues | UniProt's entries read with Python, SIFTS and gemmi | 3,198 features of 25 entries | all: the same place, the same words, as many residues of each in the structure |
 | What the wwPDB's validation report says of each residue | the same reports read with Python's XML reader | 6,873 residues of 12 entries | all: the same fit, agreement, clashes, geometry and verdicts |
 | The variants UniProt knows, with the residues there | UniProt's entries read with Python, SIFTS and gemmi | 1,203 lines of 25 entries | all: the same variant with the same residue of the same chain |
-| The domains of Pfam and CATH | PDBe's answer read with Python and gemmi | 82 families of 25 entries | 77 with as many residues; 40,114 of 41,150 residues: the rest lie where a chain is of no protein of UniProt's |
+| The domains of Pfam and CATH | PDBe's answer read with Python and gemmi | 82 families of 25 entries | 78 with as many residues; 41,162 residues where PDBe has 41,150 |
 | The base pairs of DNA and RNA | what the wwPDB's own files state (`_ndb_struct_na_base_pair`) | 564 pairs of 12 entries | 534, and of the 470 whose kind is stated every one of the same kind; 25 more that the files have not |
 | The interface of two chains: its area, its residues | PDBePISA | 18 interfaces of 8 entries, 1074 residues | areas 0.6 % smaller on average, 4.2 % apart at most; the residues the same but 28 of which hardly anything is buried |
 | The motions a run mostly makes | numpy, of what MDAnalysis reads; GROMACS 2026.3's `covar` | the first ten of two runs, 2172 frames | all: how much the atoms move along each, and where each frame is along the first five, to the 10⁻⁴ of the tables |
@@ -257,10 +257,12 @@ place, with the same words and the same count.
 
 `domain-list all` has how many residues of the file are in each domain. The same out of PDBe's
 `mappings/` answer, laid along the chains with gemmi (`~/.cache/gizmol-try/domains_check.py`), for the 25 entries
-above, per family of Pfam's and superfamily of CATH's: 77 of 82 have as many residues. gizmol keeps a domain by
-where it lies in its protein, and so has none where a chain is of no protein of UniProt's: the immunoglobulin
-folds of the three antibodies (1K4C, 1IGY, 1HZH) have 1,954 of CATH's 2,986 residues, their variable domains being
-of none, and two domains of 1TIM lack two residues each. In all 40,114 of 41,150 residues.
+above, per family of Pfam's and superfamily of CATH's: 78 of 82 have as many residues. gizmol keeps a domain by
+where it lies in its protein, so that two chains whose domains end a residue apart have one, as far as either
+goes: the immunoglobulin folds of two antibodies (1IGY, 1HZH) have 6 and 10 residues more than CATH's 1,288 and
+1,270 for that. Two domains of 1TIM lack two residues each, which are of no protein of UniProt's. In all 41,162
+residues where PDBe has 41,150. The variable domains of the antibodies, which are of no protein there, lie along
+their chains.
 
 ## The validation report
 
