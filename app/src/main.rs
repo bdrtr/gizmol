@@ -75,6 +75,7 @@
 //!                              --contacts-percent and --polar-contacts-percent, with the percentage
 //!                              of a run's frames that each is there in
 //! --pockets "protein"          the pockets between its atoms, each filled in a colour of its own
+//! --base-pairs "nucleic"       the hydrogen bonds between those of its bases that pair
 //! --measure "#12 to #40"        a distance drawn and written; of three atoms an angle, of four a
 //!                              dihedral
 //! --around "ligand"            only the residues within 5 Å of some of it
@@ -183,7 +184,7 @@ const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose
 [--background BACKGROUND] [--light LIGHT] [--outlines] [--depth-cue] [--key] [--size SIZE] \
 [--assembly NUMBER] [--neighbours 'within DISTANCE of SELECTION'] [--values 'TABLE column NAME from LOW to HIGH'] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--frames 'all, 1-20 or 1-1000 by 50'] [--plot SELECTION] [--pae 'FILE or ACCESSION'] [--ramachandran] [--rotamers] [--contact-map] [--interfaces] [--clusters 'SELECTION [within N]'] [--secondary SELECTION] [--pca SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--level 'LEVEL as SHAPE around SELECTION'] [--scale NUMBER] \
-[--label SELECTION] [--label-atoms SELECTION] [--contacts SELECTION] [--polar-contacts SELECTION] [--contacts-percent SELECTION] [--polar-contacts-percent SELECTION] [--pockets SELECTION] [--measure 'ATOM to ATOM...'] \
+[--label SELECTION] [--label-atoms SELECTION] [--contacts SELECTION] [--polar-contacts SELECTION] [--contacts-percent SELECTION] [--polar-contacts-percent SELECTION] [--pockets SELECTION] [--base-pairs SELECTION] [--measure 'ATOM to ATOM...'] \
 [--around SELECTION] [--select SELECTION] [--text-size SIZE] [--image OUT.png [--interface] | --film OUT.mp4 [--film-of turn|run|views] [--seconds SECONDS]] \
 [--run SCRIPT [--no-window]] [--pipe] | --test | --version | --help
   FILE: a structure, a trajectory, or a session saved by gizmol (.gizmol), opened by itself
@@ -351,6 +352,10 @@ fn parse(args: &[String]) -> Result<Job, String> {
                 };
                 let role = Role::Joined(which, arg.ends_with("percent"));
                 others.push(Part::new(selection(value(arg)?)?, role, 0));
+            }
+            "--base-pairs" => {
+                let of = selection(value("--base-pairs")?)?;
+                others.push(Part::new(of, Role::Paired, 0));
             }
             "--pockets" => {
                 let of = selection(value("--pockets")?)?;

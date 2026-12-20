@@ -195,6 +195,8 @@ pub enum Kind {
     Joined,
     /// The pockets drawn.
     Pockets,
+    /// The base pairs drawn.
+    Paired,
     /// The measurements, which are not parts but are let go like them.
     Measured,
 }

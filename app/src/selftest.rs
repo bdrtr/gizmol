@@ -3,6 +3,7 @@
 //! another molecule, refused when broken, and recovered — then a protein in a cartoon.
 
 mod assemblies;
+mod base_pairs;
 mod bends;
 mod chemistry;
 mod clusters;
@@ -689,6 +690,7 @@ pub fn run() -> bool {
     folds::check(&dir, &mut checks);
     motions::check(&dir, &mut checks);
     interface::check(&dir, &mut checks);
+    base_pairs::check(&dir, &mut checks);
     surface::check(&dir, &mut checks);
     checks.push((
         "all that is in a window is where it should be on a dense screen, what is written large",

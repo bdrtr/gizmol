@@ -185,6 +185,8 @@ pub struct View {
     pub bonds: Vec<(u32, u32)>,
     /// The contacts drawn, of the frame on the screen.
     pub contacts: Vec<Contact>,
+    /// The base pairs drawn.
+    pairs: Vec<gizmol_core::base_pairs::Pair>,
     /// What contacts are found by, once any are drawn.
     chemistry: Option<Arc<Chemistry>>,
     /// In how much of the run each of them is there.
@@ -404,6 +406,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         unknown: Vec::new(),
         bonds: Vec::new(),
         contacts: Vec::new(),
+        pairs: Vec::new(),
         chemistry: None,
         shares: Sharing::default(),
         rooms: rooms::Rooms::default(),

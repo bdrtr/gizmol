@@ -59,6 +59,8 @@ pub enum Role {
     Joined(Which, bool),
     /// The pockets between them are drawn ([`crate::pockets`]).
     Pockets,
+    /// The hydrogen bonds between those of their bases that pair are drawn ([`crate::base_pairs`]).
+    Paired,
 }
 
 impl Part {
@@ -89,7 +91,12 @@ impl Part {
     pub fn look(&self) -> Option<(Style, Colouring)> {
         match self.role {
             Role::Drawn(style, colouring) => Some((style, colouring)),
-            Role::Hidden | Role::Site | Role::Named(_) | Role::Joined(..) | Role::Pockets => None,
+            Role::Hidden
+            | Role::Site
+            | Role::Named(_)
+            | Role::Joined(..)
+            | Role::Pockets
+            | Role::Paired => None,
         }
     }
 }
@@ -105,6 +112,7 @@ impl Role {
             Role::Joined(which, false) => which.name().into(),
             Role::Joined(which, true) => format!("{}, percent", which.name()),
             Role::Pockets => "pockets".into(),
+            Role::Paired => "base pairs".into(),
         }
     }
 
@@ -120,6 +128,7 @@ impl Role {
             Role::Joined(Which::All, false),
             Role::Joined(Which::All, true),
             Role::Pockets,
+            Role::Paired,
         ];
         match others.into_iter().find(|role| role.text() == text) {
             Some(role) => Ok(role),
@@ -279,6 +288,26 @@ impl Scene {
         self.parts.len() < before
     }
 
+    /// Draws the base pairs of `of`, found in frame `frame`.
+    pub fn pair(&mut self, of: Selection, frame: usize) {
+        self.parts.retain(|p| p.role != Role::Paired || p.of != of);
+        self.parts.push(Part::new(of, Role::Paired, frame));
+    }
+
+    /// Draws no base pairs; whether there were any.
+    pub fn pair_nothing(&mut self) -> bool {
+        let before = self.parts.len();
+        self.parts.retain(|p| p.role != Role::Paired);
+        self.parts.len() < before
+    }
+
+    /// What the base pairs drawn are of, if some are.
+    pub fn paired(&self) -> Option<&Selection> {
+        let mut parts = self.parts.iter().rev();
+        let part = parts.find(|part| part.on && part.role == Role::Paired);
+        part.map(|part| &part.of)
+    }
+
     /// What the pockets drawn are between, if some are.
     pub fn hollowed(&self) -> Option<&Selection> {
         let mut parts = self.parts.iter().rev();
@@ -359,6 +388,7 @@ impl Scene {
             measures: Vec::new(),
             joined: Vec::new(),
             pockets: None,
+            paired: None,
         };
         for (k, part) in self.parts.iter().enumerate().filter(|(_, part)| part.on) {
             if let Some((style, _)) = part.look() {
@@ -390,6 +420,9 @@ impl Scene {
         let hollowed = self.parts.iter().enumerate().rev();
         let mut hollowed = hollowed.filter(|(_, part)| part.on && part.role == Role::Pockets);
         plan.pockets = hollowed.find_map(|(k, _)| plan.found[k].is_ok().then_some(k));
+        let paired = self.parts.iter().enumerate().rev();
+        let mut paired = paired.filter(|(_, part)| part.on && part.role == Role::Paired);
+        plan.paired = paired.find_map(|(k, _)| plan.found[k].is_ok().then_some(k));
         plan
     }
 }

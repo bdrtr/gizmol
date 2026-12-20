@@ -191,6 +191,10 @@ impl View {
                 self.toggle_pockets();
                 self.replan();
             }
+            Action::BasePairs => {
+                self.toggle_pairs()?;
+                self.replan();
+            }
             Action::Keep => {
                 let picked = self.picks().atoms();
                 let measured = Measured::new(&self.trajectory, &self.polymer, picked);

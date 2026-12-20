@@ -718,6 +718,7 @@ impl Replay {
             Role::Named(naming) => self.scene.write(of, Some(naming), frame),
             Role::Joined(which, percent) => self.scene.join(of, Some((which, percent)), frame),
             Role::Pockets => self.scene.hollow(of, frame),
+            Role::Paired => self.scene.pair(of, frame),
             Role::Site => {
                 self.scene.narrow(of, frame);
                 self.camera = None;

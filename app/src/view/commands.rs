@@ -161,6 +161,7 @@ impl View {
                         scene.join(of.clone(), Some((which, percent)), frame)
                     }
                     Role::Pockets => scene.hollow(of.clone(), frame),
+                    Role::Paired => scene.pair(of.clone(), frame),
                 });
                 if *role == Role::Site {
                     self.turn_about_site();
@@ -174,6 +175,7 @@ impl View {
                     Kind::Named => _ = scene.write_nothing(),
                     Kind::Joined => _ = scene.join_nothing(),
                     Kind::Pockets => _ = scene.hollow_nothing(),
+                    Kind::Paired => _ = scene.pair_nothing(),
                     Kind::Measured => scene.measures.clear(),
                 });
                 if was_site && *kind == Kind::Around {
@@ -770,6 +772,14 @@ impl View {
                 let sides = [first, second].map(|of| self.find(of).map(|found| found.set.atoms));
                 let [first, second] = sides;
                 Source::Interface(self.trajectory.clone(), [first?, second?], self.frame())
+            }
+            Table::BasePairs(of) => {
+                let atoms = self.find(of)?.set.atoms;
+                if self.polymer.nucleic.is_empty() {
+                    return Err("there is no DNA or RNA here".into());
+                }
+                let polymer = Arc::new(self.polymer.clone());
+                Source::BasePairs(self.trajectory.clone(), polymer, atoms, self.frame())
             }
             Table::Interfaces(of) => {
                 let atoms = self.find(of)?.set.atoms;

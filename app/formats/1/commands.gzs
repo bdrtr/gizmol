@@ -220,3 +220,10 @@ interface-list protein into interfaces.csv
 interfaces
 interfaces on
 interfaces off
+base-pairs
+base-pairs nucleic
+base-pairs nothing
+base-pair-list nucleic
+base-pair-list chain A into pairs.csv
+select paired
+select unpaired

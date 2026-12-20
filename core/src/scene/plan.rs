@@ -33,6 +33,8 @@ pub struct Plan {
     pub(super) joined: Vec<(usize, Which, bool)>,
     /// The part whose pockets are drawn, if one's are.
     pub(super) pockets: Option<usize>,
+    /// The part whose base pairs are drawn, if one's are.
+    pub(super) paired: Option<usize>,
     /// Each part's style and colouring.
     pub(super) looks: Vec<Option<(Style, Colouring)>>,
     /// What each part is of.
@@ -61,6 +63,11 @@ impl Plan {
     /// The atoms that the pockets drawn are between, if some are.
     pub fn hollowed(&self) -> Option<&[bool]> {
         self.found[self.pockets?].as_deref().ok()
+    }
+
+    /// The atoms whose base pairs are drawn, if some are.
+    pub fn paired(&self) -> Option<&[bool]> {
+        self.found[self.paired?].as_deref().ok()
     }
 
     /// Whether any contacts are drawn.

@@ -112,6 +112,8 @@ const LINES: &[&str] = &[
     "pockets 12",
     "pockets protein",
     "pockets nothing",
+    "base-pairs nucleic",
+    "base-pairs nothing",
     "pockets",
     "label nothing",
     "part 1 off",

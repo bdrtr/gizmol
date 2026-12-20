@@ -172,6 +172,8 @@ pub enum Action {
     Share,
     /// Draws the pockets between what is selected, or the proteins, DNA and RNA; or no more.
     Pockets,
+    /// Draws the base pairs of what is selected, or of all the DNA and RNA; or no more.
+    BasePairs,
     /// Keeps the measurement between the atoms picked on the molecule.
     Keep,
     /// Shows the sequence panel, or hides it.
@@ -383,6 +385,7 @@ impl Action {
             Action::Name => "label",
             Action::Contacts => "contacts",
             Action::Pockets => "pockets",
+            Action::BasePairs => "base-pairs",
             Action::Share => "contacts-percent",
             Action::Keep => "measure",
             Action::Sequence => "panel sequence",
@@ -496,6 +499,7 @@ impl Action {
             Action::Name => "its residues' names, its atoms', none",
             Action::Contacts => "its hydrogen bonds, all its contacts, none",
             Action::Pockets => "pockets: the room between its atoms",
+            Action::BasePairs => "base pairs: which base holds which",
             Action::Share => "in how much of the run each is there",
             Action::Keep => "keep what is measured",
             Action::Sequence => "sequence",
@@ -858,6 +862,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::Contacts,
                 Action::Share,
                 Action::Pockets,
+                Action::BasePairs,
                 Action::Keep,
                 Action::NextAssembly,
                 Action::Neighbours,

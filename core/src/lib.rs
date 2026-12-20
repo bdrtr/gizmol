@@ -60,6 +60,7 @@
 pub mod aligned_error;
 pub mod area;
 pub mod assembly;
+pub mod base_pairs;
 pub mod bead;
 pub mod bonds;
 pub mod borders;

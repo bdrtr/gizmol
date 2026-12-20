@@ -15,7 +15,9 @@ use gizmol_core::motion::followed_in;
 use gizmol_core::notes::Measured;
 use gizmol_core::polymer::Polymer;
 use gizmol_core::select::Selection;
-use gizmol_core::{gyration, map_fit, pockets, rotamers, secondary, tables, Trajectory};
+use gizmol_core::{
+    base_pairs, gyration, map_fit, pockets, rotamers, secondary, tables, Trajectory,
+};
 
 use crate::host::Pending;
 use crate::measuring::{self, Alike, Counted, Moved, Of, SHARE};
@@ -51,6 +53,8 @@ pub enum Table {
     Crossing(Selection, Selection),
     /// Every interface between two chains of something that touch, in the frame shown.
     Interfaces(Selection),
+    /// The base pairs of something's DNA and RNA, in the frame shown.
+    BasePairs(Selection),
     /// How compact something is in every frame: its radius of gyration.
     Gyration(Selection),
     /// Which of its amino acids are in a helix or a strand in every frame.
@@ -115,6 +119,8 @@ pub enum Source {
         Vec<bool>,
         usize,
     ),
+    /// The base pairs of this that have one of these atoms, in a frame.
+    BasePairs(Arc<Trajectory>, Arc<Polymer>, Vec<bool>, usize),
     /// The radius of gyration of these atoms of this, each with its mass, in every frame.
     Gyration(Arc<Trajectory>, Vec<(u32, f64)>),
     /// The helices and strands of this in every frame, of the amino acids with one of these atoms.
@@ -197,6 +203,11 @@ impl Source {
                 let (radii, times): (Vec<_>, Vec<_>) =
                     measuring::each_frame(of, measure).await.into_iter().unzip();
                 tables::over_frames(measuring::GYRATION, &radii, &times)
+            }
+            Source::BasePairs(of, polymer, marked, frame) => {
+                measuring::have_frame(of, *frame).await;
+                let pairs = base_pairs::of(of, polymer, of.frames.at(*frame).exact());
+                base_pairs::table(of, marked, &pairs)
             }
             Source::Interfaces(of, polymer, chemistry, marked, frame) => {
                 measuring::have_frame(of, *frame).await;

@@ -4,7 +4,7 @@ What gizmol works out, beside what other programs say of the same entries of the
 where they do. Anyone can repeat it; how is said under each.
 
 Last done on 11 December 2026; contacts, atoms written, maps, the fit to them and what is selected laid over another, on 16 December;
-sugars, on 17 December; where atoms are through a run, pockets, the radius of gyration, helices and strands, how long hydrogen bonds last, the motions of a run, and interfaces, on 20 December.
+sugars, on 17 December; where atoms are through a run, pockets, the radius of gyration, helices and strands, how long hydrogen bonds last, the motions of a run, interfaces and base pairs, on 20 December.
 
 | | Against | On | The same |
 |---|---|---|---|
@@ -22,6 +22,7 @@ sugars, on 17 December; where atoms are through a run, pockets, the radius of gy
 | The predicted aligned error | numpy | a dimer by ColabFold, five models, and p53 of AlphaFold's database | all, to 6·10⁻⁷ Å |
 | Where atoms are through a run | MDAnalysis 2.11.0; numpy, of what MDAnalysis reads | 553,185 atoms counted in 171 frames, and 127,440 in 10; 494,190 with the frames laid over one another | every one in the same cell; all but 3 |
 | Pockets: which, between which atoms, how large | fpocket 4.2.5 | 517 pockets of 17 entries | all found; 514 of the very same spheres and atoms; volumes 0.8 % apart, as far as its Monte Carlo goes |
+| The base pairs of DNA and RNA | what the wwPDB's own files state (`_ndb_struct_na_base_pair`) | 564 pairs of 12 entries | 534, and of the 470 whose kind is stated every one of the same kind; 25 more that the files have not |
 | The interface of two chains: its area, its residues | PDBePISA | 18 interfaces of 8 entries, 1074 residues | areas 0.6 % smaller on average, 4.2 % apart at most; the residues the same but 28 of which hardly anything is buried |
 | The motions a run mostly makes | numpy, of what MDAnalysis reads; GROMACS 2026.3's `covar` | the first ten of two runs, 2172 frames | all: how much the atoms move along each, and where each frame is along the first five, to the 10⁻⁴ of the tables |
 | How long hydrogen bonds last through a run | numpy, of what MDAnalysis reads | 52 pairs of residues in 2172 frames of two runs | all: in how many frames, how many times formed, how long |
@@ -223,6 +224,17 @@ laid by all, and of each chain by each. numpy has the same of the file for the f
 and 145 residues, and for AlphaFold's P04637, and gemmi has the same residues in the same order. The square
 drawn is the one that ColabFold drew of it, the same way up. AlphaFold 3's files are read as their description
 says they are; no real one was at hand.
+
+## Base pairs
+
+`base-pair-list nucleic into pairs.csv` has which bases pair. The mmCIF files of the archive state the same
+(`_ndb_struct_na_base_pair`, with Saenger's class of each where it is known: 19 and 20 are Watson and Crick's, 28
+the wobble of G and U). Of 1BNA, 1D66, 1AOI, 1EHZ, 4TNA, 6TNA, 1EVV, 1GID, 1HMH, 1MME, 1RTD and 1TUP, a double helix
+of twelve, a nucleosome, transfer RNAs and ribozymes among them, the files state 564 pairs: gizmol has 534 of them,
+and of the 470 whose class is stated, every one as the same kind. The 30 it has not it leaves out by its own
+rule, two nitrogens or oxygens within 3.6 Å of one another and the bases in about one plane; which of the two it
+was in each was not looked into. It has 25 that the files have not, 13 of them in 1GID, all of some other kind. With a reach of 4 Å in place of 3.6, 16 more of
+the stated ones are found, and 10 more that are not stated; four are then of another kind than is stated.
 
 ## Interfaces
 

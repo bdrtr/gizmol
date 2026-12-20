@@ -260,7 +260,7 @@ give, or why not is said.
 - [x] What crosses it: the hydrogen bonds and salt bridges between the two, counted and listed.
 - [x] All the interfaces of what is shown at once: each two chains that touch, how large and how held, in the
       window; a click selects one.
-- [ ] The base pairs of DNA and RNA: which base pairs with which and how, drawn, selected, and as a table.
+- [x] The base pairs of DNA and RNA: which base pairs with which and how, drawn, selected, and as a table.
 
 ## Not in 1.x
 

@@ -76,6 +76,7 @@ pub(super) fn refresh(world: &mut World, view: &mut View) {
         view.noted = noted;
         let on = view.on_screen();
         view.find_contacts(&on);
+        view.find_pairs(&on);
         let measures = view.scene.measures.iter().map(|m| m.on);
         let (system, at) = ((&*view.trajectory, &*on.plan), (on.frame, on.centre));
         let lines = (measures, &view.contacts[..], view.shares.found());
@@ -224,6 +225,68 @@ impl View {
         let chemistry = self.chemistry();
         let now = self.trajectory.frames.at(on.frame);
         self.contacts = on.plan.joining().contacts(&chemistry, now.exact());
+    }
+
+    /// Finds the base pairs drawn of what is `on` the screen, and the hydrogen bonds that hold them, which
+    /// are drawn with the contacts.
+    fn find_pairs(&mut self, on: &Placed) {
+        self.pairs.clear();
+        let Some(marked) = on.plan.paired() else {
+            return;
+        };
+        let chemistry = self.chemistry();
+        let (t, polymer) = (&self.trajectory, &self.polymer);
+        let now = t.frames.at(on.frame);
+        let pairs = gizmol_core::base_pairs::of(t, polymer, now.exact());
+        let is_wanted = |pair: &gizmol_core::base_pairs::Pair| {
+            pair.traces.iter().any(|&atom| marked[atom as usize])
+        };
+        let bonds = gizmol_core::base_pairs::joining(t, polymer, &pairs, marked);
+        self.contacts
+            .extend(bonds.contacts(&chemistry, now.exact()));
+        self.pairs = pairs.into_iter().filter(is_wanted).collect();
+    }
+
+    /// What the HUD says of the base pairs drawn.
+    pub fn pairs_said(&self) -> Option<String> {
+        let of = self.scene.paired()?;
+        let of = match of.is_all() {
+            true => "all".into(),
+            false => crate::hud::for_a_line(of.text()),
+        };
+        Some(format!(
+            "base pairs of {of}: {}",
+            gizmol_core::base_pairs::said(&self.pairs)
+        ))
+    }
+
+    /// The base pairs drawn.
+    pub fn pairs(&self) -> &[gizmol_core::base_pairs::Pair] {
+        &self.pairs
+    }
+
+    /// Draws the base pairs of what is selected or, with nothing, of all the DNA and RNA; or no more, where
+    /// those are drawn.
+    pub(super) fn toggle_pairs(&mut self) -> Result<(), String> {
+        let (of, frame) = match self.selected.found() {
+            Some(found) => (found.of.clone(), found.frame),
+            None => {
+                if self.scene.pair_nothing() {
+                    return Ok(());
+                }
+                if self.polymer.nucleic.is_empty() {
+                    return Err("there is no DNA or RNA here".into());
+                }
+                let nucleic = Selection::parse("nucleic").map_err(|e| e.to_string())?;
+                (nucleic, self.frame())
+            }
+        };
+        match self.scene.paired() == Some(&of) {
+            true => _ = self.scene.pair_nothing(),
+            false => self.scene.pair(of, frame),
+        }
+        self.selected.move_part(|_| None);
+        Ok(())
     }
 
     /// Atom `atom`'s ball where it is on the screen; none where that frame does not have it.

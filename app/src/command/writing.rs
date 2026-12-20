@@ -92,6 +92,7 @@ impl Display for Command {
                     Kind::Named => "label",
                     Kind::Joined => "contacts",
                     Kind::Pockets => "pockets",
+                    Kind::Paired => "base-pairs",
                     Kind::Measured => "measure",
                 };
                 write!(f, "{word} nothing")
@@ -187,6 +188,7 @@ impl Display for Command {
                     Table::Touching(of) => write!(f, "touching {}", of.text()),
                     Table::Pockets(of) => write!(f, "pocket-list {}", of.text()),
                     Table::Interfaces(of) => write!(f, "interface-list {}", of.text()),
+                    Table::BasePairs(of) => write!(f, "base-pair-list {}", of.text()),
                     Table::Crossing(first, second) => {
                         write!(
                             f,
@@ -284,6 +286,7 @@ fn word_of(role: Role) -> &'static str {
         Role::Joined(Which::Polar, false) => "polar-contacts",
         Role::Joined(Which::Polar, true) => "polar-contacts-percent",
         Role::Pockets => "pockets",
+        Role::Paired => "base-pairs",
     }
 }
 

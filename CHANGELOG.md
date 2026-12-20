@@ -49,6 +49,10 @@ any of them may change how something works.
   It says what crosses the interface too, how many hydrogen bonds, salt bridges and other contacts, and
   `interface-contacts` lists them. *Interfaces* in the Show menu, `interfaces on` or `--interfaces`, has every two
   chains that touch as a square and a list, where a click selects the residues at one; `interface-list` is the table.
+- The base pairs of DNA and RNA: *base pairs* in the Show menu, `base-pairs nucleic` or `--base-pairs nucleic`, finds
+  which base holds which and whether as Watson and Crick's, as a wobble or otherwise, and draws what holds each pair.
+  `paired` and `unpaired` select by it, and `base-pair-list` has the pairs as a table. Sessions and scripts with base
+  pairs are refused by earlier versions.
 
 ## [0.6.0] — 2026-12-16
 

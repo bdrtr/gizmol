@@ -92,6 +92,20 @@ impl System<'_> {
                     })
                     .collect()
             }
+            Expression::Paired(is_paired) => {
+                self.needs_names()?;
+                let now = t.frames.at(self.frame);
+                let pairs = crate::base_pairs::of(t, self.polymer, now.exact());
+                let paired = crate::base_pairs::paired(t, self.polymer, &pairs);
+                let mut atoms = vec![false; count];
+                let nucleotides = self.polymer.nucleic.iter().flat_map(|s| &s.nucleotides);
+                for nucleotide in nucleotides {
+                    if paired[nucleotide.c4 as usize] == *is_paired {
+                        mark(&mut atoms, &nucleotide.atoms);
+                    }
+                }
+                atoms
+            }
             Expression::Structure(kind) => {
                 self.needs_names()?;
                 let mut atoms = vec![false; count];

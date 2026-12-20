@@ -101,6 +101,8 @@ enum Expression {
     None,
     Kind(Kind),
     Sugar,
+    /// The nucleotides whose bases pair with another's, or those of DNA and RNA whose do not.
+    Paired(bool),
     Backbone,
     Sidechain,
     Structure(Secondary),

@@ -115,6 +115,7 @@ The words:
 | `water`, `ion` | an ion is a residue of one atom |
 | `ligand` | everything else: cofactors, drugs, sugars, lipids |
 | `sugar` | of those, the sugars that [have a symbol](#sugars-as-symbols) |
+| `paired`, `unpaired` | of DNA and RNA, the nucleotides whose bases [pair with another's](#base-pairs), and those whose do not |
 | `neighbours` | what [the crystal has beside it](#what-a-crystal-has-beside-it), where that is shown |
 | `backbone`, `sidechain` | of proteins; of DNA and RNA, the sugars and phosphates, and the bases |
 | `helix`, `strand`, `coil` | of proteins, as drawn in the frame |
@@ -726,6 +727,24 @@ row of a table.
 The two parts are whatever is said: two chains, a protein and its DNA, a ligand and all else (`ligand with
 protein`). Areas depend on how wide atoms are taken to be; gizmol's are the elements' own, and PISA's are within a
 few percent of them.
+
+## Base pairs
+
+Which base of a DNA or an RNA holds which is its base pairs: the rungs of a double helix, and the pairs that fold
+an RNA. *Base pairs: which base holds which*, in the Show menu, `base-pairs nucleic` or `--base-pairs nucleic`,
+finds them among what is selected, or all the DNA and RNA, and draws the hydrogen bonds that hold each pair, between
+the two bases alone; the corner says how many there are, and of which kinds. Again, and they are gone.
+
+Two bases are a pair if they lie in about one plane, neither over the other, with two or more of their nitrogens
+and oxygens within 3.6 Å of one another. A pair is **Watson–Crick** where it is held as theirs are, A with U or
+T, G with C; a **wobble** where G holds U a step along; and of some **other** kind else, as those of Hoogsteen and
+the pairs in the corners of a folded RNA. What a base is goes by its atoms, so a modified base is what it was made
+of. `paired` selects the nucleotides that are in a pair and `unpaired` the others, the loops and bulges of an
+RNA: `draw unpaired as licorice`. `base-pair-list nucleic into pairs.csv` has each pair as a row.
+
+```bash
+gizmol 1ehz --base-pairs nucleic --draw "unpaired as licorice" --image trna.png
+```
 
 ## How far to trust a prediction
 
@@ -1412,12 +1431,12 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | A prediction | `pae`, `pae FILE`, `pae P69905` or `pae off`: [how far to trust it](#how-far-to-trust-a-prediction), in the window |
 | A protein | `ramachandran on` or `off`: [which residues are doubtful](#which-residues-are-doubtful), in the window; `rotamers on` or `off`, which [side chains](#and-their-side-chains) are; `backbone SELECTION` and `side-chains SELECTION`, the same as tables |
 | All of it | `style cartoon`, `colour chain`, `colour orange`, `values FILE column NAME from LOW to HIGH` or `off`, `clear` |
-| Some of it | `draw SELECTION as STYLE, COLOURING`, `hide`, `label`, `label-atoms`, `contacts` and `polar-contacts SELECTION`, `contacts-percent` and `polar-contacts-percent SELECTION` with [how much of a run each is there](#through-a-run), `pockets SELECTION` for [the room between its atoms](#pockets-and-cavities), `around SELECTION` for the residues within 5 Å, `site SELECTION` for itself alone; `hide nothing`, and so on, takes those away |
+| Some of it | `draw SELECTION as STYLE, COLOURING`, `hide`, `label`, `label-atoms`, `contacts` and `polar-contacts SELECTION`, `contacts-percent` and `polar-contacts-percent SELECTION` with [how much of a run each is there](#through-a-run), `pockets SELECTION` for [the room between its atoms](#pockets-and-cavities), `base-pairs SELECTION` for [which base holds which](#base-pairs), `around SELECTION` for the residues within 5 Å, `site SELECTION` for itself alone; `hide nothing`, and so on, takes those away |
 | What is in the list | `part 2 off`, `on`, `up`, `down`, `remove` or `as licorice, chain`; `list` says what there is |
 | Selected | `select SELECTION` or `nothing`, `extend around` or `chains`, `invert`; `style` and `colour` are then for that |
 | Measured | `measure ATOM to ATOM`, of three an angle, of four a dihedral; `measurement 1 off`, `on` or `remove` |
 | Area | `area SELECTION`, what water can touch of it in Å²; `areas` of each residue, `follow-area` in every frame; `interface SELECTION with SELECTION`, [how much two parts bury](#what-holds-a-complex-together) of one another, `interface-residues` the residues there, and `interface-contacts` what crosses between them; `interfaces on` or `off`, every two chains that touch, in the window, and `interface-list SELECTION` the same as a table |
-| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-gyration SELECTION`, [how compact](#how-a-run-moves) it is in every frame; `follow-secondary SELECTION`, its helices and strands in every frame; `modes SELECTION`, the motions it mostly makes, and `follow-modes SELECTION`, each frame along them; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `pocket-list SELECTION`, the pockets between its atoms; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
+| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-gyration SELECTION`, [how compact](#how-a-run-moves) it is in every frame; `follow-secondary SELECTION`, its helices and strands in every frame; `modes SELECTION`, the motions it mostly makes, and `follow-modes SELECTION`, each frame along them; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `pocket-list SELECTION`, the pockets between its atoms; `base-pair-list SELECTION`, the base pairs of its DNA and RNA; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
 | Atoms, for others | `write SELECTION into FILE.pdb` or `.cif`, [where they are shown](#atoms-for-other-programs) |
 | What is drawn, for others | `export FILE.glb` or `.stl`, [a 3D model](#a-3d-model-for-slides-and-printers) |
 | Maps | `q-scores SELECTION into FILE.csv`, [how well each residue fits](#how-well-a-model-fits) the density shown; `level ±3 as lines`, `both-sides on`, `near SELECTION` or `nothing`, `scale 5` or `usual`, `map 1 off`; with `of 2:` before the rest, the second map |
@@ -1559,6 +1578,7 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 --label-atoms "SELECTION"                           its atoms'
 --contacts "SELECTION"                              its contacts with the rest, all kinds
 --pockets "SELECTION"                               the pockets between its atoms, each in a colour
+--base-pairs "SELECTION"                            the hydrogen bonds between those of its bases that pair
 --polar-contacts "SELECTION"                        its hydrogen bonds and salt bridges
 --contacts-percent, --polar-contacts-percent        the same, with the percentage of a run's frames that
                                                     each is there in

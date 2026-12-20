@@ -261,6 +261,12 @@ pub(super) const WORDS: &[Word] = &[
         },
     ),
     word(
+        "base-pairs",
+        "SELECTION or nothing",
+        "draws the hydrogen bonds between those of its bases that pair",
+        |rest| have(rest, Role::Paired, Kind::Paired),
+    ),
+    word(
         "pockets",
         "SELECTION or nothing",
         "draws the pockets between its atoms, each in a colour, the largest first",
@@ -590,6 +596,12 @@ pub(super) const WORDS: &[Word] = &[
         "on or off",
         "which chains lie against which, how large each interface is and how held, as a square",
         |rest| turn(Action::Interfaces, rest),
+    ),
+    word(
+        "base-pair-list",
+        "SELECTION [into FILE.csv]",
+        "a table of the base pairs of its DNA and RNA: which nucleotide with which, and how held",
+        |rest| read_table(rest, |of| Ok(Table::BasePairs(selection(of)?))),
     ),
     word(
         "interface-list",
