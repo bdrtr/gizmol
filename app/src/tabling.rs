@@ -7,6 +7,7 @@ use std::sync::Arc;
 use gizmol_core::area::Open;
 use gizmol_core::contact_map::{ContactMap, Row};
 use gizmol_core::displaced::Like;
+use gizmol_core::interface::Interface;
 use gizmol_core::map::Map;
 use gizmol_core::measure::Measure;
 use gizmol_core::motion::followed_in;
@@ -43,6 +44,8 @@ pub enum Table {
     Touching(Selection),
     /// The pockets between something's atoms, in the frame shown.
     Pockets(Selection),
+    /// The residues at the interface of something with something else, in the frame shown.
+    Interface(Selection, Selection),
     /// How compact something is in every frame: its radius of gyration.
     Gyration(Selection),
     /// Which of its amino acids are in a helix or a strand in every frame.
@@ -95,6 +98,8 @@ pub enum Source {
     Contacts(Counted),
     /// The pockets between these atoms of this, in a frame.
     Pockets(Arc<Trajectory>, Vec<bool>, usize),
+    /// The interface of these atoms of this with those, in a frame.
+    Interface(Arc<Trajectory>, [Vec<bool>; 2], usize),
     /// The radius of gyration of these atoms of this, each with its mass, in every frame.
     Gyration(Arc<Trajectory>, Vec<(u32, f64)>),
     /// The helices and strands of this in every frame, of the amino acids with one of these atoms.
@@ -177,6 +182,10 @@ impl Source {
                 let (radii, times): (Vec<_>, Vec<_>) =
                     measuring::each_frame(of, measure).await.into_iter().unzip();
                 tables::over_frames(measuring::GYRATION, &radii, &times)
+            }
+            Source::Interface(of, [first, second], frame) => {
+                measuring::have_frame(of, *frame).await;
+                Interface::of(of, first, second, *frame)?.table(of)
             }
             Source::Pockets(of, marked, frame) => {
                 measuring::have_frame(of, *frame).await;

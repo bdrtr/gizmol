@@ -16,6 +16,7 @@ mod finish;
 mod fit;
 mod folds;
 mod history;
+mod interface;
 mod maps;
 mod menus;
 mod motions;
@@ -687,6 +688,7 @@ pub fn run() -> bool {
     pockets::check(&dir, &mut checks);
     folds::check(&dir, &mut checks);
     motions::check(&dir, &mut checks);
+    interface::check(&dir, &mut checks);
     surface::check(&dir, &mut checks);
     checks.push((
         "all that is in a window is where it should be on a dense screen, what is written large",

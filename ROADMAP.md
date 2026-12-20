@@ -244,6 +244,24 @@ every number shown for it is the one that GROMACS or MDAnalysis gives, or why no
 - [x] The motions it mostly makes: the principal components of its alpha carbons, how much of all its
       motion each is, the run along the first two, and each drawn as arrows and played.
 
+## 1.8 — What holds a complex together
+
+Two chains that lie against one another are shown, and their contacts are drawn if one is selected. How much of
+each the other covers, which residues that is, what crosses between them, and which base of a double helix
+pairs with which, is asked of PISA and of DSSR today.
+
+**Done when** someone with a complex can say from gizmol alone which residues of two chains are at their
+interface, how much area it buries and what holds it, of every pair of chains that touch; and which bases of
+a DNA or an RNA pair, and how. Every number shown for it is the one that PDBePISA or the wwPDB's own files
+give, or why not is said.
+
+- [x] The interface between two parts: its residues, how much of each the other buries, and its area; as a
+      table, and selected.
+- [ ] What crosses it: the hydrogen bonds and salt bridges between the two, counted and listed.
+- [ ] All the interfaces of what is shown at once: each two chains that touch, how large and how held, in the
+      window; a click selects one.
+- [ ] The base pairs of DNA and RNA: which base pairs with which and how, drawn, selected, and as a table.
+
 ## Not in 1.x
 
 Building and editing molecules, docking, running simulations: others do these well, and gizmol
@@ -274,3 +292,6 @@ ligand drawn flat.
 1.7 is for those who run simulations again, the owner's choice among four (20 December 2026): the other three were
 what holds a complex together, what the databases know of an entry, and materials. From the smallest to the largest,
 as 1.6; each has GROMACS and MDAnalysis to be held against.
+
+1.8 is the second of those four, chosen next (20 December 2026). It builds on what there is, the area water can
+touch and the contacts, so the two small ones first; the base pairs last, as they are a thing of their own.

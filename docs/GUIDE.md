@@ -690,6 +690,28 @@ happens halfway is made up. For that there are simulations.
 - An end of a chain that lies elsewhere altogether, and now and then the end of a side chain that turns half round,
   may go there in a jump halfway.
 
+## What holds a complex together
+
+Two chains that lie against one another keep water from part of each: that is their interface.
+`interface chain A with chain B`, in the command line (Enter) or a script, says how large it is and selects the
+residues at it, of both chains, to narrow to them (N), draw their contacts (X) or write them down:
+
+```text
+interface protein and chain A with protein and chain D
+```
+
+For barnase and barstar (1BRS) it answers `interface: 778.1 Å²`, and what is buried of each, in how many residues.
+What one part buries of the other is the area water can touch of it by itself, less what it can still touch with
+the other beside it; the interface's area is half of what the two bury of one another, as PISA has it, and a
+residue is at the interface if any of it is buried. Water is of neither part, whatever chain its file gives it:
+say `protein and chain A` where a chain's ligands and ions are not to count either.
+`interface-residues chain A with chain B into interface.csv` has each residue at it, with how much of it water can
+touch in its own part alone and how much of that is buried.
+
+The two parts are whatever is said: two chains, a protein and its DNA, a ligand and all else (`ligand with
+protein`). Areas depend on how wide atoms are taken to be; gizmol's are the elements' own, and PISA's are within a
+few percent of them.
+
 ## How far to trust a prediction
 
 AlphaFold says two things about what it predicts. How sure it is of each residue's surroundings is its pLDDT, which
@@ -1379,7 +1401,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | What is in the list | `part 2 off`, `on`, `up`, `down`, `remove` or `as licorice, chain`; `list` says what there is |
 | Selected | `select SELECTION` or `nothing`, `extend around` or `chains`, `invert`; `style` and `colour` are then for that |
 | Measured | `measure ATOM to ATOM`, of three an angle, of four a dihedral; `measurement 1 off`, `on` or `remove` |
-| Area | `area SELECTION`, what water can touch of it in Å²; `areas` of each residue, `follow-area` in every frame |
+| Area | `area SELECTION`, what water can touch of it in Å²; `areas` of each residue, `follow-area` in every frame; `interface SELECTION with SELECTION`, [how much two parts bury](#what-holds-a-complex-together) of one another, and `interface-residues` the residues there |
 | Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-gyration SELECTION`, [how compact](#how-a-run-moves) it is in every frame; `follow-secondary SELECTION`, its helices and strands in every frame; `modes SELECTION`, the motions it mostly makes, and `follow-modes SELECTION`, each frame along them; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `pocket-list SELECTION`, the pockets between its atoms; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
 | Atoms, for others | `write SELECTION into FILE.pdb` or `.cif`, [where they are shown](#atoms-for-other-programs) |
 | What is drawn, for others | `export FILE.glb` or `.stl`, [a 3D model](#a-3d-model-for-slides-and-printers) |

@@ -566,6 +566,26 @@ pub(super) const WORDS: &[Word] = &[
         |rest| Ok(Command::Area(bare(rest)?)),
     ),
     word(
+        "interface",
+        "SELECTION with SELECTION",
+        "how large the interface of the two is, what each buries of the other; and selects its residues",
+        |rest| {
+            let (first, second) = pair(rest)?;
+            Ok(Command::Interface(first, second))
+        },
+    ),
+    word(
+        "interface-residues",
+        "SELECTION with SELECTION [into FILE.csv]",
+        "a table of the residues at the interface of the two, and how much of each is buried",
+        |rest| {
+            read_table(rest, |of| {
+                let (first, second) = pair(of)?;
+                Ok(Table::Interface(first, second))
+            })
+        },
+    ),
+    word(
         "areas",
         "SELECTION [beside SELECTION] [into FILE.csv]",
         "a table of that of each of its residues",

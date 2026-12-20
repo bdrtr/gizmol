@@ -325,6 +325,16 @@ impl View {
             Command::PocketDensity(of, out, cell) => {
                 self.write_density(of, out.clone(), *cell, true)?
             }
+            Command::Interface(first, second) => {
+                let sides = [first, second].map(|of| self.find(of).map(|found| found.set.atoms));
+                let [first, second] = sides;
+                let (t, frame) = (self.trajectory.clone(), self.frame());
+                let found = gizmol_core::interface::Interface::of(&t, &first?, &second?, frame)?;
+                if let Some(residues) = found.selected(&t) {
+                    self.select(&residues)?;
+                }
+                return Ok(format!("interface: {}", found.said(&t)));
+            }
             Command::Area(of) => {
                 let (_, open) = self.open_of(of)?;
                 let area = open.whole(&self.trajectory, self.frame());
@@ -748,6 +758,11 @@ impl View {
                     return Err(format!("{}: none of it has a mass", of.text()));
                 }
                 Source::Gyration(self.trajectory.clone(), weighed)
+            }
+            Table::Interface(first, second) => {
+                let sides = [first, second].map(|of| self.find(of).map(|found| found.set.atoms));
+                let [first, second] = sides;
+                Source::Interface(self.trajectory.clone(), [first?, second?], self.frame())
             }
             Table::Pockets(of) => {
                 let atoms = self.find(of)?.set.atoms;

@@ -174,6 +174,8 @@ pub enum Command {
     PocketDensity(Selection, PathBuf, f64),
     /// Says how much of something water can touch.
     Area(Bare),
+    /// Says how large the interface of something with something else is, and selects its residues.
+    Interface(Selection, Selection),
     /// Says what there is: the structures, what is drawn, the maps, the measurements, the views.
     List,
     /// Says what the commands are, or one of them.
@@ -484,6 +486,7 @@ mod tests {
             ("density water into it.dx in 2", "with cells of 0.5"),
             ("pocket-density protein", "into FILE.dx"),
             ("mode 0 of protein into m.pdb", "from 1"),
+            ("interface chain A", "say both: chain A with chain B"),
             ("mode 1 protein into m.pdb", "mode 1 of SELECTION"),
             ("mode 1 of protein into m.xyz", "give a .pdb or a .cif"),
             ("clear all", "nothing comes after it"),

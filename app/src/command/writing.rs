@@ -186,6 +186,14 @@ impl Display for Command {
                     Table::SideChains(of) => write!(f, "side-chains {}", of.text()),
                     Table::Touching(of) => write!(f, "touching {}", of.text()),
                     Table::Pockets(of) => write!(f, "pocket-list {}", of.text()),
+                    Table::Interface(first, second) => {
+                        write!(
+                            f,
+                            "interface-residues {} with {}",
+                            first.text(),
+                            second.text()
+                        )
+                    }
                     Table::Gyration(of) => write!(f, "follow-gyration {}", of.text()),
                     Table::Folds(of) => write!(f, "follow-secondary {}", of.text()),
                     Table::Modes(of) => write!(f, "modes {}", of.text()),
@@ -219,6 +227,9 @@ impl Display for Command {
                 }
             }
             Command::Area(of) => write!(f, "area {of}"),
+            Command::Interface(first, second) => {
+                write!(f, "interface {} with {}", first.text(), second.text())
+            }
             Command::List => f.write_str("list"),
             Command::Help(None) => f.write_str("help"),
             Command::Help(Some(word)) => write!(f, "help {word}"),

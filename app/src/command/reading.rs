@@ -146,6 +146,14 @@ pub fn grouping(text: &str) -> Result<Grouping, String> {
     })
 }
 
+/// The two parts of an interface, as `chain A with chain B`.
+pub(super) fn pair(text: &str) -> Result<(Selection, Selection), String> {
+    let (first, second) = text
+        .rsplit_once(" with ")
+        .ok_or("say both: chain A with chain B")?;
+    Ok((selection(first.trim())?, selection(second.trim())?))
+}
+
 /// What an area is of, and what is beside it.
 pub(super) fn bare(text: &str) -> Result<Bare, String> {
     let (of, beside) = match text.rsplit_once(" beside ") {

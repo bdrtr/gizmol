@@ -44,6 +44,8 @@ any of them may change how something works.
   components of the alpha carbons, shows the frames along the first two as a square and how much of all the motion
   each is, draws one on the molecule as arrows, and plays the frames of the run that lie along it. `modes` and
   `follow-modes` have them as tables, and `mode 1 of protein into swing.pdb` writes the frames along one.
+- The interface of two parts of a complex: `interface chain A with chain B` says how large it is and what each
+  buries of the other, as PISA counts it, and selects the residues there; `interface-residues` has them as a table.
 
 ## [0.6.0] — 2026-12-16
 

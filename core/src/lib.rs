@@ -83,6 +83,7 @@ pub mod files;
 pub mod formats;
 pub mod frames;
 pub mod gyration;
+pub mod interface;
 pub mod key;
 pub mod map;
 pub mod map_fit;
