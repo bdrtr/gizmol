@@ -38,6 +38,8 @@ any of them may change how something works.
 - Which parts keep their fold: *helices and strands through the run* in the Frames menu, `secondary protein` or
   `--secondary protein`, shows which amino acid is in a helix or a strand in every frame, as a square of amino acids
   by frames; a press on it goes to the frame. `follow-secondary protein into folds.csv` has every frame's as letters.
+- How long a contact lasts: the table of `follow-contacts` has, beside in how much of the run each is there, how many
+  times it formed, how long it lasts on average and at the longest.
 
 ## [0.6.0] — 2026-12-16
 

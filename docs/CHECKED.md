@@ -4,7 +4,7 @@ What gizmol works out, beside what other programs say of the same entries of the
 where they do. Anyone can repeat it; how is said under each.
 
 Last done on 11 December 2026; contacts, atoms written, maps, the fit to them and what is selected laid over another, on 16 December;
-sugars, on 17 December; where atoms are through a run, pockets, the radius of gyration, and helices and strands through a run, on 20 December.
+sugars, on 17 December; where atoms are through a run, pockets, the radius of gyration, helices and strands and how long hydrogen bonds last through a run, on 20 December.
 
 | | Against | On | The same |
 |---|---|---|---|
@@ -22,6 +22,7 @@ sugars, on 17 December; where atoms are through a run, pockets, the radius of gy
 | The predicted aligned error | numpy | a dimer by ColabFold, five models, and p53 of AlphaFold's database | all, to 6·10⁻⁷ Å |
 | Where atoms are through a run | MDAnalysis 2.11.0; numpy, of what MDAnalysis reads | 553,185 atoms counted in 171 frames, and 127,440 in 10; 494,190 with the frames laid over one another | every one in the same cell; all but 3 |
 | Pockets: which, between which atoms, how large | fpocket 4.2.5 | 517 pockets of 17 entries | all found; 514 of the very same spheres and atoms; volumes 0.8 % apart, as far as its Monte Carlo goes |
+| How long hydrogen bonds last through a run | numpy, of what MDAnalysis reads | 52 pairs of residues in 2172 frames of two runs | all: in how many frames, how many times formed, how long |
 | Helices and strands through a run | GROMACS 2026.3's `dssp` | 99,912 amino acids in 2172 frames of two runs | all but 10 |
 | The radius of gyration | GROMACS 2026.3, MDAnalysis 2.11.0 | 2172 frames of two runs | all, to the 10⁻⁴ Å the table has |
 | The clusters of a run | GROMACS 2026.3 | a run of 2001 frames and an NMR entry of 116 models, within 14 distances | each cluster, but for which of several as large comes first |
@@ -220,6 +221,15 @@ laid by all, and of each chain by each. numpy has the same of the file for the f
 and 145 residues, and for AlphaFold's P04637, and gemmi has the same residues in the same order. The square
 drawn is the one that ColabFold drew of it, the same way up. AlphaFold 3's files are read as their description
 says they are; no real one was at hand.
+
+## How long hydrogen bonds last
+
+`follow-contacts protein and 1-40 into held.csv` has, of each hydrogen bond between two residues, in how many frames
+it is there, how many times it formed, and how long it lasts on average and at the longest. numpy found the bonds
+of every frame by itself, of the places MDAnalysis reads and by the same rule, a hydrogen within 2.5 Å of the atom
+that takes it and more than 120° from the one that gives it, across the box where that is nearer, and counted the
+stretches: of crambin in water, 171 frames, all 39 pairs of residues have the same four numbers, water as one
+residue among them, and of crambin in a vacuum, 2001 frames, all 13.
 
 ## Helices and strands through a run
 

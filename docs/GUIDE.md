@@ -390,6 +390,12 @@ them all, with their mean length, of the shortest in each frame:
 echo 'follow-contacts ligand into held.csv' | gizmol md.gro md.xtc --no-window --run -
 ```
 
+The table says how each contact lasts, too. One that is there in half of the frames may hold through the first
+half of the run, or let go and form again a hundred times: *times formed* is how many stretches of frames, one
+after another, it is there in, *lasts* how long such a stretch is on average, and *longest* the longest of them,
+in the run's own time where its frames are evenly apart in it, else in frames. A stretch of one frame lasts as
+long as from one frame to the next, so a run written more often has shorter ones: say how often with the numbers.
+
 ## Pockets and cavities
 
 Where could something bind? *Pockets: the room between its atoms*, in the Show menu, finds the room there is

@@ -1,6 +1,8 @@
 //! How much of a run each contact is there ([`Shares`]): in what share of its frames, counted over
 //! residues, as a carboxylate that turns holds on by its other oxygen, and one water takes the place of
-//! another.
+//! another. And how long it lasts: a contact that is there in half of the frames may hold for the first
+//! half of the run, or let go and form again a hundred times. It lasts for as many frames as it is there one
+//! after another, and has formed as many times as there are such stretches.
 
 use std::collections::BTreeMap;
 
@@ -59,6 +61,20 @@ pub struct Shares {
     /// In how many of them there is a contact of a kind between two residues, and the sum of its
     /// lengths, of the shortest in each.
     found: BTreeMap<(Kind, [u32; 2]), (usize, f64)>,
+    /// The frames each is there in: a bit for each frame of the run, 64 to a number.
+    when: BTreeMap<(Kind, [u32; 2]), Vec<u64>>,
+    /// When each frame looked at is, ps, where its file says.
+    times: Vec<Option<f64>>,
+}
+
+/// How a contact lasts through a run.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Lasting {
+    /// How many times it formed: the stretches of frames, one after another, that it is there in.
+    pub times: usize,
+    /// How many frames such a stretch has on average, and the longest.
+    pub mean: f64,
+    pub longest: usize,
 }
 
 impl Shares {
@@ -102,18 +118,57 @@ impl Shares {
                 let length = shortest.entry(self.who(&contact)).or_insert(f64::INFINITY);
                 *length = contact.length.min(*length);
             }
-            Some(shortest)
+            Some((shortest, frame.time))
         };
         let threads = (crate::parallel::threads() as f64 * share).round() as usize;
         let found = crate::parallel::in_parallel_on(threads, frames.len(), found);
-        for found in found.into_iter().flatten() {
+        for (&frame, found) in frames.iter().zip(found) {
+            let Some((found, time)) = found else {
+                continue;
+            };
             self.frames += 1;
+            if self.times.len() <= frame {
+                self.times.resize(frame + 1, None);
+            }
+            self.times[frame] = time;
             for (who, length) in found {
                 let (count, sum) = self.found.entry(who).or_default();
                 *count += 1;
                 *sum += length;
+                let when = self.when.entry(who).or_default();
+                if when.len() <= frame / 64 {
+                    when.resize(frame / 64 + 1, 0);
+                }
+                when[frame / 64] |= 1 << (frame % 64);
             }
         }
+    }
+
+    /// How the contact `who` lasts: in stretches of frames one after another. A frame not looked at ends
+    /// one.
+    fn lasting(&self, who: &(Kind, [u32; 2])) -> Option<Lasting> {
+        let when = self.when.get(who)?;
+        let is_there = |frame: usize| when[frame / 64] >> (frame % 64) & 1 == 1;
+        let (mut times, mut all, mut longest, mut now) = (0, 0, 0, 0);
+        for frame in 0..=when.len() * 64 {
+            match frame < when.len() * 64 && is_there(frame) {
+                true => now += 1,
+                false if now > 0 => {
+                    (times, all, longest, now) = (times + 1, all + now, longest.max(now), 0);
+                }
+                false => {}
+            }
+        }
+        (times > 0).then(|| Lasting {
+            times,
+            mean: all as f64 / times as f64,
+            longest,
+        })
+    }
+
+    /// How long it is from one frame to the next, ps, where the frames looked at are evenly apart.
+    fn step(&self) -> Option<f64> {
+        crate::motion::evenly_apart(&self.times).map(|(_, each)| each)
     }
 
     /// Where each of `contacts` that were looked for is written how much of the run it is there: one
@@ -144,11 +199,18 @@ impl Shares {
         };
         let other = columns.split(',').map(|column| format!("other {column}"));
         let other = other.collect::<Vec<_>>().join(",");
-        let mut table = format!("contact,{columns},{other},frames,% of the run,mean length (Å)\n");
+        // How long it lasts in the run's own time, where its frames are evenly apart in it.
+        let (unit, step) = match self.step() {
+            Some(step) => ("ps", step),
+            None => ("frames", 1.0),
+        };
+        let mut table = format!(
+            "contact,{columns},{other},frames,% of the run,mean length (Å),times formed,lasts ({unit}),longest ({unit})\n"
+        );
         let mut found: Vec<_> = self.found.iter().collect();
         found.sort_by_key(|((kind, _), (count, _))| (*kind, std::cmp::Reverse(*count)));
-        for ((kind, sides), (count, sum)) in found {
-            let mut sides = *sides;
+        for ((kind, sides_as_found), (count, sum)) in found {
+            let mut sides = *sides_as_found;
             let is_of = |side: u32| side != WATER && joining.has(side);
             if !is_of(sides[0]) && is_of(sides[1]) {
                 sides.reverse();
@@ -173,10 +235,26 @@ impl Shares {
                 };
             }
             let share = 100.0 * *count as f64 / self.frames as f64;
-            table += &format!(",{count},{share:.1},{:.2}\n", sum / *count as f64);
+            table += &format!(",{count},{share:.1},{:.2}", sum / *count as f64);
+            let lasting = self.lasting(&(*kind, *sides_as_found));
+            table += &match lasting {
+                Some(lasting) => format!(
+                    ",{},{},{}\n",
+                    lasting.times,
+                    written(lasting.mean * step),
+                    written(lasting.longest as f64 * step)
+                ),
+                None => ",,,\n".into(),
+            };
         }
         table
     }
+}
+
+/// A time or a number of frames, to a hundredth, without noughts at its end.
+fn written(number: f64) -> String {
+    let text = format!("{number:.2}");
+    text.trim_end_matches('0').trim_end_matches('.').into()
 }
 
 /// `count` of `all` in percent; all of them alone is 100, and none is 0.
@@ -250,10 +328,26 @@ mod tests {
         assert_eq!(shares.frames(), 4);
         assert_eq!(
             shares.table(&run, &joining),
-            "contact,chain,residue,number,other chain,other residue,other number,frames,% of the run,mean length (Å)\n\
-             hydrogen bond,,LIG,1,,ASN,2,3,75.0,2.04\n\
-             hydrogen bond,,LIG,1,,water,,2,50.0,1.80\n"
+            "contact,chain,residue,number,other chain,other residue,other number,frames,% of the run,mean length (Å),\
+             times formed,lasts (frames),longest (frames)\n\
+             hydrogen bond,,LIG,1,,ASN,2,3,75.0,2.04,1,3,3\n\
+             hydrogen bond,,LIG,1,,water,,2,50.0,1.80,2,1,1\n"
         );
+        // The asparagine holds on for three frames on end; a water is there twice, a frame each time.
+        let lasting = |other: u32| {
+            let who = shares.when.keys().find(|(_, sides)| sides.contains(&other));
+            who.and_then(|who| shares.lasting(who))
+        };
+        assert_eq!(
+            lasting(WATER),
+            Some(Lasting {
+                times: 2,
+                mean: 1.0,
+                longest: 1
+            })
+        );
+        assert_eq!(written(2.50), "2.5");
+        assert_eq!(written(30.0), "30");
         let said = |frame: usize| {
             let now = run.frames.at(frame);
             let contacts = joining.contacts(&chemistry, now.exact());

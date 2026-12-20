@@ -240,7 +240,7 @@ every number shown for it is the one that GROMACS or MDAnalysis gives, or why no
 
 - [x] How compact it is: the radius of gyration through the run, as a plot and as a table.
 - [x] Which parts keep their fold: the helices and strands of every frame, residue by frame.
-- [ ] How long a hydrogen bond lasts, and how often it forms again, beside in how much of the run it is there.
+- [x] How long a hydrogen bond lasts, and how often it forms again, beside in how much of the run it is there.
 - [ ] The motions it mostly makes: the principal components of its alpha carbons, how much of all its
       motion each is, the run along the first two, and each drawn as arrows and played.
 
