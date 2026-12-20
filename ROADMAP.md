@@ -228,6 +228,22 @@ wwPDB's reports, MDAnalysis or fpocket gives, or why not is said.
 - [x] Where water, ions or a ligand are through a run, as a density.
 - [x] Pockets and cavities: where, how large, between which residues, and through a run.
 
+## 1.7 — What a run does, beyond how far it moves
+
+A run is laid over itself, plotted as RMSD and RMSF, clustered, and its contacts and waters counted. What it
+does in between takes other programs: whether it stays as compact as it was, which parts keep their fold,
+how long a bond lasts, and along which few motions it mostly goes.
+
+**Done when** someone with a run can say from gizmol alone how compact it is through it, which residues are
+helix or strand in which frames, how long its hydrogen bonds last, and which motions it mostly makes; and
+every number shown for it is the one that GROMACS or MDAnalysis gives, or why not is said.
+
+- [x] How compact it is: the radius of gyration through the run, as a plot and as a table.
+- [ ] Which parts keep their fold: the helices and strands of every frame, residue by frame.
+- [ ] How long a hydrogen bond lasts, and how often it forms again, beside in how much of the run it is there.
+- [ ] The motions it mostly makes: the principal components of its alpha carbons, how much of all its
+      motion each is, the run along the first two, and each drawn as arrows and played.
+
 ## Not in 1.x
 
 Building and editing molecules, docking, running simulations: others do these well, and gizmol
@@ -254,3 +270,7 @@ the answer is looked up elsewhere, again a guess.
 1.6 goes from the smallest to the largest. Clashes between atoms are left out, as MolProbity finds them only
 once it has placed every hydrogen its own way; so are working out a potential, which APBS does, and a
 ligand drawn flat.
+
+1.7 is for those who run simulations again, the owner's choice among four (20 December 2026): the other three were
+what holds a complex together, what the databases know of an entry, and materials. From the smallest to the largest,
+as 1.6; each has GROMACS and MDAnalysis to be held against.

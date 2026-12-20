@@ -548,6 +548,12 @@ pub(super) const WORDS: &[Word] = &[
         |rest| read_table(rest, |of| Ok(Table::Areas(bare(of)?))),
     ),
     word(
+        "follow-gyration",
+        "SELECTION [into FILE.csv]",
+        "a table of how compact it is in every frame: its radius of gyration, by its atoms' masses",
+        |rest| read_table(rest, |of| Ok(Table::Gyration(selection(of)?))),
+    ),
+    word(
         "follow-clusters",
         "SELECTION [within N] [into FILE.csv]",
         "a table of the cluster each frame is in",

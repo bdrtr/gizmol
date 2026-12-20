@@ -182,6 +182,9 @@ pub struct Measuring {
     /// frame laid over has it, and of their squares.
     count: usize,
     sums: Vec<([f64; 3], f64)>,
+    /// The atoms whose radius of gyration is measured beside, each with its mass, and that in each frame.
+    weighed: Vec<(u32, f64)>,
+    gyration: Vec<f64>,
 }
 
 impl Measuring {
@@ -201,9 +204,22 @@ impl Measuring {
             times: vec![None; trajectory.frames.count()],
             count: 0,
             sums: vec![([0.0; 3], 0.0); atoms.len()],
+            weighed: Vec::new(),
+            gyration: vec![f64::NAN; trajectory.frames.count()],
             trajectory: trajectory.clone(),
             fit,
         })
+    }
+
+    /// Has the radius of gyration of `weighed` atoms ([`crate::gyration`]) measured in each frame too, as it
+    /// is read.
+    pub fn weigh(&mut self, weighed: Vec<(u32, f64)>) {
+        self.weighed = weighed;
+    }
+
+    /// Each frame's radius of gyration, Å; not a number where it is not measured, or of nothing.
+    pub fn gyration(&self) -> &[f64] {
+        &self.gyration
     }
 
     /// Measures `frames`, on a `share` of the machine's threads, 1 being all of them; those that cannot
@@ -216,15 +232,16 @@ impl Measuring {
                 sub(operation.apply(frame.positions[*atom as usize]), *from)
             };
             let ways: Vec<[f64; 3]> = self.of.iter().map(way).collect();
-            Some((frame.time, ways))
+            let gyration = crate::gyration::radius(&frame.positions, &self.weighed);
+            Some((frame.time, ways, gyration))
         };
         let threads = (threads() as f64 * share).round() as usize;
         let measured = in_parallel_on(threads, frames.len(), ways);
         for (&k, ways) in frames.iter().zip(measured) {
-            let Some((time, ways)) = ways else {
+            let Some((time, ways, gyration)) = ways else {
                 continue;
             };
-            self.times[k] = time;
+            (self.times[k], self.gyration[k]) = (time, gyration);
             let squares = ways.iter().map(|way| dot(*way, *way));
             self.rmsd[k] = (squares.sum::<f64>() / ways.len() as f64).sqrt();
             self.count += 1;

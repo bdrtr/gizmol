@@ -33,6 +33,8 @@ any of them may change how something works.
   out of it, and what it is between. Through a run, each frame has its own, and *pockets through the run* in the
   Frames menu, or `pocket-density protein into open.dx`, has where they are as a map, in percent of the frames.
   Sessions and scripts with pockets are refused by earlier versions.
+- How compact a run stays: the plots (V) have each frame's radius of gyration beside its RMSD, at a button, and
+  `follow-gyration protein into compact.csv` writes it as a table; the numbers are those of GROMACS's `gyrate`.
 
 ## [0.6.0] — 2026-12-16
 

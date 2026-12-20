@@ -270,6 +270,39 @@ fn plotted(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         gone && dragged && picked && named && view(&run).eye.orbit == turned,
     ));
 
+    // The button beside the first has it of how compact each frame is, by all the atoms' masses, and
+    // written as a table so; again, of the RMSD.
+    let other = node_centre(&run, panel.other);
+    click(&mut run, other);
+    seconds(&mut run, 0.05);
+    let compact = text(&run, panel.said[1]).starts_with("radius of gyration ");
+    let wider = shown(&run).motion.is_some_and(|m| {
+        let all = m
+            .gyration
+            .iter()
+            .all(|radius| radius.is_finite() && *radius > 5.0);
+        all && m.gyration.len() == 101 && m.gyration[100] > m.gyration[0] + 0.5
+    });
+    let still_drawn = {
+        let columns = &shown(&run).columns[0];
+        columns.iter().filter(|&&c| node_shown(&run, c)).count() == wide[0]
+    };
+    let table = node_centre(&run, panel.tables[0]);
+    click(&mut run, table);
+    let written = std::fs::read_to_string(dir.join("swing-gyration.csv")).unwrap_or_default();
+    let lines: Vec<&str> = written.lines().collect();
+    let listed = lines.len() == 102 && lines[0] == "frame,time (ps),radius of gyration (Å)";
+    let asked = does(&mut run, dir, "follow-gyration protein into rg.csv").is_ok();
+    until_written(&mut run);
+    let same = std::fs::read_to_string(dir.join("rg.csv")).is_ok_and(|table| table == written);
+    click(&mut run, other);
+    seconds(&mut run, 0.05);
+    let back = text(&run, panel.said[1]).starts_with("RMSD ");
+    checks.push((
+        "the plot of the frames is of each one's radius of gyration too, which follow-gyration has as a table",
+        compact && wider && still_drawn && listed && asked && same && back,
+    ));
+
     // What is selected then measured instead, and the numbers written as a table.
     seconds(&mut run, 0.05);
     let again = node_centre(&run, panel.again);

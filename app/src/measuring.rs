@@ -16,8 +16,8 @@ use gizmol_core::contacts::{Chemistry, Joining, Shares};
 use gizmol_core::density::Counts;
 use gizmol_core::motion::{coarse_to_fine, Fit, Measuring, Representatives};
 use gizmol_core::polymer::Polymer;
-use gizmol_core::select::Selection;
-use gizmol_core::{tables, Trajectory};
+use gizmol_core::select::{self, Selection};
+use gizmol_core::{gyration, tables, Trajectory};
 
 use crate::host::Pending;
 use crate::models::{stand_for, Model, Onto};
@@ -88,6 +88,9 @@ pub struct Motion {
     pub times: Vec<Option<f64>>,
     /// Each atom's RMSF, Å.
     pub rmsf: Vec<f64>,
+    /// Each frame's radius of gyration, Å, of all the atoms of the residues measured, by their masses; not a
+    /// number where it is not measured.
+    pub gyration: Vec<f64>,
     /// How many of the frames were gone through.
     pub through: usize,
 }
@@ -101,6 +104,11 @@ impl Motion {
     /// Each frame's RMSD, as a table.
     pub fn rmsd_table(&self) -> String {
         tables::over_frames("RMSD (Å)", &self.rmsd, &self.times)
+    }
+
+    /// Each frame's radius of gyration, as a table.
+    pub fn gyration_table(&self) -> String {
+        tables::over_frames(GYRATION, &self.gyration, &self.times)
     }
 
     /// Each residue's RMSF, as a table; `run` is what was measured.
@@ -279,6 +287,7 @@ impl Measurable for Of {
             None => (Fit::new(run, &atoms.atoms, 0)?, None),
         };
         let mut measuring = Measuring::new(run, fit, &atoms.atoms, over)?;
+        measuring.weigh(weighed_with(run, &atoms.atoms));
         let mut through = 0;
         go_over(run, [stop, played], |frames, share, is_news| {
             measuring.measure(frames, share);
@@ -291,6 +300,7 @@ impl Measurable for Of {
                     rmsd: measuring.rmsd().to_vec(),
                     times: measuring.times().to_vec(),
                     rmsf: measuring.rmsf(),
+                    gyration: measuring.gyration().to_vec(),
                     through,
                 });
             }
@@ -298,6 +308,18 @@ impl Measurable for Of {
         .await;
         Ok(())
     }
+}
+
+/// What a table of radii of gyration is headed.
+pub const GYRATION: &str = "radius of gyration (Å)";
+
+/// All the atoms of the residues that `atoms` of `run` are in, each with its mass: what the radius of
+/// gyration is of where those stand for them.
+fn weighed_with(run: &Trajectory, atoms: &[u32]) -> Vec<(u32, f64)> {
+    let residues = select::of_residues(run, atoms);
+    let residues = residues.and_then(|text| Selection::parse(&text).ok());
+    let marked = residues.and_then(|of| of.atoms(run, &Polymer::of(run), 0).ok());
+    marked.map_or(Vec::new(), |marked| gyration::weighed(run, &marked))
 }
 
 /// The frames of a run, to be compared, each with every other.

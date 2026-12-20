@@ -4,7 +4,7 @@ What gizmol works out, beside what other programs say of the same entries of the
 where they do. Anyone can repeat it; how is said under each.
 
 Last done on 11 December 2026; contacts, atoms written, maps, the fit to them and what is selected laid over another, on 16 December;
-sugars, on 17 December; where atoms are through a run, and pockets, on 20 December.
+sugars, on 17 December; where atoms are through a run, pockets, and the radius of gyration, on 20 December.
 
 | | Against | On | The same |
 |---|---|---|---|
@@ -22,6 +22,7 @@ sugars, on 17 December; where atoms are through a run, and pockets, on 20 Decemb
 | The predicted aligned error | numpy | a dimer by ColabFold, five models, and p53 of AlphaFold's database | all, to 6·10⁻⁷ Å |
 | Where atoms are through a run | MDAnalysis 2.11.0; numpy, of what MDAnalysis reads | 553,185 atoms counted in 171 frames, and 127,440 in 10; 494,190 with the frames laid over one another | every one in the same cell; all but 3 |
 | Pockets: which, between which atoms, how large | fpocket 4.2.5 | 517 pockets of 17 entries | all found; 514 of the very same spheres and atoms; volumes 0.8 % apart, as far as its Monte Carlo goes |
+| The radius of gyration | GROMACS 2026.3, MDAnalysis 2.11.0 | 2172 frames of two runs | all, to the 10⁻⁴ Å the table has |
 | The clusters of a run | GROMACS 2026.3 | a run of 2001 frames and an NMR entry of 116 models, within 14 distances | each cluster, but for which of several as large comes first |
 | What is drawn as a 3D model | glTF's validator, trimesh, Blender 5.3 | twelve drawings: balls, sticks, cartoons, surfaces and maps | no fault found; every ball where the file has its atom |
 | Whether a backbone is bent as others are | MolProbity, in the wwPDB's validation reports | 193,575 amino acids of 273 entries | 99.97 %: all but 62 |
@@ -218,6 +219,14 @@ laid by all, and of each chain by each. numpy has the same of the file for the f
 and 145 residues, and for AlphaFold's P04637, and gemmi has the same residues in the same order. The square
 drawn is the one that ColabFold drew of it, the same way up. AlphaFold 3's files are read as their description
 says they are; no real one was at hand.
+
+## The radius of gyration
+
+`follow-gyration protein into compact.csv` has the protein's in every frame. GROMACS's `gyrate -sel Protein` has the
+same of 2 ns of crambin in a vacuum, 2001 frames, and of crambin in water and salt in a dodecahedron, 171 frames, of
+which MDAnalysis's `radius_of_gyration`, the protein made whole first, has the same too: none is more than 6·10⁻⁵ Å
+off, which is the last digit of the table. The masses are the elements' standard atomic weights, not the force
+field's, which are other from the fourth digit on.
 
 ## The clusters of a run
 

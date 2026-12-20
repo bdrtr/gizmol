@@ -124,8 +124,13 @@ struct Plot {
     pointer: Entity,
     /// What it was drawn for, how wide.
     drawn: Option<(Arc<Motion>, usize)>,
-    /// The highest there is room for, Å.
+    /// The lowest and the highest there is room for, Å.
+    floor: f64,
     top: f64,
+    /// The button that has the frames' plot of the other of its two, if it is that plot; and whether it is
+    /// of each frame's radius of gyration, not of its RMSD.
+    other: Option<Entity>,
+    compact: bool,
 }
 
 /// Makes the panel, for [`update`] to show.
@@ -200,7 +205,11 @@ pub fn setup(world: &mut World, font: FontId) {
         let title = world.spawn_bundle(plain(filling, CLEAR));
         world.add_component(title, label("", font, TextAnchor::CenterLeft, LABEL));
         let table = make_button(world, "CSV", 44.0);
+        let other = (which == Which::Frames).then(|| make_button(world, OTHERS[0], 150.0));
         world.add_child(head, title);
+        other
+            .into_iter()
+            .for_each(|other| world.add_child(head, other));
         world.add_child(head, table);
         let area = world.spawn_bundle(plain(
             Layout {
@@ -239,7 +248,10 @@ pub fn setup(world: &mut World, font: FontId) {
             dot,
             pointer,
             drawn: None,
+            floor: 0.0,
             top: 1.0,
+            other,
+            compact: false,
         }
     });
     world.insert_resource(Panel {
@@ -292,6 +304,8 @@ pub struct Shown {
     pub again: Entity,
     /// See above.
     pub tables: [Entity; 2],
+    /// The button that has the frames' plot of the radius of gyration, or of the RMSD again.
+    pub other: Entity,
 }
 
 /// What the panel shows, if there is one.
@@ -306,6 +320,7 @@ pub fn shown(world: &World) -> Option<Shown> {
         columns: [frames, residues].map(|plot| plot.columns.clone()),
         again: panel.again,
         tables: [frames.table, residues.table],
+        other: frames.other.unwrap_or(frames.table),
     })
 }
 
@@ -327,7 +342,7 @@ pub fn update(world: &mut World, view: &mut View, pointer: Pointer) {
 }
 
 impl Panel {
-    fn take_clicks(&self, world: &mut World, view: &mut View) {
+    fn take_clicks(&mut self, world: &mut World, view: &mut View) {
         let clicked = |world: &World, node: Entity| {
             let clicks = world.query::<&Clicked>();
             clicks.get(node).is_some_and(|c| c.0)
@@ -338,20 +353,26 @@ impl Panel {
         if clicked(world, self.again) {
             view.plotted = Some(view.said_or_all());
         }
+        for plot in &mut self.plots {
+            if plot.other.is_some_and(|other| clicked(world, other)) {
+                (plot.compact, plot.drawn) = (!plot.compact, None);
+            }
+        }
         for plot in &self.plots {
             if clicked(world, plot.table) {
-                self.write(plot.which, view);
+                self.write(plot, view);
             }
         }
     }
 
     /// Writes the numbers of a plot as a table beside the file they are of.
-    fn write(&self, which: Which, view: &mut View) {
+    fn write(&self, plot: &Plot, view: &mut View) {
         let (Some(motion), Some(model)) = (&self.motion, view.models().each().get(self.model))
         else {
             return;
         };
-        let (what, table) = match which {
+        let (what, table) = match plot.which {
+            Which::Frames if plot.compact => ("gyration", motion.gyration_table()),
             Which::Frames => ("rmsd", motion.rmsd_table()),
             Which::Residues => ("rmsf", motion.rmsf_table(model.moving())),
         };
@@ -484,6 +505,12 @@ impl Panel {
             let lit = widgets::is_over(world, plot.table);
             widgets::fill(world, plot.table, if lit { LIT } else { BUTTON });
             widgets::display(world, plot.table, self.motion.is_some());
+            if let Some(other) = plot.other {
+                let lit = widgets::is_over(world, other);
+                widgets::fill(world, other, if lit { LIT } else { BUTTON });
+                widgets::display(world, other, self.motion.is_some());
+                write(world, other, OTHERS[usize::from(plot.compact)], LABEL);
+            }
             let Some(motion) = &self.motion else {
                 plot.clear(world);
                 continue;
@@ -519,6 +546,7 @@ impl Plot {
 
     fn values<'a>(&self, motion: &'a Motion) -> &'a [f64] {
         match self.which {
+            Which::Frames if self.compact => &motion.gyration,
             Which::Frames => &motion.rmsd,
             Which::Residues => &motion.rmsf,
         }
@@ -526,7 +554,7 @@ impl Plot {
 
     /// How far down `value` is, pixels.
     fn down(&self, value: f64) -> f32 {
-        down(value, self.top)
+        down(value, self.floor, self.top)
     }
 
     /// Draws the line and the numbers, unless they are for this.
@@ -542,7 +570,10 @@ impl Plot {
         self.drawn = Some((motion.clone(), width));
         let values = self.values(motion);
         let highest = values.iter().copied().fold(0.0, f64::max);
-        self.top = if highest > 0.0 { highest * 1.08 } else { 1.0 };
+        (self.floor, self.top) = match self.compact {
+            true => about(values),
+            false => (0.0, if highest > 0.0 { highest * 1.08 } else { 1.0 }),
+        };
         let at = |k: f64| k * (width as f64 - 1.0) / (values.len().max(2) - 1) as f64;
         // What is not measured yet is passed over, what could not be read is a gap; so is the step
         // from one chain to the next.
@@ -574,7 +605,7 @@ impl Plot {
             true => columns(means(points, width), width),
             false => columns(points, width),
         };
-        let (area, highest) = (self.area, self.top);
+        let (area, lowest, highest) = (self.area, self.floor, self.top);
         let mut lay = |boxes: &mut Vec<Entity>, line: &[Option<[f64; 2]>], ink, layer| {
             while boxes.len() < line.len() {
                 let x = GUTTER + boxes.len() as f32;
@@ -599,7 +630,8 @@ impl Plot {
                     }
                     continue;
                 };
-                let (top, bottom) = (down(high, highest).round(), down(low, highest).round());
+                let top = down(high, lowest, highest).round();
+                let bottom = down(low, lowest, highest).round();
                 let tall = (bottom - top + THICK / 2.0).max(THICK);
                 let (top, tall) = (Val::Px(top - THICK / 2.0), Val::Px(tall));
                 if (layout.display, layout.inset.top, layout.height) != (Display::Flex, top, tall) {
@@ -636,7 +668,7 @@ impl Plot {
             world.add_child(area, node);
             marks.push(node);
         };
-        let up = round_numbers(0.0, self.top, 4);
+        let up = round_numbers(self.floor, self.top, 4);
         for (value, text) in up.iter().zip(written(&up)) {
             let y = self.down(*value).round();
             add(placed(GUTTER, y, width, 1.0), GRID, None);
@@ -708,6 +740,7 @@ impl Plot {
         start: u32,
     ) -> String {
         let what = match self.which {
+            Which::Frames if self.compact => "radius of gyration",
             Which::Frames => "RMSD",
             Which::Residues => "RMSF",
         };
@@ -741,8 +774,27 @@ impl Plot {
 }
 
 /// How far down `value` is in a plot up to `top`, pixels.
-fn down(value: f64, top: f64) -> f32 {
-    (TALL - 1.0) * (1.0 - value / top) as f32
+fn down(value: f64, floor: f64, top: f64) -> f32 {
+    (TALL - 1.0) * (1.0 - (value - floor) / (top - floor)) as f32
+}
+
+/// What the button says that has the frames' plot of the other of its two: while it is of the RMSD, and
+/// while of the radius of gyration.
+const OTHERS: [&str; 2] = ["radius of gyration", "RMSD"];
+
+/// The lowest and the highest that a plot of `values` has room for, where they are far from nothing and
+/// what counts is how they differ: a little past both, and a twentieth of them apart at least.
+fn about(values: &[f64]) -> (f64, f64) {
+    let known = values.iter().copied().filter(|v| v.is_finite());
+    let (low, high) = known.fold((f64::INFINITY, 0.0), |(low, high), v| {
+        (low.min(v), f64::max(high, v))
+    });
+    if low > high {
+        return (0.0, 1.0);
+    }
+    let room = (high - low).max(0.05 * high).max(1e-3);
+    let middle = 0.5 * (low + high);
+    ((middle - 0.6 * room).max(0.0), middle + 0.6 * room)
 }
 
 fn label_of(system: &Trajectory, atom: u32) -> Option<&AtomLabel> {
@@ -947,6 +999,7 @@ mod tests {
             rmsd: vec![1.0; count],
             times: times.collect(),
             rmsf: vec![1.0; 6],
+            gyration: vec![9.0; count],
             through: count,
         }
     }

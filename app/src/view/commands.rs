@@ -727,6 +727,14 @@ impl View {
                 let (atoms, open) = self.open_of(of)?;
                 Source::Areas(self.trajectory.clone(), atoms, open, self.frame())
             }
+            Table::Gyration(of) => {
+                let atoms = self.find(of)?.set.atoms;
+                let weighed = gizmol_core::gyration::weighed(&self.trajectory, &atoms);
+                if weighed.is_empty() {
+                    return Err(format!("{}: none of it has a mass", of.text()));
+                }
+                Source::Gyration(self.trajectory.clone(), weighed)
+            }
             Table::Pockets(of) => {
                 let atoms = self.find(of)?.set.atoms;
                 Source::Pockets(self.trajectory.clone(), atoms, self.frame())

@@ -914,8 +914,15 @@ button measures what is selected then instead. Frames are laid over one another 
 not, over the first frame by the very atoms that are measured. So the RMSD of a ligand in its pocket is
 three steps: select the protein, G; select the ligand, V. Atoms count alike, whatever their mass.
 
+*Radius of gyration*, the button beside the first plot, has it of how compact each frame is instead: the root
+of the mean square of how far the atoms are from their middle, each counted by its mass. It is of every atom
+of the residues measured, hydrogens too, and the plot shows how it changes, not how far it is from nothing: a
+protein that unfolds grows by ångströms, one that breathes by tenths. The button again, and the plot is of the
+RMSD. `follow-gyration protein into compact.csv` writes it of whatever is said, as GROMACS's `gyrate` does of
+a group.
+
 A long run is measured while the window goes on, all over it first and then in between, so its course
-shows at once. CSV, by each plot, writes its numbers beside the file: `md-rmsd.csv`, `md-rmsf.csv`.
+shows at once. CSV, by each plot, writes its numbers beside the file: `md-rmsd.csv`, `md-rmsf.csv`, `md-gyration.csv`.
 `--plot all` opens the plots from the command line, and with `--interface` draws them into a picture.
 A [script](#scripts) writes the same tables, and those of a distance or an angle in every frame.
 
@@ -1331,7 +1338,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | Selected | `select SELECTION` or `nothing`, `extend around` or `chains`, `invert`; `style` and `colour` are then for that |
 | Measured | `measure ATOM to ATOM`, of three an angle, of four a dihedral; `measurement 1 off`, `on` or `remove` |
 | Area | `area SELECTION`, what water can touch of it in Å²; `areas` of each residue, `follow-area` in every frame |
-| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `pocket-list SELECTION`, the pockets between its atoms; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
+| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-gyration SELECTION`, [how compact](#how-a-run-moves) it is in every frame; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `pocket-list SELECTION`, the pockets between its atoms; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
 | Atoms, for others | `write SELECTION into FILE.pdb` or `.cif`, [where they are shown](#atoms-for-other-programs) |
 | What is drawn, for others | `export FILE.glb` or `.stl`, [a 3D model](#a-3d-model-for-slides-and-printers) |
 | Maps | `q-scores SELECTION into FILE.csv`, [how well each residue fits](#how-well-a-model-fits) the density shown; `level ±3 as lines`, `both-sides on`, `near SELECTION` or `nothing`, `scale 5` or `usual`, `map 1 off`; with `of 2:` before the rest, the second map |

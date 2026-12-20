@@ -172,6 +172,7 @@ impl Display for Command {
                     Table::SideChains(of) => write!(f, "side-chains {}", of.text()),
                     Table::Touching(of) => write!(f, "touching {}", of.text()),
                     Table::Pockets(of) => write!(f, "pocket-list {}", of.text()),
+                    Table::Gyration(of) => write!(f, "follow-gyration {}", of.text()),
                     Table::QScores(of) => write!(f, "q-scores {}", of.text()),
                     Table::Displacements(of) => write!(f, "displacements {}", of.text()),
                     Table::Areas(of) => write!(f, "areas {of}"),
