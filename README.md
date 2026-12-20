@@ -21,12 +21,14 @@ install.
 - **Judge a ligand**: its hydrogen bonds, salt bridges, hydrophobic contacts, π stacks, cation–π contacts and halogen bonds, its fit to the electron
   density, a docking's poses one after another, the electrostatic potential on the surface, what its crystal
   has beside it.
+- **See what holds a complex together**: the interface of two chains, how large it is and what crosses it, every
+  interface of an assembly at once, and which base of a DNA or an RNA pairs with which.
 - **Know what to believe**: the predicted aligned error of an AlphaFold model, how well each residue fits a cryo-EM
   map (the Q-score), the Ramachandran plot and the rotamers of any protein, and a click from a plot to the residues in question.
 - **See an NMR entry whole**: its models over one another, or frames of a run.
 - **Follow a simulation**: GROMACS', NAMD's, Amber's and LAMMPS's trajectories larger than memory, molecules made whole across the
-  box, every frame laid over one, RMSD and RMSF as plots, the few frames that stand for all, where water and ions stay and where pockets open as
-  maps, distances and areas as tables. Martini's coarse-grained
+  box, every frame laid over one, RMSD and RMSF as plots, the few frames that stand for all, the motions it mostly makes, which
+  helices keep their fold, where water and ions stay and where pockets open as maps, distances and areas as tables. Martini's coarse-grained
   systems bead by bead, a protein's backbone beads as a cartoon.
 - **Figures and films** for papers: a size in millimetres, soft light, outlines, transparent backgrounds, a key
   to the colours, glycans as the symbols that papers draw sugars by; MP4 films of a turn, a run, or from view to view.

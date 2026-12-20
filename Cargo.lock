@@ -1275,7 +1275,7 @@ dependencies = [
 
 [[package]]
 name = "gizmol"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "dirs",
  "flate2",
@@ -1301,7 +1301,7 @@ dependencies = [
 
 [[package]]
 name = "gizmol-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "flate2",
  "serde",

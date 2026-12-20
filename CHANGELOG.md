@@ -5,6 +5,13 @@ any of them may change how something works.
 
 ## [Unreleased]
 
+## [0.7.0] — 2026-12-20
+
+What differs between two structures, what a run does, and what holds a complex together: how far each residue
+moved and a morph from the one to the other, pockets and where water stays, the motions a run mostly makes and
+which parts keep their fold, the interfaces between chains and the base pairs of DNA and RNA. Its engine is
+Gizmo 0.15.0, as 0.6.0's. Sessions of 0.6.0 open as they were.
+
 - How far each residue lies from its like in the structure it is laid over: what moves when a ligand binds, or where
   a mutant is another than its wild type. `--colour displacement`, C or the Colour menu, with two structures or
   more: blue where they agree, red from 5 Å on. `displacements all into moved.csv` has them as a table.
@@ -53,6 +60,8 @@ any of them may change how something works.
   which base holds which and whether as Watson and Crick's, as a wobble or otherwise, and draws what holds each pair.
   `paired` and `unpaired` select by it, and `base-pair-list` has the pairs as a table. Sessions and scripts with base
   pairs are refused by earlier versions.
+
+[0.7.0]: https://github.com/bdrtr/gizmol/releases/tag/v0.7.0
 
 ## [0.6.0] — 2026-12-16
 

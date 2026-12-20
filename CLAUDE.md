@@ -219,7 +219,7 @@ burada `CARGO_BUILD_JOBS=4` ile derle. Depo github.com/bdrtr/gizmol; ilk sürüm
 
 ## Sürüm
 
-`packaging/pack.sh` bu sistemin paketini `dist/`'e yapar; `release.yml` etikette (`v0.6.0`) beş makinede (Linux ve Windows x86-64 ve ARM — GitHub'ın `ubuntu-22.04-arm`, `windows-11-arm`'ı —, macOS) yapıp çalıştırır; Windows'ta hedef `rustc` host'undan (Git bash ARM'da x86-64 olabilir), WARP işlemcinin klasöründen; ilk denemede beşi de geçti (2026-12-13, `manylinux_2_34_aarch64`, `win_arm64`). Linux programı glibc 2.34'ten yenisini istememeli (RHEL 9, kümeler): sürüm işi bunu denetler, `hypot`'u (2.35) `clippy.toml` yasaklar
+`packaging/pack.sh` bu sistemin paketini `dist/`'e yapar; `release.yml` etikette (`v0.7.0`) beş makinede (Linux ve Windows x86-64 ve ARM — GitHub'ın `ubuntu-22.04-arm`, `windows-11-arm`'ı —, macOS) yapıp çalıştırır; Windows'ta hedef `rustc` host'undan (Git bash ARM'da x86-64 olabilir), WARP işlemcinin klasöründen; ilk denemede beşi de geçti (2026-12-13, `manylinux_2_34_aarch64`, `win_arm64`). Linux programı glibc 2.34'ten yenisini istememeli (RHEL 9, kümeler): sürüm işi bunu denetler, `hypot`'u (2.35) `clippy.toml` yasaklar
 ve **taslak** sürüm açar: yayımlamadan önce çalışmanın `window-*` resimlerine bak. `packaging/licences.py` programın
 içindeki kitaplıkların lisanslarını kaynaklarından toplar, listede olmayan bir lisansta durur. Simge `packaging/icon.xyz`
 (N₃P₃ halkası), gizmol'e çizdirildi. Yazı tipinde olmayabilecek işaretler (←↑→↓≤≥○●✓; tarayıcıdaki Noto Sans'ta hiçbiri yok) `app/src/symbols.ttf`'ten, onu
