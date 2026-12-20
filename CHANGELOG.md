@@ -11,6 +11,11 @@ any of them may change how something works.
   all`, puts the atoms of the next cells beside it, so that what the cell's faces cut is whole; `cells 2 2 2
   into larger.vasp` writes the cell several times over and shows that. Two metals of such a crystal are not
   bonded.
+- Vibrations: a Molden file, as ORCA, Gaussian, PySCF and others write it, or an XYZ file of modes as ASE writes
+  it, is read with the molecule's normal modes. `vibrations` says what there is, `vibration 7` draws a mode as
+  arrows on the atoms, `vibration 7 into FILE.xyz` writes it as a run that swings and shows that, and
+  `vibration-list` has every mode's wavenumber. Sessions and scripts with a vibration drawn are refused by
+  earlier versions.
 - Polyhedra: *polyhedra* in the Show menu, `polyhedra metal` or `--polyhedra metal`, draws the neighbours of
   each atom asked for as the corners of a solid, the octahedron about a titanium, where all of them are there;
   `polyhedron-list` has each with its corners, their distance and its volume, and `metal` selects the metals.

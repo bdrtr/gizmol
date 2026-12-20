@@ -31,6 +31,7 @@ pub mod gro;
 mod lammps;
 pub mod mmcif;
 pub mod mol2;
+pub mod molden;
 mod molecules;
 mod msgpack;
 mod namdbin;
@@ -161,6 +162,13 @@ pub const FORMATS: &[Format] = &[
         name: "LAMMPS data",
         extensions: &["data", "lmp"],
         parse: Parse::Text(lammps::parse),
+        parse_all: None,
+        places: true,
+    },
+    Format {
+        name: "Molden",
+        extensions: &["molden", "mold", "molden_normal_modes"],
+        parse: Parse::Text(molden::parse),
         parse_all: None,
         places: true,
     },

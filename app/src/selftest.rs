@@ -40,6 +40,7 @@ mod touching;
 mod tour;
 mod trust;
 mod values;
+mod vibrations;
 
 use std::cell::Cell;
 use std::path::Path;
@@ -695,6 +696,7 @@ pub fn run() -> bool {
     base_pairs::check(&dir, &mut checks);
     proteins::check(&dir, &mut checks);
     crystals::check(&dir, &mut checks);
+    vibrations::check(&dir, &mut checks);
     surface::check(&dir, &mut checks);
     checks.push((
         "all that is in a window is where it should be on a dense screen, what is written large",

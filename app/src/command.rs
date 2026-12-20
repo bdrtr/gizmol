@@ -187,6 +187,10 @@ pub enum Command {
     Interface(Selection, Selection),
     /// Colours the residues by a number of the wwPDB's validation report, or reads the report from a file.
     Validation(Report),
+    /// Says how the molecule vibrates, as its file has it.
+    Vibrations,
+    /// Draws one of its vibrations as arrows, from 1; or writes it as a run into a file and shows that.
+    Vibration(usize, Option<PathBuf>),
     /// Writes the crystal's cell so many times along each edge into a POSCAR, and shows that.
     Cells([u32; 3], PathBuf),
     /// Reads the domains of an entry from a file of PDBe's JSON.
@@ -218,6 +222,8 @@ pub enum Kind {
     Paired,
     /// The polyhedra drawn.
     Polyhedra,
+    /// The vibration drawn.
+    Vibration,
     /// The measurements, which are not parts but are let go like them.
     Measured,
 }
@@ -362,6 +368,7 @@ impl Command {
             Command::Table(_, out) => out.as_mut(),
             Command::Trust(path) => path.as_mut(),
             Command::Known(path) | Command::Domains(path) | Command::Cells(_, path) => Some(path),
+            Command::Vibration(_, out) => out.as_mut(),
             Command::Validation(Report::In(path)) => Some(path),
             Command::Values(from) => from.as_mut().map(|from| &mut from.file),
             _ => None,

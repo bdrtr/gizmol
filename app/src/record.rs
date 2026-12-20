@@ -720,6 +720,7 @@ impl Replay {
             Role::Pockets => self.scene.hollow(of, frame),
             Role::Paired => self.scene.pair(of, frame),
             Role::Polyhedra => self.scene.enclose(of, frame),
+            Role::Vibration(which) => self.scene.vibrate(Some(which), frame),
             Role::Site => {
                 self.scene.narrow(of, frame);
                 self.camera = None;

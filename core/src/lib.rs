@@ -130,6 +130,7 @@ pub mod unit_cell;
 pub mod validation;
 pub mod values;
 mod vector;
+pub mod vibrations;
 pub mod whole;
 pub mod writing;
 

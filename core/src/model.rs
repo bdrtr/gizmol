@@ -282,6 +282,8 @@ pub struct Trajectory {
     /// Which stretches of its chains are which stretches of proteins of UniProt's
     /// ([`references`](Self::references)), as the file says or as SIFTS does; none where neither names one.
     pub proteins: Vec<Stretch>,
+    /// How it vibrates, where its file says: its normal modes ([`crate::vibrations`]).
+    pub vibrations: Vec<crate::vibrations::Vibration>,
     /// The domains of those proteins, once they were fetched ([`crate::domains`]).
     pub domains: Vec<crate::domains::Domain>,
     /// What UniProt says of those proteins, once that was fetched ([`crate::features`]): of each, once.
@@ -330,6 +332,7 @@ impl Trajectory {
             archived: None,
             in_sequence: Vec::new(),
             proteins: Vec::new(),
+            vibrations: Vec::new(),
             domains: Vec::new(),
             known: Vec::new(),
             neighbours: Vec::new(),
@@ -563,6 +566,7 @@ impl Trajectory {
             archived: self.archived.clone(),
             in_sequence: self.in_sequence.clone(),
             proteins: self.proteins.clone(),
+            vibrations: self.vibrations.clone(),
             domains: self.domains.clone(),
             known: self.known.clone(),
             neighbours: self.neighbours.clone(),

@@ -163,6 +163,7 @@ impl View {
                     Role::Pockets => scene.hollow(of.clone(), frame),
                     Role::Paired => scene.pair(of.clone(), frame),
                     Role::Polyhedra => scene.enclose(of.clone(), frame),
+                    Role::Vibration(which) => scene.vibrate(Some(which), frame),
                 });
                 if *role == Role::Site {
                     self.turn_about_site();
@@ -178,6 +179,7 @@ impl View {
                     Kind::Pockets => _ = scene.hollow_nothing(),
                     Kind::Paired => _ = scene.pair_nothing(),
                     Kind::Polyhedra => _ = scene.enclose_nothing(),
+                    Kind::Vibration => scene.vibrate(None, 0),
                     Kind::Measured => scene.measures.clear(),
                 });
                 if was_site && *kind == Kind::Around {
@@ -363,6 +365,9 @@ impl View {
                 self.validated = Some(file.clone());
                 return self.take_validation();
             }
+            Command::Vibrations => return self.vibrations_said(),
+            Command::Vibration(which, None) => self.show_vibration(Some(*which))?,
+            Command::Vibration(which, Some(out)) => self.swing_vibration(*which, out)?,
             Command::Cells(counts, out) => {
                 // (what is beside the cell already is not of it)
                 let mut of = vec![true; self.trajectory.elements.len()];
@@ -825,6 +830,10 @@ impl View {
                 let atoms = self.find(of)?.set.atoms;
                 gizmol_core::domains::said(&self.trajectory)?;
                 Source::Domains(self.trajectory.clone(), atoms)
+            }
+            Table::Vibrations => {
+                self.vibrations_said()?;
+                Source::Vibrations(self.trajectory.clone())
             }
             Table::Polyhedra => {
                 // (those of what is asked for, whether they were drawn yet or not)

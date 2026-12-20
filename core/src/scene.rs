@@ -63,6 +63,9 @@ pub enum Role {
     Paired,
     /// Their neighbours are the corners of solids ([`crate::polyhedra`]).
     Polyhedra,
+    /// One of the file's vibrations is drawn on them as arrows, by its place among those, from 0
+    /// ([`crate::vibrations`]).
+    Vibration(usize),
 }
 
 impl Part {
@@ -99,6 +102,7 @@ impl Part {
             | Role::Joined(..)
             | Role::Pockets
             | Role::Polyhedra
+            | Role::Vibration(_)
             | Role::Paired => None,
         }
     }
@@ -117,6 +121,7 @@ impl Role {
             Role::Pockets => "pockets".into(),
             Role::Paired => "base pairs".into(),
             Role::Polyhedra => "polyhedra".into(),
+            Role::Vibration(which) => format!("vibration {}", which + 1),
         }
     }
 
@@ -135,6 +140,12 @@ impl Role {
             Role::Paired,
             Role::Polyhedra,
         ];
+        let vibration = text
+            .strip_prefix("vibration ")
+            .and_then(|which| which.trim().parse::<usize>().ok());
+        if let Some(which) = vibration.and_then(|which| which.checked_sub(1)) {
+            return Ok(Role::Vibration(which));
+        }
         match others.into_iter().find(|role| role.text() == text) {
             Some(role) => Ok(role),
             None => read_look(text, Colouring::default()).map(|(style, c)| Role::Drawn(style, c)),
@@ -291,6 +302,24 @@ impl Scene {
         let before = self.parts.len();
         self.parts.retain(|p| p.role != Role::Pockets);
         self.parts.len() < before
+    }
+
+    /// Draws vibration `which` as arrows, from 0, in place of any other; or none.
+    pub fn vibrate(&mut self, which: Option<usize>, frame: usize) {
+        self.parts.retain(|p| !matches!(p.role, Role::Vibration(_)));
+        if let Some(which) = which {
+            self.parts
+                .push(Part::new(Selection::all(), Role::Vibration(which), frame));
+        }
+    }
+
+    /// The vibration that is drawn as arrows, from 0, if one is.
+    pub fn vibrating(&self) -> Option<usize> {
+        let mut parts = self.parts.iter().rev().filter(|part| part.on);
+        parts.find_map(|part| match part.role {
+            Role::Vibration(which) => Some(which),
+            _ => None,
+        })
     }
 
     /// Draws the polyhedra about `of`.

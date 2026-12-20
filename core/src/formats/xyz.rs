@@ -13,6 +13,7 @@
 
 use super::{error, ParseError};
 use crate::frames::Frames;
+use crate::vibrations::Vibration;
 use crate::{Element, Frame, Trajectory, UnitCell};
 
 /// The fewest bytes an atom's line can have: `H 0 0 0` and its end.
@@ -27,6 +28,19 @@ fn coordinate(token: &str, line: usize) -> Result<f64, ParseError> {
         return Err(error(line, format!("`{token}` is not a finite coordinate")));
     }
     Ok(value)
+}
+
+/// The wavenumber of the vibration a `comment` is of, cm⁻¹, as ASE writes it for Jmol: `Mode #6, f = 1595.2
+/// cm^-1.`, with an `i` after the number of an imaginary one, which is under zero here.
+fn of_mode(comment: &str) -> Option<f64> {
+    let rest = comment.trim().strip_prefix("Mode #")?;
+    let (_, said) = rest.split_once("f =")?;
+    let number = said.split_whitespace().next()?;
+    match number.strip_suffix('i') {
+        Some(imaginary) => imaginary.parse::<f64>().ok().map(|value| -value),
+        None => number.parse::<f64>().ok(),
+    }
+    .filter(|value| value.is_finite())
 }
 
 /// The box that an extended XYZ's `comment` gives, if it gives one.
@@ -46,6 +60,7 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
     let mut lines = text.lines().enumerate().map(|(i, l)| (i + 1, l)).peekable();
     let mut elements: Vec<Element> = Vec::new();
     let mut frames = Vec::new();
+    let mut vibrations: Vec<Vibration> = Vec::new();
 
     loop {
         while lines.peek().is_some_and(|(_, l)| l.trim().is_empty()) {
@@ -88,6 +103,7 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
         // (as many as the rest of the file can hold: a count spoiled to billions asked for all the
         // memory there is, and the program was ended)
         let mut positions = Vec::with_capacity(count.min(text.len() / SHORTEST));
+        let mut going: Vec<[f64; 3]> = Vec::new();
         for k in 0..count {
             let Some((n, atom)) = lines.next() else {
                 return Err(error(
@@ -106,6 +122,11 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
                     .ok_or_else(|| error(n, format!("no {axis} coordinate")))?;
                 *value = coordinate(token, n)?;
             }
+            // Which way it goes in a vibration, where the line has three numbers more.
+            let more: Vec<f64> = tokens.take(3).filter_map(|t| t.parse().ok()).collect();
+            if let [dx, dy, dz] = more[..] {
+                going.push([dx, dy, dz]);
+            }
             if first {
                 elements.push(element);
             } else if elements[k] != element {
@@ -121,6 +142,13 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
             }
             positions.push(xyz);
         }
+        if let Some(wavenumber) = of_mode(comment).filter(|_| going.len() == count) {
+            vibrations.push(Vibration {
+                wavenumber,
+                intensity: None,
+                ways: going,
+            });
+        }
         frames.push(Frame {
             comment: comment.trim().to_string(),
             positions,
@@ -131,6 +159,17 @@ pub fn parse(text: &str) -> Result<Trajectory, ParseError> {
 
     if frames.is_empty() {
         return Err(error(1, "no frames: the file is empty"));
+    }
+    // Vibrations as ASE and Jmol write them, a frame for each with the atoms where they are and which way
+    // each goes: one frame, and its modes.
+    if vibrations.len() == frames.len() {
+        frames.truncate(1);
+        frames[0].comment = String::new();
+        return Ok(Trajectory {
+            frames: Frames::held(frames),
+            vibrations,
+            ..Trajectory::single("", elements, Vec::new())
+        });
     }
     Ok(Trajectory {
         frames: Frames::held(frames),
@@ -235,5 +274,27 @@ mod tests {
     fn what_is_written_reads_back() {
         let t = parse(WATER).unwrap();
         assert_eq!(parse(&write(&t)).unwrap(), t);
+    }
+
+    #[test]
+    fn modes_as_ase_and_jmol_write_them_are_one_frame_and_its_vibrations() {
+        let modes = "3\nMode #0, f = 1595.2 cm^-1.\nO 0 0 0 0 0.07 0\nH 0.76 0.59 0 -0.4 -0.56 0\nH -0.76 0.59 0 0.4 -0.56 0\n\
+                     3\nMode #1, f = 432.0i cm^-1.\nO 0 0 0 0 0.05 0\nH 0.76 0.59 0 0.58 -0.4 0\nH -0.76 0.59 0 -0.58 -0.4 0\n";
+        let t = parse(modes).expect("it reads");
+        assert_eq!((t.frames.count(), t.vibrations.len()), (1, 2));
+        assert_eq!(t.vibrations[0].wavenumber, 1595.2);
+        assert_eq!(t.vibrations[1].wavenumber, -432.0);
+        assert_eq!(t.vibrations[0].ways[1], [-0.4, -0.56, 0.0]);
+        // Frames with more columns that are no modes, and modes of which one has none: frames as ever.
+        let forces = modes.replace("Mode #", "step ");
+        assert_eq!(
+            parse(&forces).map(|t| (t.frames.count(), t.vibrations.len())),
+            Ok((2, 0))
+        );
+        let half = modes.replacen(" 0 0.07 0\n", "\n", 1);
+        assert_eq!(
+            parse(&half).map(|t| (t.frames.count(), t.vibrations.len())),
+            Ok((2, 0))
+        );
     }
 }

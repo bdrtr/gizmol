@@ -27,3 +27,6 @@ insertion code, a second model.
 
 `crystals/rutile.cif` is rutile as a crystal's CIF has it, written for the tests: the cell and the two atoms of
 Baur's refinement (1956), the sixteen operations of P 4₂/m n m, and a block before it that is not the crystal.
+
+`molden/water.molden` is written for the tests in Molden's format, as quantum chemistry programs write it: water,
+with one mode in which nothing moves, its bend, and a stretch that is made imaginary here.

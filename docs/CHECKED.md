@@ -25,6 +25,7 @@ sugars, on 17 December; where atoms are through a run, pockets, the radius of gy
 | The contents of a crystal's unit cell | gemmi's operations and cell | 2,396 atoms of 23 entries of the Crystallography Open Database | all, within 0.01 Å |
 | A POSCAR's atoms | ASE, which wrote the files | 4,780 atoms of 46 files | all, within 10⁻⁴ Å |
 | A crystal's cell several times over | ASE's `repeat` | 2,028 atoms of 10 crystals, 2 × 3 × 2 cells | all, within 10⁻⁶ Å |
+| Vibrations: each mode's wavenumber, and the run that swings along it | ASE, which worked them out, and Molden files of ORCA, Gaussian and PySCF read with Python | 76 modes of 9 molecules | all wavenumbers; all 70 runs as the mode says, within 10⁻⁴ Å |
 | Polyhedra: which atoms have one, its corners, their distance, its volume | ASE's neighbours and scipy's convex hulls | 376 polyhedra of 10 crystals | all |
 | Which of a protein's amino acids a residue is | SIFTS, from PDBe | 357,981 residues of 105 entries | all, once SIFTS's own stretches are had; the files' own words alone, 342,546 |
 | What UniProt says of a protein, on its residues | UniProt's entries read with Python, SIFTS and gemmi | 3,198 features of 25 entries | all: the same place, the same words, as many residues of each in the structure |
@@ -251,6 +252,21 @@ says they are; no real one was at hand.
   with gizmol's rule for a bond, once within the file and once with the cell repeated for ever, says which metals
   have all their neighbours there, and scipy's convex hull how much room they enclose. The same 376 atoms have a
   polyhedron, each with as many corners, the same mean distance and the same volume, to the table's three decimals.
+
+## Vibrations
+
+`vibration-list` has each mode's wavenumber, and `vibration N into FILE.xyz` the run that swings along it
+(`~/.cache/gizmol-try/vibrations_check.py`).
+
+- ASE 3.30.0 worked out the modes of water, carbon dioxide, ammonia, methane and acetylene with its EMT, and
+  wrote them as Jmol reads them. gizmol's wavenumbers of those files are ASE's own (`get_frequencies`), the
+  imaginary ones under zero, and in each run the atoms a quarter turn along have gone the way ASE's mode says
+  (`get_mode`), the one that goes furthest 0.4 Å.
+- Four Molden files that ORCA, Gaussian and PySCF wrote, from public repositories, read here with a few lines of
+  Python: the same wavenumbers, and runs that go as `[FR-NORM-COORD]` says.
+
+In all 76 modes with the same wavenumber, and 70 runs, those of the modes in which something moves, each atom
+within 10⁻⁴ Å of where the mode puts it: ASE writes a mode to five decimals.
 
 ## Which protein a chain is
 

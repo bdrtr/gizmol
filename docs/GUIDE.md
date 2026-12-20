@@ -1008,6 +1008,35 @@ picture rutile.png
 END
 ```
 
+## Vibrations
+
+A program of quantum chemistry that has found how a molecule vibrates writes its normal modes: for each a
+wavenumber and which way every atom goes. gizmol reads them from [a Molden file, or an XYZ file of modes as
+ASE writes it](#what-is-read-from-a-file), and `vibrations` says what there is:
+
+```
+vibrations
+3 vibrations, 1383.7 cm⁻¹ to 3009.2 cm⁻¹
+```
+
+`vibration 8` draws that mode as arrows on the atoms, the one that goes furthest 1.2 Å long, in the direction
+that shows most of them outside their bonds, since a mode is as much the one way as the other; it is a part of
+what is drawn, so a picture, a session and a script have it, and `vibration off` takes it away. `vibration 8 into
+stretch.xyz` writes the mode as a run of 24 frames that swings out, back and as far the other way, the atom that
+goes furthest by 0.4 Å, and shows it: to be played, or made a film of. `vibration-list into modes.csv` has every
+mode's wavenumber, how strongly it absorbs where the file says, and which atom goes furthest. An imaginary mode,
+the way down from a saddle, has an `i` after its wavenumber and a number under zero in the table; a translation
+or a rotation that a program writes with every atom still is counted in the numbering and not otherwise.
+
+```bash
+gizmol water.molden --run - <<'END'
+vibration 8
+picture stretch.png
+vibration 8 into stretch.xyz
+film stretch.mp4
+END
+```
+
 ## What a crystal has beside it
 
 A loop can be as it is because another molecule of the crystal leans on it, and a pocket can be closed
@@ -1610,7 +1639,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | | |
 |---|---|
 | Files | `open FILE or IDENTIFIER...`, `add` the same beside what is shown, `close NAME`, `call NAME NEW`, `save FILE.gizmol` or `.gzs`, `run FILE`; `fetch maps` has [the maps](#the-map-of-an-entry) of the entry shown, `fetch` asks in the window, where `resume` opens what was shown the last time |
-| Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `cells 2 2 2 into FILE.vasp` for [a crystal's cell several times over](#crystals-of-chemistry-and-materials), `conformations all` or `first`, `superpose on`, `superpose by SELECTION` or `superpose off`; `displacements SELECTION into FILE.csv`, [how far each residue lies](#what-moved) from its like in the first; `morph into FILE.pdb with 60 steps`, [the way](#from-one-to-another) from each to the next; `contact-map on` or `off`, [what touches what](#what-touches-what), in the window, and `touching SELECTION`, the same as a table |
+| Structures | `assembly 2` or `none`, `neighbours within 5 of SELECTION` or `off`, `cells 2 2 2 into FILE.vasp` for [a crystal's cell several times over](#crystals-of-chemistry-and-materials), `vibrations`, `vibration 7`, `vibration 7 into FILE.xyz` and `vibration off` for [how a molecule vibrates](#vibrations), `conformations all` or `first`, `superpose on`, `superpose by SELECTION` or `superpose off`; `displacements SELECTION into FILE.csv`, [how far each residue lies](#what-moved) from its like in the first; `morph into FILE.pdb with 60 steps`, [the way](#from-one-to-another) from each to the next; `contact-map on` or `off`, [what touches what](#what-touches-what), in the window, and `touching SELECTION`, the same as a table |
 | A run | `frame 12`, `first`, `last`, `next` or `previous`, `play`, `pace 60`, `fit SELECTION` or `off`, `smooth 5` or `off`, `frames all`, `frames 1-1000 by 50` or `off`, `whole on` or `off`, `box on` or `off`, `plot SELECTION` and `clusters SELECTION within 2` or `off` in the window: [what it comes down to](#what-a-run-comes-down-to); `secondary SELECTION` or `off`, [which parts keep their fold](#which-parts-keep-their-fold); `pca SELECTION with mode 1` or `off`, [the motions it mostly makes](#the-motions-it-mostly-makes), and `mode 1 of SELECTION into FILE.pdb`, the frames along one; `density SELECTION into FILE.dx with cells of 1`, [where it is](#where-water-and-ions-stay) through the run, as a map; `pocket-density SELECTION into FILE.dx`, [where its pockets are](#pockets-through-a-run) |
 | A prediction | `pae`, `pae FILE`, `pae P69905` or `pae off`: [how far to trust it](#how-far-to-trust-a-prediction), in the window |
 | A protein | `ramachandran on` or `off`: [which residues are doubtful](#which-residues-are-doubtful), in the window; `rotamers on` or `off`, which [side chains](#and-their-side-chains) are; `backbone SELECTION` and `side-chains SELECTION`, the same as tables |
@@ -1620,7 +1649,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | Selected | `select SELECTION` or `nothing`, `extend around` or `chains`, `invert`; `style` and `colour` are then for that |
 | Measured | `measure ATOM to ATOM`, of three an angle, of four a dihedral; `measurement 1 off`, `on` or `remove` |
 | Area | `area SELECTION`, what water can touch of it in Å²; `areas` of each residue, `follow-area` in every frame; `interface SELECTION with SELECTION`, [how much two parts bury](#what-holds-a-complex-together) of one another, `interface-residues` the residues there, and `interface-contacts` what crosses between them; `interfaces on` or `off`, every two chains that touch, in the window, and `interface-list SELECTION` the same as a table |
-| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-gyration SELECTION`, [how compact](#how-a-run-moves) it is in every frame; `follow-secondary SELECTION`, its helices and strands in every frame; `modes SELECTION`, the motions it mostly makes, and `follow-modes SELECTION`, each frame along them; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `pocket-list SELECTION`, the pockets between its atoms; `base-pair-list SELECTION`, the base pairs of its DNA and RNA; `polyhedron-list`, the polyhedra drawn; `protein-numbers SELECTION`, each residue's protein of UniProt's and its number there; `feature-list SELECTION`, what UniProt says of its proteins; `domain-list SELECTION`, the domains of its proteins; `variant-list SELECTION`, the variants UniProt knows of them, with the residues there; `validation-list SELECTION`, what the validation report says of its residues; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
+| Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-gyration SELECTION`, [how compact](#how-a-run-moves) it is in every frame; `follow-secondary SELECTION`, its helices and strands in every frame; `modes SELECTION`, the motions it mostly makes, and `follow-modes SELECTION`, each frame along them; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `pocket-list SELECTION`, the pockets between its atoms; `base-pair-list SELECTION`, the base pairs of its DNA and RNA; `polyhedron-list`, the polyhedra drawn; `vibration-list`, the vibrations its file has; `protein-numbers SELECTION`, each residue's protein of UniProt's and its number there; `feature-list SELECTION`, what UniProt says of its proteins; `domain-list SELECTION`, the domains of its proteins; `variant-list SELECTION`, the variants UniProt knows of them, with the residues there; `validation-list SELECTION`, what the validation report says of its residues; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
 | Atoms, for others | `write SELECTION into FILE.pdb` or `.cif`, [where they are shown](#atoms-for-other-programs) |
 | What is drawn, for others | `export FILE.glb` or `.stl`, [a 3D model](#a-3d-model-for-slides-and-printers) |
 | Maps | `q-scores SELECTION into FILE.csv`, [how well each residue fits](#how-well-a-model-fits) the density shown; `level ±3 as lines`, `both-sides on`, `near SELECTION` or `nothing`, `scale 5` or `usual`, `map 1 off`; with `of 2:` before the rest, the second map |
@@ -1910,6 +1939,11 @@ is.
   opened with a DCD file, NAMD's binary coordinates or a PDB file after it.
 - **NAMD's binary coordinates** (`.coor`), as NAMD and psfgen write them: a frame, over a PSF. The box
   is in another file (`.xsc`), which is not read.
+- **Molden's format** (`.molden`), as ORCA, Gaussian, PySCF, Psi4, Molpro and xtb write a molecule and [how it
+  vibrates](#vibrations): the atoms (`[Atoms]`, in ångström or bohr, or `[FR-COORD]`), each mode's wavenumber
+  (`[FREQ]`), which way each atom goes (`[FR-NORM-COORD]`) and how strongly it absorbs (`[INT]`). Orbitals and
+  basis sets are passed over. An XYZ file of modes as ASE and Jmol write it, each mode a frame with three more
+  numbers an atom and `Mode #3, f = 1595.2 cm^-1.` for a comment, is one frame and its vibrations.
 - **A crystal's CIF**, as chemistry and materials write it (the Crystallography Open Database, the CSD, a
   refinement program): atoms in fractions of the cell, of which the file lists one of each kind that the crystal's
   symmetry repeats. What is shown is the contents of the unit cell: every atom the symmetry makes, by the

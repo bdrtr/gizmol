@@ -4,7 +4,7 @@ Where gizmol is going, in the order it is meant to get there. A stage is done wh
 holds, not when its list is ticked: the list is the best guess at what that takes. Numbers are
 targets, not measurements.
 
-0.7.0 has what the stages 0.2 to 0.6, 1.1 and 1.3 to 1.8 list, and 1.9 is done since; of 1.0 all but a paper, and of 1.2 all but
+0.7.0 has what the stages 0.2 to 0.6, 1.1 and 1.3 to 1.8 list, and 1.9 and 1.10 are done since; of 1.0 all but a paper, and of 1.2 all but
 the measurements on machines of their own. What gizmol lacks is below. *(first)* marks a good first
 contribution: one module, with something beside it to copy.
 
@@ -297,7 +297,7 @@ watch a mode a program worked out. Every atom is where gemmi and ASE have it.
       VASP's POSCAR.
 - [x] More of it than the cell: cells side by side, and the atoms and bonds that its faces cut made whole.
 - [x] Polyhedra: about the atoms asked for, their neighbours as the corners of a solid.
-- [ ] Vibrations: the modes a program found, each as arrows and as a motion to play.
+- [x] Vibrations: the modes a program found, each as arrows and as a motion to play.
 
 ## Not in 1.x
 

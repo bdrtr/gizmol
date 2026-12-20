@@ -84,6 +84,7 @@ impl Display for Command {
                 Some(from) => write!(f, "around {from}"),
                 None => write!(f, "site {}", of.text()),
             },
+            Command::Have(_, Role::Vibration(which)) => write!(f, "vibration {}", which + 1),
             Command::Have(of, role) => write!(f, "{} {}", word_of(*role), of.text()),
             Command::HaveNone(kind) => {
                 let word = match kind {
@@ -95,6 +96,7 @@ impl Display for Command {
                     Kind::Paired => "base-pairs",
                     Kind::Polyhedra => "polyhedra",
                     Kind::Measured => "measure",
+                    Kind::Vibration => return f.write_str("vibration off"),
                 };
                 write!(f, "{word} nothing")
             }
@@ -196,6 +198,7 @@ impl Display for Command {
                     Table::Variants(of) => write!(f, "variant-list {}", of.text()),
                     Table::Validation(of) => write!(f, "validation-list {}", of.text()),
                     Table::Polyhedra => f.write_str("polyhedron-list"),
+                    Table::Vibrations => f.write_str("vibration-list"),
                     Table::Crossing(first, second) => {
                         write!(
                             f,
@@ -252,6 +255,9 @@ impl Display for Command {
             Command::Known(file) => write!(f, "features {}", Path(file)),
             Command::Domains(file) => write!(f, "domains {}", Path(file)),
             Command::Cells([a, b, c], out) => write!(f, "cells {a} {b} {c} into {}", Path(out)),
+            Command::Vibrations => f.write_str("vibrations"),
+            Command::Vibration(k, None) => write!(f, "vibration {k}"),
+            Command::Vibration(k, Some(out)) => write!(f, "vibration {k} into {}", Path(out)),
             Command::Validation(crate::command::Report::By(column)) => {
                 write!(f, "validation {column}")
             }
@@ -305,6 +311,7 @@ fn word_of(role: Role) -> &'static str {
         Role::Pockets => "pockets",
         Role::Paired => "base-pairs",
         Role::Polyhedra => "polyhedra",
+        Role::Vibration(_) => "vibration",
     }
 }
 

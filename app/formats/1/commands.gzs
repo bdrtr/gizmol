@@ -262,6 +262,12 @@ polyhedra nothing
 polyhedron-list
 polyhedron-list into solids.csv
 select metal
+vibrations
+vibration 7
+vibration off
+vibration 7 into bend.xyz
+vibration-list
+vibration-list into modes.csv
 validation report.xml
 validation 1abc_validation.xml.gz
 validation-list all

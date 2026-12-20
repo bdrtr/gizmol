@@ -163,6 +163,11 @@ impl Trajectory {
                 false => Vec::new(),
             },
             proteins,
+            // (of one alone, as its file has its atoms)
+            vibrations: match several {
+                [(only, _)] => only.vibrations.clone(),
+                _ => Vec::new(),
+            },
             domains,
             known,
             neighbours,

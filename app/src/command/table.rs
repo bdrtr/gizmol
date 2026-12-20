@@ -554,6 +554,35 @@ pub(super) const WORDS: &[Word] = &[
         read_write,
     ),
     word(
+        "vibrations",
+        "",
+        "says how the molecule vibrates, as its file has it: how many modes, from which wavenumber to which",
+        |rest| alone(rest, Command::Vibrations),
+    ),
+    word(
+        "vibration",
+        "NUMBER [into FILE.xyz], or off",
+        "draws one of its vibrations as arrows on the atoms; into a file, writes it as a run that swings, and shows that",
+        |rest| {
+            if rest == "off" {
+                return Ok(Command::HaveNone(Kind::Vibration));
+            }
+            let (which, out) = match rest.split_once(" into ") {
+                Some((which, out)) => (which, Some(PathBuf::from(one_word(out)?))),
+                None => (rest, None),
+            };
+            let which = which.trim().parse::<usize>().ok().filter(|k| *k > 0);
+            let which = which.ok_or("say which, from 1: vibration 7")?;
+            Ok(Command::Vibration(which, out))
+        },
+    ),
+    word(
+        "vibration-list",
+        "",
+        "a table of its vibrations: each one's wavenumber, how strongly it absorbs, and which atom goes furthest; `into FILE.csv` after it writes it there",
+        |rest| read_table(&format!("all {rest}"), |_| Ok(Table::Vibrations)),
+    ),
+    word(
         "cells",
         "A B C into FILE.vasp",
         "writes the crystal's cell so many times along each of its edges as a POSCAR, and shows that",

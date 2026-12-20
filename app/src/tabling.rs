@@ -67,6 +67,8 @@ pub enum Table {
     Validation(Selection),
     /// The polyhedra drawn.
     Polyhedra,
+    /// How the molecule vibrates, as its file has it.
+    Vibrations,
     /// How compact something is in every frame: its radius of gyration.
     Gyration(Selection),
     /// Which of its amino acids are in a helix or a strand in every frame.
@@ -131,6 +133,8 @@ pub enum Source {
         Vec<bool>,
         usize,
     ),
+    /// The vibrations of this.
+    Vibrations(Arc<Trajectory>),
     /// These polyhedra of this, in a frame.
     Polyhedra(
         Arc<Trajectory>,
@@ -241,6 +245,7 @@ impl Source {
             Source::Domains(of, marked) => gizmol_core::domains::table(of, marked)?,
             Source::Variants(of, marked) => gizmol_core::features::variants(of, marked)?,
             Source::Validation(report, of, marked) => report.table_of(of, marked),
+            Source::Vibrations(of) => gizmol_core::vibrations::table(of),
             Source::Polyhedra(of, polyhedra, frame) => {
                 measuring::have_frame(of, *frame).await;
                 gizmol_core::polyhedra::table(of, polyhedra, *frame)

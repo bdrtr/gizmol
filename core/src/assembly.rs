@@ -262,6 +262,7 @@ impl Trajectory {
             archived: self.archived.clone(),
             in_sequence,
             proteins,
+            vibrations: Vec::new(),
             domains: self.domains.clone(),
             known: self.known.clone(),
             neighbours: Vec::new(),

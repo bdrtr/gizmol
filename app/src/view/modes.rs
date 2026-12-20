@@ -29,6 +29,8 @@ pub struct Swayed {
 pub struct Arrows {
     pub atoms: Vec<u32>,
     pub ways: Vec<[f64; 3]>,
+    /// How thick each is, Å.
+    pub thick: f64,
 }
 
 impl Arrows {
@@ -37,11 +39,112 @@ impl Arrows {
         Arrows {
             atoms: modes.atoms.iter().map(|atom| atom + start).collect(),
             ways: modes.arrows(k, LONGEST),
+            thick: THICK,
         }
     }
 }
 
+/// How long the longest arrow of a vibration is, Å, how thick each is, how far the atom that goes furthest
+/// swings when one is played, and in how many frames a turn.
+const VIBRATING: f64 = 1.2;
+const THIN: f64 = 0.12;
+const SWUNG: f64 = 0.4;
+const TURN: usize = 24;
+
 impl View {
+    /// What the file says of how the molecule vibrates, in a line.
+    pub(super) fn vibrations_said(&self) -> Result<String, String> {
+        match self.trajectory.vibrations.is_empty() {
+            true => {
+                Err("its file has no vibrations: a Molden file has them, or an XYZ of modes".into())
+            }
+            false => Ok(gizmol_core::vibrations::said(&self.trajectory.vibrations)),
+        }
+    }
+
+    /// Draws vibration `k` of the file's, from 1, as arrows on the atoms; or none of them.
+    pub(super) fn show_vibration(&mut self, k: Option<usize>) -> Result<(), String> {
+        let frame = self.frame();
+        let Some(k) = k else {
+            self.scene.vibrate(None, frame);
+            self.replan();
+            return Ok(());
+        };
+        self.vibration_asked(k)?;
+        self.scene.vibrate(Some(k - 1), frame);
+        self.replan();
+        Ok(())
+    }
+
+    /// Vibration `k` of the file's, from 1; or why it is none to show.
+    fn vibration_asked(&self, k: usize) -> Result<&gizmol_core::vibrations::Vibration, String> {
+        self.vibrations_said()?;
+        let all = &self.trajectory.vibrations;
+        let vibration = k.checked_sub(1).and_then(|k| all.get(k));
+        let vibration = vibration
+            .ok_or_else(|| format!("it has {} vibrations: 1 to {}", all.len(), all.len()))?;
+        if vibration.is_still() || vibration.ways.len() != self.trajectory.elements.len() {
+            return Err("no atom moves in that one".into());
+        }
+        Ok(vibration)
+    }
+
+    /// Writes vibration `k`, from 1, as a run that swings along it into `out`, an XYZ file, and shows that.
+    pub(super) fn swing_vibration(&mut self, k: usize, out: &Path) -> Result<(), String> {
+        self.vibration_asked(k)?;
+        let is_xyz = out
+            .extension()
+            .is_some_and(|e| e.eq_ignore_ascii_case("xyz"));
+        if !is_xyz {
+            return Err(format!(
+                "{}: give an .xyz, which the run is written as",
+                out.display()
+            ));
+        }
+        let run = self.trajectory.swung(k - 1, TURN, SWUNG, self.frame())?;
+        let text = gizmol_core::formats::xyz::write(&run);
+        crate::host::write(out, text.as_bytes())?;
+        #[cfg(target_arch = "wasm32")]
+        gizmol_core::files::give(out.to_path_buf(), text.into_bytes());
+        self.open(std::slice::from_ref(&out.to_path_buf()), false)
+    }
+
+    /// `ways`, or all of them the other way round, which is the same vibration: so that the atom that goes
+    /// furthest goes away from what it is bonded to, and its arrow is not inside its bond.
+    fn seen_from_outside(&self, ways: Vec<[f64; 3]>, frame: usize) -> Vec<[f64; 3]> {
+        let now = self.trajectory.frames.at(frame);
+        let long = |way: &[f64; 3]| way.iter().map(|v| v * v).sum::<f64>();
+        let most = (0..ways.len()).max_by(|&a, &b| long(&ways[a]).total_cmp(&long(&ways[b])));
+        let Some(most) = most else {
+            return ways;
+        };
+        let mut inward = 0.0;
+        for &(i, j) in &self.bonds {
+            for (atom, other) in [(i as usize, j as usize), (j as usize, i as usize)] {
+                if atom == most {
+                    let to = [0, 1, 2].map(|k| now.positions[other][k] - now.positions[atom][k]);
+                    inward += (0..3).map(|k| to[k] * ways[most][k]).sum::<f64>();
+                }
+            }
+        }
+        match inward > 0.0 {
+            true => ways.into_iter().map(|way| way.map(|v| -v)).collect(),
+            false => ways,
+        }
+    }
+
+    /// What the HUD says of the vibration drawn.
+    pub fn vibration_said(&self) -> Option<String> {
+        let k = self.scene.vibrating()?;
+        let vibration = self.trajectory.vibrations.get(k)?;
+        Some(format!(
+            "vibration {} of {}: {}",
+            k + 1,
+            self.trajectory.vibrations.len(),
+            vibration.said()
+        ))
+    }
+
     /// Shows the motions the run mostly makes, `by` something, with one of them as arrows if it is said;
     /// or no more.
     pub(super) fn show_motions(
@@ -84,7 +187,20 @@ impl View {
     /// The arrows drawn, as a mesh about what `placed` has at the origin, each from where its atom is in
     /// that frame.
     pub(super) fn arrows_drawn(&self, placed: &Placed) -> TriMesh {
-        let Some(arrows) = &self.arrows else {
+        // A vibration of the file's, where one is asked for: where each atom goes in it.
+        let vibration = self
+            .scene
+            .vibrating()
+            .and_then(|k| self.trajectory.vibrations.get(k));
+        let count = self.trajectory.elements.len();
+        let of_vibration = vibration
+            .filter(|v| v.ways.len() == count && !v.is_still())
+            .map(|v| Arrows {
+                atoms: (0..count as u32).collect(),
+                ways: self.seen_from_outside(v.arrows(VIBRATING), placed.frame),
+                thick: THIN,
+            });
+        let Some(arrows) = of_vibration.as_ref().or(self.arrows.as_ref()) else {
             return TriMesh::default();
         };
         let now = self.trajectory.frames.at(placed.frame);
@@ -97,7 +213,7 @@ impl View {
             .iter()
             .map(|&atom| now.positions[atom as usize])
             .collect();
-        modes::arrows(&from, &arrows.ways, placed.centre, THICK)
+        modes::arrows(&from, &arrows.ways, placed.centre, arrows.thick)
     }
 
     /// Starts writing the frames of the run that lie along its motion `mode`, from 0, by `of`, one after
