@@ -51,6 +51,7 @@
 //!                              doubtful, shown as the window opens
 //! --rotamers                   the same of its side chain
 //! --contact-map                which residues touch which and, of two structures, where that differs
+//! --interfaces                 which chains lie against which, how large each interface is and how held
 //! --secondary "protein"        which amino acids are in a helix or a strand in every frame of a run
 //! --pca "protein"              the motions a run mostly makes: the principal components of its alpha carbons
 //! --clusters "all within 2"     which frames of a run are alike, within 2 Å of one, and the few that stand for
@@ -106,6 +107,7 @@ mod folds;
 mod history;
 mod host;
 mod hud;
+mod interfaces;
 mod key;
 mod last;
 mod maps;
@@ -179,7 +181,7 @@ use crate::view::First;
 
 const USAGE: &str = "usage: gizmol [FILE or IDENTIFIER [RUN]...]... [--superpose | --superpose-by SELECTION] [--style STYLE] [--colour COLOURING] \
 [--background BACKGROUND] [--light LIGHT] [--outlines] [--depth-cue] [--key] [--size SIZE] \
-[--assembly NUMBER] [--neighbours 'within DISTANCE of SELECTION'] [--values 'TABLE column NAME from LOW to HIGH'] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--frames 'all, 1-20 or 1-1000 by 50'] [--plot SELECTION] [--pae 'FILE or ACCESSION'] [--ramachandran] [--rotamers] [--contact-map] [--clusters 'SELECTION [within N]'] [--secondary SELECTION] [--pca SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
+[--assembly NUMBER] [--neighbours 'within DISTANCE of SELECTION'] [--values 'TABLE column NAME from LOW to HIGH'] [--all-conformations] [--box] [--as-filed] [--fit SELECTION] [--smooth FRAMES] [--frames 'all, 1-20 or 1-1000 by 50'] [--plot SELECTION] [--pae 'FILE or ACCESSION'] [--ramachandran] [--rotamers] [--contact-map] [--interfaces] [--clusters 'SELECTION [within N]'] [--secondary SELECTION] [--pca SELECTION] [--draw 'SELECTION as STYLE, COLOURING'] [--hide SELECTION] \
 [--level 'LEVEL as SHAPE around SELECTION'] [--scale NUMBER] \
 [--label SELECTION] [--label-atoms SELECTION] [--contacts SELECTION] [--polar-contacts SELECTION] [--contacts-percent SELECTION] [--polar-contacts-percent SELECTION] [--pockets SELECTION] [--measure 'ATOM to ATOM...'] \
 [--around SELECTION] [--select SELECTION] [--text-size SIZE] [--image OUT.png [--interface] | --film OUT.mp4 [--film-of turn|run|views] [--seconds SECONDS]] \
@@ -314,6 +316,7 @@ fn parse(args: &[String]) -> Result<Job, String> {
             "--ramachandran" => look.bends = Some(Angles::Backbones),
             "--rotamers" => look.bends = Some(Angles::SideChains),
             "--contact-map" => look.touching = true,
+            "--interfaces" => look.interfaces = true,
             "--secondary" => look.secondary = Some(selection(value("--secondary")?)?),
             "--pca" => look.motions = Some(command::swayed(value("--pca")?)?),
             "--clusters" => {
@@ -470,6 +473,7 @@ fn parse(args: &[String]) -> Result<Job, String> {
             ("--ramachandran", look.bends == Some(Angles::Backbones)),
             ("--rotamers", look.bends == Some(Angles::SideChains)),
             ("--contact-map", look.touching),
+            ("--interfaces", look.interfaces),
             ("--clusters", look.clusters.is_some()),
             ("--secondary", look.secondary.is_some()),
             ("--pca", look.motions.is_some()),
@@ -514,6 +518,9 @@ fn parse(args: &[String]) -> Result<Job, String> {
         }
         (Some(_), _) if look.motions.is_some() && !interface => {
             Err("--pca is for a window, or --interface".into())
+        }
+        (Some(_), _) if look.interfaces && !interface => {
+            Err("--interfaces is for a window, or --interface".into())
         }
         (Some(_), _) if look.touching && !interface => {
             Err("--contact-map is for a window, or --interface".into())

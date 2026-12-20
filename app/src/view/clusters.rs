@@ -18,7 +18,25 @@ impl View {
         (self.clustered, self.touching) = (None, None);
         self.folded = None;
         self.moved = None;
+        self.interfaces = false;
         self.set_arrows(None);
+    }
+
+    /// Shows the interfaces between the chains, or no more.
+    pub(super) fn show_interfaces(&mut self, on: bool) -> Result<(), String> {
+        if on && self.polymer.monomers().next().is_none() {
+            return Err("there is no chain of a protein, of DNA or of RNA here".into());
+        }
+        if on {
+            self.clear_corner();
+        }
+        self.interfaces = on;
+        Ok(())
+    }
+
+    /// What contacts are found by, of what is shown.
+    pub fn chemistry_of_shown(&mut self) -> Arc<Chemistry> {
+        self.chemistry()
     }
 
     /// Shows the helices and strands of the run, of the amino acids `of` something, or no more.

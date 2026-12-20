@@ -224,6 +224,8 @@ pub enum Action {
     Rotamers,
     /// Shows which residues touch which, and what of that differs in two structures; or no more.
     ContactMap,
+    /// Shows which chains lie against which, and how large each interface is; or no more.
+    Interfaces,
     /// Shows how far a prediction trusts where its parts lie to one another; or no more.
     Trust,
     /// Draws that map as lines, or a surface.
@@ -403,6 +405,7 @@ impl Action {
             Action::Pca => "pca",
             Action::Trust => "pae",
             Action::ContactMap => "contact-map",
+            Action::Interfaces => "interfaces",
             Action::Ramachandran => "ramachandran",
             Action::Rotamers => "rotamers",
             Action::Faster => "pace faster",
@@ -515,6 +518,7 @@ impl Action {
             Action::Pca => "motions: the ways the run mostly moves",
             Action::Trust => "predicted aligned error (PAE)",
             Action::ContactMap => "contact map: which residues touch",
+            Action::Interfaces => "interfaces: which chains lie against which",
             Action::Ramachandran => "Ramachandran plot",
             Action::Rotamers => "rotamers of the side chains",
             Action::Faster => "play faster",
@@ -865,6 +869,7 @@ pub fn menus() -> Vec<Menu> {
                 Action::Ramachandran,
                 Action::Rotamers,
                 Action::ContactMap,
+                Action::Interfaces,
                 Action::Trust,
                 Action::Parts,
                 Action::Sequence,

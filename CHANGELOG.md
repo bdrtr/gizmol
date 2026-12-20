@@ -47,7 +47,8 @@ any of them may change how something works.
 - The interface of two parts of a complex: `interface chain A with chain B` says how large it is and what each
   buries of the other, as PISA counts it, and selects the residues there; `interface-residues` has them as a table.
   It says what crosses the interface too, how many hydrogen bonds, salt bridges and other contacts, and
-  `interface-contacts` lists them.
+  `interface-contacts` lists them. *Interfaces* in the Show menu, `interfaces on` or `--interfaces`, has every two
+  chains that touch as a square and a list, where a click selects the residues at one; `interface-list` is the table.
 
 ## [0.6.0] — 2026-12-16
 

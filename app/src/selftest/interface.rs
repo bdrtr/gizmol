@@ -35,6 +35,7 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
         return;
     }
     sequence::setup(&mut world, font);
+    crate::interfaces::setup(&mut world, font);
     a_window(&mut world);
     let mut run = HeadlessFrames::new(world).add_plugin(gizmo::ui::UiPlugin);
     seconds(&mut run, 0.1);
@@ -109,5 +110,69 @@ pub fn check(dir: &Path, checks: &mut Vec<(&'static str, bool)>) {
             && crossing && across
             && apart == "interface: they do not touch"
             && itself,
+    ));
+
+    // All of them at once: a square of the chains, with the one interface there is; a click on its place,
+    // or on its line of the list, selects the residues at it.
+    let shown = |run: &HeadlessFrames| crate::interfaces::shown(&run.world).expect("the panel");
+    let before = node_shown(&run, shown(&run).root);
+    let on = does(&mut run, dir, "interfaces on").is_ok();
+    for _ in 0..2000 {
+        run.frame(1.0 / 60.0, view::update);
+        if !crate::interfaces::is_measuring(&run.world) && shown(&run).found.is_some() {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    seconds(&mut run, 0.1);
+    let found = shown(&run).found;
+    let is_found = found.as_ref().is_some_and(|found| {
+        let names: Vec<&str> = found
+            .chains
+            .iter()
+            .map(|chain| chain.name.as_str())
+            .collect();
+        names == ["A", "B", "C"] && found.between.len() == 1 && found.between[0].chains == [0, 1]
+    });
+    let told = text(&run, shown(&run).said) == "3 chains, 1 interface"
+        && text(&run, shown(&run).lines[0])
+            .trim_start()
+            .starts_with("A – B: ");
+    let chains_selected = |run: &HeadlessFrames| {
+        let view = view(run);
+        let chains = |found: &crate::selected::Found| {
+            let atoms = (0..found.set.atoms.len()).filter(|&i| found.set.atoms[i]);
+            let mut chains: Vec<String> = atoms
+                .map(|i| view.trajectory.labels[i].chain.to_string())
+                .collect();
+            chains.dedup();
+            chains
+        };
+        view.selected().map(chains)
+    };
+    let both = Some(vec!["A".to_string(), "B".to_string()]);
+    let cleared = does(&mut run, dir, "select nothing").is_ok() && chains_selected(&run).is_none();
+    let (corner, size) = shown(&run).square;
+    click(&mut run, corner + size * Vec2::new(0.5, 1.0 / 6.0));
+    let by_square = chains_selected(&run) == both;
+    let again = does(&mut run, dir, "select nothing").is_ok();
+    let line = node_centre(&run, shown(&run).lines[0]);
+    click(&mut run, line);
+    let by_list = chains_selected(&run) == both;
+    let off = does(&mut run, dir, "interfaces off").is_ok();
+    seconds(&mut run, 0.05);
+    let table = does(&mut run, dir, "interface-list all into l.csv").is_ok();
+    until_written(&mut run);
+    let list = std::fs::read_to_string(dir.join("l.csv")).unwrap_or_default();
+    let is_listed = list.lines().count() == 2
+        && list
+            .lines()
+            .nth(1)
+            .is_some_and(|row| row.starts_with("A,B,"));
+    checks.push((
+        "interfaces has every two chains that touch as a square and a list; a click on either selects the residues there",
+        !before && on && is_found && told && cleared && by_square && again && by_list && off
+            && !node_shown(&run, shown(&run).root)
+            && table && is_listed,
     ));
 }

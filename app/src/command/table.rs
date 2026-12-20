@@ -586,6 +586,18 @@ pub(super) const WORDS: &[Word] = &[
         },
     ),
     word(
+        "interfaces",
+        "on or off",
+        "which chains lie against which, how large each interface is and how held, as a square",
+        |rest| turn(Action::Interfaces, rest),
+    ),
+    word(
+        "interface-list",
+        "SELECTION [into FILE.csv]",
+        "a table of the interfaces between its chains: every two that touch, how large and how held",
+        |rest| read_table(rest, |of| Ok(Table::Interfaces(selection(of)?))),
+    ),
+    word(
         "interface-contacts",
         "SELECTION with SELECTION [into FILE.csv]",
         "a table of what crosses the interface of the two: hydrogen bonds, salt bridges and the other contacts",

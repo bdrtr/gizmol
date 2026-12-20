@@ -258,7 +258,7 @@ give, or why not is said.
 - [x] The interface between two parts: its residues, how much of each the other buries, and its area; as a
       table, and selected.
 - [x] What crosses it: the hydrogen bonds and salt bridges between the two, counted and listed.
-- [ ] All the interfaces of what is shown at once: each two chains that touch, how large and how held, in the
+- [x] All the interfaces of what is shown at once: each two chains that touch, how large and how held, in the
       window; a click selects one.
 - [ ] The base pairs of DNA and RNA: which base pairs with which and how, drawn, selected, and as a table.
 

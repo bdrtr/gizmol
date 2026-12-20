@@ -771,6 +771,18 @@ impl View {
                 let [first, second] = sides;
                 Source::Interface(self.trajectory.clone(), [first?, second?], self.frame())
             }
+            Table::Interfaces(of) => {
+                let atoms = self.find(of)?.set.atoms;
+                let polymer = Arc::new(self.polymer.clone());
+                let chemistry = self.chemistry();
+                Source::Interfaces(
+                    self.trajectory.clone(),
+                    polymer,
+                    chemistry,
+                    atoms,
+                    self.frame(),
+                )
+            }
             Table::Crossing(first, second) => {
                 let sides = [first, second].map(|of| self.find(of).map(|found| found.set.atoms));
                 let [first, second] = sides;

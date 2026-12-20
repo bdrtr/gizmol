@@ -232,6 +232,8 @@ pub struct View {
     contact_rows: touching::Rows,
     /// What the clusters of the run are by, if they are shown; never with those.
     pub clustered: Option<Clustered>,
+    /// Whether the interfaces between the chains are shown.
+    pub interfaces: bool,
     /// Which of the run's motions are shown, if they are.
     pub moved: Option<Swayed>,
     /// The motion that is drawn on the molecule as arrows, if one is.
@@ -425,6 +427,7 @@ pub fn setup_on(world: &mut World, font: FontId, models: Models) {
         touching: None,
         contact_rows: None,
         clustered: None,
+        interfaces: false,
         moved: None,
         arrows: None,
         folded: None,
@@ -483,6 +486,7 @@ pub fn setup_panels(world: &mut World, font: FontId) {
     crate::clusters::setup(world, font);
     crate::folds::setup(world, font);
     crate::motions::setup(world, font);
+    crate::interfaces::setup(world, font);
     menu::setup(world, font);
     page::setup(world);
 }
@@ -557,6 +561,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
         || crate::clusters::covers(world, at)
         || crate::folds::covers(world, at)
         || crate::motions::covers(world, at)
+        || crate::interfaces::covers(world, at)
         || timeline::covers(world, at)
         || sequence::covers(world, at);
     pointer::follow(world, &mut view, input, dt, over_panel);
@@ -585,6 +590,7 @@ pub fn update(world: &mut World, _state: &mut SimpleSceneState, dt: f32, input: 
     crate::clusters::update(world, &mut view, pointer);
     crate::folds::update(world, &mut view, pointer);
     crate::motions::update(world, &mut view, pointer);
+    crate::interfaces::update(world, &mut view, pointer);
     timeline::update(world, &mut view, pointer);
     view.history.follow(view.state());
 

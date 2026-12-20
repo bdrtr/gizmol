@@ -49,6 +49,8 @@ pub enum Table {
     Interface(Selection, Selection),
     /// The contacts that cross it.
     Crossing(Selection, Selection),
+    /// Every interface between two chains of something that touch, in the frame shown.
+    Interfaces(Selection),
     /// How compact something is in every frame: its radius of gyration.
     Gyration(Selection),
     /// Which of its amino acids are in a helix or a strand in every frame.
@@ -105,6 +107,14 @@ pub enum Source {
     Interface(Arc<Trajectory>, [Vec<bool>; 2], usize),
     /// What crosses it, by this chemistry.
     Crossing(Arc<Trajectory>, Arc<Chemistry>, [Vec<bool>; 2], usize),
+    /// The interfaces between the chains of this that have one of these atoms, in a frame.
+    Interfaces(
+        Arc<Trajectory>,
+        Arc<Polymer>,
+        Arc<Chemistry>,
+        Vec<bool>,
+        usize,
+    ),
     /// The radius of gyration of these atoms of this, each with its mass, in every frame.
     Gyration(Arc<Trajectory>, Vec<(u32, f64)>),
     /// The helices and strands of this in every frame, of the amino acids with one of these atoms.
@@ -187,6 +197,12 @@ impl Source {
                 let (radii, times): (Vec<_>, Vec<_>) =
                     measuring::each_frame(of, measure).await.into_iter().unzip();
                 tables::over_frames(measuring::GYRATION, &radii, &times)
+            }
+            Source::Interfaces(of, polymer, chemistry, marked, frame) => {
+                measuring::have_frame(of, *frame).await;
+                let chains = interface::chains(of, polymer, marked);
+                let found = interface::between_all(of, &chains, chemistry, *frame);
+                interface::list_table(&chains, &found)
             }
             Source::Crossing(of, chemistry, [first, second], frame) => {
                 measuring::have_frame(of, *frame).await;

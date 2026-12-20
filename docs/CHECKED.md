@@ -237,6 +237,9 @@ residue differs by 2 Å² on average, and by 21 Å² at most.
 The two do not take atoms to be equally wide, which is all that the area of a surface depends on: gizmol's radii
 are the elements' own, and it counts hydrogens where a file has them. Which PISA's are, its numbers do not say.
 
+`interface-list protein` has every two chains that touch. Of 4HHB, 1CHO and 1A0S they are the very pairs PISA has
+between proteins, five, five and three; haemoglobin's two β chains touch in neither.
+
 `interface-contacts` lists what crosses an interface. PISA lists hydrogen bonds and salt bridges by pairs of atoms
 and by distance alone; gizmol by Baker and Hubbard's rule, with the hydrogens placed, and salt bridges by groups.
 Counted as pairs of residues that either joins, the same 18 interfaces have 142 in both, 36 in PISA alone, of which

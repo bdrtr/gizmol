@@ -36,6 +36,8 @@ pub struct Look {
     pub bends: Option<Angles>,
     /// Whether the contact map is shown.
     pub touching: bool,
+    /// Whether the interfaces between the chains are shown.
+    pub interfaces: bool,
     /// What the clusters of the run are by, if they are shown.
     pub clusters: Option<Grouping>,
     /// What the helices and strands of the run are of, if they are shown.
@@ -109,6 +111,7 @@ impl Default for Look {
             trust: None,
             bends: None,
             touching: false,
+            interfaces: false,
             clusters: None,
             secondary: None,
             motions: None,
@@ -267,6 +270,9 @@ impl View {
         self.bends = look.bends;
         if look.touching {
             amiss.extend(self.toggle_touching().err());
+        }
+        if look.interfaces {
+            amiss.extend(self.show_interfaces(true).err());
         }
         if let Some(by) = &look.clusters {
             amiss.extend(self.show_clusters(Some(by)).err());

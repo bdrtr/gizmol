@@ -218,6 +218,7 @@ async fn draw(
                 || crate::clusters::is_measuring(world)
                 || crate::folds::is_measuring(world)
                 || crate::motions::is_measuring(world)
+                || crate::interfaces::is_measuring(world)
         };
         while is_measuring(&run.world) {
             crate::host::pause(std::time::Duration::from_millis(5)).await;

@@ -215,3 +215,8 @@ interface-residues chain A with chain B
 interface-residues protein and chain A with not chain A into interface.csv
 interface-contacts chain A with chain B
 interface-contacts protein and chain A with ligand into held.csv
+interface-list all
+interface-list protein into interfaces.csv
+interfaces
+interfaces on
+interfaces off

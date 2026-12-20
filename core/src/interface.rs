@@ -10,8 +10,10 @@
 //! atom of the one and an atom of the other.
 
 use crate::area::Open;
+use crate::cells::Cells;
 use crate::contacts::{Chemistry, Contact, Joining, Kind, Which};
 use crate::polymer::is_water;
+use crate::polymer::Polymer;
 use crate::select;
 use crate::tables::field;
 use crate::Trajectory;
@@ -224,6 +226,180 @@ impl Interface {
     }
 }
 
+/// How near an atom of one chain is to one of another at most, where either can keep water from the other, Å:
+/// twice the widest atom and the water.
+const REACH: f64 = 7.6;
+
+/// A chain of a protein, of DNA or of RNA: what has interfaces with others like it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Chain {
+    /// What it is called: its chain's name, and before it its structure's where there are several.
+    pub name: String,
+    /// Its atoms.
+    pub atoms: Vec<bool>,
+}
+
+/// The chains of `trajectory` that have an atom `marked`, in the file's order: of each, the amino acids and
+/// nucleotides that are in `polymer`, and nothing bound to them.
+pub fn chains(trajectory: &Trajectory, polymer: &Polymer, marked: &[bool]) -> Vec<Chain> {
+    let count = trajectory.elements.len();
+    let several = trajectory.structures.len() > 1;
+    let mut found: Vec<((usize, String), Vec<bool>)> = Vec::new();
+    for (atoms, trace) in polymer.monomers() {
+        let (structure, chain) = trajectory.chain_of(trace as usize);
+        let key = (structure, chain.to_string());
+        let at = match found.iter().position(|(of, _)| *of == key) {
+            Some(at) => at,
+            None => {
+                found.push((key, vec![false; count]));
+                found.len() - 1
+            }
+        };
+        atoms.for_each(|atom| found[at].1[atom as usize] = true);
+    }
+    let is_wanted = |atoms: &Vec<bool>| atoms.iter().zip(marked).any(|(is, marked)| *is && *marked);
+    let named = |(structure, chain): (usize, String)| {
+        let chain = if chain.is_empty() {
+            "—".to_string()
+        } else {
+            chain
+        };
+        match trajectory.structures.get(structure).filter(|_| several) {
+            Some(of) => format!("{} {chain}", of.name),
+            None => chain,
+        }
+    };
+    let wanted = found.into_iter().filter(|(_, atoms)| is_wanted(atoms));
+    let chains = wanted.map(|(key, atoms)| Chain {
+        name: named(key),
+        atoms,
+    });
+    chains.collect()
+}
+
+/// The interface of two chains, in short.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Between {
+    /// Which two, by their places among the chains.
+    pub chains: [usize; 2],
+    /// Its area, Å², and what is buried of each.
+    pub area: f64,
+    /// What is buried of each of the two, Å².
+    pub buried: [f64; 2],
+    /// How many residues of each are at it.
+    pub residues: [usize; 2],
+    /// The atoms of those residues.
+    pub atoms: Vec<u32>,
+    /// How many contacts of each kind cross it.
+    pub held: Vec<(Kind, usize)>,
+}
+
+impl Between {
+    /// How many contacts of `kind` cross it.
+    pub fn count(&self, kind: Kind) -> usize {
+        let found = self.held.iter().find(|(of, _)| *of == kind);
+        found.map_or(0, |(_, count)| *count)
+    }
+
+    /// It in a line: which two, how large, and what crosses it.
+    pub fn said(&self, chains: &[Chain]) -> String {
+        let [first, second] = self.chains.map(|k| chains[k].name.as_str());
+        let held = self
+            .held
+            .iter()
+            .filter(|(kind, _)| matches!(kind, Kind::Hydrogen | Kind::Salt));
+        let held = held.map(|(kind, count)| format!("{count} {}", kind.name(*count)));
+        let held = held.collect::<Vec<_>>().join(", ");
+        match held.is_empty() {
+            true => format!("{first} – {second}: {:.0} Å²", self.area),
+            false => format!("{first} – {second}: {:.0} Å² · {held}", self.area),
+        }
+    }
+}
+
+/// The interfaces between every two of `chains` that touch in frame `frame`, the largest first.
+pub fn between_all(
+    trajectory: &Trajectory,
+    chains: &[Chain],
+    chemistry: &Chemistry,
+    frame: usize,
+) -> Vec<Between> {
+    let now = trajectory.frames.at(frame);
+    let places = now.exact();
+    // Which chain each atom is of, and which two have atoms near enough.
+    let mut of = vec![usize::MAX; places.len()];
+    for (k, chain) in chains.iter().enumerate() {
+        let atoms = (0..chain.atoms.len()).filter(|&i| chain.atoms[i]);
+        atoms.for_each(|i| of[i] = k);
+    }
+    let own: Vec<usize> = (0..places.len()).filter(|&i| of[i] != usize::MAX).collect();
+    let cells = Cells::new(own.iter().map(|&i| places[i]), REACH);
+    let mut near = std::collections::BTreeSet::new();
+    for &i in &own {
+        for other in cells.near(places[i]).map(|k| own[k as usize]) {
+            let is_near =
+                of[other] > of[i] && crate::model::distance(places[i], places[other]) < REACH;
+            if is_near {
+                near.insert([of[i], of[other]]);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    for pair in near {
+        let [first, second] = pair.map(|k| &chains[k].atoms);
+        let Ok(interface) = Interface::of(trajectory, first, second, frame) else {
+            continue;
+        };
+        if interface.area() <= 0.0 {
+            continue;
+        }
+        let residues = interface.residues(trajectory);
+        let crossing = interface.crossing(chemistry, places);
+        let held = Kind::ALL.into_iter().filter_map(|kind| {
+            let count = crossing
+                .iter()
+                .filter(|contact| contact.kind == kind)
+                .count();
+            (count > 0).then_some((kind, count))
+        });
+        found.push(Between {
+            chains: pair,
+            area: interface.area(),
+            buried: [interface.buried_of(0), interface.buried_of(1)],
+            residues: [0, 1].map(|side| residues.iter().filter(|r| r.side == side).count()),
+            atoms: interface.atoms(trajectory),
+            held: held.collect(),
+        });
+    }
+    found.sort_by(|a, b| b.area.total_cmp(&a.area));
+    found
+}
+
+/// `found` between `chains` as a table: which two, how large, what is buried of each and in how many
+/// residues, and how many hydrogen bonds, salt bridges and other contacts cross.
+pub fn list_table(chains: &[Chain], found: &[Between]) -> String {
+    let mut table = String::from(
+        "chain,other chain,area (Å²),buried (Å²),other buried (Å²),residues,other residues,hydrogen bonds,salt bridges,other contacts\n",
+    );
+    for between in found {
+        let [first, second] = between.chains.map(|k| field(&chains[k].name));
+        let polar = between.count(Kind::Hydrogen) + between.count(Kind::Salt);
+        let all: usize = between.held.iter().map(|(_, count)| count).sum();
+        table += &format!(
+            "{first},{second},{:.1},{:.1},{:.1},{},{},{},{},{}\n",
+            between.area,
+            between.buried[0],
+            between.buried[1],
+            between.residues[0],
+            between.residues[1],
+            between.count(Kind::Hydrogen),
+            between.count(Kind::Salt),
+            all - polar
+        );
+    }
+    table
+}
+
 /// How many of each kind `contacts` are, in words: `8 hydrogen bonds, 3 salt bridges`; nothing of none.
 pub fn counted(contacts: &[Contact]) -> String {
     let of = |kind: Kind| {
@@ -296,7 +472,7 @@ mod tests {
         pdb::parse(&text).expect("it reads")
     }
 
-    fn chains(t: &Trajectory) -> [Vec<bool>; 2] {
+    fn two_sides(t: &Trajectory) -> [Vec<bool>; 2] {
         ['A', 'B'].map(|chain| {
             t.labels
                 .iter()
@@ -308,7 +484,7 @@ mod tests {
     #[test]
     fn what_one_part_buries_of_the_other_is_what_water_cannot_touch_of_it_then() {
         let t = two(4.0);
-        let [a, b] = chains(&t);
+        let [a, b] = two_sides(&t);
         let found = Interface::of(&t, &a, &b, 0).expect("an interface");
         // The two are alike, so each buries as much of the other; the water is of neither.
         assert!(found.area() > 10.0);
@@ -340,9 +516,69 @@ mod tests {
     }
 
     #[test]
+    fn every_two_chains_that_touch_have_an_interface_and_the_largest_is_first() {
+        // Four amino acids as a chain, thrice: the second beside the first, the third far away.
+        let residue = |chain: char, number: usize, [x, y, z]: [f64; 3]| {
+            let atom = |name: &str, element: &str, [dx, dy, dz]: [f64; 3]| {
+                format!(
+                    "ATOM      1 {name:<4} GLY {chain}{number:4}    {:8.3}{:8.3}{:8.3}  1.00  0.00          {element:>2}\n",
+                    x + dx,
+                    y + dy,
+                    z + dz
+                )
+            };
+            [
+                atom(" N", "N", [0.0, 0.0, 0.0]),
+                atom(" CA", "C", [1.46, 0.0, 0.0]),
+                atom(" C", "C", [2.0, 1.4, 0.0]),
+                atom(" O", "O", [1.3, 2.4, 0.0]),
+            ]
+            .concat()
+        };
+        let chain = |chain: char, at: [f64; 3]| -> String {
+            (0..4)
+                .map(|k| {
+                    residue(
+                        chain,
+                        k + 1,
+                        [at[0] + 3.3 * k as f64, at[1] + 1.3 * (k % 2) as f64, at[2]],
+                    )
+                })
+                .collect()
+        };
+        let text = [
+            chain('A', [0.0; 3]),
+            chain('B', [0.0, 0.0, 4.5]),
+            chain('C', [0.0, 0.0, 60.0]),
+        ]
+        .concat();
+        let t = pdb::parse(&text).expect("it reads");
+        let polymer = Polymer::of(&t);
+        let found = chains(&t, &polymer, &vec![true; t.elements.len()]);
+        let names: Vec<&str> = found.iter().map(|chain| chain.name.as_str()).collect();
+        assert_eq!(names, ["A", "B", "C"]);
+        assert_eq!(found[0].atoms.iter().filter(|&&is| is).count(), 16);
+        let chemistry = Chemistry::of(&t, &polymer, &crate::bonds::of(&t));
+        let between = between_all(&t, &found, &chemistry, 0);
+        assert_eq!(between.len(), 1);
+        assert_eq!(between[0].chains, [0, 1]);
+        assert!(between[0].area > 50.0 && between[0].residues == [4, 4]);
+        assert!(between[0].said(&found).starts_with("A – B: "));
+        let table = list_table(&found, &between);
+        assert!(table.starts_with("chain,other chain,area (Å²),"));
+        assert!(table
+            .lines()
+            .nth(1)
+            .is_some_and(|row| row.starts_with("A,B,")));
+        // Of those marked alone.
+        let only_a: Vec<bool> = t.labels.iter().map(|l| l.chain.starts_with('A')).collect();
+        assert_eq!(chains(&t, &polymer, &only_a).len(), 1);
+    }
+
+    #[test]
     fn two_that_are_far_apart_have_none_and_one_part_is_not_both() {
         let t = two(30.0);
-        let [a, b] = chains(&t);
+        let [a, b] = two_sides(&t);
         let found = Interface::of(&t, &a, &b, 0).expect("an interface");
         assert_eq!((found.area(), found.residues(&t).len()), (0.0, 0));
         assert_eq!(found.said(&t), "they do not touch");

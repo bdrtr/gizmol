@@ -715,6 +715,14 @@ atoms and its length. PISA counts otherwise: a hydrogen bond there is an accepto
 whichever way its hydrogen points, and a salt bridge two charged atoms within 4 Å, each pair of atoms once; here a
 hydrogen bond has its hydrogen within 2.5 Å and pointing, and a salt bridge is two groups, once.
 
+*Interfaces: which chains lie against which*, in the Show menu, `interfaces on` or `--interfaces`, has all of
+them at once, as a square at the foot of the window: the chains along it and down it, in the file's order, a place
+the lighter the larger the interface of its two chains, and dark where they do not touch. Under it are the five
+largest, each with its area and the hydrogen bonds and salt bridges that cross it. The pointer says the two chains
+under it; a click there, or on one of the list, selects the residues at that interface. A chain is the amino acids
+or nucleotides of one, without what is bound to it. `interface-list all into interfaces.csv` has every one as a
+row of a table.
+
 The two parts are whatever is said: two chains, a protein and its DNA, a ligand and all else (`ligand with
 protein`). Areas depend on how wide atoms are taken to be; gizmol's are the elements' own, and PISA's are within a
 few percent of them.
@@ -1408,7 +1416,7 @@ selected), and with something after it exactly that, whatever there was. Scripts
 | What is in the list | `part 2 off`, `on`, `up`, `down`, `remove` or `as licorice, chain`; `list` says what there is |
 | Selected | `select SELECTION` or `nothing`, `extend around` or `chains`, `invert`; `style` and `colour` are then for that |
 | Measured | `measure ATOM to ATOM`, of three an angle, of four a dihedral; `measurement 1 off`, `on` or `remove` |
-| Area | `area SELECTION`, what water can touch of it in Å²; `areas` of each residue, `follow-area` in every frame; `interface SELECTION with SELECTION`, [how much two parts bury](#what-holds-a-complex-together) of one another, `interface-residues` the residues there, and `interface-contacts` what crosses between them |
+| Area | `area SELECTION`, what water can touch of it in Å²; `areas` of each residue, `follow-area` in every frame; `interface SELECTION with SELECTION`, [how much two parts bury](#what-holds-a-complex-together) of one another, `interface-residues` the residues there, and `interface-contacts` what crosses between them; `interfaces on` or `off`, every two chains that touch, in the window, and `interface-list SELECTION` the same as a table |
 | Tables | `follow ATOM to ATOM`, the distance or angle in every frame; `rmsd SELECTION`, `rmsf SELECTION`; `follow-gyration SELECTION`, [how compact](#how-a-run-moves) it is in every frame; `follow-secondary SELECTION`, its helices and strands in every frame; `modes SELECTION`, the motions it mostly makes, and `follow-modes SELECTION`, each frame along them; `follow-clusters SELECTION within 2`, the cluster each frame is in; `follow-contacts SELECTION`, each contact with the rest and in how much of the run it is there; `pocket-list SELECTION`, the pockets between its atoms; `atoms SELECTION`, their names and places. As CSV: the answer, or with `into FILE.csv` after it a file |
 | Atoms, for others | `write SELECTION into FILE.pdb` or `.cif`, [where they are shown](#atoms-for-other-programs) |
 | What is drawn, for others | `export FILE.glb` or `.stl`, [a 3D model](#a-3d-model-for-slides-and-printers) |
@@ -1528,6 +1536,7 @@ gizmol SESSION.gizmol [--background BACKGROUND] [--light LIGHT] [--outlines] [--
 --ramachandran                                      how each amino acid's backbone is bent, and which are doubtful
 --rotamers                                          the same of its side chain
 --contact-map                                       which residues touch which, and where two structures differ in it
+--interfaces                                        which chains lie against which, how large each interface is
 
 --style ball-and-stick | space-filling | licorice | cartoon | surface | see-through-surface | sugar-symbols
 --colour standard | chain | rainbow | b-factor | confidence | charge |
